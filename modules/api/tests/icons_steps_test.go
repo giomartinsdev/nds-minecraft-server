@@ -243,7 +243,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 	// keeps the two halves from drifting: a renamed PNG becomes a purple cube
 	// in every menu, with no server error to notice.
 	sc.Step(`^o modelo "([^"]*)" existe no resource pack$`, func(model string) error {
-		root := filepath.Join("..", "..", "..", "k8s", "apps", "applications-dev",
+		root := filepath.Join("..", "..", "..", "deploy", "apps", "applications-dev",
 			"minecraft-nds-dev", "gui-pack", "assets", "nascerdosol")
 		for _, rel := range []string{
 			filepath.Join("items", model+".json"),
