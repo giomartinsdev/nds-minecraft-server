@@ -1,0 +1,719 @@
+package dev.giomartins.minecraft.ndshearts;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
+
+/**
+ * A posse dos corações, no Postgres.
+ *
+ * <p>## Duas tabelas e uma regra
+ *
+ * <pre>
+ *   nds_hearts_owners   (kind pk, owner, acquired_at)   — “este coração é de quem”
+ *   nds_hearts_progress (uuid, kind, progress)          — “quanto falta para conquistar”
+ * </pre>
+ *
+ * {@code kind} é chave primária: um coração pertence a UM jogador no mundo
+ * inteiro. Não existe linha para “dois donos”, não existe item no chão, não
+ * existe duplicata. Matar outro jogador é um {@code update ... where owner = vezima}
+ * e a exclusividade fica no banco, não numa checagem.
+ *
+ * <p>## Por que o cache é autoritativo e a escrita é assíncrona
+ *
+ * A GUI e a reaplicação de vida leem no mesmo tick do clique. Um SELECT por
+ * abertura de tela seria latência na cara do jogador; um INSERT no meio de um
+ * {@code EntityDeathEvent} bloquearia a thread do jogo. Então a memória é o
+ * retrato do momento e um escritor único persiste em ordem. {@link #flush()}
+ * fecha a fila no desligamento.
+ *
+ * <p>Single-server por enquanto: o cache carrega a tabela inteira no boot. Se
+ * dois servidores compartilharem o banco, a constraint ainda impede posse dupla,
+ * mas cada cache precisaria recarregar — está anotado aqui para não ser surpresa.
+ */
+final class Store {
+
+    private final java.util.logging.Logger log;
+    private final String url;
+    private final String user;
+    private final String password;
+    /** Espelho HTTP; {@code null} quando o Postgres direto (ou a memória) é o backend. */
+    private final HttpBackend http;
+
+    /** Um escritor só: as escritas chegam em ordem, e a última a chegar vence. */
+    private final java.util.concurrent.ExecutorService writer =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "NDSHearts-store");
+                t.setDaemon(true);
+                return t;
+            });
+
+    /**
+     * Leitor de fundo: um join não pode pagar uma ida HTTP na thread do jogo.
+     * Separado do {@link #writer} para que um GET lento não atrase a gravação
+     * de um roubo que está na fila.
+     */
+    private final java.util.concurrent.ExecutorService loader =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "NDSHearts-loader");
+                t.setDaemon(true);
+                return t;
+            });
+
+    /** kind -> dono. A verdade em memória, espelho de {@code nds_hearts_owners}. */
+    private final Map<String, UUID> owners = new ConcurrentHashMap<>();
+    /** dono -> kinds. Índice reverso para aplicar vida sem varrer a tabela. */
+    private final Map<UUID, Set<String>> byOwner = new ConcurrentHashMap<>();
+    /** (jogador, kind) -> progresso. Só de quem está online; carregado no join. */
+    private final Map<UUID, Map<String, Integer>> progress = new ConcurrentHashMap<>();
+    /** "uuid|habilidade" -> instante (ms) em que a recarga termina. */
+    private final Map<String, Long> cooldowns = new ConcurrentHashMap<>();
+    /**
+     * A tabela de donos veio inteira? Um {@code grant} com isto falso viraria
+     * transferência silenciosa em cima de quem já tinha o coração.
+     */
+    private volatile boolean ownersLoaded;
+
+    Store(java.util.logging.Logger log) {
+        this(log, null);
+    }
+
+    /**
+     * @param config o {@code config.yml} do plugin, ou {@code null} para ler só
+     *               as variáveis de ambiente (o self-check usa assim)
+     */
+    Store(java.util.logging.Logger log, org.bukkit.configuration.file.FileConfiguration config) {
+        this.log = log;
+
+        // Precedência: ambiente > config.yml > memória. O dev no Kubernetes
+        // continua usando `NDS_HEARTS_DATABASE_URL`; o servidor restaurado, que
+        // não consegue exportar env, aponta para a API pelo arquivo.
+        String apiUrl = setting("NDS_HEARTS_API_URL", config, "storage.api-url");
+        String apiKey = setting("NDS_HEARTS_API_KEY", config, "storage.api-key");
+        if (!apiUrl.isBlank() && apiKey.isBlank()) {
+            log.warning("NDS_HEARTS_API_URL sem NDS_HEARTS_API_KEY — a API não será usada");
+        }
+        this.http = apiUrl.isBlank() || apiKey.isBlank()
+                ? null
+                : new HttpBackend(log, apiUrl, apiKey);
+
+        this.url = setting("NDS_HEARTS_DATABASE_URL", config, "storage.database-url");
+        String[] fromUrl = credentials(url);
+        this.user = fromUrl != null
+                ? fromUrl[0]
+                : setting("NDS_HEARTS_DATABASE_USER", config, "storage.database-user");
+        this.password = fromUrl != null
+                ? fromUrl[1]
+                : setting("NDS_HEARTS_DATABASE_PASSWORD", config, "storage.database-password");
+
+        if (http != null) {
+            log.info("NDSHearts vai persistir pela API " + apiUrl);
+        }
+    }
+
+    private static String setting(
+            String env, org.bukkit.configuration.file.FileConfiguration config, String path) {
+        String value = System.getenv(env);
+        if (value != null && !value.isBlank()) {
+            return value.trim();
+        }
+        if (config == null) {
+            return "";
+        }
+        return config.getString(path, "").trim();
+    }
+
+    boolean configured() {
+        return http != null || (url != null && !url.isBlank());
+    }
+
+    /** Cria o schema. Idempotente; roda uma vez no boot. */
+    void migrate() {
+        if (http != null) {
+            http.migrate();
+            log.info("persistência do NDSHearts pela API");
+            return;
+        }
+        if (!configured()) {
+            log.warning("sem NDS_HEARTS_API_URL nem NDS_HEARTS_DATABASE_URL"
+                    + " — a posse NÃO persiste");
+            return;
+        }
+        try (Connection c = connect()) {
+            for (String ddl : new String[] {
+                """
+                create table if not exists nds_hearts_owners (
+                  kind        text primary key,
+                  owner       uuid not null,
+                  acquired_at timestamptz not null default now()
+                )
+                """,
+                """
+                create table if not exists nds_hearts_progress (
+                  uuid     uuid not null,
+                  kind     text not null,
+                  progress integer not null default 0,
+                  primary key (uuid, kind)
+                )
+                """,
+                """
+                create table if not exists nds_hearts_cooldowns (
+                  uuid     uuid not null,
+                  ability  text not null,
+                  ready_at bigint not null,
+                  primary key (uuid, ability)
+                )
+                """
+            }) {
+                try (PreparedStatement ps = c.prepareStatement(ddl)) {
+                    ps.execute();
+                }
+            }
+            log.info("schema de posse do NDSHearts pronto");
+        } catch (SQLException e) {
+            // Banco fora não pode impedir o jogo de subir. O cache da sessão
+            // continua valendo; a persistência fica para quando o banco voltar.
+            log.log(Level.SEVERE, "falha ao migrar o schema do NDSHearts", e);
+        }
+    }
+
+    // ------------------------------------------------------------------ leitura
+
+    /** Carrega a tabela de donos inteira. Uma vez no boot; barata por definição. */
+    void loadOwners() {
+        owners.clear();
+        byOwner.clear();
+
+        if (http != null) {
+            // Sem a tabela, "livre" é mentira: um `grant` passaria por cima do
+            // dono de verdade. Tenta três vezes e, se não vier, deixa
+            // `ownersLoaded` falso — aí só o admin (`assign`) escreve.
+            Map<String, UUID> loaded = null;
+            for (int attempt = 1; attempt <= 3 && loaded == null; attempt++) {
+                loaded = http.loadOwners();
+                if (loaded == null && attempt < 3) {
+                    try {
+                        Thread.sleep(1000);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }
+            if (loaded == null) {
+                log.severe("não consegui carregar a posse dos corações pela API —"
+                        + " conquista PvE fica bloqueada até o próximo restart");
+                return;
+            }
+            loaded.forEach(this::index);
+            ownersLoaded = true;
+            return;
+        }
+
+        if (!configured()) {
+            return;
+        }
+        try (Connection c = connect();
+                PreparedStatement ps = c.prepareStatement("select kind, owner from nds_hearts_owners");
+                ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                index(rs.getString(1), rs.getObject(2, UUID.class));
+            }
+            ownersLoaded = true;
+        } catch (SQLException e) {
+            log.log(Level.SEVERE, "falha ao carregar os donos dos corações —"
+                    + " conquista PvE fica bloqueada até o próximo restart", e);
+        }
+    }
+
+    /**
+     * Carrega o progresso de um jogador. Chamado no join.
+     *
+     * <p>No modo JDBC é síncrono: uma ida ao banco local é barata e já era o
+     * comportamento antes. No modo API enfileira no {@link #loader}, porque uma
+     * requisição HTTP na thread do jogo congelaria o servidor inteiro no join.
+     */
+    void loadProgress(UUID id) {
+        if (http != null) {
+            loadProgressAsync(id);
+            return;
+        }
+        progress.put(id, new ConcurrentHashMap<>(loadProgressLocal(id)));
+    }
+
+    /**
+     * Variante que nunca bloqueia a thread do jogo.
+     *
+     * <p>O merge é {@code max}, não substituição: se o jogador matou um mob
+     * enquanto o GET ainda voava, o incremento em memória é mais novo que a
+     * resposta e não pode ser sobrescrito por ela. O mesmo vale para a recarga:
+     * usar a habilidade durante o pré-carregamento grava um instante maior.
+     */
+    private void loadProgressAsync(UUID id) {
+        loader.execute(() -> {
+            Map<String, Integer> loaded = http.loadProgress(id);
+            if (loaded != null) {
+                Map<String, Integer> target =
+                        progress.computeIfAbsent(id, k -> new ConcurrentHashMap<>());
+                loaded.forEach((kind, value) -> target.merge(kind, value, Math::max));
+            }
+
+            Map<String, Long> rows = http.loadCooldowns(id);
+            if (rows == null) {
+                return;
+            }
+            for (Map.Entry<String, Long> e : rows.entrySet()) {
+                cooldowns.merge(id + "|" + e.getKey(), e.getValue(), Math::max);
+            }
+        });
+    }
+
+    private Map<String, Integer> loadProgressLocal(UUID id) {
+        Map<String, Integer> map = new LinkedHashMap<>();
+        if (!configured()) {
+            return map;
+        }
+        try (Connection c = connect();
+                PreparedStatement ps = c.prepareStatement(
+                        "select kind, progress from nds_hearts_progress where uuid = ?")) {
+            ps.setObject(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    map.put(rs.getString(1), rs.getInt(2));
+                }
+            }
+        } catch (SQLException e) {
+            log.log(Level.WARNING, "falha ao ler o progresso de " + id, e);
+        }
+        return map;
+    }
+
+    Set<String> ownedBy(UUID id) {
+        return Set.copyOf(byOwner.getOrDefault(id, Set.of()));
+    }
+
+    UUID ownerOf(String kind) {
+        return owners.get(kind);
+    }
+
+    /** O jogador é dono deste kind? Checagem por posse, não por progresso. */
+    boolean owns(String kind, UUID id) {
+        return id != null && id.equals(owners.get(kind));
+    }
+
+    int progress(UUID id, String kind) {
+        Map<String, Integer> map = progress.get(id);
+        return map == null ? 0 : map.getOrDefault(kind, 0);
+    }
+
+    // ------------------------------------------------------------------ escrita
+
+    /**
+     * Concede o coração se ele estiver livre.
+     *
+     * @return {@code true} se o jogador passou a ser o dono (ou já era);
+     *         {@code false} se o coração pertence a outra pessoa
+     */
+    synchronized boolean grant(String kind, UUID owner) {
+        UUID current = owners.get(kind);
+        if (current != null) {
+            return current.equals(owner);
+        }
+        if (configured() && !ownersLoaded) {
+            // Cache vazio por falha de leitura não é "coração livre". Deixar
+            // gravar aqui transferiria a posse de quem está offline.
+            return false;
+        }
+        index(kind, owner);
+        writeOwnerAsync(kind, owner);
+        return true;
+    }
+
+    /**
+     * Entrega o coração a um jogador, tirando de quem tinha — o `/ndsa dar`.
+     *
+     * <p>Diferente de {@link #grant}, que respeita a posse: aqui é ato de admin,
+     * e a intenção explícita é transferir.
+     */
+    synchronized UUID assign(String kind, UUID owner) {
+        UUID previous = owners.get(kind);
+        if (owner.equals(previous)) {
+            return previous;
+        }
+        if (previous != null) {
+            Set<String> set = byOwner.get(previous);
+            if (set != null) {
+                set.remove(kind);
+            }
+        }
+        index(kind, owner);
+        writeOwnerAsync(kind, owner);
+        return previous;
+    }
+
+    /**
+     * Remove um coração de um jogador, se ele for o dono.
+     *
+     * <p>É o "tirar" da aba de admin do {@code /ndsa}: só apaga a posse de quem
+     * realmente a tem, então um clique repetido não mexe no coração de outro.
+     *
+     * @return {@code true} se o jogador tinha o coração e ele foi removido
+     */
+    synchronized boolean revoke(UUID owner, String kind) {
+        UUID current = owners.get(kind);
+        if (current == null || !current.equals(owner)) {
+            return false;
+        }
+        owners.remove(kind);
+        Set<String> set = byOwner.get(owner);
+        if (set != null) {
+            set.remove(kind);
+        }
+        deleteOwnerAsync(owner, kind);
+        return true;
+    }
+
+    /**
+     * Remove TODOS os corações de um jogador — o botão "Tirar todos" da aba de
+     * admin.
+     *
+     * <p>Não é um caminho de jogo: no jogo, coração só sai por PvP. A exclusão é
+     * de propósito, e por isso mora atrás do {@code /ndsa}.
+     */
+    synchronized void revokeAll(UUID owner) {
+        Set<String> owned = byOwner.remove(owner);
+        if (owned == null || owned.isEmpty()) {
+            return;
+        }
+        for (String kind : owned) {
+            owners.remove(kind);
+        }
+        deleteOwnersAsync(owner);
+    }
+
+    /**
+     * Quando a habilidade fica pronta de novo (epoch ms; 0 = pronta).
+     *
+     * <p>Recarga é do JOGADOR + habilidade, não do coração: doar e receber de
+     * volta não zera a espera. Fica no Postgres para um restart não virar
+     * exploit — a leitura é síncrona porque só acontece no uso (raro).
+     */
+    long cooldownReady(UUID id, String ability) {
+        String key = id + "|" + ability;
+        Long memory = cooldowns.get(key);
+        if (memory != null) {
+            return memory;
+        }
+        if (http != null) {
+            // O join já copiou a tabela do jogador para a memória. Um miss aqui
+            // significa que a linha não existe — ou que o pré-carregamento
+            // falhou porque a API estava fora, e nesse caso a escrita também
+            // falha. Pagar um GET na thread do jogo por causa disso não se paga.
+            return 0;
+        }
+        if (!configured()) {
+            return 0;
+        }
+        try (Connection c = connect();
+                PreparedStatement ps = c.prepareStatement(
+                        "select ready_at from nds_hearts_cooldowns where uuid = ? and ability = ?")) {
+            ps.setObject(1, id);
+            ps.setString(2, ability);
+            try (ResultSet rs = ps.executeQuery()) {
+                long ready = rs.next() ? rs.getLong(1) : 0;
+                cooldowns.put(key, ready);
+                return ready;
+            }
+        } catch (SQLException e) {
+            log.log(Level.WARNING, "falha ao ler a recarga de " + ability + " de " + id, e);
+            return 0;
+        }
+    }
+
+    /** Grava a recarga — memória na hora, banco/API na fila. */
+    void setCooldown(UUID id, String ability, long readyAt) {
+        String key = id + "|" + ability;
+        cooldowns.put(key, readyAt);
+        writeCooldownAsync(id, ability, readyAt);
+    }
+
+    /** Progresso de conquista; devolve o valor novo. */
+    int addProgress(UUID id, String kind, int delta) {
+        Map<String, Integer> map =
+                progress.computeIfAbsent(id, k -> new ConcurrentHashMap<>());
+        int next = map.merge(kind, delta, Integer::sum);
+        writeProgressAsync(id, kind, next);
+        return next;
+    }
+
+    void resetProgress(UUID id, String kind) {
+        Map<String, Integer> map = progress.get(id);
+        if (map != null) {
+            map.remove(kind);
+        }
+        deleteProgressAsync(id, kind);
+    }
+
+    /** Solta o progresso e as recargas da memória (não do banco) de quem saiu. */
+    void forget(UUID id) {
+        progress.remove(id);
+        cooldowns.keySet().removeIf(key -> key.startsWith(id + "|"));
+    }
+
+    /**
+     * Remove a posse e devolve o coração ao pool.
+     *
+     * <p>Usado pela inatividade e pela morte natural, além do self-check.
+     *
+     * @return o dono anterior, ou {@code null} se o coração já estava livre
+     */
+    synchronized UUID release(String kind) {
+        UUID previous = owners.remove(kind);
+        if (previous == null) {
+            return null;
+        }
+        Set<String> set = byOwner.get(previous);
+        if (set != null) {
+            set.remove(kind);
+        }
+        deleteOwnerAsync(previous, kind);
+        return previous;
+    }
+
+    /** Foto da tabela de donos (kind -> dono), para a varredura de inatividade. */
+    Map<String, UUID> allOwners() {
+        return Map.copyOf(owners);
+    }
+
+    void deleteProgress(UUID id) {
+        progress.remove(id);
+        deleteProgressAsync(id);
+    }
+
+    /**
+     * Espera a fila esvaziar. Chamado no {@code onDisable}: sem isto um restart
+     * com uma gravação pendente perderia a última mudança.
+     */
+    void flush() {
+        if (!configured()) {
+            return;
+        }
+        try {
+            writer.submit(() -> {}).get(10, java.util.concurrent.TimeUnit.SECONDS);
+            loader.submit(() -> {}).get(10, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Exception e) {
+            log.log(Level.WARNING, "fila de escrita não esvaziou antes do desligamento", e);
+        }
+    }
+
+    // ------------------------------------------------------------------ escrita
+
+    private void writeOwnerAsync(String kind, UUID owner) {
+        if (http != null) {
+            writer.execute(() -> http.writeOwner(kind, owner));
+        } else if (configured()) {
+            writer.execute(() -> writeOwner(kind, owner));
+        }
+    }
+
+    private void deleteOwnerAsync(UUID owner, String kind) {
+        if (http != null) {
+            writer.execute(() -> http.deleteOwner(owner, kind));
+        } else if (configured()) {
+            writer.execute(() -> run2(
+                    "delete from nds_hearts_owners where kind = ? and owner = ?", kind, owner));
+        }
+    }
+
+    private void deleteOwnersAsync(UUID owner) {
+        if (http != null) {
+            writer.execute(() -> http.deleteOwners(owner));
+        } else if (configured()) {
+            writer.execute(() -> run("delete from nds_hearts_owners where owner = ?", owner));
+        }
+    }
+
+    private void writeProgressAsync(UUID id, String kind, int value) {
+        if (http != null) {
+            writer.execute(() -> http.writeProgress(id, kind, value));
+        } else if (configured()) {
+            writer.execute(() -> writeProgress(id, kind, value));
+        }
+    }
+
+    private void deleteProgressAsync(UUID id, String kind) {
+        if (http != null) {
+            writer.execute(() -> http.deleteProgress(id, kind));
+        } else if (configured()) {
+            writer.execute(() -> deleteProgress(id, kind));
+        }
+    }
+
+    private void deleteProgressAsync(UUID id) {
+        if (http != null) {
+            writer.execute(() -> http.deleteProgress(id));
+        } else if (configured()) {
+            writer.execute(() -> run("delete from nds_hearts_progress where uuid = ?", id));
+        }
+    }
+
+    private void writeCooldownAsync(UUID id, String ability, long readyAt) {
+        if (http != null) {
+            writer.execute(() -> http.writeCooldown(id, ability, readyAt));
+            return;
+        }
+        if (!configured()) {
+            return;
+        }
+        writer.execute(() -> {
+            try (Connection c = connect();
+                    PreparedStatement ps = c.prepareStatement("""
+                            insert into nds_hearts_cooldowns (uuid, ability, ready_at)
+                            values (?, ?, ?)
+                            on conflict (uuid, ability) do update set ready_at = excluded.ready_at
+                            """)) {
+                ps.setObject(1, id);
+                ps.setString(2, ability);
+                ps.setLong(3, readyAt);
+                ps.executeUpdate();
+            } catch (SQLException e) {
+                log.log(Level.WARNING, "falha ao gravar a recarga de " + ability + " de " + id, e);
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ SQL
+
+    private void index(String kind, UUID owner) {
+        UUID previous = owners.put(kind, owner);
+        if (previous != null) {
+            Set<String> old = byOwner.get(previous);
+            if (old != null) {
+                old.remove(kind);
+            }
+        }
+        byOwner.computeIfAbsent(owner, k -> ConcurrentHashMap.newKeySet()).add(kind);
+    }
+
+    private void writeOwner(String kind, UUID owner) {
+        try (Connection c = connect();
+                PreparedStatement ps = c.prepareStatement("""
+                        insert into nds_hearts_owners (kind, owner)
+                        values (?, ?)
+                        on conflict (kind) do update
+                          set owner = excluded.owner, acquired_at = now()
+                        """)) {
+            ps.setString(1, kind);
+            ps.setObject(2, owner);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            log.log(Level.WARNING, "falha ao gravar o dono de " + kind, e);
+        }
+    }
+
+    private void writeProgress(UUID id, String kind, int value) {
+        try (Connection c = connect();
+                PreparedStatement ps = c.prepareStatement("""
+                        insert into nds_hearts_progress (uuid, kind, progress)
+                        values (?, ?, ?)
+                        on conflict (uuid, kind) do update set progress = excluded.progress
+                        """)) {
+            ps.setObject(1, id);
+            ps.setString(2, kind);
+            ps.setInt(3, value);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            log.log(Level.WARNING, "falha ao gravar o progresso de " + id, e);
+        }
+    }
+
+    private void deleteProgress(UUID id, String kind) {
+        try (Connection c = connect();
+                PreparedStatement ps = c.prepareStatement(
+                        "delete from nds_hearts_progress where uuid = ? and kind = ?")) {
+            ps.setObject(1, id);
+            ps.setString(2, kind);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            log.log(Level.WARNING, "falha ao limpar o progresso de " + id, e);
+        }
+    }
+
+    private void run(String sql, Object value) {
+        try (Connection c = connect();
+                PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setObject(1, value);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            log.log(Level.WARNING, "falha ao executar limpeza no NDSHearts", e);
+        }
+    }
+
+    private void run2(String sql, Object first, Object second) {
+        try (Connection c = connect();
+                PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setObject(1, first);
+            ps.setObject(2, second);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            log.log(Level.WARNING, "falha ao executar limpeza no NDSHearts", e);
+        }
+    }
+
+    // ------------------------------------------------------------------ conexão
+
+    private Connection connect() throws SQLException {
+        // `Class.forName` NÃO é redundante com o `libraries:` do plugin.yml: o
+        // Paper carrega a lib no classloader DESTE plugin, e o `DriverManager`
+        // só aceita um driver cuja classe seja carregável pelo classloader de
+        // quem chamou.
+        try {
+            Class.forName("org.postgresql.Driver");
+        } catch (ClassNotFoundException e) {
+            throw new SQLException("driver do Postgres ausente no classloader do plugin", e);
+        }
+        return DriverManager.getConnection(jdbcUrl(url), user, password);
+    }
+
+    /** Aceita `postgres://` (lib/pq) e `jdbc:postgresql://` (JDBC). */
+    static String jdbcUrl(String raw) {
+        if (raw == null || raw.startsWith("jdbc:")) {
+            return raw;
+        }
+        if (raw.startsWith("postgres://") || raw.startsWith("postgresql://")) {
+            String rest = raw.substring(raw.indexOf("://") + 3);
+            int at = rest.indexOf('@');
+            String hostPart = at >= 0 ? rest.substring(at + 1) : rest;
+            return "jdbc:postgresql://" + hostPart;
+        }
+        return raw;
+    }
+
+    /** Separa usuário e senha quando vieram embutidos na URL. */
+    static String[] credentials(String raw) {
+        if (raw == null || !(raw.startsWith("postgres://") || raw.startsWith("postgresql://"))) {
+            return null;
+        }
+        String rest = raw.substring(raw.indexOf("://") + 3);
+        int at = rest.indexOf('@');
+        if (at < 0) {
+            return null;
+        }
+        String userInfo = rest.substring(0, at);
+        int colon = userInfo.indexOf(':');
+        if (colon < 0) {
+            return new String[] {userInfo, ""};
+        }
+        return new String[] {userInfo.substring(0, colon), userInfo.substring(colon + 1)};
+    }
+}

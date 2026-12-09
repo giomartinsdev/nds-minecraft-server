@@ -1,0 +1,497 @@
+package dev.giomartins.minecraft.ndshearts;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.DyeColor;
+import org.bukkit.Material;
+import org.bukkit.Sound;
+import org.bukkit.block.banner.Pattern;
+import org.bukkit.block.banner.PatternType;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BannerMeta;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.SkullMeta;
+
+/**
+ * A coleção — o que o jogador tem, o que cada coração FAZ, e a doação.
+ *
+ * <p>## Padrão dos outros menus
+ *
+ * 54 slots (6 linhas), cabeçalho no 4, conteúdo nas linhas do meio, barra de
+ * controles no 45..53 com vidro, “Voltar” no 45 e “Fechar” no 53 — o mesmo
+ * desenho do baú virtual e da prateleira.
+ *
+ * <p>## Descrever, não só listar
+ *
+ * Cada ícone mostra a passiva e os gatilhos ativos em português, gerados do
+ * mesmo {@link Heart} que o motor usa ({@link HeartText}). O jogador sabe o que
+ * ganhou antes de ganhar — inclusive nos corações que ainda não tem.
+ *
+ * <p>## Doar
+ *
+ * Clique esquerdo num coração SEU abre a lista de jogadores online; escolher um
+ * transfere a posse (o coração continua único: muda de dono). Sem item, sem
+ * comando: é a mesma tela, um passo adiante.
+ */
+final class CollectionGui implements Listener {
+
+    private static final int SIZE = 54;
+    private static final int HEADER = 4;
+    private static final int FIRST = 9;
+    private static final int LAST = 44;
+    private static final int BACK = 45;
+    /** "Como usar": o gatilho do cast, uma vez só, em vez de em 30 lore. */
+    private static final int HOW_TO = 49;
+    private static final int CLOSE = 53;
+
+    /** O marcador da coleção. */
+    static final class Holder implements InventoryHolder {
+        private Inventory inventory;
+
+        void set(Inventory inventory) {
+            this.inventory = inventory;
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return inventory;
+        }
+    }
+
+    /** O marcador da tela “para quem?”. */
+    static final class TransferHolder implements InventoryHolder {
+        private final Heart heart;
+        private final List<UUID> roster = new ArrayList<>();
+        private Inventory inventory;
+
+        TransferHolder(Heart heart) {
+            this.heart = heart;
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return inventory;
+        }
+    }
+
+    private final NdsHeartsPlugin plugin;
+
+    CollectionGui(NdsHeartsPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    void open(Player p) {
+        Holder holder = new Holder();
+        Inventory inv = Bukkit.createInventory(holder, SIZE,
+                Catalog.MM.deserialize("<dark_gray>☀ <light_purple><bold>Corações"));
+        holder.set(inv);
+        fill(inv, p, new ArrayList<>(plugin.catalog.all()));
+        p.openInventory(inv);
+    }
+
+    private void fill(Inventory inv, Player p, List<Heart> catalogue) {
+        inv.setItem(HEADER, header(p));
+        int slot = FIRST;
+        for (Heart h : catalogue) {
+            if (slot > LAST) {
+                break;
+            }
+            inv.setItem(slot++, icon(p, h));
+        }
+        controlRow(inv, "&cVoltar", "&cFechar");
+        inv.setItem(HOW_TO, howTo());
+    }
+
+    /**
+     * O cartão "Como usar": o gatilho do cast dito UMA vez.
+     *
+     * <p>Antes a linha "F (PC) / 3 agachadas (celular)" se repetia na lore de
+     * todo coração. É o mesmo número para os 30 — repetir só gastava espaço.
+     * Aqui é o único lugar que explica o botão, e explica também a ordem
+     * (primeiro cast pronto, não uma escolha).
+     */
+    private static ItemStack howTo() {
+        ItemStack item = new ItemStack(Material.ENCHANTED_BOOK);
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(Catalog.MM.deserialize("<!italic><light_purple>Como usar"));
+        meta.lore(List.of(
+                Catalog.MM.deserialize("<!italic><dark_aqua>PC: <aqua>tecla F <dark_gray>(trocar de mão)"),
+                Catalog.MM.deserialize("<!italic><dark_aqua>Celular: <aqua>3 agachadas <dark_gray>seguidas"),
+                Component.empty(),
+                Catalog.MM.deserialize(
+                        "<!italic><gray>Dispara o primeiro coração <aqua>pronto<gray>."),
+                Catalog.MM.deserialize(
+                        "<!italic><gray>O nome aparece na barra de ação."),
+                Component.empty(),
+                Catalog.MM.deserialize(
+                        "<!italic><dark_gray>O celular não tem a tecla F: o Bedrock"),
+                Catalog.MM.deserialize(
+                        "<!italic><dark_gray>estável não tem botão de trocar de mão.")));
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    /**
+     * A barra de controles: vidro entre os cantos, “Voltar” no 45 e “Fechar” no
+     * 53. Mesmo desenho do baú virtual; nada aqui vira item (o clique é cancelado).
+     */
+    private void controlRow(Inventory inv, String back, String close) {
+        ItemStack glass = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
+        ItemMeta meta = glass.getItemMeta();
+        meta.displayName(Component.text(" "));
+        glass.setItemMeta(meta);
+        for (int slot = BACK + 1; slot < CLOSE; slot++) {
+            inv.setItem(slot, glass);
+        }
+        inv.setItem(BACK, banner(back, List.of(
+                new Pattern(DyeColor.WHITE, PatternType.RHOMBUS),
+                new Pattern(DyeColor.BLACK, PatternType.HALF_VERTICAL_RIGHT),
+                new Pattern(DyeColor.BLACK, PatternType.BORDER))));
+        inv.setItem(CLOSE, banner(close, List.of(
+                new Pattern(DyeColor.RED, PatternType.CROSS),
+                new Pattern(DyeColor.BLACK, PatternType.BORDER))));
+    }
+
+    private static ItemStack banner(String name, List<Pattern> patterns) {
+        ItemStack item = new ItemStack(Material.BLACK_BANNER);
+        BannerMeta meta = (BannerMeta) item.getItemMeta();
+        meta.displayName(Catalog.MM.deserialize("<!italic>" + name));
+        for (Pattern pattern : patterns) {
+            meta.addPattern(pattern);
+        }
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private ItemStack header(Player p) {
+        int owned = plugin.ownedCount(p.getUniqueId());
+        List<String> active = plugin.activeKinds(p.getUniqueId());
+        int sealed = owned - active.size();
+        int bonus = 0;
+        for (String kind : active) {
+            Heart h = plugin.catalog.get(kind);
+            if (h != null) {
+                bonus += h.hearts() * 2;
+            }
+        }
+        List<Component> lore = new ArrayList<>();
+        lore.add(Component.text(owned + " corações no seu peito", NamedTextColor.GRAY));
+        lore.add(Component.text("+ " + bonus + " HP de vida máxima", NamedTextColor.RED));
+        int cap = plugin.rules == null ? 0 : plugin.rules.maxHearts;
+        if (cap > 0) {
+            lore.add(Component.text("Ativos: " + active.size() + " de " + cap + " no máximo",
+                    NamedTextColor.GRAY));
+        }
+        if (sealed > 0) {
+            lore.add(Component.text("Selados: " + sealed
+                    + " (não contam vida nem efeitos)", NamedTextColor.GOLD));
+            lore.add(Component.text("Reduza a coleção até "
+                    + sealDay(plugin.sealUntil(p.getUniqueId())) + ".", NamedTextColor.GOLD));
+            lore.add(Component.empty());
+            lore.add(Component.text("Clique num selado para ativá-lo;", NamedTextColor.YELLOW));
+            lore.add(Component.text("o prazo do selo NÃO reinicia.", NamedTextColor.YELLOW));
+        }
+        lore.add(Component.empty());
+        lore.add(Component.text("Clique num coração ativo para dá-lo", NamedTextColor.YELLOW));
+        lore.add(Component.text("a outro jogador.", NamedTextColor.YELLOW));
+        lore.add(Component.empty());
+        lore.add(Component.text("Matar jogador não rouba coração.", NamedTextColor.DARK_GRAY));
+        lore.add(Component.text("Venda o vale na loja ou doe pela coleção.", NamedTextColor.DARK_GRAY));
+
+        ItemStack item = new ItemStack(Material.HEART_OF_THE_SEA);
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(Catalog.MM.deserialize("<!italic><light_purple><bold>Sua coleção"));
+        meta.lore(lore);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private ItemStack icon(Player p, Heart h) {
+        UUID owner = plugin.store.ownerOf(h.kind());
+        boolean mine = p.getUniqueId().equals(owner);
+
+        if (!mine) {
+            ItemStack locked = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
+            ItemMeta meta = locked.getItemMeta();
+            meta.displayName(Catalog.MM.deserialize("<!italic><dark_gray>" + h.name()));
+            List<Component> lore = new ArrayList<>();
+            lore.add(Component.text("Você não tem este coração.", NamedTextColor.DARK_GRAY));
+            lore.add(Component.text("+ " + (h.hearts() * 2) + " HP quando tiver",
+                    NamedTextColor.RED));
+            for (String line : h.lore()) {
+                lore.add(Catalog.MM.deserialize("<!italic>" + line));
+            }
+            lore.add(Component.empty());
+            lore.addAll(HeartText.passives(h));
+            lore.addAll(HeartText.cast(h));
+            lore.addAll(HeartText.actives(h));
+            lore.add(Component.empty());
+            if (owner == null) {
+                lore.addAll(acquireLines(p, h));
+            } else {
+                lore.add(Component.text("Em posse de " + ownerName(owner), NamedTextColor.RED));
+                lore.add(Component.text("Só se toma matando o dono.", NamedTextColor.DARK_GRAY));
+            }
+            meta.lore(lore);
+            locked.setItemMeta(meta);
+            return locked;
+        }
+
+        boolean active = plugin.activeKinds(p.getUniqueId()).contains(h.kind());
+        ItemStack item = new ItemStack(h.icon());
+        ItemMeta meta = item.getItemMeta();
+        List<Component> lore = new ArrayList<>();
+        if (active) {
+            meta.displayName(Catalog.MM.deserialize("<!italic>" + h.name()));
+            lore.add(Component.text("Ativo — + " + (h.hearts() * 2) + " HP",
+                    NamedTextColor.GREEN));
+        } else {
+            meta.displayName(Catalog.MM.deserialize("<!italic><gold>" + h.name()));
+            lore.add(Component.text("Selado — não conta +HP", NamedTextColor.GOLD));
+            lore.add(Component.text("nem passivas nem habilidades.", NamedTextColor.GOLD));
+            lore.add(Component.text("Prazo: até "
+                    + sealDay(plugin.sealUntil(p.getUniqueId())) + ".", NamedTextColor.GOLD));
+        }
+        for (String line : h.lore()) {
+            lore.add(Catalog.MM.deserialize("<!italic>" + line));
+        }
+        lore.add(Component.empty());
+        lore.addAll(HeartText.passives(h));
+        lore.addAll(HeartText.cast(h));
+        lore.addAll(HeartText.actives(h));
+        lore.add(Component.empty());
+        if (active) {
+            lore.add(Component.text("Clique esquerdo: dar a outro jogador.",
+                    NamedTextColor.YELLOW));
+        } else {
+            lore.add(Component.text("Clique: ativar no lugar do ativo", NamedTextColor.YELLOW));
+            lore.add(Component.text("de menor bônus (o prazo não reinicia).",
+                    NamedTextColor.YELLOW));
+        }
+        meta.lore(lore);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    /** Dia (sem hora) do vencimento do selo — nunca um cronômetro. */
+    private static String sealDay(long until) {
+        if (until <= 0) {
+            return "—";
+        }
+        return java.time.Instant.ofEpochMilli(until)
+                .atZone(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM"));
+    }
+
+    private List<Component> acquireLines(Player p, Heart h) {
+        List<Component> lines = new ArrayList<>();
+        Heart.Acquire a = h.acquire();
+        if (Heart.Acquire.USE_ITEM.equals(a.type())) {
+            lines.add(Component.text("Use: " + pretty(a.item() == null ? "?" : a.item().name()),
+                    NamedTextColor.YELLOW));
+        } else if (Heart.Acquire.CRAFT.equals(a.type())) {
+            // A grade NÃO entra aqui: ela está no livro de receitas da bancada
+            // (o `discover` do Recipes a entrega pronta). Desenhar "HHH/G G..."
+            // em 30 lore era ruído, e o livro já mostra com ícone.
+            lines.add(Component.text("Craftável — veja o livro da bancada.",
+                    NamedTextColor.AQUA));
+            UUID owner = plugin.store.ownerOf(h.kind());
+            if (owner != null) {
+                lines.add(Component.text(owner.equals(p.getUniqueId())
+                        ? "Você já tem."
+                        : "Já pertence a outro jogador.", NamedTextColor.RED));
+            }
+        } else {
+            int progress = plugin.store.progress(p.getUniqueId(), h.kind());
+            String mob = pretty(a.entity());
+            lines.add(Component.text("Mate " + a.count() + "x " + mob,
+                    NamedTextColor.YELLOW));
+            if (progress > 0) {
+                lines.add(Component.text("Progresso: " + progress + "/" + a.count(),
+                        NamedTextColor.GRAY));
+            }
+        }
+        return lines;
+    }
+
+    // ------------------------------------------------------------------ doação
+
+    /** “Para quem?” — a lista de jogadores online, sem o próprio doador. */
+    private void openTransfer(Player from, Heart h) {
+        TransferHolder holder = new TransferHolder(h);
+        Inventory inv = Bukkit.createInventory(holder, SIZE,
+                Catalog.MM.deserialize("<dark_gray>☀ <light_purple><bold>Dar <gray>› <white>"
+                        + h.name()));
+        holder.inventory = inv;
+
+        List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
+        online.sort(Comparator.comparing(Player::getName, String.CASE_INSENSITIVE_ORDER));
+        int slot = FIRST;
+        for (Player target : online) {
+            if (target.getUniqueId().equals(from.getUniqueId())) {
+                continue;
+            }
+            if (slot > LAST) {
+                break;
+            }
+            holder.roster.add(target.getUniqueId());
+            inv.setItem(slot++, entry(from, target, h));
+        }
+
+        ItemStack header = new ItemStack(h.icon());
+        ItemMeta meta = header.getItemMeta();
+        meta.displayName(Catalog.MM.deserialize("<!italic>" + h.name()));
+        meta.lore(List.of(
+                Component.text("Escolha quem recebe este coração.", NamedTextColor.GRAY),
+                Component.text("Ele deixa de ser seu na hora.", NamedTextColor.GRAY),
+                Component.empty(),
+                Component.text("Voltar cancela.", NamedTextColor.DARK_GRAY)));
+        header.setItemMeta(meta);
+        inv.setItem(HEADER, header);
+
+        controlRow(inv, "&cVoltar", "&cFechar");
+        from.openInventory(inv);
+    }
+
+    private ItemStack entry(Player from, Player target, Heart h) {
+        ItemStack item = new ItemStack(Material.PLAYER_HEAD);
+        SkullMeta meta = (SkullMeta) item.getItemMeta();
+        meta.setPlayerProfile(Bukkit.createProfile(target.getUniqueId(), target.getName()));
+        meta.displayName(Catalog.MM.deserialize("<!italic><white>" + target.getName()));
+        meta.lore(List.of(
+                Catalog.MM.deserialize("<gray>Dar <reset>" + h.name()),
+                Component.empty(),
+                Component.text("Clique para entregar.", NamedTextColor.YELLOW)));
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    // ------------------------------------------------------------------ eventos
+
+    @EventHandler
+    public void onClick(InventoryClickEvent e) {
+        InventoryHolder holder = e.getInventory().getHolder();
+        if (holder instanceof TransferHolder transfer) {
+            e.setCancelled(true);
+            if (e.getWhoClicked() instanceof Player from) {
+                transferClick(from, transfer, e.getRawSlot());
+            }
+            return;
+        }
+        if (!(holder instanceof Holder)) {
+            return;
+        }
+        e.setCancelled(true);
+        if (!(e.getWhoClicked() instanceof Player p)) {
+            return;
+        }
+        int slot = e.getRawSlot();
+        if (slot == CLOSE) {
+            p.closeInventory();
+            return;
+        }
+        if (slot == BACK) {
+            p.closeInventory();
+            // "Voltar" é o menu do NascerDoSol: a coleção é uma tela dele.
+            Bukkit.getScheduler().runTask(plugin, () -> p.performCommand("nds"));
+            return;
+        }
+        if (slot < FIRST || slot > LAST) {
+            return;
+        }
+        List<Heart> catalogue = new ArrayList<>(plugin.catalog.all());
+        int index = slot - FIRST;
+        if (index >= catalogue.size()) {
+            return;
+        }
+        Heart h = catalogue.get(index);
+        if (!p.getUniqueId().equals(plugin.store.ownerOf(h.kind()))) {
+            // Não é seu: o clique só tira o "clique morto".
+            p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 1.2f);
+            return;
+        }
+        p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.7f, 1.4f);
+        if (!plugin.activeKinds(p.getUniqueId()).contains(h.kind())) {
+            // Selado: o clique troca com o ativo de menor bônus. O prazo do selo
+            // é do jogador e não reinicia — por isso a troca não vira um botão
+            // de "adiar para sempre".
+            List<String> messages = plugin.heartsApply(p, "ativar " + h.kind());
+            for (String line : messages) {
+                p.sendMessage(Catalog.MM.deserialize(line));
+            }
+            Bukkit.getScheduler().runTask(plugin, () -> open(p));
+            return;
+        }
+        // Um tick: abrir inventário dentro do clique faz o cliente ver
+        // "fechou, abriu" no mesmo instante e o próximo clique cair no lugar
+        // errado (o mesmo motivo do MenuListener do NascerDoSol).
+        Bukkit.getScheduler().runTask(plugin, () -> openTransfer(p, h));
+    }
+
+    private void transferClick(Player from, TransferHolder transfer, int slot) {
+        if (slot == CLOSE) {
+            from.closeInventory();
+            return;
+        }
+        if (slot == BACK) {
+            Bukkit.getScheduler().runTask(plugin, () -> open(from));
+            return;
+        }
+        if (slot < FIRST || slot > LAST) {
+            return;
+        }
+        int index = slot - FIRST;
+        if (index >= transfer.roster.size()) {
+            return;
+        }
+        Player target = Bukkit.getPlayer(transfer.roster.get(index));
+        if (target == null) {
+            from.sendMessage(Catalog.MM.deserialize("<red>O jogador saiu do servidor."));
+            Bukkit.getScheduler().runTask(plugin, () -> openTransfer(from, transfer.heart));
+            return;
+        }
+        if (!plugin.transfer(from, target, transfer.heart)) {
+            from.sendMessage(Catalog.MM.deserialize(
+                    "<red>Você não tem mais este coração."));
+            Bukkit.getScheduler().runTask(plugin, () -> open(from));
+            return;
+        }
+        from.playSound(from.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.2f);
+        Bukkit.getScheduler().runTask(plugin, () -> open(from));
+    }
+
+    @EventHandler
+    public void onDrag(InventoryDragEvent e) {
+        if (e.getInventory().getHolder() instanceof Holder
+                || e.getInventory().getHolder() instanceof TransferHolder) {
+            e.setCancelled(true);
+        }
+    }
+
+    // ------------------------------------------------------------------ utilidades
+
+    private static String pretty(String raw) {
+        if (raw == null) {
+            return "?";
+        }
+        String s = raw.toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+        return s.isEmpty() ? "?" : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
+    private static String ownerName(UUID id) {
+        String name = Bukkit.getOfflinePlayer(id).getName();
+        return name == null ? id.toString().substring(0, 8) : name;
+    }
+}

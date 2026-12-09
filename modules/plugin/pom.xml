@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Plugin do servidor de Minecraft (Paper 26.3).
+
+  ## Por que Maven e não Gradle
+
+  O repo não tem outro app Java; o que importa é que o build seja um comando
+  só, sem wrapper binário versionado no git. `mvn package` gera o jar em
+  `target/`, que é o único artefato a copiar para `plugins/`.
+
+  ## Por que `paper-api` é `provided`
+
+  O servidor já carrega a API do Paper e o Gson. Empacotar os dois no jar
+  criaria duas cópias da mesma classe na JVM — o clássico `NoSuchMethodError`
+  no primeiro plugin que depende de outra versão. `provided` mantém o jar
+  pequeno (só o nosso código) e usa a API do servidor que está rodando.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>dev.giomartins.minecraft</groupId>
+  <artifactId>nascerdosol</artifactId>
+  <version>1.0.0</version>
+  <packaging>jar</packaging>
+  <name>NascerDoSol</name>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <maven.compiler.release>25</maven.compiler.release>
+    <paper.version>26.3.build.248-stable</paper.version>
+    <!--
+      A API do Simple Voice Chat não está no Maven Central; o repositório do
+      próprio autor é o único que a publica. A versão que roda no servidor é a
+      2.6.25; a API 2.6.x é compatível e é `provided`, então o jar não é
+      empacotado — se o plugin de voz não estiver instalado, o menu de voz
+      apenas não aparece (nunca derruba o plugin inteiro).
+    -->
+    <voicechat.version>2.6.27</voicechat.version>
+  </properties>
+
+  <repositories>
+    <repository>
+      <id>papermc</id>
+      <url>https://repo.papermc.io/repository/maven-public/</url>
+    </repository>
+    <repository>
+      <id>henkelmax</id>
+      <url>https://maven.maxhenkel.de/repository/public/</url>
+    </repository>
+    <!-- Cumulus é a engine de formulários do Bedrock que o Floodgate já traz
+         no jar. É `provided`: o jar do plugin não empacota uma segunda cópia,
+         e o servidor sem Floodgate nunca carrega as classes (ver
+         PortalSurfaces). -->
+    <repository>
+      <id>opencollab</id>
+      <url>https://repo.opencollab.dev/main/</url>
+    </repository>
+  </repositories>
+
+  <dependencies>
+    <dependency>
+      <groupId>io.papermc.paper</groupId>
+      <artifactId>paper-api</artifactId>
+      <version>${paper.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>de.maxhenkel.voicechat</groupId>
+      <artifactId>voicechat-api</artifactId>
+      <version>${voicechat.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.geysermc.cumulus</groupId>
+      <artifactId>cumulus</artifactId>
+      <version>1.1.2</version>
+      <scope>provided</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <finalName>NascerDoSol</finalName>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+      </resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.14.0</version>
+      </plugin>
+    </plugins>
+  </build>
+</project>

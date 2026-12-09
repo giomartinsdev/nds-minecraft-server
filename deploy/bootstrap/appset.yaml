@@ -1,0 +1,98 @@
+# appset.yaml — o ApplicationSet do stack Minecraft do NDS.
+#
+# É o único manifesto que se aplica à mão, uma vez por cluster. Depois disso
+# nada mais é `kubectl apply`: o ArgoCD reconcilia tudo a partir deste
+# repositório.
+#
+# ## Por que ele mora no repositório da aplicação
+#
+# O stack saiu do `gio-random-projects` (monorepo de tudo) para cá, junto do
+# código que ele descreve: um deploy é um commit só, e o CI que builda a imagem
+# é o mesmo que grava o digest do manifesto.
+#
+# ## Como o caminho vira namespace e nome
+#
+# O gerador varre `deploy/apps/<namespace>/<serviço>`. `{{ index .path.segments
+# 2 }}` é o namespace e `{{ .path.basename }}` é o nome da Application.
+#
+# O nome é o do DIRETÓRIO, e a Application precisa continuar se chamando
+# exatamente como antes da migração (`minecraft-api`, `minecraft-api-dev`,
+# `minecraft-nds-dev`, `minecraft-backup-whatsapp`). Renomear uma Application
+# faz o ArgoCD apagar (finalizer de cascata + prune) tudo o que ela gerenciava —
+# inclusive PVC. É por isso que `deploy/apps/` reproduz os mesmos basenames do
+# repositório antigo, e é por isso que o cutover foi feito com as Applications
+# existentes adotando este repo em vez de serem recriadas.
+#
+# ## As três Applications que NÃO são geradas aqui
+#
+# `minecraft-api`, `minecraft-api-dev` e `minecraft-nds-dev` já existiam no
+# cluster e são donas de recursos com PVC. Recriá-las pelo ApplicationSet
+# significaria deletar para criar, e deletar Application apaga recursos. Elas
+# são declaradas à mão em `deploy/bootstrap/applications/` — mesma Application,
+# mesmo UID, `spec.source` trocado no lugar — e por isso aparecem como
+# `exclude: true` abaixo. Sem o `exclude`, o gerador tentaria criar um objeto
+# com o mesmo nome e brigaria com o arquivo que é dono dele.
+#
+# ## Nenhum segredo vive no git
+#
+# O ArgoCD clona via HTTPS com as credenciais de repo dele (Secret
+# `repo-github-giomartinsdev` no namespace `argocd`). A credencial do registry
+# entra por `imagePullSecret` criado manualmente em cada namespace.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  goTemplate: true
+  # `missingkey=error` faz o sync falhar alto se o template referenciar um
+  # campo inexistente, em vez de renderizar um nome vazio e criar um
+  # Application órfão.
+  goTemplateOptions:
+    - missingkey=error
+  generators:
+    - git:
+        repoURL: https://github.com/giomartinsdev/nds-minecraft-server.git
+        # `main` de propósito: o GitOps segue o mesmo branch que o CI de
+        # produção publica. Dev é um Application separado, com
+        # `targetRevision: dev` no próprio manifesto (ver `applications/`).
+        revision: main
+        directories:
+          # Dois níveis: `<namespace>/<serviço>`. O diretório do namespace
+          # (`deploy/apps/<ns>/`) não casa com o glob.
+          - path: deploy/apps/*/*
+          # Ver o cabeçalho: declaradas à mão porque já existem no cluster.
+          - path: deploy/apps/applications/minecraft-api
+            exclude: true
+          - path: deploy/apps/applications-dev/minecraft-api-dev
+            exclude: true
+          - path: deploy/apps/applications-dev/minecraft-nds-dev
+            exclude: true
+  template:
+    metadata:
+      name: '{{ .path.basename }}'
+      labels:
+        giomartins.dev/managed-by: argocd
+        giomartins.dev/layer: workloads
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/giomartinsdev/nds-minecraft-server.git
+        targetRevision: main
+        path: '{{ .path.path }}'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{ index .path.segments 2 }}'
+      syncPolicy:
+        automated:
+          # `prune` apaga do cluster o que foi removido do git — é o que torna
+          # o git a fonte da verdade.
+          #
+          # CONSEQUÊNCIA A RESPEITAR: remover um diretório de serviço apaga o
+          # PVC junto. Neste repositório os PVCs são o mundo do servidor de
+          # jogo e o banco; nenhum diretório sai daqui sem `Retain` no PV.
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true

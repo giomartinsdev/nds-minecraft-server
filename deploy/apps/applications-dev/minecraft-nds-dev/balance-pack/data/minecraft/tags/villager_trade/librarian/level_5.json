@@ -1,0 +1,13 @@
+{
+  "replace": true,
+  "values": [
+    "minecraft:librarian/5/emerald_yellow_candle",
+    "minecraft:librarian/5/emerald_red_candle",
+    "minecraft:librarian/5/nds_book_protection_2",
+    "minecraft:librarian/5/nds_book_efficiency_2",
+    "minecraft:librarian/5/nds_book_sharpness_2",
+    "minecraft:librarian/5/nds_book_unbreaking_2",
+    "minecraft:librarian/5/nds_book_power_2",
+    "minecraft:librarian/5/nds_book_piercing_2"
+  ]
+}

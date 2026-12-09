@@ -1,0 +1,12 @@
+{
+  "gives": {
+    "id": "minecraft:chainmail_boots"
+  },
+  "max_uses": 4,
+  "reputation_discount": 0.2,
+  "wants": {
+    "id": "minecraft:emerald",
+    "count": 12
+  },
+  "xp": 5
+}

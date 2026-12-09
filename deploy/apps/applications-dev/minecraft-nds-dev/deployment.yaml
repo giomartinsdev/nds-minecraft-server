@@ -1,0 +1,1294 @@
+# minecraft-nds-dev — CLONE DO BACKUP DE PRODUÇÃO, com o NDSHearts em teste.
+#
+# ## O que mudou, e por quê
+#
+# Antes este pod era um sandbox de mundo gerado do zero. Agora ele restaura o
+# backup REAL do servidor de produção (`~/Downloads/4d4830e4-….tar.gz`, Paper
+# 26.3, 23 plugins, o mundo de 4,7 GB) para que o NDSHearts seja testado com
+# dados que existem: TAB, SIR, Geyser, SkinsRestorer, UltimateStacker, as
+# placas de Bedrock, os mundos carregados. Um mundo vazio só prova que o plugin
+# não explode no vazio.
+#
+# O isolamento que protege produção NÃO é o mundo — é o `/nds`:
+#
+#   minecraft-nds-dev  →  minecraft-api-dev (namespace applications-dev, banco de dev)
+#
+# Ver `configmap-nascerdosol.yaml` deste diretório. Testar corações aqui não
+# grava um byte no banco dos jogadores.
+#
+# ## Este é o único servidor de jogo
+#
+# O antigo `minecraft-live` foi removido em 2026-11-30: ele estava com
+# `replicas: 0` desde 12/nov e o PVC dele (`minecraft-data`, 1.0G) foi guardado
+# em `~/minecraft-live-final-20261130.tar.gz` no host antes da remoção. Não há
+# mais `minecraft-live` no cluster: este pod é o servidor de teste e o único
+# consumidor das portas abaixo.
+#
+# ## Porta 25566
+#
+# A 25565 era do `minecraft-live`. Com ele fora, esta poderia usar a 25565, mas
+# a 25566 é a porta que os jogadores de Bedrock e o pack do SCore já conhecem —
+# mudar seria trocar a URL do pack (`http://mc.giomartins.dev:<server-port>`)
+# sem necessidade.
+#
+# ## Por que Geyser/Floodgate/Voz ganham `hostPort` aqui
+#
+# O backup tem jogadores de Bedrock (6 UUIDs `00000000-…` na whitelist original)
+# e voz. Sem as portas 26600/TCP+UDP e 26395/UDP, esses plugins sobem e não
+# recebem ninguém — falha que não aparece em log nenhum, só no cliente do
+# jogador.
+#
+# Com o `minecraft-live` removido, estas são as únicas `hostPort` de Minecraft no
+# host. O `<svc>-restore` de `minecraft-restore.sh` sobe um pod temporário com o
+# deploy em `replicas: 0`, então não há disputa durante um restore.
+#
+# ## As portas do backup não são as de fora
+#
+# O provedor antigo atribuía as portas no `server.properties` e nos configs dos
+# plugins: jogo `10073`, Geyser `10074`, voz `10076`. Os `containerPort` abaixo
+# são essas, com uma exceção: o Geyser do PVC está em `bedrock.port: 26600`
+# (transporte nethernet exige TCP e UDP na mesma porta), então o containerPort
+# dele também é 26600. Os `hostPort` são as portas que os jogadores conhecem
+# (25566, 26600, 26395). Mexer no `server-port` de dentro é o env `SERVER_PORT`;
+# nos plugins é o config deles, que fica intacto.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: minecraft-test-data
+  labels:
+    app.kubernetes.io/name: minecraft-nds-dev
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path
+  resources:
+    requests:
+      # 8Gi é o valor do PVC que já existe — e não dá para mudar: a StorageClass
+      # `local-path` está com `allowVolumeExpansion: false`, então o ArgoCD
+      # ficaria em OutOfSync para sempre tentando crescer um volume que não
+      # cresce. Como `local-path` não aplica quota (é um bind do diretório no
+      # nó), este número é rótulo: o restore escreve até o disco do nó encher.
+      #
+      # O que importa é que 8Gi cobre o restore COM FOLGA: o script apaga o
+      # conteúdo antigo antes de extrair, e extrai para `/data/.restore-tmp`
+      # antes de mover (rename no mesmo filesystem, não uma segunda cópia).
+      storage: 8Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minecraft-nds-dev
+  labels:
+    app.kubernetes.io/name: minecraft-nds-dev
+spec:
+  # `0` até o restore rodar; `1` depois dele conferido. Foi assim: o restore de
+  # produção rodou em 2026-11-30 (~4 min, 6,3 GB comprimidos → 14 GB no PVC) e
+  # este número virou 1 no commit seguinte.
+  #
+  # O `0` não é cerimônia: o itzg gera um mundo novo quando encontra
+  # `/data/world` ausente, e um mundo gerado por cima do restaurado é perda de
+  # dado silenciosa.
+  #
+  # Voltou a 0 em 2026-12-01: o PVC `minecraft-test-data` foi apagado pelo
+  # prune do ArgoCD na migração do app para o branch `dev` e renasceu vazio. O
+  # mundo foi restaurado do `~/minecraft-live-final-20261130.tar.gz` (805M, 30
+  # jars) e este número voltou a 1 depois dele.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: minecraft-nds-dev
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: minecraft-nds-dev
+    spec:
+      imagePullSecrets:
+        - name: registry-credentials
+      # O entrypoint do itzg roda como root para poder `chown` o volume e depois
+      # desce para uid 1000. `runAsUser` aqui quebraria o chown num PVC novo.
+      terminationGracePeriodSeconds: 120
+
+      initContainers:
+        # O jar do NDSHearts, de uma imagem própria (`apps/ndshearts/Dockerfile`).
+        # Mesmo desenho do `NascerDoSol` e do `NDSProfessions`: o repositório é
+        # privado, então asset de release devolveria 404; o digest da imagem é
+        # conferido pelo kubelet antes de o jar existir no volume.
+        - name: ndshearts
+          # Placeholder de 64 zeros: `bump-digest.sh` reconhece a linha pela forma
+          # `@sha256:` e o primeiro build do workflow o troca pelo digest real.
+          # Tag móvel não entra, senão o ArgoCD não vê build novo.
+          image: registry.giomartins.dev:5000/ndshearts@sha256:44fe2037d68fcfb0f4bcf88991d33b4ddbb626bd1f6d3acf8450aa82e5d1ab1f
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              # O Paper só varre jars na RAIZ de `plugins/`. Um jar dentro de
+              # `plugins/NDSHearts/` não é carregado (o log diz `Initialized 0
+              # plugins`) e o botão Corações do /nds some sem erro.
+              jar=/data/plugins/NDSHearts.jar
+              cfg=/data/plugins/NDSHearts/config.yml
+              mkdir -p /data/plugins/NDSHearts
+              # `.tmp` + `mv`: um jar pela metade se o disco encher faria o Paper
+              # carregar um zip truncado no boot seguinte.
+              cp -L /NDSHearts.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+              # O catálogo vem da imagem e é reescrito TODO boot. O plugin só
+              # grava o default quando o arquivo não existe, então um config
+              # antigo preso no PVC sobreviveria a qualquer atualização — e o
+              # novo schema (`acquire`) nunca chegaria ao jogo.
+              #
+              # `-f` porque a PRIMEIRA imagem que roda este manifesto pode ser a
+              # anterior (sem `/config.yml`): o ArgoCD aplica o manifesto antes
+              # de o workflow publicar o digest novo. Sem o teste, o initContainer
+              # falharia e o servidor não subiria nessa janela.
+              if [ -f /config.yml ]; then
+                cp -L /config.yml "$cfg.tmp"
+                mv "$cfg.tmp" "$cfg"
+              fi
+              # O backup restaurado traz um NascerDoSol.jar PRÓPRIO (o de
+              # produção). Os dois escutariam o mesmo evento e o `/nds` abriria
+              # duas vezes. O initContainer `nascerdosol` abaixo reescreve o jar
+              # com o da imagem de dev; aqui só garantimos que não sobra um `.old`
+              # carregável.
+              rm -f /data/plugins/NascerDoSol.jar.old 2>/dev/null || true
+              # uid 1000 é o usuário `minecraft` do container do jogo. Tolerante:
+              # um chown negado não pode ser o motivo de o servidor não subir.
+              chown 1000:1000 "$jar" 2>/dev/null || true
+              if [ -f "$cfg" ]; then chown 1000:1000 "$cfg" 2>/dev/null || true; fi
+              chown -R 1000:1000 /data/plugins/NDSHearts 2>/dev/null || true
+              chmod 640 "$jar"
+              if [ -f "$cfg" ]; then chmod 640 "$cfg"; fi
+              echo "NDSHearts pronto: $(wc -c < "$jar") bytes, config $(wc -c < "$cfg" 2>/dev/null || echo 0) bytes"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+
+        # ## NascerDoSol — o menu, e a porta para a coleção de corações
+        #
+        # O NDSHearts acima é o MECANISMO; este jar é a interface: o botão
+        # "Corações" do menu `/nds` abre a GUI da coleção, e o `/ndsa coracoes`
+        # entrega corações. Nenhum dos dois tem comando próprio — é o desenho
+        # combinado entre os dois jars (`HeartsBridge`, por reflection).
+        #
+        # O backup restaurado traz o jar de PRODUÇÃO e um `config.yml` apontando
+        # para a API de produção. Este initContainer SUBSTITUI os dois: o jar
+        # pelo da imagem (o build que fala com o NDSHearts de dev) e o config pelo
+        # ConfigMap abaixo, com a API de DEV. É este passo que impede o teste de
+        # escrever no banco dos jogadores.
+        - name: nascerdosol
+          image: registry.giomartins.dev:5000/nascerdosol@sha256:71e1cee4d813af83e97c0bf29946c449319e4dcdd8b5a4d2db5cd345736d5e1b
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              jar=/data/plugins/NascerDoSol.jar
+              dir=/data/plugins/NascerDoSol
+              mkdir -p "$dir"
+              cp -L /NascerDoSol.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+              # O `config.yml` de produção (restaurado do backup) é SOBRESCRITO
+              # com a URL de dev. Sem esta linha, o `/nds` do sandbox abriria a
+              # loja e a coleção no Postgres dos jogadores reais.
+              sed -e "s|__API_KEY__|$API_KEY|" \
+                  -e "s|__CRAUDE_KEY__|${CRAUDE_API_KEY:-}|" \
+                  /config-template/config.yml > "$dir/config.yml.tmp"
+              mv "$dir/config.yml.tmp" "$dir/config.yml"
+              # O backup guarda o config antigo ao lado (`.yml.bak`/`.old`)?
+              # Nenhum deles é lido pelo plugin, mas quem olhar o volume precisa
+              # saber qual vale.
+              rm -f "$dir"/config.yml.old "$dir"/config.yml.bak 2>/dev/null || true
+              chown 1000:1000 "$jar" "$dir/config.yml" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar" "$dir/config.yml"
+              echo "NascerDoSol pronto: $(wc -c < "$jar") bytes, api de DEV no config"
+
+              # ## Um servidor de voz só: PlasmoVoice sai do volume
+              #
+              # O volume veio do backup do provedor antigo, e trouxe o PlasmoVoice
+              # carregado AO LADO do Simple Voice Chat. Dois servidores de voz
+              # falando o mesmo protocolo na mesma porta é como um cliente termina
+              # em "o mod não é reconhecido": não há resposta errada, há duas
+              # respostas e nenhuma autoridade.
+              #
+              # Nada no menu usa o PlasmoVoice — o NascerDoSol lê o Simple Voice
+              # Chat e o DVC é a ponte. Removê-lo é a diferença entre um caminho
+              # de voz e dois incompatíveis.
+              #
+              # `|| true` em tudo: o servidor é o produto. Um arquivo de outro dono
+              # não pode ser o motivo de o jogo não subir.
+              for stale in \
+                /data/plugins/PlasmoVoice*.jar \
+                /data/plugins/pv-addon-groups*.jar; do
+                if [ -e "$stale" ]; then
+                  rm -f "$stale" 2>/dev/null || true
+                  echo "removido (voz duplicada): $(basename "$stale")"
+                fi
+              done
+              rm -rf /data/plugins/PlasmoVoice /data/plugins/pv-addon-groups 2>/dev/null || true
+
+              # ## DVC — a ponte do Discord (voicechat-discord 3.2.2)
+              #
+              # O menu Voice Mobile devolve `/dvc start`, `/dvc stop` e
+              # `/dvc group leave`. Sem este plugin esses comandos NÃO EXISTEM, e
+              # a tela cai no ramo "a ponte do Discord não está instalada".
+              #
+              # O jar vem DENTRO desta mesma imagem (o Dockerfile do NascerDoSol
+              # o baixa com o sha256 conferido): o digest da imagem já é a
+              # garantia do artefato, e um download aqui seria uma segunda fonte
+              # de verdade.
+              #
+              # `if -f` e não `set -e`: perder o menu de voz é ruim, perder o
+              # servidor é pior. Uma imagem antiga, sem o jar, sobe o jogo igual e
+              # só a tela de voz fica indisponível.
+              mkdir -p /data/plugins/voicechat-discord
+              if [ -f /voicechat-discord.jar ]; then
+                cp -L /voicechat-discord.jar /data/plugins/voicechat-discord.jar.tmp
+                mv /data/plugins/voicechat-discord.jar.tmp /data/plugins/voicechat-discord.jar
+
+                # O config do DVC é reescrito TODO boot: token e canal vêm do
+                # Secret `Minecraft` de dev, então rotacionar é editar o Secret e
+                # reiniciar — nada de arquivo com segredo no volume. Marcador
+                # vazio é o estado normal antes de haver token: o DVC avisa no log
+                # e continua de pé.
+                sed -e "s|__DVC_BOT_TOKEN__|${DVC_BOT_TOKEN:-}|" \
+                    -e "s|__DVC_VOICE_CHANNEL__|${DVC_VOICE_CHANNEL:-0}|" \
+                    /dvc-config-template/config.yml > /data/plugins/voicechat-discord/config.yml
+
+                chown 1000:1000 /data/plugins/voicechat-discord.jar 2>/dev/null || true
+                chown -R 1000:1000 /data/plugins/voicechat-discord 2>/dev/null || true
+                chmod 640 /data/plugins/voicechat-discord.jar /data/plugins/voicechat-discord/config.yml
+                echo "dvc pronto: $(wc -c < /data/plugins/voicechat-discord.jar) bytes"
+              else
+                # Imagem antiga, sem o DVC dentro: o jogo sobe igual e a tela
+                # volta a dizer que a ponte não está instalada. Nunca falha.
+                echo "AVISO: DVC ausente na imagem; a ponte do Discord fica indisponível"
+              fi
+          env:
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: minecraft-api-dev
+                  key: API_KEY
+                  optional: true
+            # Token do bot e canal de voz do Discord. `optional: true`: o Secret
+            # nasce com os dois vazios e o servidor sobe do mesmo jeito. Quando
+            # os valores chegarem, é só preencher e reiniciar o pod.
+            #
+            # O Secret `minecraft` de `applications-dev` é o mesmo que o
+            # `minecraft-live` usava. Hoje ele só tem `MC_API_KEY` e
+            # `RCON_PASSWORD`: as duas chaves abaixo ficam vazias (é o estado
+            # normal antes de haver bot) e só a voz do Discord degrada.
+            - name: DVC_BOT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: minecraft
+                  key: DVC_BOT_TOKEN
+                  optional: true
+            - name: DVC_VOICE_CHANNEL
+              valueFrom:
+                secretKeyRef:
+                  name: minecraft
+                  key: DVC_VOICE_CHANNEL
+                  optional: true
+            # Chave do 9router para o `/craude` do servidor de TESTE.
+            # `optional: true`: sem ela o comando responde "sem saldo/chave" e o
+            # servidor sobe do mesmo jeito. A chave de dev é a mesma do prod,
+            # mas o custo é cobrado da carteira de dev.
+            - name: CRAUDE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: minecraft
+                  key: CRAUDE_API_KEY
+                  optional: true
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: minecraft-nds-dev-nascerdosol-config
+              mountPath: /config-template
+              readOnly: true
+            - name: minecraft-nds-dev-dvc-config
+              mountPath: /dvc-config-template
+              readOnly: true
+
+        # ## Profissões — o `NDSProfessions.jar`
+        #
+        # O jar vem de uma imagem própria (`apps/minecraft-professions/Dockerfile`)
+        # e entra por initContainer, não por download: o repositório é privado, e
+        # o kubelet confere o digest antes de o jar existir no volume.
+        #
+        # ## Por que isto faltava, e o que custava
+        #
+        # Este initContainer existia só no `minecraft-live`. O `minecraft-test`
+        # herdava o `NDSProfessions.jar` do backup restaurado — de 17/nov, SEM as
+        # 6 profissões novas (`coureiro`, `joalheiro`, `mercador`, `domador`,
+        # `navegante`, `escriba`) nem as 4 subs. O catálogo novo estava na API e
+        # no banco de dev, mas o plugin que lê `profession.sub.*` era o antigo, e
+        # as prateleiras novas nunca apareciam no jogo. Com o `minecraft-live`
+        # removido, este é o único lugar que precisa do jar.
+        #
+        # ## O que ele faz além de copiar
+        #
+        # Desativa o `AdventureProfessions*.jar` que vem no backup: os dois
+        # escutam os mesmos eventos e dariam XP dobrado.
+        - name: professions
+          image: registry.giomartins.dev:5000/ndsprofessions@sha256:3d8d20324ff304e0dff9739d9c0e9e1381bcfc843c15bad72004e03ac6988e4c
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              # O Paper só varre jars na RAIZ de `plugins/`: um jar dentro de
+              # `plugins/NDSProfessions/` não é carregado. A pasta é o
+              # `getDataFolder()` do plugin (onde ele põe o `professions.db`),
+              # então os dois caminhos são contrato, não escolha.
+              jar=/data/plugins/NDSProfessions.jar
+              dir=/data/plugins/NDSProfessions
+              mkdir -p "$dir"
+
+              # `.tmp` + `mv`: um jar pela metade se o disco encher no meio do
+              # `cp` faria o Paper carregar um zip truncado no próximo boot.
+              cp -L /NDSProfessions.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+
+              # uid 1000 é o usuário `minecraft` do container do jogo. Tolerante:
+              # um `chown` negado não pode ser o motivo de o servidor não subir.
+              chown 1000:1000 "$jar" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar"
+
+              echo "profissões pronto: $(wc -c < "$jar") bytes (digest da imagem)"
+
+              # O plugin ANTIGO dá XP dobrado se ficar carregado ao lado deste
+              # (os dois escutam os mesmos eventos). Desativar é RENOMEAR: o
+              # Paper ignora arquivo que não termina em `.jar`, e o original
+              # fica no volume — voltar atrás é um `mv`, não um restore.
+              #
+              # O banco dele (`AdventureProfessions/adventureprofessions.db`)
+              # FICA: é a fonte do `/prof importar`, e apagá-lo perderia níveis.
+              for stale in /data/plugins/AdventureProfessions*.jar; do
+                if [ -e "$stale" ]; then
+                  mv "$stale" "$stale.disabled" 2>/dev/null || true
+                  echo "desativado (daria XP dobrado): $(basename "$stale")"
+                fi
+              done
+          volumeMounts:
+            - name: data
+              mountPath: /data
+
+        # ## Resource pack do ExecutableItems — OPCIONAL
+        #
+        # Com `texturesPackRequired: true` o cliente que não aplica o pack é
+        # kickado e reconecta em loop: o log mostra
+        # `REQUEST URI : /score/ExecutableItems_Pack` a cada ~28s, o jogador
+        # fica em "Joining world" para sempre e nunca aparece `joined the game`.
+        #
+        # O PVC guarda o `config.yml` (o plugin só grava o default quando o
+        # arquivo não existe), então um config antigo sobreviveria a qualquer
+        # update. Este initContainer normaliza a cada boot. É um `sed`
+        # idempotente: se já estiver `false`, nada muda.
+        #
+        # `-f`: no PRIMEIRO boot o config ainda não existe — o plugin cria
+        # depois. Sem o teste, o servidor não subiria.
+        - name: pack-config
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              f=/data/plugins/ExecutableItems/config.yml
+              if [ -f "$f" ]; then
+                sed -i 's/^texturesPackRequired: true/texturesPackRequired: false/' "$f"
+                echo "pack opcional: $f -> $(grep -E '^texturesPackRequired:' "$f" || echo 'sem a chave')"
+              fi
+
+              # ## TickFlow: o "trash despawn" apaga TODO drop de terra/pedra
+              #
+              # O plugin escuta `ItemSpawnEvent` e, para 7 materiais de mineração
+              # (cobblestone, dirt, netherrack, gravel, andesite, diorite,
+              # granite), chama `item.setTicksLived(5100)`. O 5100 pressupõe o
+              # `item-despawn-rate: 6000` do Spigot (6000-5100 = 900 ticks = 45s).
+              # Este servidor usa `item-despawn-rate: 1200` (60s), então Age 5100
+              # já nasce acima do limite: o drop aparece e some no tick seguinte
+              # — quebrar grass block (dropa dirt) parecia "não dropar".
+              #
+              # O Paper já despawna essa mesma lista em 30s via
+              # `alt-item-despawn-rate` (paper-world-defaults), então a feature
+              # do TickFlow é redundante. Desligar restaura os drops; os itens
+              # de lixo continuam sumindo em 30s pelo Paper.
+              tf=/data/plugins/TickFlow/config.yml
+              if [ -f "$tf" ]; then
+                sed -i '/^  fast-trash-despawn:/,/^  [a-z-]*:/ s/^    enabled: true/    enabled: false/' "$tf"
+                echo "TickFlow fast-trash-despawn: $(grep -A1 '^  fast-trash-despawn:' "$tf" | tail -1 | tr -d ' ')"
+              fi
+
+              # ## Nether e End fechados (2026-12-04)
+              #
+              # O servidor abre só o overworld por enquanto; as duas dimensões
+              # serão liberadas depois. Paper tem um toggle próprio para o
+              # Nether (`misc.enable-nether`, em `config/paper-global.yml`) e o
+              # Bukkit para o End (`settings.allow-end`, em `bukkit.yml`). Os
+              # dois arquivos vêm do backup e NÃO estão no ConfigMap `/config`,
+              # então o `sed` daqui sobrevive à cópia do entrypoint.
+              #
+              # Idempotente: se já estiver `false`, nada muda. Para reabrir,
+              # trocar `false` por `true` aqui (ou um `sed` manual + restart).
+              pg=/data/config/paper-global.yml
+              if [ -f "$pg" ]; then
+                sed -i 's/^  enable-nether: true$/  enable-nether: false/' "$pg"
+                echo "nether: $(grep '^  enable-nether:' "$pg" | tr -d ' ')"
+              fi
+              bk=/data/bukkit.yml
+              if [ -f "$bk" ]; then
+                sed -i 's/^  allow-end: true$/  allow-end: false/' "$bk"
+                echo "end: $(grep '^  allow-end:' "$bk" | tr -d ' ')"
+              fi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+
+        # ## Skin de site do menu v2 (resource pack)
+        #
+        # O "site" dentro do baú é um glyph de fonte do tamanho da área de 54
+        # slots, colocado no título do inventário (`Renderer.title`). O pack não
+        # é enviado por fora: o CraftEngine já hospeda UM pack e mescla os
+        # pacotes de `plugins/CraftEngine/resources/<nome>/`. Este initContainer
+        # copia o pacote versionado para lá antes de o servidor subir, então o
+        # glyph entra no pack que o jogador já baixa.
+        #
+        # `rm -rf` antes do `cp`: apagar um asset do git tem que apagar do pack;
+        # sem isso o PVC guardaria a versão antiga para sempre. A pasta é
+        # recriada do zero a cada boot a partir do ConfigMap (fonte: `gui-pack/`
+        # e `kustomization.yaml`).
+        - name: gui-pack
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              dir=/data/plugins/CraftEngine/resources/nds-gui
+              rm -rf "$dir"
+              mkdir -p "$dir/resourcepack"
+              # A árvore é a de um pack do CraftEngine: `pack.yml` na raiz e os
+              # assets em `resourcepack/assets/` (NÃO direto na raiz do pacote).
+              # `-L` porque o ConfigMap é montado com symlinks (`..data`); copiar
+              # o symlink deixaria o pack vazio para o gerador.
+              cp -L /gui-pack/pack.yml "$dir/pack.yml"
+              cp -RL /gui-pack/assets "$dir/resourcepack/"
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              echo "gui pack pronto: $(find "$dir" -type f | wc -l) arquivos em $dir"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: gui-pack
+              mountPath: /gui-pack
+              readOnly: true
+
+        # Instala o pack Bedrock dos ícones do menu em `Geyser-Spigot/packs/`.
+        #
+        # O cliente Java baixa o pack do CraftEngine, que é formato Java — e o
+        # Geyser NÃO converte um para o outro. No celular, então, todo
+        # `item_model` some e o botão cai na textura vanilla do material; onde
+        # esse material não tem textura em Bedrock (`heart_of_the_sea`,
+        # `bell`), o cliente desenha o cubo roxo e preto.
+        #
+        # O pack é gerado por `bedrock-ui-pack/build_bedrock_ui_pack.py` a
+        # partir dos MESMOS PNGs do `gui-pack/`, então a arte é uma só.
+        #
+        # O `cp` é idempotente e o `chown` é best-effort: um pack de Bedrock
+        # instalado à mão (o de móveis, por exemplo) tem outro nome e não é
+        # tocado. `rm -f` antes para o zip não virar `.mcpack.1` em todo boot.
+        - name: bedrock-ui-pack
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              # Dois destinos: o pack é o que o cliente baixa; o mapping é o
+              # que ensina o Geyser a trocar o item Java pelo item Bedrock.
+              # Sem o mapping, o botão do formulário funciona (vai por path de
+              # textura), mas a mochila — item real — continua um baú comum.
+              packdir=/data/plugins/Geyser-Spigot/packs
+              mapdir=/data/plugins/Geyser-Spigot/custom_mappings
+              mkdir -p "$packdir" "$mapdir"
+              rm -f "$packdir/nds-ui.mcpack" "$mapdir/nds-ui.json"
+              cp -f /bedrock-ui-pack/nds-ui.mcpack "$packdir/nds-ui.mcpack"
+              cp -f /bedrock-ui-pack/nds-ui.json "$mapdir/nds-ui.json"
+              chown 1000:1000 "$packdir/nds-ui.mcpack" "$mapdir/nds-ui.json" 2>/dev/null || true
+              echo "bedrock ui pack pronto: $(wc -c < "$packdir/nds-ui.mcpack") bytes em $packdir"
+              echo "mapping do Geyser pronto: $(wc -c < "$mapdir/nds-ui.json") bytes em $mapdir"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: bedrock-ui-pack
+              mountPath: /bedrock-ui-pack
+              readOnly: true
+
+        # ## Preparo único do volume: mundo zerado + lixo de plugin
+        #
+        # Roda ANTES do servidor em todo boot, mas o trabalho pesado tem
+        # marcador: `rm -rf /data/world` só acontece uma vez. O marcador fica no
+        # PVC (`/data/.world-reset-2026-12-02`), então um restart não zera de
+        # novo — e recriar o PVC do zero exige apagar o marcador junto.
+        #
+        # ## Por que zerar o mundo
+        #
+        # O servidor vai virar produção no EnxadaHost: o backup traz plugins,
+        # configs e o terreno de 4,7 GB do servidor antigo, mas o mapa novo
+        # começa limpo. O que NÃO pode ir junto são os DATAPACKS de geração
+        # (Terralith, Incendium, Nullscape, Structory, Dungeons & Taverns,
+        # TerraTonic): eles moram em `world/datapacks`, que é exatamente o que
+        # `rm -rf world` apagaria. Por isso o `cp` para `/data` (fora do mundo)
+        # antes, e a volta para `world/datapacks` depois. Sem isso o mundo novo
+        # nasce vanilla e o servidor perde a identidade dele.
+        #
+        # Inventários, XP, avanços e ender chests vão embora junto com
+        # `world/players/` — é o que "limpar o mundo" significa. As contas
+        # (`whitelist.json`, `ops.json`, `usercache.json`) e os dados de plugin
+        # (`plugins/*`) ficam.
+        #
+        # ## Por que o lixo de plugin entra aqui
+        #
+        # `voicechat-bukkit-2.6.25.jar` veio no backup e o addon instala o
+        # 2.6.27: dois jars com o mesmo `plugin.yml` fazem o Paper reclamar
+        # `Ambiguous plugin name 'voicechat'` e escolher um por conta própria.
+        # As pastas órfãs (`LagFixer`, `RoseGarden`, `MagmaCore`, `MyPet`,
+        # `SongodaCore`) são restos de plugins que já não têm jar no backup —
+        # `SongodaCore/dependencies` sozinho são 8,5 MB de biblioteca que
+        # ninguém carrega. Remover é idempotente: `rm -f`/`rm -rf` não reclamam
+        # de ausência, e o `|| true` interno evita que uma permissão estranha
+        # no volume impeça o servidor de subir.
+        - name: dataprep
+          # A MESMA imagem do servidor (digest já no nó): o initContainer só
+          # precisa de `sh`, `rm`, `cp`, `mkdir` e `touch`, e um `busybox:1.36`
+          # novo seria mais um pull de Docker Hub no caminho crítico do boot.
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+
+              rm -f /data/plugins/voicechat-bukkit-2.6.25.jar 2>/dev/null || true
+              for d in LagFixer RoseGarden MagmaCore MyPet SongodaCore; do
+                if [ -d "/data/plugins/$d" ]; then
+                  rm -rf "/data/plugins/$d" 2>/dev/null || true
+                  echo "pasta órfã removida: $d"
+                fi
+              done
+
+              # ## ExecutableItems: o pacote de exemplo "Free_*" fica em quarentena
+              #
+              # O backup trouxe o pack gratuito do ExecutableItems. Nenhum
+              # plugin daqui distribui esses ids (medido: nenhum yml fora do
+              # próprio ExecutableItems os referencia), então eles só existem
+              # por `/ei give` de admin — mas um deles entregue por engano
+              # quebra a economia:
+              #
+              #   Free_Money          → `eco give 5000`
+              #   Free_Fly            → FLY ON por 10 min
+              #   Free_Custom_Crate   → diamantes/esmeraldas de graça
+              #   Free_Lotery         → 5 diamantes por clique
+              #   Free_Bucket5        → 1 balde vira 5 águas (dupe)
+              #   Fanstasy_Pack/Config→ armas com levitação V (PvP)
+              #   Pvp/*               → stun e force-drop em outro jogador
+              #
+              # O `No_Config` do Fanstasy_Pack fica: é só skin (STICK +
+              # itemModel), sem ativador nem atributo. A quarentena é um `mv`
+              # idempotente: o diretório de destino sobrevive a restarts, e o
+              # `if -d` evita erro no segundo boot.
+              ei=/data/plugins/ExecutableItems
+              q="$ei/items-quarantine-2026-12-03"
+              if [ -d "$ei/items" ]; then
+                mkdir -p "$q"
+                for d in Crates Fun Misc Potions Projectiles Tools Pvp Fanstasy_Pack/Config; do
+                  if [ -d "$ei/items/$d" ]; then
+                    mkdir -p "$q/$(dirname "$d")"
+                    mv "$ei/items/$d" "$q/$d"
+                    echo "ExecutableItems em quarentena: $d"
+                  fi
+                done
+              fi
+
+              # A receita `test_crate` do ExecutableCrafting era do MyFurniture
+              # (6 tábuas → um nether star com item_model de móvel). Sem o
+              # MyFurniture o modelo não existe, mas o nether star continua
+              # craftável — um item de beacon de graça. O mundo novo não
+              # carrega a receita antiga; mover o arquivo impede que ela volte
+              # num restore do PVC.
+              ec=/data/plugins/ExecutableCrafting
+              if [ -f "$ec/recipes/test_crate.yml" ]; then
+                mkdir -p "$ec/recipes-disabled-2026-12-03"
+                mv "$ec/recipes/test_crate.yml" "$ec/recipes-disabled-2026-12-03/test_crate.yml"
+                echo "receita desativada: test_crate (nether star)"
+              fi
+
+              # ## O datapack de balanceamento, em TODO boot
+              #
+              # A fonte é o ConfigMap `minecraft-nds-dev-balance-pack` (um zip
+              # gerado por `balance-pack/build.py`, montado em `/balance-pack`).
+              # O stash `/data/.datapacks` é a fonte do próximo reset; o mundo
+              # atual também recebe o zip, senão um restart DEPOIS do reset
+              # deixaria o pack só no stash e o servidor rodaria sem ele.
+              mkdir -p /data/.datapacks
+              cp -f /balance-pack/nds_balance.zip /data/.datapacks/nds_balance.zip
+              chown 1000:1000 /data/.datapacks/nds_balance.zip 2>/dev/null || true
+
+              # Regras de mundo (borda do overworld). Mesmo motivo do balance:
+              # stash para o próximo reset e cópia no mundo atual para um
+              # restart comum.
+              cp -f /world-pack/nds_world.zip /data/.datapacks/nds_world.zip
+              chown 1000:1000 /data/.datapacks/nds_world.zip 2>/dev/null || true
+
+              # Marcador do reset VIGENTE: o nome leva a data para o próximo
+              # reset ser um commit explícito, nunca um restart. Mundo que já
+              # rodou este marcador não é apagado de novo.
+              #
+              # 2026-12-04: terceiro reset do dia. O primeiro (2026-12-03)
+              # validou o balanceamento; o segundo (-1) trocou a seed
+              # 20261203 -> 6915017188620095228; este (-2) troca de novo
+              # para 3510971015912252450. Os backups anteriores, inclusive o
+              # clone de produção, ficam intactos.
+              marker=/data/.world-reset-2026-12-04-2
+              if [ -f "$marker" ]; then
+                mkdir -p /data/world/datapacks
+                cp -f /balance-pack/nds_balance.zip /data/world/datapacks/nds_balance.zip
+                chown 1000:1000 /data/world/datapacks/nds_balance.zip 2>/dev/null || true
+                cp -f /world-pack/nds_world.zip /data/world/datapacks/nds_world.zip
+                chown 1000:1000 /data/world/datapacks/nds_world.zip 2>/dev/null || true
+                echo "mundo já zerado ($marker); datapacks de balanceamento e mundo sincronizados"
+                exit 0
+              fi
+
+              # Backup do mundo que vai ser apagado. Roda só na primeira vez
+              # (o marcador ainda não existe). O nome leva a data do reset e
+              # NÃO sobrescreve o backup de um reset anterior; se o arquivo já
+              # existe (tentativa que caiu no meio), preserva.
+              if [ -d /data/world ]; then
+                mkdir -p /data/backups
+                backup=/data/backups/world-before-seed-2026-12-04-2.tar.gz
+                if [ ! -f "$backup" ]; then
+                  echo "backup do mundo atual em $backup"
+                  tar czf "$backup" -C /data world
+                fi
+                ls -lh "$backup"
+              fi
+
+              # O backup tem Datapacks em world/datapacks e as três dimensões em
+              # world/dimensions — tudo debaixo de /data/world. O stash em
+              # /data/.datapacks é o que sobrevive a um reset: o PVC onde este
+              # mundo nasceu veio do restore SEM os packs (o tar os tem, o
+              # `world/` do PVC não), então confiar só em world/datapacks
+              # devolveria zero. Na primeira execução o stash nasce do mundo;
+              # nas seguintes ele é a fonte.
+              stash=/data/.datapacks
+              if [ ! -d "$stash" ] && [ -d /data/world/datapacks ]; then
+                cp -a /data/world/datapacks "$stash"
+              fi
+              if [ ! -d "$stash" ]; then
+                echo "ERRO: sem datapacks (nem $stash nem world/datapacks)" >&2
+                exit 1
+              fi
+              echo "datapacks no stash: $(ls -1 "$stash" | wc -l)"
+
+              # O itzg só sincroniza `SEED` -> `level-seed` quando o container
+              # principal sobe, isto é, DEPOIS deste initContainer. Grava aqui
+              # também para o mundo nascer com a seed do commit, e não com a
+              # que ainda está no server.properties do boot anterior.
+              if [ -n "${SEED:-}" ] && [ -f /data/server.properties ]; then
+                sed -i "s/^level-seed=.*/level-seed=$SEED/" /data/server.properties
+                echo "seed do mundo novo: $(grep '^level-seed=' /data/server.properties)"
+              fi
+
+              rm -rf /data/world /data/world_nether /data/world_the_end
+              mkdir -p /data/world/datapacks
+              cp -a "$stash"/. /data/world/datapacks/
+
+              # O initContainer roda como ROOT e o servidor como uid 1000. Sem
+              # este chown o Paper morre no primeiro `world/session.lock` com
+              # AccessDeniedException e o pod entra em CrashLoopBackOff — o
+              # diretório `world/` é criado pelo `mkdir` acima, dono root.
+              chown -R 1000:1000 /data/world
+
+              touch "$marker"
+              echo "mundo zerado; $(ls -1 /data/world/datapacks | wc -l) datapacks devolvidos"
+          env:
+            # Mesma seed do container `minecraft`; o `dataprep` precisa dela
+            # para gravar `level-seed` antes da geração (ver o `sed` acima).
+            - name: SEED
+              value: "3510971015912252450"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: balance-pack
+              mountPath: /balance-pack
+              readOnly: true
+            - name: world-pack
+              mountPath: /world-pack
+              readOnly: true
+
+        # ## Trims: elytra, escudos, espadas e lanças
+        #
+        # Os quatro packs (elytra-trims, tiered-shields, sword-armor-trims,
+        # spear-armor-trims) são ~12 MB de modelos e texturas. Não cabem num
+        # ConfigMap (teto de 1 MiB) e não valem ~2.900 arquivos no git, então o
+        # `merge.py` baixa as versões FIXAS (URL imutável do CDN do Modrinth),
+        # guarda em `/data/.trim-cache` e monta:
+        #
+        #   world/datapacks/nds_trims.zip                    -> receitas + tag
+        #   plugins/CraftEngine/resources/nds-trims-mc       -> assets/minecraft
+        #   plugins/CraftEngine/resources/nds-trims-kspack   -> assets/kspack
+        #
+        # Dois packs do CraftEngine porque `pack.yml` declara UM `namespace`;
+        # separar garante que `assets/minecraft` (elytra) e `assets/kspack`
+        # (escudos/espadas/lanças) entram cada um no seu.
+        #
+        # Roda DEPOIS do `dataprep` porque escreve em `world/datapacks`, que um
+        # reset apaga. Sem rede ele NÃO derruba o boot: mantém o pack anterior.
+        - name: trim-packs
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              if ! command -v python3 >/dev/null 2>&1; then
+                echo "AVISO: python3 ausente na imagem; trims pulados"
+                exit 0
+              fi
+              python3 /trim-packs/merge.py
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: trim-packs
+              mountPath: /trim-packs
+              readOnly: true
+
+      containers:
+        - name: minecraft
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          stdin: true
+          tty: true
+          ports:
+            - name: game
+              # 25566 DENTRO e FORA. Antes era 25565 dentro / 25566 fora, e isso
+              # quebrava o self-host do resource pack do SCore: ele monta a URL
+              # como `http://<ip>:<server-port>`, então anunciava
+              # `http://mc.giomartins.dev:25565/score/ExecutableItems_Pack`
+              # enquanto o único caminho de entrada é a 25566. O cliente tomava
+              # timeout e caía no pack padrão.
+              containerPort: 25566
+              hostPort: 25566
+            # Geyser (nethernet/raknet): TCP para sinalização, UDP para o jogo,
+            # na MESMA porta. O config do PVC diz `bedrock.port: 26600`; o
+            # containerPort TEM que ser esse, senão o hostPort 26600 é
+            # encaminhado para uma porta onde ninguém escuta (era 10074, herdado
+            # do backup, e o Bedrock de fora ficava sem resposta). Os jogadores
+            # continuam entrando em 26600.
+            - name: geyser-tcp
+              containerPort: 26600
+              hostPort: 26600
+              protocol: TCP
+            - name: geyser-udp
+              containerPort: 26600
+              hostPort: 26600
+              protocol: UDP
+            # Simple Voice Chat: `port=10076` no `voicechat-server.properties` do
+            # backup, publicado na 26395 (a mesma dos jogadores).
+            - name: voicechat
+              containerPort: 10076
+              hostPort: 26395
+              protocol: UDP
+          env:
+            - name: EULA
+              value: "TRUE"
+            - name: TYPE
+              value: PAPER
+            # 248 e não o 244 do backup: o plugin foi compilado contra
+            # `paper-api 26.3.build.248-stable`. Builds do mesmo `26.3`
+            # compartilham formato de mundo — o mundo do backup abre no 248.
+            - name: VERSION
+              value: "26.3"
+            - name: PAPER_BUILD
+              value: "248"
+            # `server-port` dentro do container. Igual ao `hostPort` de propósito:
+            # o SCore monta a URL do pack com este valor (ver nota na porta).
+            - name: SERVER_PORT
+              value: "25566"
+            # ## Seed do mundo novo
+            #
+            # O itzg escreve `level-seed` no `server.properties` a partir desta
+            # variável ANTES de o Paper gerar o mundo. O `dataprep` apaga
+            # `/data/world` no primeiro boot com o marcador
+            # `.world-reset-2026-12-04-2`, então este é o seed que o mundo novo
+            # usa. Foi sorteado UMA vez e fica fixo aqui: reproduzir o teste é
+            # apagar o marcador (ou o PVC) e subir de novo — o boot nunca
+            # sorteia outro.
+            #
+            # Este mundo é de VALIDAÇÃO do balanceamento antes de migrar para
+            # produção. Trocar aqui NÃO muda um mundo já gerado; só o próximo
+            # reset.
+            - name: SEED
+              value: "3510971015912252450"
+            # 4G de heap, como o live (que tinha este mesmo mundo): 1600 regiões.
+            # Com 2G o clone entra em GC longo no primeiro chunk load e o teste
+            # mede o plugin, não o servidor.
+            - name: MEMORY
+              value: 4G
+            - name: INIT_MEMORY
+              value: 2G
+            # Flags do Aikar (G1 + regiões de 32 MB + GC de pausa curta). O live
+            # rodava sem elas; com 4G de heap e um mundo de Terralith, o custo é
+            # pausa de GC em chunk load, não throughput. É ligar e medir, não
+            # reescrever o `java` à mão.
+            - name: USE_AIKAR_FLAGS
+              value: "true"
+            - name: ONLINE_MODE
+              value: "false"
+            - name: ENFORCE_SECURE_PROFILE
+              value: "false"
+            # O backup tem `white-list=false` e whitelist vazia — é servidor de
+            # amigos. Manter aberto é o mesmo comportamento do servidor de
+            # origem; fechar é uma decisão de operação, não efeito de restore.
+            - name: VIEW_DISTANCE
+              value: "10"
+            # 5 e não 8: `simulation-distance` é o raio em que o servidor roda
+            # redstone, crescimento de planta e IA de mob. `view-distance`
+            # continua 10, então o jogador VÊ longe — só não paga tick pelo que
+            # está a 6+ chunks. Custo real: mob do outro lado da vista fica
+            # congelado e redstone longe não processa; para servidor de amigos
+            # é troca boa.
+            - name: SIMULATION_DISTANCE
+              value: "5"
+            - name: MODE
+              value: survival
+            - name: DIFFICULTY
+              value: hard
+            - name: MAX_PLAYERS
+              value: "100"
+            - name: MOTD
+              value: "§aMinecraft §7§l26.3§r §7- servidor dos amigos"
+            - name: TZ
+              value: America/Sao_Paulo
+            - name: ENABLE_QUERY
+              value: "false"
+            # Pausa nativa desligada: pausado o processo não responde ping e o
+            # server-list mostra "offline" com tudo certo.
+            - name: PAUSE_WHEN_EMPTY_SECONDS
+              value: "0"
+            # ## A coleção, no Postgres de dev
+            #
+            # `optional: true` porque o Secret nasce num script de bootstrap
+            # (`k8s/bootstrap/minecraft-dev-secret.sh`). Sem ele o plugin sobe,
+            # avisa no console que a coleção não persiste, e o servidor funciona.
+            #
+            # O formato é o do `lib/pq` (`postgres://user:senha@host/db`); o
+            # driver JDBC é convertido em `Store#jdbcUrl`.
+            - name: NDS_HEARTS_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: minecraft-api-dev
+                  key: DATABASE_URL
+                  optional: true
+            # ## Os plugins pedidos depois do restore
+            #
+            # O PVC é um clone do backup: 19 jars que vieram do `tar.gz`. Estes
+            # cinco não estão lá, então entram por download. A LISTA fica no
+            # ConfigMap `minecraft-nds-dev-addons` (`/templates-addons/addons.txt`)
+            # e `@arquivo` é o formato que o helper aceita para ler de um
+            # arquivo — não existe `MODRINTH_PROJECTS_FILE`.
+            #
+            # **Isto só INSTALA.** `MODRINTH_PROJECTS` não remove jar que não
+            # está na lista (remover exige `REMOVE_OLD_MODS=true`, e o
+            # `start-utils` desliga esse flag quando vê `MODRINTH_PROJECTS` de
+            # qualquer jeito — ele "interfere"). Confirmado lendo o
+            # `scripts/start-setupModpack` do itzg: o caminho de remoção é
+            # `handleRemoveOldMods`, condicionado a `REMOVE_OLD_MODS`, e nada
+            # mais. Sem a flag, os 19 jars do backup ficam.
+            #
+            # `MODRINTH_LOADER` e `MODRINTH_DOWNLOAD_DEPENDENCIES` ficam de fora:
+            # o primeiro só é obrigatório em `TYPE=CUSTOM` (aqui é PAPER, o
+            # helper deriva) e o segundo já tem default `none` no script. O
+            # TickFlow declara `fabric-api` como dependência obrigatória — um
+            # MOD —, e sem o default `none` o helper tentaria baixar mod num
+            # servidor de plugin.
+            - name: MODRINTH_PROJECTS
+              value: "@/templates-addons/addons.txt"
+            # `sync` do itzg pula arquivo cuja cópia em `/data` seja MAIS NOVA
+            # que a origem (default `true`). Aqui a origem é ConfigMap montado
+            # a cada boot, então na prática ele sobrescreve — mas o modo de
+            # falha se não sobrescrever é silencioso (config antiga no jogo e
+            # nada no log). `false` remove a dúvida: o git é a fonte de verdade
+            # deste arquivo, o que está em `/data` é derivado.
+            - name: SYNC_SKIP_NEWER_IN_DESTINATION
+              value: "false"
+          # ## Por que o pack é regerado no boot
+          #
+          # O initContainer `gui-pack` reescreve `resources/nds-gui` a cada boot,
+          # mas o CraftEngine NÃO regenera o zip que os clientes baixam: ele só
+          # faz isso quando alguém roda `/ce reload all`. O resultado medido em
+          # 2026-12-02 foi o pior possível — o pack no disco tinha os 35 ícones
+          # novos, o zip hospedado era de horas antes e todo item com
+          # `item_model` aparecia como quadrado roxo/preto (os corações inteiros,
+          # Placar, Profissões, Loja).
+          #
+          # O hook espera o servidor responder (`mc-health`, o mesmo comando da
+          # probe) e então recarrega. Tudo com teto de tempo e `exit 0`: um hook
+          # que falha mata o container, e o servidor não pode deixar de subir
+          # porque o pack não regenerou.
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                  - /bin/sh
+                  - -c
+                  - |
+                    i=0
+                    while [ "$i" -lt 60 ]; do
+                      mc-health >/dev/null 2>&1 && break
+                      i=$((i + 1))
+                      sleep 5
+                    done
+                    pw=$(sed -n 's/^rcon.password=//p' /data/server.properties 2>/dev/null)
+                    if [ -n "$pw" ]; then
+                      rcon-cli --host 127.0.0.1 --port 25575 --password "$pw" \
+                        "ce reload all" >/dev/null 2>&1 || true
+                    fi
+                    exit 0
+          readinessProbe:
+            exec:
+              command: ["mc-health"]
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            failureThreshold: 40
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["mc-health"]
+            initialDelaySeconds: 300
+            periodSeconds: 30
+            failureThreshold: 10
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 500m
+              memory: 2Gi
+            limits:
+              # 4G de heap + metaspace. Mesmo teto do antigo `minecraft-live`.
+              memory: 6Gi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            # O ConfigMap dos addons: só o `addons.txt`. Monta em
+            # `/templates-addons` (mesmo caminho do `minecraft-live`) para o
+            # `@arquivo` resolver.
+            - name: addons
+              mountPath: /templates-addons
+              readOnly: true
+            # O `paper-world-defaults.yml` patcheado. O itzg copia `/config`
+            # para `/data/config` a cada boot (`COPY_CONFIG_SRC`, em
+            # `scripts/start-setupMounts`), sobrescrevendo o que existir — é
+            # assim que o despawn de 600 ticks chega no jogo sem `exec` manual
+            # no pod.
+            - name: paper-config
+              mountPath: /config
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: minecraft-test-data
+        - name: minecraft-nds-dev-nascerdosol-config
+          configMap:
+            name: minecraft-nds-dev-nascerdosol-config
+        - name: minecraft-nds-dev-dvc-config
+          configMap:
+            name: minecraft-nds-dev-dvc-config
+        - name: addons
+          configMap:
+            name: minecraft-nds-dev-addons
+        - name: paper-config
+          configMap:
+            name: minecraft-nds-dev-paper-config
+        - name: balance-pack
+          configMap:
+            name: minecraft-nds-dev-balance-pack
+        - name: world-pack
+          configMap:
+            name: minecraft-nds-dev-world-pack
+        - name: bedrock-ui-pack
+          configMap:
+            name: minecraft-nds-dev-bedrock-ui-pack
+        - name: gui-pack
+          configMap:
+            name: minecraft-nds-dev-gui-pack
+            # O volume é montado com a árvore do pack: o ConfigMap só aceita
+            # chaves sem `/`, então `items` recoloca os caminhos.
+            items:
+              - key: pack.yml
+                path: pack.yml
+              - key: gui.json
+                path: assets/nascerdosol/font/gui.json
+              - key: menu.png
+                path: assets/nascerdosol/textures/gui/menu.png
+              - key: icon-coracao_allay.png
+                path: assets/nascerdosol/textures/item/icons/coracao_allay.png
+              - key: icon-coracao_allay.item
+                path: assets/nascerdosol/items/icons/coracao_allay.json
+              - key: icon-coracao_allay.model
+                path: assets/nascerdosol/models/item/icons/coracao_allay.json
+              - key: icon-coracao_aranha.png
+                path: assets/nascerdosol/textures/item/icons/coracao_aranha.png
+              - key: icon-coracao_aranha.item
+                path: assets/nascerdosol/items/icons/coracao_aranha.json
+              - key: icon-coracao_aranha.model
+                path: assets/nascerdosol/models/item/icons/coracao_aranha.json
+              - key: icon-coracao_arpao.png
+                path: assets/nascerdosol/textures/item/icons/coracao_arpao.png
+              - key: icon-coracao_arpao.item
+                path: assets/nascerdosol/items/icons/coracao_arpao.json
+              - key: icon-coracao_arpao.model
+                path: assets/nascerdosol/models/item/icons/coracao_arpao.json
+              - key: icon-coracao_bibliotecario.png
+                path: assets/nascerdosol/textures/item/icons/coracao_bibliotecario.png
+              - key: icon-coracao_bibliotecario.item
+                path: assets/nascerdosol/items/icons/coracao_bibliotecario.json
+              - key: icon-coracao_bibliotecario.model
+                path: assets/nascerdosol/models/item/icons/coracao_bibliotecario.json
+              - key: icon-coracao_bruxa.png
+                path: assets/nascerdosol/textures/item/icons/coracao_bruxa.png
+              - key: icon-coracao_bruxa.item
+                path: assets/nascerdosol/items/icons/coracao_bruxa.json
+              - key: icon-coracao_bruxa.model
+                path: assets/nascerdosol/models/item/icons/coracao_bruxa.json
+              - key: icon-coracao_coelho.png
+                path: assets/nascerdosol/textures/item/icons/coracao_coelho.png
+              - key: icon-coracao_coelho.item
+                path: assets/nascerdosol/items/icons/coracao_coelho.json
+              - key: icon-coracao_coelho.model
+                path: assets/nascerdosol/models/item/icons/coracao_coelho.json
+              - key: icon-coracao_central.png
+                path: assets/nascerdosol/textures/item/icons/coracao_central.png
+              - key: icon-coracao_central.item
+                path: assets/nascerdosol/items/icons/coracao_central.json
+              - key: icon-coracao_central.model
+                path: assets/nascerdosol/models/item/icons/coracao_central.json
+              - key: icon-coracao_creeper.png
+                path: assets/nascerdosol/textures/item/icons/coracao_creeper.png
+              - key: icon-coracao_creeper.item
+                path: assets/nascerdosol/items/icons/coracao_creeper.json
+              - key: icon-coracao_creeper.model
+                path: assets/nascerdosol/models/item/icons/coracao_creeper.json
+              - key: icon-coracao_ender_dragon.png
+                path: assets/nascerdosol/textures/item/icons/coracao_ender_dragon.png
+              - key: icon-coracao_ender_dragon.item
+                path: assets/nascerdosol/items/icons/coracao_ender_dragon.json
+              - key: icon-coracao_ender_dragon.model
+                path: assets/nascerdosol/models/item/icons/coracao_ender_dragon.json
+              - key: icon-coracao_enderman.png
+                path: assets/nascerdosol/textures/item/icons/coracao_enderman.png
+              - key: icon-coracao_enderman.item
+                path: assets/nascerdosol/items/icons/coracao_enderman.json
+              - key: icon-coracao_enderman.model
+                path: assets/nascerdosol/models/item/icons/coracao_enderman.json
+              - key: icon-coracao_endermite.png
+                path: assets/nascerdosol/textures/item/icons/coracao_endermite.png
+              - key: icon-coracao_endermite.item
+                path: assets/nascerdosol/items/icons/coracao_endermite.json
+              - key: icon-coracao_endermite.model
+                path: assets/nascerdosol/models/item/icons/coracao_endermite.json
+              - key: icon-coracao_engenheiro.png
+                path: assets/nascerdosol/textures/item/icons/coracao_engenheiro.png
+              - key: icon-coracao_engenheiro.item
+                path: assets/nascerdosol/items/icons/coracao_engenheiro.json
+              - key: icon-coracao_engenheiro.model
+                path: assets/nascerdosol/models/item/icons/coracao_engenheiro.json
+              - key: icon-coracao_esqueleto.png
+                path: assets/nascerdosol/textures/item/icons/coracao_esqueleto.png
+              - key: icon-coracao_esqueleto.item
+                path: assets/nascerdosol/items/icons/coracao_esqueleto.json
+              - key: icon-coracao_esqueleto.model
+                path: assets/nascerdosol/models/item/icons/coracao_esqueleto.json
+              - key: icon-coracao_fogo.png
+                path: assets/nascerdosol/textures/item/icons/coracao_fogo.png
+              - key: icon-coracao_fogo.item
+                path: assets/nascerdosol/items/icons/coracao_fogo.json
+              - key: icon-coracao_fogo.model
+                path: assets/nascerdosol/models/item/icons/coracao_fogo.json
+              - key: icon-coracao_garimpeiro.png
+                path: assets/nascerdosol/textures/item/icons/coracao_garimpeiro.png
+              - key: icon-coracao_garimpeiro.item
+                path: assets/nascerdosol/items/icons/coracao_garimpeiro.json
+              - key: icon-coracao_garimpeiro.model
+                path: assets/nascerdosol/models/item/icons/coracao_garimpeiro.json
+              - key: icon-coracao_ghast.png
+                path: assets/nascerdosol/textures/item/icons/coracao_ghast.png
+              - key: icon-coracao_ghast.item
+                path: assets/nascerdosol/items/icons/coracao_ghast.json
+              - key: icon-coracao_ghast.model
+                path: assets/nascerdosol/models/item/icons/coracao_ghast.json
+              - key: icon-coracao_golem_de_ferro.png
+                path: assets/nascerdosol/textures/item/icons/coracao_golem_de_ferro.png
+              - key: icon-coracao_golem_de_ferro.item
+                path: assets/nascerdosol/items/icons/coracao_golem_de_ferro.json
+              - key: icon-coracao_golem_de_ferro.model
+                path: assets/nascerdosol/models/item/icons/coracao_golem_de_ferro.json
+              - key: icon-coracao_guardian.png
+                path: assets/nascerdosol/textures/item/icons/coracao_guardian.png
+              - key: icon-coracao_guardian.item
+                path: assets/nascerdosol/items/icons/coracao_guardian.json
+              - key: icon-coracao_guardian.model
+                path: assets/nascerdosol/models/item/icons/coracao_guardian.json
+              - key: icon-coracao_jardineiro.png
+                path: assets/nascerdosol/textures/item/icons/coracao_jardineiro.png
+              - key: icon-coracao_jardineiro.item
+                path: assets/nascerdosol/items/icons/coracao_jardineiro.json
+              - key: icon-coracao_jardineiro.model
+                path: assets/nascerdosol/models/item/icons/coracao_jardineiro.json
+              - key: icon-coracao_lula.png
+                path: assets/nascerdosol/textures/item/icons/coracao_lula.png
+              - key: icon-coracao_lula.item
+                path: assets/nascerdosol/items/icons/coracao_lula.json
+              - key: icon-coracao_lula.model
+                path: assets/nascerdosol/models/item/icons/coracao_lula.json
+              - key: icon-coracao_raposa.png
+                path: assets/nascerdosol/textures/item/icons/coracao_raposa.png
+              - key: icon-coracao_raposa.item
+                path: assets/nascerdosol/items/icons/coracao_raposa.json
+              - key: icon-coracao_raposa.model
+                path: assets/nascerdosol/models/item/icons/coracao_raposa.json
+              - key: icon-coracao_retorno.png
+                path: assets/nascerdosol/textures/item/icons/coracao_retorno.png
+              - key: icon-coracao_retorno.item
+                path: assets/nascerdosol/items/icons/coracao_retorno.json
+              - key: icon-coracao_retorno.model
+                path: assets/nascerdosol/models/item/icons/coracao_retorno.json
+              - key: icon-coracao_slime.png
+                path: assets/nascerdosol/textures/item/icons/coracao_slime.png
+              - key: icon-coracao_slime.item
+                path: assets/nascerdosol/items/icons/coracao_slime.json
+              - key: icon-coracao_slime.model
+                path: assets/nascerdosol/models/item/icons/coracao_slime.json
+              - key: icon-coracao_strider.png
+                path: assets/nascerdosol/textures/item/icons/coracao_strider.png
+              - key: icon-coracao_strider.item
+                path: assets/nascerdosol/items/icons/coracao_strider.json
+              - key: icon-coracao_strider.model
+                path: assets/nascerdosol/models/item/icons/coracao_strider.json
+              - key: icon-coracao_tartaruga.png
+                path: assets/nascerdosol/textures/item/icons/coracao_tartaruga.png
+              - key: icon-coracao_tartaruga.item
+                path: assets/nascerdosol/items/icons/coracao_tartaruga.json
+              - key: icon-coracao_tartaruga.model
+                path: assets/nascerdosol/models/item/icons/coracao_tartaruga.json
+              - key: icon-coracao_viajante.png
+                path: assets/nascerdosol/textures/item/icons/coracao_viajante.png
+              - key: icon-coracao_viajante.item
+                path: assets/nascerdosol/items/icons/coracao_viajante.json
+              - key: icon-coracao_viajante.model
+                path: assets/nascerdosol/models/item/icons/coracao_viajante.json
+              - key: icon-coracao_warden.png
+                path: assets/nascerdosol/textures/item/icons/coracao_warden.png
+              - key: icon-coracao_warden.item
+                path: assets/nascerdosol/items/icons/coracao_warden.json
+              - key: icon-coracao_warden.model
+                path: assets/nascerdosol/models/item/icons/coracao_warden.json
+              - key: icon-coracao_wither.png
+                path: assets/nascerdosol/textures/item/icons/coracao_wither.png
+              - key: icon-coracao_wither.item
+                path: assets/nascerdosol/items/icons/coracao_wither.json
+              - key: icon-coracao_wither.model
+                path: assets/nascerdosol/models/item/icons/coracao_wither.json
+              - key: icon-coracao_zumbi.png
+                path: assets/nascerdosol/textures/item/icons/coracao_zumbi.png
+              - key: icon-coracao_zumbi.item
+                path: assets/nascerdosol/items/icons/coracao_zumbi.json
+              - key: icon-coracao_zumbi.model
+                path: assets/nascerdosol/models/item/icons/coracao_zumbi.json
+              - key: icon-fechar.png
+                path: assets/nascerdosol/textures/item/icons/fechar.png
+              - key: icon-fechar.item
+                path: assets/nascerdosol/items/icons/fechar.json
+              - key: icon-fechar.model
+                path: assets/nascerdosol/models/item/icons/fechar.json
+              - key: icon-formulario.png
+                path: assets/nascerdosol/textures/item/icons/formulario.png
+              - key: icon-formulario.item
+                path: assets/nascerdosol/items/icons/formulario.json
+              - key: icon-formulario.model
+                path: assets/nascerdosol/models/item/icons/formulario.json
+              - key: icon-lojinha.png
+                path: assets/nascerdosol/textures/item/icons/lojinha.png
+              - key: icon-lojinha.item
+                path: assets/nascerdosol/items/icons/lojinha.json
+              - key: icon-lojinha.model
+                path: assets/nascerdosol/models/item/icons/lojinha.json
+              - key: icon-backpack.png
+                path: assets/nascerdosol/textures/item/icons/backpack.png
+              - key: icon-backpack.item
+                path: assets/nascerdosol/items/icons/backpack.json
+              - key: icon-backpack.model
+                path: assets/nascerdosol/models/item/icons/backpack.json
+              - key: icon-moeda_sol.png
+                path: assets/nascerdosol/textures/item/icons/moeda_sol.png
+              - key: icon-moeda_sol.item
+                path: assets/nascerdosol/items/icons/moeda_sol.json
+              - key: icon-moeda_sol.model
+                path: assets/nascerdosol/models/item/icons/moeda_sol.json
+              - key: icon-profissoes.png
+                path: assets/nascerdosol/textures/item/icons/profissoes.png
+              - key: icon-profissoes.item
+                path: assets/nascerdosol/items/icons/profissoes.json
+              - key: icon-profissoes.model
+                path: assets/nascerdosol/models/item/icons/profissoes.json
+              - key: icon-ranking.png
+                path: assets/nascerdosol/textures/item/icons/ranking.png
+              - key: icon-ranking.item
+                path: assets/nascerdosol/items/icons/ranking.json
+              - key: icon-ranking.model
+                path: assets/nascerdosol/models/item/icons/ranking.json
+              - key: icon-voltar.png
+                path: assets/nascerdosol/textures/item/icons/voltar.png
+              - key: icon-voltar.item
+                path: assets/nascerdosol/items/icons/voltar.json
+              - key: icon-voltar.model
+                path: assets/nascerdosol/models/item/icons/voltar.json
+        - name: trim-packs
+          configMap:
+            name: minecraft-nds-dev-trim-packs
+---
+# Service `minecraft-nds-dev` — ClusterIP. Quem publica é o `hostPort` do pod.
+#
+# O Service existe para `kubectl exec`/`rcon-cli`, para o `mc-health` e para o
+# pod de restore ter um alvo esperável (o PVC não é).
+apiVersion: v1
+kind: Service
+metadata:
+  name: minecraft-nds-dev
+  labels:
+    app.kubernetes.io/name: minecraft-nds-dev
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: minecraft-nds-dev
+  ports:
+    - name: game
+      port: 25566
+      targetPort: game
+    - name: geyser-tcp
+      port: 10074
+      targetPort: geyser-tcp
+      protocol: TCP
+    - name: geyser-udp
+      port: 10074
+      targetPort: geyser-udp
+      protocol: UDP
+    - name: voicechat
+      port: 10076
+      targetPort: voicechat
+      protocol: UDP

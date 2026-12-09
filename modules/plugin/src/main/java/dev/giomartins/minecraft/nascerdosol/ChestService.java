@@ -1,0 +1,1093 @@
+package dev.giomartins.minecraft.nascerdosol;
+
+import com.google.gson.Gson;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
+
+/**
+ * The virtual chest as a REAL chest: the player moves items with the native
+ * clicks, shift-clicks and drags, and the plugin saves the whole inventory when
+ * it closes.
+ *
+ * <p>## Why a native chest and not a menu
+ *
+ * <p>A menu cancels every click, so depositing meant "hold the stack, click a
+ * hopper, close, reopen". The native chest lets the client move items itself, at
+ * zero round trips — and the plugin is the last step, exactly like the rest of
+ * custody.
+ *
+ * <p>## The one property that matters: an item never disappears and never
+ * duplicates
+ *
+ * <p>Three layers, and each one covers a different failure:
+ *
+ * <ol>
+ *   <li><b>A single transaction on save.</b> The API replaces all slots in one
+ *       transaction: a failure leaves the previous chest untouched. There is no
+ *       "save slot by slot" that could stop halfway.</li>
+ *   <li><b>Optimistic locking by version.</b> A save carries the version it
+ *       read. If another session already saved, the API answers 409 and the
+ *       overwrite never happens — a replayed or duplicated client cannot clone
+ *       an item by clobbering a newer chest.</li>
+ *   <li><b>A disk journal.</b> If the save cannot reach the API (network, 500,
+ *       server stopping), the whole snapshot is written to disk and replayed on
+ *       the next open. Until that replay succeeds the chest stays locked, so the
+ *       player can never open a session whose base state was never saved.</li>
+ * </ol>
+ *
+ * <p>## The order that avoids loss
+ *
+ * <p>The snapshot is read on the MAIN thread at close (the only place an
+ * inventory read is safe) and only then serialized. The API is the source of
+ * truth; the disk journal exists solely for the seconds when it cannot answer.
+ *
+ * <p>## The control row
+ *
+ * <p>The chest is 54 slots: 36 of content (0..35), an empty glass row as a
+ * separator (36..44) and a control row at the bottom (45 "Voltar", 53
+ * "Fechar", glass between them) — the same corners every menu uses.
+ *
+ * <p>## Why 54 and not 45
+ *
+ * <p>DeathChest, a plugin already on the server, decides whether an inventory is
+ * ITS gui with {@code DeathChestGui.isOurGui(inv) = inv.getSize() == 45}. That is
+ * a size check with no holder check, so it claimed OUR 45-slot chest: it found no
+ * death-chest data for the player and cancelled every click and drag at
+ * {@code EventPriority.HIGH} — after us. Deposits survived (the shift-click path
+ * places the stack by hand), withdrawals never did, which is exactly what the
+ * player reported. Its own gui is 27/45/54 too, but only 45 is claimed by that
+ * check, so 54 is the size that keeps the two apart.
+ *
+ * <p>Everything below the content — the glass separator row AND the control row —
+ * is plugin territory: every click and drag that touches it is cancelled,
+ * shift-clicks from the player inventory are placed BY HAND into the first free
+ * content slot (the vanilla destination would be the whole top inventory, glass
+ * included), and {@link #slotsOf} stops at 36 so the glass can never become a
+ * saved item. "Voltar" closes, saves and only then opens the menu — an unsaved
+ * chest must not be left behind.
+ *
+ * <p>## Why the separator is guarded like the buttons
+ *
+ * <p>It is drawn as glass panes, but to the client they are ordinary slots. A
+ * click, a shift-click or a number key there handed the player a pane, and — once
+ * the pane was gone — left a hole below {@link #CONTENT} where anything put by
+ * mistake was never saved: the chest closed and the item was gone. The guard
+ * covers the whole decoration, not just the two buttons.
+ */
+final class ChestService implements Listener {
+
+    /** Content slots: the same grid as the API, 36 slots, 4 rows. */
+    static final int CONTENT = 36;
+    /** What the player sees: the content PLUS the glass gap and the control row. */
+    static final int SIZE = 54;
+    /** The buttons row: "Voltar" and "Fechar" plus filler between them. */
+    static final int CONTROL_ROW = 45;
+    /** "Voltar": the first slot of the control row, the same corner every menu uses. */
+    static final int BACK_SLOT = CONTROL_ROW;
+    /** "Fechar": the last slot, the same corner every menu uses. */
+    static final int CLOSE_SLOT = SIZE - 1;
+
+    /**
+     * The two native containers. Both are the same mechanism — fetch on open,
+     * save the whole inventory on close, optimistic version, disk journal —
+     * over different API paths and different titles.
+     */
+    enum Kind {
+        /** The virtual chest: {@code /v1/storage}. */
+        STORAGE("/v1/storage", "/v1/storage/sync", "&d&lBaú virtual", "", "baú"),
+        /** The selling bench: {@code /v1/shelf}. */
+        SHELF("/v1/shelf", "/v1/shelf/sync", "&6&lPrateleira de venda", "-shelf", "prateleira");
+
+        final String getPath;
+        final String syncPath;
+        final String title;
+        /** Journal file suffix. Storage keeps the original name (old journals). */
+        final String journalSuffix;
+        /** The word the messages use. */
+        final String label;
+
+        Kind(String getPath, String syncPath, String title, String journalSuffix, String label) {
+            this.getPath = getPath;
+            this.syncPath = syncPath;
+            this.title = title;
+            this.journalSuffix = journalSuffix;
+            this.label = label;
+        }
+    }
+
+    private static final Gson GSON = new Gson();
+
+    private final Plugin plugin;
+    private final ApiClient api;
+    /** The runtime icon overrides, cached; null keeps the plain default. */
+    private final IconCache icons;
+    private final Path journalDir;
+    /** Players whose save is in flight: a second open would race the first. */
+    private final Set<UUID> saving = new HashSet<>();
+    /**
+     * Locked CONTAINERS, keyed by player and kind.
+     *
+     * <p>Why not just the player: a pending chest journal does not make the
+     * selling bench unsavable. Keying by player alone blocked both containers of a
+     * player over a conflict in one of them, which turned one stuck journal into
+     * two.
+     */
+    private final Set<String> locked = new HashSet<>();
+    /** Server going down: saves go straight to the journal, never to the network. */
+    private boolean stopping;
+    /**
+     * Opens a MENU screen after a "Voltar" click, once the chest is saved. The
+     * wiring runs at enable ({@code session::open}) because the session does not
+     * exist when this service is built — and neither object can own the other.
+     */
+    private java.util.function.BiConsumer<Player, String> backOpener;
+
+    ChestService(Plugin plugin, ApiClient api, Path journalDir, IconCache icons) {
+        this.plugin = plugin;
+        this.api = api;
+        this.icons = icons;
+        this.journalDir = journalDir;
+    }
+
+    /** Wires the menu opener the "Voltar" button uses. Runs once at enable. */
+    void backOpener(java.util.function.BiConsumer<Player, String> opener) {
+        this.backOpener = opener;
+    }
+
+    /* --------------------------------------------------------------- open */
+
+    /**
+     * Opens the native container for a player. Runs on the main thread; the
+     * fetch is async and the inventory is built when the answer arrives.
+     */
+    void open(Player player, Kind kind) {
+        UUID id = player.getUniqueId();
+        if (saving.contains(id)) {
+            player.sendMessage(Renderer.text("&eSeu " + kind.label + " está salvando agora. Tente de novo em instantes."));
+            return;
+        }
+        if (locked.contains(lockKey(id, kind))) {
+            player.sendMessage(Renderer.text("&cSeu " + kind.label + " tem uma alteração que ainda não foi salva. "
+                    + "Fale com um admin."));
+            return;
+        }
+        replayPending(player, kind, () -> fetch(player, kind));
+    }
+
+    /** lockKey scopes a lock to ONE container of ONE player. */
+    private static String lockKey(UUID id, Kind kind) {
+        return id + "|" + kind.name();
+    }
+
+    private void fetch(Player player, Kind kind) {
+        api.nativeContainer(kind, MenuSession.dtoOf(player))
+                .whenComplete((chest, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (!player.isOnline()) {
+                        return;
+                    }
+                    if (error != null) {
+                        player.sendMessage(Renderer.text("&cO " + kind.label + " está indisponível agora. Tente de novo."));
+                        plugin.getLogger().warning(kind.label + " open failed for " + player.getName()
+                                + ": " + unwrap(error).getMessage());
+                        return;
+                    }
+                    Inventory inventory = build(chest, player, kind);
+                    player.openInventory(inventory);
+                    // The look must never delay the open, but it must not stay
+                    // stale either: the fresh overrides land right after, and
+                    // if the "Voltar" they describe differs, the open chest is
+                    // redrawn on the spot.
+                    icons.refreshThen(() -> redrawBackIfOpen(player, inventory));
+                }));
+    }
+
+    /**
+     * Redraws the "Voltar" of an OPEN chest when the overrides change under
+     * it. The player may have closed it (or moved on) while the fetch ran, so
+     * the redraw is guarded: only the inventory actually on top gets touched.
+     */
+    private void redrawBackIfOpen(Player player, Inventory inventory) {
+        if (!player.isOnline() || !player.getOpenInventory().getTopInventory().equals(inventory)) {
+            return;
+        }
+        ItemStack fresh = backIcon();
+        if (!fresh.equals(inventory.getItem(BACK_SLOT))) {
+            inventory.setItem(BACK_SLOT, fresh);
+        }
+    }
+
+    private Inventory build(Dto.NativeChest chest, Player player, Kind kind) {
+        List<Dto.NativeSlot> slots = chest.slots() == null ? List.of() : chest.slots();
+        Holder holder = new Holder(player.getUniqueId(), player.getName(), kind, chest.version(),
+                canonical(slots));
+        Inventory inventory = Bukkit.createInventory(holder, SIZE, Renderer.text(kind.title));
+        holder.attach(inventory);
+        for (Dto.NativeSlot slot : slots) {
+            if (slot.slot() < 0 || slot.slot() >= CONTENT) {
+                continue;
+            }
+            ItemStack unit = ItemCodec.decode(slot.data());
+            if (unit == null) {
+                // A row this server version cannot read: keep the slot EMPTY rather
+                // than drawing a barrier the player would then save as an item.
+                plugin.getLogger().warning(kind.label + " slot " + slot.slot() + " of " + player.getName()
+                        + " has an unreadable payload; left empty");
+                continue;
+            }
+            unit.setAmount(Math.max(1, Math.min(slot.qty(), unit.getMaxStackSize())));
+            inventory.setItem(slot.slot(), unit);
+        }
+        drawControlRow(inventory);
+        return inventory;
+    }
+
+    private static final List<Dto.BannerPattern> BACK_PATTERNS = List.of(
+            new Dto.BannerPattern("rhombus", "white"),
+            new Dto.BannerPattern("half_vertical_right", "black"),
+            new Dto.BannerPattern("border", "black"));
+
+    private static final List<Dto.BannerPattern> CLOSE_PATTERNS = List.of(
+            new Dto.BannerPattern("cross", "red"),
+            new Dto.BannerPattern("border", "black"));
+
+    /**
+     * The control row is not data: it is drawn on EVERY open over slots the save
+     * never reads ({@code slotsOf} stops at {@link #CONTENT}), so the glass and
+     * the banner can never become items.
+     */
+    private void drawControlRow(Inventory inventory) {
+        ItemStack glass = new ItemStack(org.bukkit.Material.GRAY_STAINED_GLASS_PANE);
+        var meta = glass.getItemMeta();
+        meta.displayName(Renderer.text(" ").decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
+        glass.setItemMeta(meta);
+        // Everything below the content is decoration: the empty row that keeps the
+        // control row out of reach of a drag, then the buttons themselves.
+        for (int slot = CONTENT; slot < CLOSE_SLOT; slot++) {
+            inventory.setItem(slot, glass);
+        }
+        inventory.setItem(CLOSE_SLOT, closeIcon());
+        inventory.setItem(BACK_SLOT, backIcon());
+    }
+
+    /**
+     * "Fechar" of the native chest: the same promise the menus make — save and
+     * close, no navigation. Without it the chest was the only screen with a
+     * single button, and closing meant "Voltar" plus backing out of the menu.
+     */
+    private ItemStack closeIcon() {
+        Dto.IconOverride override = icons.get("close");
+        String material = override == null ? null : override.material();
+        List<Dto.BannerPattern> patterns = override == null ? CLOSE_PATTERNS : override.bannerPatterns();
+        if (material == null || material.isBlank() || material.equalsIgnoreCase("AIR")) {
+            material = "BLACK_BANNER";
+            patterns = CLOSE_PATTERNS;
+        }
+        return Renderer.stack(new Dto.Item(
+                CLOSE_SLOT,
+                "chest.close",
+                material,
+                "&cFechar",
+                List.of("&7Salva e fecha."),
+                1,
+                false,
+                patterns,
+                null,
+                null,
+                null));
+    }
+
+    /**
+     * "Voltar" of the native chest follows the runtime editor: the {@code back}
+     * override replaces material and banner layers exactly like the menu kernel
+     * does for every screen. No override, an unreadable material or a malformed
+     * payload = the default black banner, never a broken row.
+     */
+    private ItemStack backIcon() {
+        Dto.IconOverride override = icons.get("back");
+        String material = override == null ? null : override.material();
+        List<Dto.BannerPattern> patterns =
+                override == null ? BACK_PATTERNS : override.bannerPatterns();
+        // Blank or AIR would render an EMPTY slot — the Voltar leaves the
+        // screen while its click keeps working. The API already refuses those;
+        // this is the last barrier, and it costs one comparison.
+        if (material == null || material.isBlank() || material.equalsIgnoreCase("AIR")) {
+            material = "BLACK_BANNER";
+            patterns = BACK_PATTERNS;
+        }
+        return Renderer.stack(new Dto.Item(
+                BACK_SLOT,
+                "chest.back",
+                material,
+                "&cVoltar",
+                List.of("&7Salva e volta ao menu."),
+                1,
+                false,
+                patterns,
+                null,
+                null,
+                null));
+    }
+
+    /* -------------------------------------------------------------- close */
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onClose(InventoryCloseEvent event) {
+        if (!(event.getPlayer() instanceof Player player)) {
+            return;
+        }
+        Holder holder = holderOf(event.getInventory());
+        if (holder == null) {
+            return;
+        }
+        save(player, holder, event.getInventory(), null);
+    }
+
+    /* -------------------------------------------------------------- clicks */
+
+    /**
+     * Is this raw slot plugin furniture — decoration drawn by {@link
+     * #drawControlRow}?
+     *
+     * <p>ONE definition on purpose: the click guard and the drag guard used to
+     * name {@link #CONTROL_ROW} separately, so the separator row slipped between
+     * them. Raw slots above {@link #SIZE} belong to the player's inventory and
+     * are none of this method's business.
+     */
+    static boolean isFurniture(int rawSlot) {
+        return rawSlot >= CONTENT && rawSlot < SIZE;
+    }
+
+    /**
+     * The decoration is plugin territory. Content clicks pass untouched — the
+     * whole point of a native chest is that the client moves items itself — but
+     * anything that would move an item ONTO or OFF the glass or the buttons is
+     * cancelled and handled by hand.
+     */
+    @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
+    public void onClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        Holder holder = holderOf(event.getView().getTopInventory());
+        if (holder == null) {
+            return;
+        }
+        int raw = event.getRawSlot();
+        if (isFurniture(raw)) {
+            // Glass, Voltar or Fechar: nothing the player picks up, ever.
+            event.setCancelled(true);
+            if (raw == BACK_SLOT) {
+                back(player, holder);
+            } else if (raw == CLOSE_SLOT) {
+                close(player);
+            }
+            return;
+        }
+        // A shift-click from the player inventory lets the CLIENT choose the
+        // destination: it fills the whole top inventory, control row included.
+        // Cancelled and placed by hand instead — content slots only.
+        //
+        // Ctrl+click arrives as CONTROL_DROP (it is the "drop the whole stack"
+        // gesture). Inside a virtual chest that is never what the player wants:
+        // from the player inventory it would drop the stack into the world
+        // instead of the chest, and from the chest it would throw away coins
+        // worth of items. So it is redirected to the same merge-first deposit,
+        // and a CONTROL_DROP on a content slot is a no-op.
+        if (event.getClick() == org.bukkit.event.inventory.ClickType.CONTROL_DROP) {
+            event.setCancelled(true);
+            if (event.getClickedInventory() != null
+                    && event.getClickedInventory().equals(event.getView().getBottomInventory())) {
+                placeInChest(event);
+            }
+            return;
+        }
+        if (event.getClick().isShiftClick() && event.getClickedInventory() != null
+                && event.getClickedInventory().equals(event.getView().getBottomInventory())) {
+            event.setCancelled(true);
+            placeInChest(event);
+            return;
+        }
+        // The double-click gather pulls every stack MATCHING THE CURSOR (or the
+        // clicked one when the hand is empty) out of BOTH inventories. Cancelling
+        // it unconditionally killed a legitimate gather — the click "blinked"
+        // and nothing ever left the chest. Only the control row's glass is
+        // actually dangerous, and a gather can only reach glass when the cursor
+        // or the clicked slot IS glass, so that is the whole guard.
+        if (event.getClick() == org.bukkit.event.inventory.ClickType.DOUBLE_CLICK) {
+            ItemStack cursor = event.getCursor();
+            ItemStack clicked = event.getCurrentItem();
+            boolean glass = (cursor != null && cursor.getType() == org.bukkit.Material.GRAY_STAINED_GLASS_PANE)
+                    || (clicked != null && clicked.getType() == org.bukkit.Material.GRAY_STAINED_GLASS_PANE);
+            if (glass) {
+                event.setCancelled(true);
+            }
+        }
+    }
+
+    /**
+     * Moves the shift-clicked (or ctrl-clicked) stack into the chest, MERGING
+     * into an existing similar stack before using a free slot.
+     *
+     * <p>## Why merging first
+     *
+     * <p>The first version only looked for a free CONTENT slot. With a chest
+     * that already held a half stack of the same item, the quick-move parked the
+     * new stack in the next empty slot instead of completing the one that was
+     * there — the player saw two partial stacks and read it as "não stacka".
+     * Vanilla merges on a quick-move, so the hand-rolled version has to as well.
+     *
+     * <p>The remainder (when the matching stacks fill up, or the chest is full)
+     * stays in the source slot: the click is cancelled, so vanilla must not see
+     * a half-move and snap it back.
+     */
+    private static void placeInChest(InventoryClickEvent event) {
+        ItemStack stack = event.getCurrentItem();
+        if (stack == null || stack.getType().isAir()) {
+            return;
+        }
+        Inventory top = event.getView().getTopInventory();
+        int remaining = stack.getAmount();
+        int maxStack = Math.min(stack.getMaxStackSize(), top.getMaxStackSize());
+
+        // 1) Complete the matching stacks already in the chest.
+        for (int slot = 0; slot < CONTENT && remaining > 0; slot++) {
+            ItemStack there = top.getItem(slot);
+            if (there == null || there.getType().isAir() || !there.isSimilar(stack)) {
+                continue;
+            }
+            int space = maxStack - there.getAmount();
+            if (space <= 0) {
+                continue;
+            }
+            int moved = Math.min(space, remaining);
+            ItemStack merged = there.clone();
+            merged.setAmount(there.getAmount() + moved);
+            top.setItem(slot, merged);
+            remaining -= moved;
+        }
+
+        // 2) What did not fit goes into the first free slots, in stack-sized
+        //    chunks (a 64 + 64 drop in a chest with two free slots must land as
+        //    two full stacks, not one impossible 128-item stack).
+        for (int slot = 0; slot < CONTENT && remaining > 0; slot++) {
+            ItemStack there = top.getItem(slot);
+            if (there != null && !there.getType().isAir()) {
+                continue;
+            }
+            int moved = Math.min(maxStack, remaining);
+            ItemStack placed = stack.clone();
+            placed.setAmount(moved);
+            top.setItem(slot, placed);
+            remaining -= moved;
+        }
+
+        // 3) Leave the remainder in hand: null clears the source slot, a partial
+        //    stack keeps the units that had nowhere to go.
+        if (remaining <= 0) {
+            event.setCurrentItem(null);
+        } else {
+            ItemStack rest = stack.clone();
+            rest.setAmount(remaining);
+            event.setCurrentItem(rest);
+        }
+    }
+
+    /**
+     * The decoration is plugin territory for drags too — and a sweep from the
+     * player's inventory into the content can reach it, since the decorative rows
+     * sit BELOW the content. Cancelling the whole gesture used to kill the drag
+     * entirely (the stack snapped back; ctrl-click survived because a click is
+     * not a sweep). So a drag that touches the decoration is cancelled and
+     * REPLAYED by hand with those slots stripped out — exactly the pattern the
+     * {@link InventoryDragEvent} javadoc prescribes ("this event should be
+     * cancelled and the changes applied"). The player gets the move he asked for
+     * and the row keeps its buttons.
+     */
+    @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
+    public void onDrag(InventoryDragEvent event) {
+        if (holderOf(event.getView().getTopInventory()) == null) {
+            return;
+        }
+        boolean touchesFurniture = false;
+        for (int raw : event.getRawSlots()) {
+            if (isFurniture(raw)) {
+                touchesFurniture = true;
+                break;
+            }
+        }
+        if (!touchesFurniture) {
+            // Content-only or player-inventory-only drag: vanilla applies it
+            // and the close saves it.
+            return;
+        }
+        event.setCancelled(true);
+        Inventory top = event.getView().getTopInventory();
+        Inventory bottom = event.getView().getBottomInventory();
+        int given = 0;
+        for (Map.Entry<Integer, ItemStack> e : event.getNewItems().entrySet()) {
+            int raw = e.getKey();
+            ItemStack item = e.getValue();
+            // CONTENT..SIZE: the decoration is never filled by a drag.
+            if (isFurniture(raw)) {
+                continue;
+            }
+            // getNewItems() carries the slot's TOTAL after the drag, not what the
+            // drag added there. Summing the total made `given` grow past the
+            // cursor (a 10-unit slot counts 10 for a single unit moved), the
+            // remainder went negative and the cursor was emptied — the player
+            // silently lost the stack he was still holding.
+            ItemStack before = raw < SIZE ? top.getItem(raw) : bottom.getItem(raw - SIZE);
+            int beforeAmount = before == null || before.getType().isAir() ? 0 : before.getAmount();
+            int afterAmount = item == null || item.getType().isAir() ? 0 : item.getAmount();
+            given += Math.max(0, afterAmount - beforeAmount);
+            if (raw < SIZE) {
+                top.setItem(raw, item);
+            } else {
+                bottom.setItem(raw - SIZE, item);
+            }
+        }
+        // The replayed drag gave `given` units away; the cursor keeps the rest.
+        // setCursor is the event's own hook — it lands with the slot updates.
+        // A drag always starts with a stack in the hand (vanilla never drags
+        // from an empty cursor), so the remainder can be clamped, never nulled:
+        // nulling it on a rounding slip dropped what the player was holding.
+        ItemStack cursor = event.getOldCursor().clone();
+        int left = Math.max(0, cursor.getAmount() - given);
+        if (left > 0) {
+            cursor.setAmount(left);
+            event.setCursor(cursor);
+        } else {
+            event.setCursor(null);
+        }
+    }
+
+    /* --------------------------------------------------------------- back */
+
+    /**
+     * "Voltar": close, save, THEN open the menu the chest came from. The order
+     * is the whole point — the plugin must not leave a chest whose moves are
+     * still in flight, and the menu must not open before the save answered,
+     * or the "salvando" guard would refuse the next chest open.
+     */
+    private void back(Player player, Holder holder) {
+        UUID id = player.getUniqueId();
+        String screen = holder.kind == Kind.STORAGE ? Portal.PLAYER : "shop:" + player.getUniqueId();
+        List<Dto.NativeSlot> slots = slotsOf(holder.getInventory());
+        boolean changed = !canonical(slots).equals(holder.openedSnapshot);
+
+        if (changed) {
+            // The save starts NOW, before the close event can start a second
+            // one: the {@code saving} guard makes the close-time save a no-op,
+            // and the menu opens on the callback, after the API answered.
+            save(player, holder, holder.getInventory(), () -> backOpener.accept(player, screen));
+        }
+        // Closing INSIDE a click event can glitch the client; one tick later it
+        // never does. The save completion task is enqueued AFTER this one, so
+        // the close always happens before the menu opens.
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            player.closeInventory();
+            if (!changed) {
+                // Nothing to save: no request in flight, the menu can open at
+                // once.
+                backOpener.accept(player, screen);
+            }
+            // A failed save does NOT open the menu: the message explains why,
+            // and the chest stays locked (see {@code save}).
+        });
+    }
+
+    /**
+     * "Fechar": close and save, no navigation. The save is the close event's own
+     * job, so all this does is dismiss the chest — but it must NOT open the menu
+     * the way "Voltar" does, or the button would lie about what it does.
+     */
+    private void close(Player player) {
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (player.isOnline()) {
+                player.closeInventory();
+            }
+        });
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        Player player = event.getPlayer();
+        Holder holder = openHolderOf(player);
+        if (holder != null) {
+            // The close handler may not run on a quit: save explicitly from the
+            // last known inventory state.
+            save(player, holder, holder.getInventory(), null);
+        }
+    }
+
+    @EventHandler
+    public void onDeath(PlayerDeathEvent event) {
+        Holder holder = openHolderOf(event.getEntity());
+        if (holder != null) {
+            event.getEntity().closeInventory();
+        }
+    }
+
+    /** On shutdown there is no time to reach the API: write the journal and go. */
+    void flushAll() {
+        stopping = true;
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            Holder holder = openHolderOf(player);
+            if (holder != null) {
+                List<Dto.NativeSlot> slots = slotsOf(holder.getInventory());
+                if (!canonical(slots).equals(holder.openedSnapshot)) {
+                    writeJournal(holder, slots);
+                }
+                // The close event that follows must not try the network.
+                player.closeInventory();
+            }
+        }
+    }
+
+    private void save(Player player, Holder holder, Inventory inventory, Runnable after) {
+        UUID id = player.getUniqueId();
+        if (inventory == null) {
+            return;
+        }
+        // A save is already in flight (started by "Voltar"): the close event
+        // that follows carries the SAME snapshot — a second request would only
+        // race the first for the version.
+        if (saving.contains(id)) {
+            return;
+        }
+        List<Dto.NativeSlot> slots = slotsOf(inventory);
+        String current = canonical(slots);
+        if (current.equals(holder.openedSnapshot)) {
+            return; // nothing moved: no request, no journal
+        }
+        if (stopping) {
+            writeJournal(holder, slots);
+            return;
+        }
+        saving.add(id);
+        api.syncNativeContainer(holder.kind, new Dto.NativeSync(
+                        MenuSession.dtoOf(player), holder.version, slots))
+                .whenComplete((result, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
+                    saving.remove(id);
+                    if (error == null) {
+                        holder.version = result.version();
+                        holder.openedSnapshot = current;
+                        clearJournal(id, holder.kind);
+                        if (after != null) {
+                            after.run();
+                        }
+                        return;
+                    }
+                    // The save did not happen: keep the bytes on disk so the next
+                    // open replays them. The chest stays locked until it works.
+                    writeJournal(holder, slots);
+                    locked.add(lockKey(id, holder.kind));
+                    plugin.getLogger().severe(holder.kind.label + " save failed for " + player.getName()
+                            + ": " + unwrap(error).getMessage() + " — snapshot journalled");
+                    if (player.isOnline()) {
+                        player.sendMessage(Renderer.text(
+                                "&cNão foi possível salvar seu " + holder.kind.label + " agora. Nada foi perdido: "
+                                        + "as alterações ficarão guardadas até o servidor conseguir salvar."));
+                    }
+                }));
+    }
+
+    /* ------------------------------------------------------------ journal */
+
+    /** Replays a pending journal before opening. {@code next} runs only on success. */
+    private void replayPending(Player player, Kind kind, Runnable next) {
+        UUID id = player.getUniqueId();
+        Path file = journalDir.resolve(id + kind.journalSuffix + ".json");
+        if (!Files.exists(file)) {
+            next.run();
+            return;
+        }
+        Dto.NativeSync pending;
+        try {
+            pending = GSON.fromJson(Files.readString(file), Dto.NativeSync.class);
+        } catch (IOException | RuntimeException e) {
+            plugin.getLogger().severe("unreadable " + kind.label + " journal for " + player.getName() + ": " + e);
+            locked.add(lockKey(id, kind));
+            player.sendMessage(Renderer.text("&cSeu " + kind.label + " tem uma alteração que não pôde ser lida. "
+                    + "Fale com um admin."));
+            return;
+        }
+        api.syncNativeContainer(kind, pending).whenComplete((result, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
+            if (error == null) {
+                clearJournal(id, kind);
+                locked.remove(lockKey(id, kind));
+                next.run();
+                return;
+            }
+            int status = error instanceof java.util.concurrent.CompletionException ce
+                    && ce.getCause() instanceof ApiException ae ? ae.status() : 0;
+            if (status == 409) {
+                adoptIfAlreadyApplied(player, kind, id, pending, next);
+                return;
+            }
+            // Not a version conflict: we cannot tell what the API holds, so keep
+            // the journal, lock the chest, and let an admin see it.
+            locked.add(lockKey(id, kind));
+            plugin.getLogger().severe(kind.label + " journal replay refused for " + player.getName()
+                    + " (status " + status + "); stays locked");
+            if (player.isOnline()) {
+                player.sendMessage(Renderer.text("&cSeu " + kind.label + " tem uma alteração pendente que não pôde "
+                        + "ser salva. Fale com um admin."));
+            }
+        }));
+    }
+
+    /**
+     * A 409 on replay means a newer version already exists, so our snapshot was
+     * NOT applied. Usually the newer version IS ours: the save landed but the
+     * answer was lost, and the journal can then never replay — the chest would
+     * stay locked forever. Comparing the rows tells the two cases apart: when
+     * the stored content is exactly our pending content, there is nothing to
+     * protect, so the journal is discarded and the lock released with no admin
+     * and no restart. When it differs, the snapshot really is stale and the old
+     * behaviour (lock + admin) is kept.
+     */
+    private void adoptIfAlreadyApplied(Player player, Kind kind, UUID id, Dto.NativeSync pending, Runnable next) {
+        api.nativeContainer(kind, MenuSession.dtoOf(player)).whenComplete((chest, error) ->
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (error == null && chest != null && sameContent(pending.slots(), chest.slots())) {
+                        clearJournal(id, kind);
+                        locked.remove(lockKey(id, kind));
+                        plugin.getLogger().info(kind.label + " journal of " + player.getName()
+                                + " was already applied (v" + pending.version() + " -> v" + chest.version()
+                                + "); snapshot discarded and lock released");
+                        if (player.isOnline()) {
+                            player.sendMessage(Renderer.text("&aSeu " + kind.label
+                                    + " foi liberado: a última alteração já estava salva."));
+                        }
+                        next.run();
+                        return;
+                    }
+                    locked.add(lockKey(id, kind));
+                    plugin.getLogger().severe(kind.label + " journal replay refused for " + player.getName()
+                            + " (status 409, stored content differs); stays locked");
+                    if (player.isOnline()) {
+                        player.sendMessage(Renderer.text("&cSeu " + kind.label
+                                + " tem uma alteração pendente que não pôde ser salva. Fale com um admin."));
+                    }
+                }));
+    }
+
+    /**
+     * True when two snapshots describe the same saved rows. Only the content
+     * slots matter: the control row is never persisted, and the order the API
+     * returns is irrelevant.
+     */
+    static boolean sameContent(List<Dto.NativeSlot> a, List<Dto.NativeSlot> b) {
+        return canonical(contentOf(a)).equals(canonical(contentOf(b)));
+    }
+
+    private static List<Dto.NativeSlot> contentOf(List<Dto.NativeSlot> slots) {
+        List<Dto.NativeSlot> out = new ArrayList<>();
+        if (slots == null) {
+            return out;
+        }
+        for (Dto.NativeSlot slot : slots) {
+            if (slot.slot() >= 0 && slot.slot() < CONTENT) {
+                out.add(slot);
+            }
+        }
+        return out;
+    }
+
+    private void writeJournal(Holder holder, List<Dto.NativeSlot> slots) {
+        try {
+            Files.createDirectories(journalDir);
+            Path target = journalDir.resolve(holder.playerUUID + holder.kind.journalSuffix + ".json");
+            Path temp = journalDir.resolve(holder.playerUUID + holder.kind.journalSuffix + ".json.tmp");
+            String json = GSON.toJson(new Dto.NativeSync(
+                    new Dto.Player(holder.playerUUID.toString(), holder.playerName),
+                    holder.version, slots));
+            Files.writeString(temp, json, StandardCharsets.UTF_8);
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException e) {
+            // Last resort: the save already failed and now the disk did too.
+            plugin.getLogger().severe("could not journal " + holder.kind.label + " of " + holder.playerName + ": " + e);
+        }
+    }
+
+    private void clearJournal(UUID id, Kind kind) {
+        try {
+            Files.deleteIfExists(journalDir.resolve(id + kind.journalSuffix + ".json"));
+        } catch (IOException e) {
+            plugin.getLogger().warning("could not delete " + kind.label + " journal of " + id + ": " + e);
+        }
+    }
+
+    /* --------------------------------------------------- pending, for staff */
+
+    /**
+     * Lists the journalled snapshots still waiting for a replay.
+     *
+     * <p>## Why this exists
+     *
+     * <p>When a replay is refused (a 409 conflict), the player reads "fale com um
+     * admin" and the admin had no way to see WHICH player, which container, which
+     * version or how old the snapshot is. Without this the sentence was a dead
+     * end: the only exit was editing the PVC by hand.
+     *
+     * <p>The name travels inside the journal, so a player who is offline is still
+     * identifiable.
+     */
+    List<String> pending() {
+        List<String> out = new ArrayList<>();
+        if (!Files.isDirectory(journalDir)) {
+            return out;
+        }
+        try (var files = Files.list(journalDir)) {
+            List<Path> journals = files
+                    .filter(path -> path.getFileName().toString().endsWith(".json"))
+                    .sorted()
+                    .toList();
+            if (journals.isEmpty()) {
+                return out;
+            }
+            for (Path file : journals) {
+                out.add(describe(file));
+            }
+        } catch (IOException e) {
+            out.add("Não consegui listar " + journalDir + ": " + e.getMessage());
+        }
+        return out;
+    }
+
+    /** describe renders one journal file as a line plus the snapshot's shape. */
+    private String describe(Path file) {
+        String name = file.getFileName().toString();
+        String when;
+        try {
+            when = java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm")
+                    .withZone(java.time.ZoneId.systemDefault())
+                    .format(Files.getLastModifiedTime(file).toInstant());
+        } catch (IOException e) {
+            when = "?";
+        }
+        Dto.NativeSync pending;
+        try {
+            pending = GSON.fromJson(Files.readString(file), Dto.NativeSync.class);
+        } catch (IOException | RuntimeException e) {
+            // An unreadable journal is the worst case: the snapshot is lost and
+            // the container stays locked. Say so instead of hiding it. Only the
+            // first line of the parser's complaint travels: the full stack is in
+            // the server log, and chat is one line per message.
+            String why = String.valueOf(e.getMessage());
+            int cut = why.indexOf('\n');
+            if (cut > 0) {
+                why = why.substring(0, cut);
+            }
+            if (why.length() > 60) {
+                why = why.substring(0, 60) + "…";
+            }
+            return name + " — " + when + " — ILEGÍVEL (" + why + "); destravar descarta o snapshot";
+        }
+        if (pending == null || pending.player() == null) {
+            return name + " — " + when + " — vazio";
+        }
+        int units = 0;
+        List<Dto.NativeSlot> slots = pending.slots() == null ? List.of() : pending.slots();
+        for (Dto.NativeSlot slot : slots) {
+            units += slot.qty();
+        }
+        return String.format("%s — %s — %s (%s) — v%d — %d itens em %d slots",
+                name, when, pending.player().name(), pending.player().uuid(),
+                pending.version(), units, slots.size());
+    }
+
+    /**
+     * Discards a player's pending snapshot and unlocks the container.
+     *
+     * <p>## This loses the player's last moves
+     *
+     * <p>The snapshot IS the unsaved chest. Dropping it tells the API "forget
+     * what happened after the last successful save" — the items the player moved
+     * in that session go back to where they were. It is the right call only when
+     * the snapshot can never be applied (a conflict the API will keep refusing),
+     * and the caller must say so to whoever clicks.
+     *
+     * <p>Returns the sentence to show; the lock is released even when there was no
+     * journal, because a lock can outlive its file.
+     *
+     * <p>{@code playerUUID} accepts a name too: an admin with a console and a
+     * player complaint has the name, not the UUID. Names are resolved against the
+     * journals on disk, not against Bukkit — the server runs offline-mode, where
+     * the offline UUID is derived from the current name and a rename breaks the
+     * match. The journal carries the UUID that actually played.
+     */
+    String unlock(String playerUUID, Kind kind) {
+        UUID id;
+        try {
+            id = UUID.fromString(playerUUID);
+        } catch (IllegalArgumentException e) {
+            java.util.Set<UUID> matches = uuidsNamed(playerUUID);
+            if (matches.isEmpty()) {
+                return "&cNenhum snapshot pendente de \"" + playerUUID
+                        + "\". Veja /ndsa pendentes.";
+            }
+            if (matches.size() > 1) {
+                return "&cMais de um jogador com o nome \"" + playerUUID
+                        + "\" tem snapshot pendente. Use o UUID: " + matches;
+            }
+            id = matches.iterator().next();
+        }
+        Path file = journalDir.resolve(id + kind.journalSuffix + ".json");
+        boolean existed = Files.exists(file);
+        clearJournal(id, kind);
+        locked.remove(lockKey(id, kind));
+        plugin.getLogger().warning("staff unlocked " + kind.label + " of " + id
+                + (existed ? " and DISCARDED the pending snapshot" : "; there was no journal"));
+        if (!existed) {
+            return "&eNão havia snapshot pendente para " + id + " (" + kind.label
+                    + "). O bloqueio foi liberado.";
+        }
+        return "&cSnapshot de " + kind.label + " de " + id
+                + " descartado e bloqueio liberado. As alterações não salvas daquela sessão foram perdidas.";
+    }
+
+    /** uuidsNamed finds pending journals whose stored player name matches. */
+    private java.util.Set<UUID> uuidsNamed(String name) {
+        java.util.Set<UUID> out = new java.util.LinkedHashSet<>();
+        if (!Files.isDirectory(journalDir)) {
+            return out;
+        }
+        try (var files = Files.list(journalDir)) {
+            for (Path file : files.filter(p -> p.getFileName().toString().endsWith(".json")).toList()) {
+                try {
+                    Dto.NativeSync sync = GSON.fromJson(Files.readString(file), Dto.NativeSync.class);
+                    if (sync != null && sync.player() != null
+                            && name.equalsIgnoreCase(sync.player().name())) {
+                        out.add(UUID.fromString(sync.player().uuid()));
+                    }
+                } catch (IOException | RuntimeException ignored) {
+                    // Unreadable journals are reported by pending(); no name here.
+                }
+            }
+        } catch (IOException e) {
+            plugin.getLogger().warning("could not list " + journalDir + ": " + e);
+        }
+        return out;
+    }
+
+    /** kindOf reads the container suffix, or null when the name is not one. */
+    static Kind kindOf(String raw) {
+        String value = raw == null ? "" : raw.trim().toLowerCase(java.util.Locale.ROOT);
+        return switch (value) {
+            case "", "bau", "baú", "storage" -> Kind.STORAGE;
+            case "prateleira", "shelf" -> Kind.SHELF;
+            default -> null;
+        };
+    }
+
+    /* ------------------------------------------------------------- helpers */
+
+    private static List<Dto.NativeSlot> slotsOf(Inventory inventory) {
+        List<Dto.NativeSlot> out = new ArrayList<>();
+        if (inventory == null) {
+            return out;
+        }
+        for (int slot = 0; slot < inventory.getSize() && slot < CONTENT; slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (stack == null || stack.getType().isAir()) {
+                continue;
+            }
+            String data = ItemCodec.encode(stack);
+            if (data == null) {
+                continue;
+            }
+            out.add(new Dto.NativeSlot(slot, ItemCodec.materialOf(stack),
+                    ItemCodec.nameOf(stack), data, stack.getAmount()));
+        }
+        return out;
+    }
+
+    private static String canonical(List<Dto.NativeSlot> slots) {
+        List<Dto.NativeSlot> sorted = new ArrayList<>(slots);
+        sorted.sort((a, b) -> Integer.compare(a.slot(), b.slot()));
+        StringBuilder sb = new StringBuilder();
+        for (Dto.NativeSlot s : sorted) {
+            sb.append(s.slot()).append(':').append(s.data()).append(':').append(s.qty()).append(';');
+        }
+        return sb.toString();
+    }
+
+    /** Recognizes one of our chest inventories; {@code null} for anything else. */
+    private static Holder holderOf(Inventory inventory) {
+        return inventory != null && inventory.getHolder() instanceof Holder holder ? holder : null;
+    }
+
+    private static Holder openHolderOf(Player player) {
+        return holderOf(player.getOpenInventory().getTopInventory());
+    }
+
+    private static Throwable unwrap(Throwable error) {
+        Throwable current = error;
+        while (current instanceof java.util.concurrent.CompletionException && current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current;
+    }
+
+    /** Recognizes one of the native chest inventories; {@code null} for anything else. */
+    static Holder holder(Inventory inventory) {
+        return holderOf(inventory);
+    }
+
+    /** The inventory holder of one open container. */
+    static final class Holder implements InventoryHolder {
+
+        private final UUID playerUUID;
+        private final String playerName;
+        private final Kind kind;
+        private int version;
+        private String openedSnapshot;
+        private Inventory inventory;
+
+        Holder(UUID playerUUID, String playerName, Kind kind, int version, String openedSnapshot) {
+            this.playerUUID = playerUUID;
+            this.playerName = playerName;
+            this.kind = kind;
+            this.version = version;
+            this.openedSnapshot = openedSnapshot;
+        }
+
+        void attach(Inventory inventory) {
+            this.inventory = inventory;
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return inventory;
+        }
+    }
+}

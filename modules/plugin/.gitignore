@@ -1,0 +1,11 @@
+# O plugin é código Java, não container: não entra no pipeline de imagem.
+# O artefato distribuível é `target/NascerDoSol.jar`.
+target/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# macOS
+.DS_Store

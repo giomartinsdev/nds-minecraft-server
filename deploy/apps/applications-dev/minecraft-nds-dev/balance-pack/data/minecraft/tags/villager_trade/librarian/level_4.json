@@ -1,0 +1,24 @@
+{
+  "replace": true,
+  "values": [
+    "minecraft:librarian/4/writable_book_emerald",
+    "minecraft:librarian/4/emerald_clock",
+    "minecraft:librarian/4/emerald_compass",
+    "minecraft:librarian/4/nds_book_protection_2",
+    "minecraft:librarian/4/nds_book_efficiency_2",
+    "minecraft:librarian/4/nds_book_sharpness_2",
+    "minecraft:librarian/4/nds_book_unbreaking_2",
+    "minecraft:librarian/4/nds_book_power_2",
+    "minecraft:librarian/4/nds_book_piercing_2",
+    "minecraft:librarian/4/nds_book_fire_protection_2",
+    "minecraft:librarian/4/nds_book_feather_falling_2",
+    "minecraft:librarian/4/nds_book_projectile_protection_2",
+    "minecraft:librarian/4/nds_book_smite_2",
+    "minecraft:librarian/4/nds_book_bane_of_arthropods_2",
+    "minecraft:librarian/4/nds_book_knockback_2",
+    "minecraft:librarian/4/nds_book_loyalty_2",
+    "minecraft:librarian/4/nds_book_quick_charge_2",
+    "minecraft:librarian/4/nds_book_density_2",
+    "minecraft:librarian/4/nds_book_lunge_2"
+  ]
+}

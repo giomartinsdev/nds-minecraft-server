@@ -1,0 +1,199 @@
+# minecraft-nds-dev — CLONE DO BACKUP DE PRODUÇÃO rodando o NDSHearts em teste.
+#
+# A Application é criada pelo ApplicationSet de PRODUÇÃO (`main`), porque o
+# workflow do plugin grava o digest em `main` — ver o cabeçalho do deployment.
+# `appset-dev.yaml` exclui este diretório justamente por isso.
+#
+# ## O que este pod é
+#
+# O mundo é o de produção (restaurado do `.tar.gz`, 4,7 GB, 23 plugins). O que
+# é de dev são só as três coisas que podem escrever dado: o Postgres do
+# NDSHearts, a API que o `/nds` chama e a porta. Ver `deployment.yaml`.
+#
+# Nada aqui é fonte de verdade: apagar este PVC e rodar
+# `minecraft-restore.sh --sandbox` de novo reproduz o clone.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: applications-dev
+
+resources:
+  - deployment.yaml
+  - configmap-nascerdosol.yaml
+  - configmap-addons.yaml
+  - configmap-paper-config.yaml
+  - configmap-dvc.yaml
+
+configMapGenerator:
+  # A skin de site do menu v2 (`/nds`): um PNG de 176x222 + o `font/gui.json`
+  # que o transforma num glyph, e o `pack.yml` que apresenta o pacote ao
+  # CraftEngine. O initContainer `gui-pack` do Deployment copia isto para
+  # `plugins/CraftEngine/resources/nds-gui/` antes do servidor subir; o
+  # CraftEngine mescla no pack único que ele já hospeda, então o jogador não
+  # baixa nada a mais. Gerar o PNG: `gui-pack/make_gui.py`.
+  #
+  # O kustomize põe arquivos não-UTF8 (o PNG) em `binaryData` sozinho.
+  #
+  # Os ícones (x32) vêm da prancha do artista. Cada um vira TRÊS arquivos no
+  # pack: a textura, a definição de item (`items/`) e o modelo (`models/item/`)
+  # que o componente `minecraft:item_model` referencia. Manter os três juntos
+  # é o que evita o cubo roxo: o teste `o modelo ... existe no resource pack`
+  # falha se um deles sumir.
+  - name: minecraft-nds-dev-gui-pack
+    files:
+      - pack.yml=gui-pack/pack.yml
+      - gui.json=gui-pack/assets/nascerdosol/font/gui.json
+      - menu.png=gui-pack/assets/nascerdosol/textures/gui/menu.png
+      - icon-coracao_allay.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_allay.png
+      - icon-coracao_allay.item=gui-pack/assets/nascerdosol/items/icons/coracao_allay.json
+      - icon-coracao_allay.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_allay.json
+      - icon-coracao_aranha.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_aranha.png
+      - icon-coracao_aranha.item=gui-pack/assets/nascerdosol/items/icons/coracao_aranha.json
+      - icon-coracao_aranha.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_aranha.json
+      - icon-coracao_arpao.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_arpao.png
+      - icon-coracao_arpao.item=gui-pack/assets/nascerdosol/items/icons/coracao_arpao.json
+      - icon-coracao_arpao.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_arpao.json
+      - icon-coracao_bibliotecario.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_bibliotecario.png
+      - icon-coracao_bibliotecario.item=gui-pack/assets/nascerdosol/items/icons/coracao_bibliotecario.json
+      - icon-coracao_bibliotecario.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_bibliotecario.json
+      - icon-coracao_bruxa.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_bruxa.png
+      - icon-coracao_bruxa.item=gui-pack/assets/nascerdosol/items/icons/coracao_bruxa.json
+      - icon-coracao_bruxa.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_bruxa.json
+      - icon-coracao_coelho.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_coelho.png
+      - icon-coracao_coelho.item=gui-pack/assets/nascerdosol/items/icons/coracao_coelho.json
+      - icon-coracao_coelho.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_coelho.json
+      - icon-coracao_central.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_central.png
+      - icon-coracao_central.item=gui-pack/assets/nascerdosol/items/icons/coracao_central.json
+      - icon-coracao_central.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_central.json
+      - icon-coracao_creeper.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_creeper.png
+      - icon-coracao_creeper.item=gui-pack/assets/nascerdosol/items/icons/coracao_creeper.json
+      - icon-coracao_creeper.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_creeper.json
+      - icon-coracao_ender_dragon.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_ender_dragon.png
+      - icon-coracao_ender_dragon.item=gui-pack/assets/nascerdosol/items/icons/coracao_ender_dragon.json
+      - icon-coracao_ender_dragon.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_ender_dragon.json
+      - icon-coracao_enderman.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_enderman.png
+      - icon-coracao_enderman.item=gui-pack/assets/nascerdosol/items/icons/coracao_enderman.json
+      - icon-coracao_enderman.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_enderman.json
+      - icon-coracao_endermite.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_endermite.png
+      - icon-coracao_endermite.item=gui-pack/assets/nascerdosol/items/icons/coracao_endermite.json
+      - icon-coracao_endermite.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_endermite.json
+      - icon-coracao_engenheiro.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_engenheiro.png
+      - icon-coracao_engenheiro.item=gui-pack/assets/nascerdosol/items/icons/coracao_engenheiro.json
+      - icon-coracao_engenheiro.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_engenheiro.json
+      - icon-coracao_esqueleto.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_esqueleto.png
+      - icon-coracao_esqueleto.item=gui-pack/assets/nascerdosol/items/icons/coracao_esqueleto.json
+      - icon-coracao_esqueleto.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_esqueleto.json
+      - icon-coracao_fogo.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_fogo.png
+      - icon-coracao_fogo.item=gui-pack/assets/nascerdosol/items/icons/coracao_fogo.json
+      - icon-coracao_fogo.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_fogo.json
+      - icon-coracao_garimpeiro.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_garimpeiro.png
+      - icon-coracao_garimpeiro.item=gui-pack/assets/nascerdosol/items/icons/coracao_garimpeiro.json
+      - icon-coracao_garimpeiro.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_garimpeiro.json
+      - icon-coracao_ghast.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_ghast.png
+      - icon-coracao_ghast.item=gui-pack/assets/nascerdosol/items/icons/coracao_ghast.json
+      - icon-coracao_ghast.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_ghast.json
+      - icon-coracao_golem_de_ferro.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_golem_de_ferro.png
+      - icon-coracao_golem_de_ferro.item=gui-pack/assets/nascerdosol/items/icons/coracao_golem_de_ferro.json
+      - icon-coracao_golem_de_ferro.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_golem_de_ferro.json
+      - icon-coracao_guardian.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_guardian.png
+      - icon-coracao_guardian.item=gui-pack/assets/nascerdosol/items/icons/coracao_guardian.json
+      - icon-coracao_guardian.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_guardian.json
+      - icon-coracao_jardineiro.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_jardineiro.png
+      - icon-coracao_jardineiro.item=gui-pack/assets/nascerdosol/items/icons/coracao_jardineiro.json
+      - icon-coracao_jardineiro.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_jardineiro.json
+      - icon-coracao_lula.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_lula.png
+      - icon-coracao_lula.item=gui-pack/assets/nascerdosol/items/icons/coracao_lula.json
+      - icon-coracao_lula.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_lula.json
+      - icon-coracao_raposa.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_raposa.png
+      - icon-coracao_raposa.item=gui-pack/assets/nascerdosol/items/icons/coracao_raposa.json
+      - icon-coracao_raposa.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_raposa.json
+      - icon-coracao_retorno.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_retorno.png
+      - icon-coracao_retorno.item=gui-pack/assets/nascerdosol/items/icons/coracao_retorno.json
+      - icon-coracao_retorno.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_retorno.json
+      - icon-coracao_slime.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_slime.png
+      - icon-coracao_slime.item=gui-pack/assets/nascerdosol/items/icons/coracao_slime.json
+      - icon-coracao_slime.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_slime.json
+      - icon-coracao_strider.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_strider.png
+      - icon-coracao_strider.item=gui-pack/assets/nascerdosol/items/icons/coracao_strider.json
+      - icon-coracao_strider.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_strider.json
+      - icon-coracao_tartaruga.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_tartaruga.png
+      - icon-coracao_tartaruga.item=gui-pack/assets/nascerdosol/items/icons/coracao_tartaruga.json
+      - icon-coracao_tartaruga.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_tartaruga.json
+      - icon-coracao_viajante.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_viajante.png
+      - icon-coracao_viajante.item=gui-pack/assets/nascerdosol/items/icons/coracao_viajante.json
+      - icon-coracao_viajante.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_viajante.json
+      - icon-coracao_warden.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_warden.png
+      - icon-coracao_warden.item=gui-pack/assets/nascerdosol/items/icons/coracao_warden.json
+      - icon-coracao_warden.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_warden.json
+      - icon-coracao_wither.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_wither.png
+      - icon-coracao_wither.item=gui-pack/assets/nascerdosol/items/icons/coracao_wither.json
+      - icon-coracao_wither.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_wither.json
+      - icon-coracao_zumbi.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_zumbi.png
+      - icon-coracao_zumbi.item=gui-pack/assets/nascerdosol/items/icons/coracao_zumbi.json
+      - icon-coracao_zumbi.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_zumbi.json
+      - icon-fechar.png=gui-pack/assets/nascerdosol/textures/item/icons/fechar.png
+      - icon-fechar.item=gui-pack/assets/nascerdosol/items/icons/fechar.json
+      - icon-fechar.model=gui-pack/assets/nascerdosol/models/item/icons/fechar.json
+      - icon-formulario.png=gui-pack/assets/nascerdosol/textures/item/icons/formulario.png
+      - icon-formulario.item=gui-pack/assets/nascerdosol/items/icons/formulario.json
+      - icon-formulario.model=gui-pack/assets/nascerdosol/models/item/icons/formulario.json
+      - icon-lojinha.png=gui-pack/assets/nascerdosol/textures/item/icons/lojinha.png
+      - icon-lojinha.item=gui-pack/assets/nascerdosol/items/icons/lojinha.json
+      - icon-lojinha.model=gui-pack/assets/nascerdosol/models/item/icons/lojinha.json
+      - icon-backpack.png=gui-pack/assets/nascerdosol/textures/item/icons/backpack.png
+      - icon-backpack.item=gui-pack/assets/nascerdosol/items/icons/backpack.json
+      - icon-backpack.model=gui-pack/assets/nascerdosol/models/item/icons/backpack.json
+      - icon-moeda_sol.png=gui-pack/assets/nascerdosol/textures/item/icons/moeda_sol.png
+      - icon-moeda_sol.item=gui-pack/assets/nascerdosol/items/icons/moeda_sol.json
+      - icon-moeda_sol.model=gui-pack/assets/nascerdosol/models/item/icons/moeda_sol.json
+      - icon-profissoes.png=gui-pack/assets/nascerdosol/textures/item/icons/profissoes.png
+      - icon-profissoes.item=gui-pack/assets/nascerdosol/items/icons/profissoes.json
+      - icon-profissoes.model=gui-pack/assets/nascerdosol/models/item/icons/profissoes.json
+      - icon-ranking.png=gui-pack/assets/nascerdosol/textures/item/icons/ranking.png
+      - icon-ranking.item=gui-pack/assets/nascerdosol/items/icons/ranking.json
+      - icon-ranking.model=gui-pack/assets/nascerdosol/models/item/icons/ranking.json
+      - icon-voltar.png=gui-pack/assets/nascerdosol/textures/item/icons/voltar.png
+      - icon-voltar.item=gui-pack/assets/nascerdosol/items/icons/voltar.json
+      - icon-voltar.model=gui-pack/assets/nascerdosol/models/item/icons/voltar.json
+  # O balanceamento de villagers: um datapack (`pack_format` 121) que
+  # sobrescreve os JSONs de trade do vanilla. Fica ZIPADO porque o ConfigMap
+  # achata nomes de chave (não aceita `/`), e são 160 arquivos; o binário entra
+  # em `binaryData` sozinho. O initContainer `dataprep` copia o zip para o
+  # stash `/data/.datapacks` e para o mundo — ver `balance-pack/README.md`.
+  #
+  # Gerar: `python3 balance-pack/generate.py && python3 balance-pack/build.py`.
+  - name: minecraft-nds-dev-balance-pack
+    files:
+      - nds_balance.zip=balance-pack/dist/nds_balance.zip
+
+  # Regras de mundo que precisam sobreviver ao reset: hoje só a borda do
+  # overworld (15.000 de diâmetro). Um `minecraft:load` reaplica a borda em
+  # todo boot, porque o `level.dat` novo nasce com a borda default. O
+  # `dataprep` copia o zip para o stash e para o mundo atual.
+  #
+  # Gerar: `python3 world-pack/build.py`.
+  - name: minecraft-nds-dev-world-pack
+    files:
+      - nds_world.zip=world-pack/dist/nds_world.zip
+
+  # Os packs de trim de elytra/escudo/espada/lança. Só o script entra no
+  # ConfigMap: os ~12 MB de modelos e texturas vêm do CDN do Modrinth no boot,
+  # com URL fixa por versão, e ficam em cache no PVC. Ver
+  # `trim-packs/merge.py` (e o initContainer `trim-packs` do Deployment).
+  - name: minecraft-nds-dev-trim-packs
+    files:
+      - merge.py=trim-packs/merge.py
+
+  # O pack Bedrock dos ícones do menu. O cliente Java baixa o pack do
+  # CraftEngine, que é formato Java e o Geyser NÃO converte; sem este, todo
+  # `item_model` é descartado no celular e o botão cai no material vanilla (e
+  # no cubo roxo quando o material não tem textura em Bedrock, como
+  # `heart_of_the_sea`). Gerar: `bedrock-ui-pack/build_bedrock_ui_pack.py`.
+  # Conferir que todo ícone do código está aqui: `check_bedrock_ui_pack.py`.
+  - name: minecraft-nds-dev-bedrock-ui-pack
+    files:
+      - nds-ui.mcpack=bedrock-ui-pack/dist/nds-ui.mcpack
+      - nds-ui.json=bedrock-ui-pack/dist/nds-ui.json
+
+commonLabels:
+  app.kubernetes.io/part-of: giomartins

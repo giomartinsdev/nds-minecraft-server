@@ -1,0 +1,20 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "nascerdosol:gui/menu.png",
+      "ascent": 13,
+      "height": 222,
+      "chars": [
+        "\uE000"
+      ]
+    },
+    {
+      "type": "space",
+      "advances": {
+        "\uE001": -8,
+        "\uE002": -165
+      }
+    }
+  ]
+}

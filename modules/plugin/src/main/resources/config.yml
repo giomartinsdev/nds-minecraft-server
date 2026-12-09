@@ -1,0 +1,144 @@
+# Configuração do NascerDoSol.
+#
+# A `api-key` tem que ser exatamente o `API_KEY` do Deployment da minecraft-api.
+# O repositório é público: a chave mora aqui porque o arquivo é gerado no
+# servidor a partir do Secret do cluster, nunca commitado com valor real.
+
+# URL da API. Este arquivo é o template que vai no .zip entregue ao dono do
+# servidor, e o caso comum é o servidor de jogo rodar FORA do cluster — onde
+# nome de Service (`*.svc.cluster.local`) não resolve. Por isso o default é o
+# host público.
+#
+# Se o servidor de jogo estiver DENTRO do cluster, use o ClusterIP: menos um
+# salto (não sai para o Cloudflare e volta) e não depende da borda estar de pé.
+# É o que o Deployment `minecraft` faz — ver
+# `k8s/apps/applications/minecraft/configmap-nascerdosol.yaml`.
+#
+# Para TESTAR contra o ambiente de dev, troque por
+# `https://minecraft-api-dev.giomartins.dev` e a chave de dev. Ver
+# `docs/minecraft-dev.md` — banco e chave são separados, então a chave de dev
+# não abre a API de produção (nem o contrário).
+api-url: "https://minecraft-api.giomartins.dev"
+api-key: "troque-me"
+
+# Tela que o /nds abre. O resto (título, itens, ações) vem do banco da
+# API — trocar o menu NÃO exige recompilar o plugin.
+root-screen: "nds"
+
+# Segundos de espera em qualquer chamada à API antes de desistir.
+timeout-seconds: 5
+
+# Mensagem quando a API está fora do ar. Fica no config para o admin poder
+# ajustar sem rebuild.
+error-message: "&cO menu está indisponível agora. Tente de novo em instantes."
+
+# Mensagem quando a API responde 403 (a tela pedida é de admin e quem clicou não
+# tem `nascerdosol.admin`). Separada da `error-message` de propósito: "indisponível
+# agora" mandaria o jogador tentar de novo para sempre, quando o problema é
+# permissão e não vai passar.
+permission-message: "&cVocê não tem permissão para isso."
+
+# Loja aberta ou fechada NESTE servidor.
+#
+# `false` fecha a loja: o item continua no menu (como o Baú virtual) e qualquer
+# clique ou tela da loja responde a `shop-closed-message`. O DEFAULT do arquivo é
+# `false` de propósito: a loja é a única parte do menu que move item e dinheiro,
+# e um config.yml gerado antes desta chave existir não deve abri-la sozinho num
+# servidor ao vivo. O configmap de produção (`minecraft-live`) diz `true`.
+shop-enabled: false
+
+# Mensagem quando a loja está fechada. Diz explicitamente que os NDSCoins
+# continuam guardados: sem isso o jogador pensa que perdeu o saldo.
+shop-closed-message: "&eA loja está fechada agora. Os NDSCoins estão guardados."
+
+# Placar lateral com as NDSCoins do PRÓPRIO jogador, estilo `.wallet`: uma linha
+# com o saldo de quem está olhando, redesenhada a cada segundo.
+#
+# A requisição é UMA para todo mundo (`GET /v1/wallets` com o agregado de quem
+# está online), então o feed já tem o saldo de todos mesmo que o placar desenhe
+# só o seu. A API cacheia o agregado e o derruba a cada movimentação de moeda,
+# então o número nunca chega velho depois de uma compra.
+#
+# `false` desliga o placar e para as requisições: nada mais é consultado.
+#
+# Deixado `false` de propósito: chamar `setScoreboard()` substitui o board do
+# TAB, e com ele somem o sidebar (hora/RAM/TPS) e o belowname (tag, saldo,
+# vida). Ligue só em servidor que não usa o TAB.
+sidebar-enabled: false
+sidebar-title: "&6☀ &e&lNDSCoins"
+
+# A cada quantos minutos o plugin manda o retrato de TODOS os jogadores para o
+# ranking. `0` desliga.
+#
+# O placar (`player_stats` na API) só aprende sobre um jogador quando ELE abre o
+# próprio perfil, então quem nunca abre fica fora do ranking. Esta varredura lê
+# os arquivos que o próprio Paper já grava (`world/players/stats/*.json`) e manda
+# todo mundo de uma vez — inclusive quem está offline.
+#
+# Ela roda numa thread ASSÍNCRONA e só lê arquivos: não toca no tick, não abre
+# menu, não chama a API do jogo. Quem está jogando não sente nada; se ela falhar,
+# o pior caso é um ranking de 15 minutos atrás.
+#
+# 15 minutos é o intervalo em que "agora" e o número real ainda contam a mesma
+# história. Mais frequente só reescreveria as mesmas linhas.
+stats-sweep-minutes: 15
+
+# ## Golem de ferro
+#
+# O Paper não tem taxa de spawn de golem; o Purpur tem, e o `purpur.yml` que veio
+# no backup é inerte neste servidor. Estas três chaves são o equivalente
+# portátil, aplicado só em VILLAGE_DEFENSE (golem que a vila gera). Golem feito
+# pelo jogador (abóbora + 4 blocos de ferro), spawn egg e comando NÃO passam por
+# aqui.
+#
+#   iron-golem-spawn-chance: fração das tentativas da vila que viram golem.
+#                            1.0 = vanilla; 0.0 = nenhum.
+#   iron-golem-limit:        teto de golems de vila dentro do raio. 0 desliga.
+#   iron-golem-radius:       raio em blocos usado pelo teto.
+#
+# O DEFAULT é vanilla (1.0 / 0): subir o jar num servidor que não editou o
+# config não muda o jogo. Os configs de dev/produção é que ligam o nerf.
+balance:
+  iron-golem-spawn-chance: 1.0
+  iron-golem-limit: 0
+  iron-golem-radius: 16
+
+# ## Anti-kick
+#
+# A cada N minutos, um jogador que está PARADO há mais de um minuto recebe uma
+# rotação de 0.02° — invisível na tela e suficiente para o servidor continuar
+# recebendo movimento daquela sessão. É a resposta ao
+# "<jogador> was kicked due to keepalive timeout!" que aparece no log.
+#
+# Só toca em quem não se move: quem está jogando nunca é afetado. `0` desliga.
+anti-kick:
+  minutes: 5
+
+# ## HideArmor
+#
+# Liga o /hidearmor: a armadura some para os OUTROS clientes, sem tirar o item
+# nem mudar a defesa. O próprio jogador continua vendo a dele. O estado é salvo
+# em hidearmor.json e sobrevive a restart.
+hidearmor:
+  enabled: true
+
+# ## Craude
+#
+# Ponte com o 9router (gateway OpenAI-compatible). O jogador digita
+# `/craude <pergunta>`; o plugin cobra `cost` NDSCoins ANTES de chamar o modelo
+# e devolve a moeda se o gateway falhar.
+#
+# `api-key`: a chave do 9router. NUNCA commite o valor real; o config.yml do
+# servidor é gerado a partir do Secret do cluster.
+#
+# `model`: prefira um modelo local/barato. `max-tokens` limita o tamanho da
+# resposta para uma pergunta não virar uma redação.
+craude:
+  enabled: false
+  url: "https://ai.giomartins.dev"
+  api-key: "troque-me"
+  model: "combo-deepseek"
+  max-tokens: 600
+  cost: 5
+  cooldown-seconds: 12
+  timeout-seconds: 75

@@ -1,0 +1,13 @@
+{
+  "replace": true,
+  "values": [
+    "minecraft:librarian/1/paper_emerald",
+    "minecraft:librarian/1/emerald_bookshelf",
+    "minecraft:librarian/1/nds_book_protection_1",
+    "minecraft:librarian/1/nds_book_efficiency_1",
+    "minecraft:librarian/1/nds_book_sharpness_1",
+    "minecraft:librarian/1/nds_book_unbreaking_1",
+    "minecraft:librarian/1/nds_book_power_1",
+    "minecraft:librarian/1/nds_book_piercing_1"
+  ]
+}

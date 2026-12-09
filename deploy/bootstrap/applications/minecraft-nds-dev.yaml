@@ -1,0 +1,34 @@
+# minecraft-nds-dev — o servidor de jogo (Paper) e os três plugins.
+#
+# Mesma Application, mesmo UID: ver o cabeçalho de `minecraft-api.yaml` para o
+# procedimento de adoção e o motivo de ela não ser gerada pelo appset.
+#
+# Este é o servidor que os JOGADORES usam. O mundo mora no PVC
+# `minecraft-test-data`, e a Application é dona dele: recriar a Application
+# apagaria o mundo. `targetRevision: dev` é o branch de trabalho — é isso que
+# faz "push do plugin → servidor com o plugin novo" ser um caminho só.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: minecraft-nds-dev
+  namespace: argocd
+  labels:
+    giomartins.dev/managed-by: argocd
+    giomartins.dev/layer: workloads
+    giomartins.dev/environment: dev
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/giomartinsdev/nds-minecraft-server.git
+    targetRevision: dev
+    path: deploy/apps/applications-dev/minecraft-nds-dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: applications-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

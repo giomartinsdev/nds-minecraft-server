@@ -1,0 +1,1223 @@
+-- Seed of the first menu. Idempotent and only ADDITIVE: `DO NOTHING` guarantees
+-- a restart does not undo what was edited in the database. Without it, a fresh
+-- database would start with `/nascerdosol` opening an empty screen — which looks
+-- like a bug and is only missing data.
+--
+-- The player-facing text stays in Portuguese (it is the server's language).
+-- Identifiers — screen ids, item keys and action types — are English because
+-- they are code.
+--
+-- ## Screens and templates
+--
+-- main             root menu
+-- polls            poll list (renderer `polls`)
+-- poll             TEMPLATE of one poll (renderer `poll`), opened as
+--                  `poll:<slug>`, so a new poll needs no new screen
+-- admin            admin panel (renderer `admin`): every poll, opens as owner
+-- admin_icons      icon editor (renderer `admin_icons`): the runtime icon
+--                  catalog, one item per swappable id
+-- profile          player statistics (renderer `profile`): one category per
+--                  item, no head. The NUMBERS never come from the database —
+--                  the plugin reads Paper and sends them in the request; the
+--                  database only holds the skeleton and the `{st_*}` text.
+-- profile_mobs     profile detail lists (renderer `profile_mobs` and siblings)
+-- voice            Voice Mobile (renderer `voice`)
+-- voice_groups     open voice groups (renderer `voice_groups`)
+-- voice_group      TEMPLATE of one group (renderer `voice_group`), opened as
+--                  `voice_group:<uuid>` because the group UUID changes
+
+/* ----------------------------------------------------- a limpeza do vidro velho */
+
+-- The OLD hand-written filler rows are dropped BEFORE any screen is drawn. Every
+-- seed of an earlier generation enumerated its own glass slots
+-- (`profile.filler.21`, `main.filler.12`…), and a database that already ran one
+-- keeps those rows forever: `ON CONFLICT DO NOTHING` protects them, and a real
+-- row that MOVED onto that slot is silently skipped — the profile lost four of
+-- its eight cards exactly this way when the band went from 9 columns to 7 and
+-- the bottom row moved onto 21..24, which the old glass already owned.
+--
+-- No filler carries state (all grey glass, a `noop` click, an empty lore), so
+-- dropping every one of them and letting the generic fill at the end redraw is
+-- lossless — and it has to happen HERE, at the top, not next to the fill: the
+-- per-screen INSERTs further down are the rows that would otherwise be skipped.
+--
+-- The GENERIC fill writes `glass`, not `filler`: a screen that was re-seeded by
+-- the current code holds `profile.glass.11`, and the `.filler.%` pattern above
+-- walked right past it. With the band moving, the old glass landed on the slots
+-- the real rows were moving INTO — and the profile's `ON CONFLICT DO NOTHING`
+-- skipped them, so "Tempo jogado" and "Mortes" were simply missing from the
+-- screen (found in dev). Both patterns are dropped here.
+DELETE FROM screen_items WHERE key LIKE '%.filler.%' OR key LIKE '%.glass.%';
+
+INSERT INTO screens (id, title, size, renderer, config) VALUES
+    ('polls', '&e&lEnquetes', 54, 'polls',
+     '{}'::jsonb),
+    ('poll', '&e&lEnquete &8› &e&lEnquetes', 54, 'poll',
+     '{}'::jsonb),
+    ('admin', '&c&lCentral do admin', 54, 'static', '{}'::jsonb),
+    -- The module switchboard: one row per module, drawn by the renderer
+    -- `admin_modules` from the `module_flags` table. The skeleton is only the
+    -- header and the navigation.
+    ('admin_modules', '&c&lMódulos &8› &c&lCentral', 54, 'admin_modules',
+     '{}'::jsonb),
+    -- The polls list of the admin: the same screen that used to BE the panel,
+    -- now one module behind the hub. One template, drawn per admin.
+    ('admin_polls', '&c&lPainel do admin &8› &c&lCentral', 54, 'admin_polls',
+     '{}'::jsonb),
+    -- The icon editor. The CATALOG is derived (renderer `admin_icons`): one
+    -- item per swappable id, drawn in the same look it currently renders. The
+    -- skeleton here is only the header and the navigation.
+    ('admin_icons', '&6&lÍcones do sistema', 54, 'admin_icons', '{}'::jsonb),
+    ('profile', '&f&lMeu perfil', 54, 'profile', '{"head_slot": 27}'::jsonb),
+    ('profile_mobs', '&c&lMobs mortos &8› &f&lMeu perfil', 54, 'profile_mobs',
+     '{}'::jsonb),
+    ('profile_blocks', '&b&lBlocos minerados &8› &f&lMeu perfil', 54, 'profile_blocks',
+     '{}'::jsonb),
+    ('profile_items', '&6&lItens usados &8› &f&lMeu perfil', 54, 'profile_items',
+     '{}'::jsonb),
+    -- The scoreboard. The list is derived per page (renderer `rank_*`); the
+    -- hub is static. The cache is `player_stats`, filled by profile opens.
+    ('ranks', '&6&lPlacar do servidor', 54, 'static', '{}'::jsonb),
+    ('rank_playtime', '&e&lTempo jogado &8› &6&lPlacar', 54, 'rank_playtime',
+     '{}'::jsonb),
+    ('rank_mobs', '&c&lMobs mortos &8› &6&lPlacar', 54, 'rank_mobs',
+     '{}'::jsonb),
+    ('rank_blocks', '&b&lBlocos minerados &8› &6&lPlacar', 54, 'rank_blocks',
+     '{}'::jsonb),
+    ('rank_items', '&6&lItens usados &8› &6&lPlacar', 54, 'rank_items',
+     '{}'::jsonb),
+    ('rank_deaths', '&7&lMortes &8› &6&lPlacar', 54, 'rank_deaths',
+     '{}'::jsonb),
+    ('rank_distance', '&a&lDistância andada &8› &6&lPlacar', 54, 'rank_distance',
+     '{}'::jsonb),
+    ('rank_pvp', '&d&lJogadores mortos &8› &6&lPlacar', 54, 'rank_pvp',
+     '{}'::jsonb),
+    -- O carisma de profissão também é um eixo do Placar. As linhas vêm do plugin
+    -- NDSProfessions no corpo do CLIQUE (o ranking não cabe na URL), e a
+    -- profissão de cada jogador só se vê aqui.
+    ('rank_professions', '&b&lCarisma de profissão &8› &6&lPlacar', 54, 'rank_professions',
+     '{}'::jsonb),
+    -- O placar de corações não lê o cache `player_stats` como os outros eixos:
+    -- a posse é `nds_hearts_owners`, espelhada pelo plugin a cada mudança.
+    ('rank_hearts', '&d&lCorações &8› &6&lPlacar', 54, 'rank_hearts',
+     '{}'::jsonb),
+    -- The wallet statement: every coin that entered or left, read from the
+    -- tables that ARE the truth (sales, daily_claims).
+    ('ledger', '&6&lExtrato &8› &f&lMeu perfil', 54, 'ledger',
+     '{}'::jsonb),
+    -- The inbox. The entries are DERIVED (sales since the watermark, owned
+    -- polls that ended since it); the watermark lives in `inbox_reads`.
+    -- As profissões. A verdade (carisma, nível, catálogo) mora no plugin
+    -- NDSProfessions: o banco guarda só o esqueleto e o renderer desenha o
+    -- retrato que veio no pedido — o mesmo desenho das estatísticas.
+    ('professions', '&b&lProfissões', 54, 'professions',
+     '{}'::jsonb),
+    ('professions_choose', '&a&lEscolher profissão &8› &b&lProfissões', 54, 'professions_choose',
+     '{}'::jsonb),
+    ('professions_change', '&c&lTrocar de profissão &8› &b&lProfissões', 54, 'professions_change',
+     '{}'::jsonb),
+    ('inbox', '&e&lCaixa de entrada', 54, 'inbox',
+     '{}'::jsonb),
+    -- Voice. The skeleton lives here; session, groups, password and members
+    -- come from the PLUGIN, which reads Simple Voice Chat and sends a snapshot
+    -- with the request. The database stores no voice state: a copy would lie on
+    -- the first restart, showing "parar voice" with no session at all.
+    ('voice', '&b&lVoice Mobile', 54, 'voice',
+     -- The 36-slot list is also the voice CONTROL band: the service draws
+     -- start/stop, groups and leave inside 9..44, over the glass.
+     '{}'::jsonb),
+    ('voice_groups', '&b&lGrupos de voz &8› &b&lVoice Mobile', 54, 'voice_groups',
+     '{}'::jsonb),
+    ('voice_group', '&b&lGrupo de voz &8› &b&lGrupos', 54, 'voice_group',
+     '{}'::jsonb),
+    -- The market. ONE template (`shop`) draws every screen of the module: the
+    -- market grouped by item, the offers of one item (`shop:item:<listing>`),
+    -- and one player's own shelf (`shop:<uuid>`) — the same trick as polls, so a
+    -- new seller never needs a new screen.
+    -- A loja tem UMA barra de controles na última fileira (45..53), ao lado de
+    -- Voltar e Fechar, e os três filtros de ordem fecham essa mesma fileira
+    -- (50..52). O pager mora nos cantos do cabeçalho (0 e 8), porque a barra
+    -- está cheia. Por isso a lista ocupa as quatro fileiras do meio, 9..44. A
+    -- configuração viaja no banco porque a faixa é parte do contrato de layout,
+    -- como o tamanho.
+    ('shop', '&6&lLoja', 54, 'shop',
+     '{"list_slots": [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+                      24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
+                      39, 40, 41, 42, 43, 44]}'::jsonb),
+    ('forbes', '&6&lForbes &8› &6&lPlacar', 54, 'forbes',
+     '{}'::jsonb),
+    -- The virtual chest. 36 personal slots drawn in the middle three rows, the
+    -- same grid as every other screen; the content is derived per player, so the
+    -- database only holds the header and the buttons.
+    ('storage', '&d&lBaú virtual', 54, 'storage',
+     '{}'::jsonb),
+    -- The selling shelf: the items a player put up BEFORE deciding a price. One
+    -- template, drawn per player, same 36-slot grid.
+    ('shop_shelf', '&6&lPrateleira de venda', 54, 'shop_shelf',
+     '{}'::jsonb),
+    -- The price keypad. The digits typed so far travel in the SCREEN ID
+    -- (`shop_price:<row id>:25`), so this template stores only the skeleton and
+    -- the service draws the keys — the API keeps no half-typed price.
+    ('shop_price', '&e&lDefinir preço', 54, 'shop_price', '{}'::jsonb),
+    -- The purchase keypad. Same digits-in-the-screen-id trick as the price one.
+    ('shop_buy', '&e&lComprar', 54, 'shop_buy', '{}'::jsonb),
+    -- The trail of ONE profession, drawn from the plugin's catalog: the slug
+    -- (`professions_trail:<id>`) says which, so one template serves all fifteen.
+    ('professions_trail', '&b&lTrilha &8› &b&lProfissões', 54, 'professions_trail',
+     '{}'::jsonb),
+    -- Two cards side by side. The slug is `<name a>:<name b>`, and the ranking
+    -- the plugin already sent is the whole source.
+    ('professions_compare', '&b&lComparar &8› &b&lProfissões', 54, 'professions_compare',
+     '{}'::jsonb)
+-- DO UPDATE, not DO NOTHING: the size and the list slots of a screen are part of
+-- the layout contract, and a database created before the 54-slot migration still
+-- says 27. `DO NOTHING` would make the seed "apply" while every boot keeps the
+-- old geometry — the worst kind of green.
+ON CONFLICT (id) DO UPDATE
+SET title = EXCLUDED.title, size = EXCLUDED.size, config = EXCLUDED.config,
+    renderer = EXCLUDED.renderer, updated_at = now();
+
+-- No poll is seeded on purpose: the list starts EMPTY and the players create
+-- their own. A seeded poll reappears on every boot after being deleted, which is
+-- why it is not here.
+
+/* ------------------------------------------------------------------ main */
+
+-- The seed also owns EVERY navigation control it generates: the `.back`,
+-- `.close` and `.home` keys are built by the inserts below
+-- (`t.screen_id || '.back'`). Their material CHANGED over time — "Voltar" was
+-- an ARROW item and "Fechar" a BARRIER block before both became banners — and
+-- an old database still holds those rows at the SAME slot and key, where
+-- `ON CONFLICT DO NOTHING` cannot replace them: the old look would survive
+-- every restart (seen in dev: the arrow and the barrier weeks after the
+-- banner deploy). The seed reclaims the keys — delete, then every insert below
+-- lands fresh. The banner-pattern update at the end of this file re-applies
+-- the arrow and the X on the new rows.
+--
+-- Deleting by KEY and not by slot: these keys are all seed-generated, so no
+-- custom item of the admin carries them. A filler (glass) that an older grid
+-- left sitting on a control slot (45, 49, 53) goes too — every insert below
+-- draws controls first and fillers after, so the glass is re-inserted only
+-- where no control lives.
+DELETE FROM screen_items
+WHERE key LIKE '%.back' OR key LIKE '%.close' OR key LIKE '%.home'
+   OR (key LIKE '%.filler.%' AND slot IN (45, 49, 53));
+
+-- One item per column of the first row (slots 11..14 and 20..23, the centred
+-- seven-column band). "Profissões" does not
+-- open a screen: clicking it replies with a message, because an empty screen
+-- looks like a bug and an honest message does not.
+--
+/* ---------------------------------------------------------------- profile */
+
+-- The profile screen. The viewer head LEFT the screen: the entry stays in the
+-- home menu, the profile shows only the statistics. The eight categories fill
+-- the centred seven-column band: four per row, 11..14 and 20..23.
+--
+-- The `{st_*}` placeholders are filled by the service with what the plugin read
+-- from Paper. If the plugin sends nothing they become "0": the profile opens
+-- empty, never broken.
+-- These rows MOVED twice: with the 54-slot migration (the categories were 9..16
+-- around a head at 13) and again when the band became seven centred columns. A plain
+-- `ON CONFLICT DO NOTHING` would leave every existing database with the old
+-- geometry, so the owned rows are deleted first — the same trick as the home.
+DELETE FROM screen_items
+WHERE screen_id = 'profile'
+  AND (key IN ('profile.playtime', 'profile.mobs', 'profile.blocks',
+               'profile.items', 'profile.deaths', 'profile.distance',
+               'profile.pvp', 'profile.ledger', 'profile.back', 'profile.close')
+       OR (key LIKE 'profile.filler.%' AND slot IN (17, 45)))
+  AND (key, slot) NOT IN (VALUES
+        ('profile.playtime', 10), ('profile.mobs', 12), ('profile.blocks', 14),
+        ('profile.items', 16), ('profile.deaths', 19),
+        ('profile.distance', 21), ('profile.pvp', 23), ('profile.ledger', 25),
+        ('profile.back', 45), ('profile.close', 53));
+
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('profile', 10, 'profile.playtime', 'CLOCK', '&e&lTempo jogado',
+     '["&7Você já jogou &f{st_play_time}&7.","","&8Só o tempo com o servidor aberto."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('profile', 12, 'profile.mobs', 'IRON_SWORD', '&c&lMobs mortos',
+     '["&7Total: &f{st_mobs}","{st_top_mob}","","&eClique para ver a lista."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('profile', 14, 'profile.blocks', 'DIAMOND_PICKAXE', '&b&lBlocos minerados',
+     '["&7Total: &f{st_blocks}","{st_top_block}","","&eClique para ver a lista."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('profile', 16, 'profile.items', 'BRICKS', '&6&lItens usados',
+     '["&7Total: &f{st_items}","","&eClique para ver a lista.","","&8Balde, comida, semente, bloco...","&8tudo o que saiu da mão."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('profile', 19, 'profile.deaths', 'SKELETON_SKULL', '&4&lMortes',
+     '["&7Total: &f{st_deaths}","","&8Todo mundo morre. Nenhum juízo."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    -- PVP: PLAYERS killed, not your own deaths. No "click to see the list": the
+    -- game does not record who you killed (only the total), and promising a
+    -- screen that would show the same number again would be a lie.
+    ('profile', 23, 'profile.pvp', 'NETHERITE_SWORD', '&d&lJogadores mortos',
+     '["&7Total: &f{st_pvp}","","&8Jogadores derrubados por você.","&8As suas mortes ficam em Mortes."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    -- The wallet statement: every purchase, sale and daily claim, newest
+    -- first. The rows come from the tables that recorded the money, so the
+    -- statement cannot disagree with the balance.
+    ('profile', 25, 'profile.ledger', 'BOOK', '&6&lExtrato',
+     '["&7Tudo que passou pela sua carteira:","&7compras, vendas e resgates.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"ledger"}'::jsonb),
+    ('profile', 21, 'profile.distance', 'LEATHER_BOOTS', '&a&lDistância andada',
+     '["&7Total: &f{st_distance}","","&8A pé, não de barco nem de elytra."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('profile', 45, 'profile.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao menu principal."]'::jsonb, 1,
+     '{"type":"open","screen":"nds"}'::jsonb),
+    ('profile', 53, 'profile.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+-- Border filler: grey glass. The click does nothing (`noop`) and the default
+-- message is "Slot vazio." — better than a hole in the menu.
+--
+-- Slot 22 was the viewer head's; the head left the profile, and the filler
+-- covers the slot so the centre row has no hole.
+
+/* -------------------------------------------------------- profile detail */
+
+-- The old geometry left filler rows at 45 and 49; the Back/Home rows replace
+-- them, so the owned slots are cleared first (a plain DO NOTHING would keep the
+-- glass and silently skip the buttons).
+DELETE FROM screen_items
+WHERE screen_id IN ('profile_mobs', 'profile_blocks', 'profile_items')
+  AND (key LIKE 'profile_m%.filler.%' OR key LIKE 'profile_b%.filler.%' OR key LIKE 'profile_i%.filler.%'
+       OR key LIKE 'profile_%.back' OR key LIKE 'profile_%.close' OR key LIKE 'profile_%.home')
+  AND (key, slot) NOT IN (VALUES
+        ('profile_mobs.back', 45), ('profile_mobs.home', 49), ('profile_mobs.close', 53),
+        ('profile_blocks.back', 45), ('profile_blocks.home', 49), ('profile_blocks.close', 53),
+        ('profile_items.back', 45), ('profile_items.home', 49), ('profile_items.close', 53));
+
+-- Header of the three detail screens. The LIST (slots 18..50) is not here: the
+-- service derives it from what the plugin sent on the click. With no data the
+-- service puts a notice in the first slot instead of leaving a hole.
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('profile_mobs', 4, 'profile_mobs.info', 'IRON_SWORD', '&c&lMobs mortos',
+     '["&7Cada tipo de mob que você","&7matou, do maior para o menor.","","&7Total: &f{st_mobs}"]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('profile_blocks', 4, 'profile_blocks.info', 'DIAMOND_PICKAXE', '&b&lBlocos minerados',
+     '["&7Cada bloco que você minerou,","&7do maior para o menor.","","&7Total: &f{st_blocks}"]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('profile_items', 4, 'profile_items.info', 'BRICKS', '&6&lItens usados',
+     '["&7Cada item que saiu da sua mão,","&7do maior para o menor.","","&7Total: &f{st_items}"]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+-- Back (45), Home (49) and Close (53): the same row everywhere. From here,
+-- "Voltar" goes up one level, to the profile; "Menu principal" jumps straight
+-- to the home without walking back through the profile first.
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+SELECT t.screen_id, 45, t.screen_id || '.back', 'BLACK_BANNER', '&cVoltar',
+       '["&7Volta ao seu perfil."]'::jsonb, 1,
+       '{"type":"open","screen":"profile"}'::jsonb
+FROM (VALUES ('profile_mobs'), ('profile_blocks'), ('profile_items')) AS t(screen_id)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+SELECT t.screen_id, 49, t.screen_id || '.home', 'NETHER_STAR', '&f&lMenu principal',
+       '["&7Volta direto ao menu principal."]'::jsonb, 1,
+       '{"type":"open","screen":"nds"}'::jsonb
+FROM (VALUES ('profile_mobs'), ('profile_blocks'), ('profile_items')) AS t(screen_id)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+SELECT t.screen_id, 53, t.screen_id || '.close', 'BLACK_BANNER', '&cFechar',
+       '["&7Fecha o menu."]'::jsonb, 1,
+       '{"type":"close"}'::jsonb
+FROM (VALUES ('profile_mobs'), ('profile_blocks'), ('profile_items')) AS t(screen_id)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+-- Glass border: everything outside the header, the list and the buttons.
+
+/* ------------------------------------------------- the old elections, gone */
+
+-- The elections feature (candidates who signed up) became POLLS: the owner
+-- defines N options and everybody votes on one. The old screens and their rows
+-- are removed here so the removal survives the restart, exactly like the Voice
+-- Mobile button did on the home.
+DELETE FROM screen_items WHERE screen_id IN ('elections', 'election', 'admin_election');
+DELETE FROM screens WHERE id IN ('elections', 'election', 'admin_election');
+
+/* ------------------------------------------------------------------ polls */
+
+-- The list of polls. Each poll is DERIVED (renderer `polls`); the fixed items
+-- are the header, the navigation and the CREATE button — anyone can create, so
+-- the button is a plain database row whose action the poll module handles.
+-- 51/52 stay glass: the pager arrows the service draws go over them.
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('polls', 4, 'polls.info', 'PAPER', '&e&lComo funciona',
+     '["&7Qualquer jogador cria uma enquete","&7com as opções que quiser;","&7quem criou controla os prazos.","","&7Enquetes abertas: &f{total_polls}"]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('polls', 45, 'polls.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao menu principal."]'::jsonb, 1,
+     '{"type":"open","screen":"nds"}'::jsonb),
+    ('polls', 50, 'polls.create', 'EMERALD', '&a&lCriar enquete',
+     '["&7Cria a sua: um nome, quantas","&7opções quiser, e todo mundo","&7vota.","","&eClique para criar."]'::jsonb, 1,
+     '{"type":"poll_create"}'::jsonb),
+    ('polls', 53, 'polls.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+
+/* ------------------------------------------------------------------- poll */
+
+-- One poll. The OPTIONS are derived (renderer `poll`): one item per option with
+-- the live count in the lore, paginated over the whole band. The owner row is
+-- drawn by the service OVER the glass at 46/47/48/49/50 — for everybody else those
+-- stay glass, which is how a poll never shows controls that are not yours.
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('poll', 4, 'poll.info', 'PAPER', '&e&lEnquete',
+     '["&7Pergunta: &f{poll}","","&7Prazo: &f{deadline}","&7Seu voto: &f{my_vote}","","&7Clique numa opção para votar."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('poll', 45, 'poll.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta para a lista de enquetes."]'::jsonb, 1,
+     '{"type":"open","screen":"polls"}'::jsonb),
+    ('poll', 53, 'poll.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+
+/* ----------------------------------------------------------------- admin */
+
+-- The admin became a HUB, not a list. Every module behind it has its own
+-- screen (admin_polls, admin_icons), so adding the next admin tool is adding a
+-- button here and a screen below — the hub never turns into a wall.
+--
+-- The rite is the home's: every stored admin.* key is seed-owned, so the seed
+-- deletes ALL of them and inserts the hub fresh. That is also what moves the
+-- OLD panel out of the way: a database seeded before the split holds the old
+-- list rows under screen `admin`, and the delete makes the rename survive the
+-- restart (the old rows would otherwise sit forever under `ON CONFLICT DO
+-- NOTHING`).
+DELETE FROM screen_items
+WHERE (screen_id = 'admin' AND key LIKE 'admin.%')
+   OR screen_id IN ('admin_polls', 'admin_modules', 'admin_special',
+                    'admin_special_item');
+-- As duas telas da loja da prefeitura saem do banco: o seed não as cria mais, e
+-- uma tela que só tem vidro ainda responde a um id antigo com uma grade vazia.
+DELETE FROM screens WHERE id IN ('admin_special', 'admin_special_item', 'shop_special');
+
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('admin', 4, 'admin.info', 'PAPER', '&c&lCentral do admin',
+     '["&7O painel central do servidor:","&7um módulo por botão.","","&cSó para admins."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('admin', 10, 'admin.polls', 'EMERALD', '&a&lEnquetes',
+     '["&7Todas as enquetes do servidor.","&7Abra uma como dono, crie","&7ou veja o que está no ar.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_polls"}'::jsonb),
+    ('admin', 13, 'admin.icons', 'NAME_TAG', '&6&lÍcones',
+     '["&7Troca os ícones do sistema: Voltar,","&7números, loja, baú...","&7Segure um item na mão e clique.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_icons"}'::jsonb),
+    ('admin', 16, 'admin.modules', 'COMMAND_BLOCK', '&4&lMódulos',
+     '["&7Liga e desliga os módulos do","&7servidor, SEM deploy: enquetes,","&7loja, baú, voz, placar, caixa...","","&cDesligar não apaga nada:","&cos dados ficam guardados.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_modules"}'::jsonb),
+    -- A coleção vista do lado do admin: escolher um jogador e dar/tirar
+    -- corações. A tela é LOCAL (o inventário do NDSHearts); o plugin
+    -- intercepta esta chave e nem chega a chamar a API. Os três módulos da
+    -- linha de cima agora são 10/13/16 (a loja da prefeitura saiu): 13 é o do
+    -- meio, e 22 fica embaixo dele.
+    --
+    -- Igual ao botão da home: nasce escondido enquanto o módulo `hearts` estiver
+    -- desligado, e o kernel troca a linha por vidro.
+    ('admin', 22, 'admin.hearts', 'HEART_OF_THE_SEA', '&d&lCorações',
+     '["&7Escolha um jogador online e dê","&7ou tire corações um a um.","","&7O coração é único no servidor:","&7dar toma de quem já tem.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('admin', 53, 'admin.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+/* ------------------------------------------------------------- admin_polls */
+
+-- The polls panel, where the old admin screen lives now. Clicking a row opens
+-- the poll with the owner's controls (the admin badge counts as ownership
+-- inside the poll). The list paginates like the polls screen, and "Nova
+-- enquete" is the same prompt any player gets on the polls list.
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('admin_polls', 4, 'admin_polls.info', 'PAPER', '&c&lPainel do admin',
+     '["&7Todas as enquetes do servidor.","&7Clique numa para abrir como dono.","","&7Enquetes cadastradas: &f{total_polls}"]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('admin_polls', 45, 'admin_polls.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta à central do admin."]'::jsonb, 1,
+     '{"type":"open","screen":"admin"}'::jsonb),
+    ('admin_polls', 50, 'admin_polls.create', 'EMERALD', '&a&lNova enquete',
+     '["&7Cria uma enquete nova, com","&7você como dono.","","&eClique para criar."]'::jsonb, 1,
+     '{"type":"poll_create"}'::jsonb),
+    ('admin_polls', 53, 'admin_polls.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+
+/* ----------------------------------------------------------- admin_modules */
+
+-- The switchboard. The rows are derived per render (renderer `admin_modules`):
+-- one per module, ON first; the skeleton here is the header and the controls.
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('admin_modules', 4, 'admin_modules.info', 'LEVER', '&4&lMódulos do servidor',
+     '["&7Liga e desliga cada módulo","&7sem deploy, na hora.","","&7Status atual: &f{enabled_modules}&7/","&f{total_modules}&7 ligados.","","&8Desligar não apaga nada."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('admin_modules', 45, 'admin_modules.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta à central do admin."]'::jsonb, 1,
+     '{"type":"open","screen":"admin"}'::jsonb),
+    ('admin_modules', 53, 'admin_modules.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+
+/* ------------------------------------------------------------- admin_icons */
+
+-- The icon editor. The catalog (43 ids, two pages) is drawn by the renderer
+-- over slots 9..44 (36 per page); the skeleton is only the instruction header,
+-- the reset button and the navigation.
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('admin_icons', 4, 'admin_icons.info', 'PAINTING', '&6&lÍcones do sistema',
+     '["&7Segure o item na mão e clique","&7num ícone para aplicá-lo a","&7TODOS os menus, para todo mundo.","","&7Mão vazia: volta ao padrão.","&7O brilho marca os trocados.","","&7A lore de um ícone trocado","&7mostra quem aplicou e quando."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('admin_icons', 49, 'admin_icons.reset_all', 'TNT', '&c&lRestaurar tudo',
+     '["&7Volta TODOS os ícones ao","&7padrão de uma vez.","","&cCuidado: não tem volta","&ce não pede confirmação."]'::jsonb, 1,
+     '{"type":"icon_reset_all"}'::jsonb),
+    ('admin_icons', 45, 'admin_icons.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta à central do admin."]'::jsonb, 1,
+     '{"type":"open","screen":"admin"}'::jsonb),
+    ('admin_icons', 53, 'admin_icons.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+-- The catalog grew twice: 33..44 used to be glass when the editor stopped at
+-- 24, then 28 ids. Page 1 now fills 9..44, and slot 49 is the reset button.
+-- The DELETE-first is what keeps the filler from fighting the new rows.
+DELETE FROM screen_items
+WHERE screen_id = 'admin_icons'
+  AND key LIKE 'admin_icons.filler.%'
+  AND slot IN (33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 49);
+
+
+/* ------------------------------------------------------------------ voice */
+
+-- The voice tab skeleton. Only what does NOT change with state is here:
+--
+--   session on?  the service swaps "iniciar" for "parar" in the SAME slot
+--   groups       come from the plugin, one item per group, in the list slots
+--   password     comes from the plugin as a boolean; the password itself never leaves it
+--
+-- A fixed item for "start" and another for "stop" would leave both visible at
+-- the same time — the same reason as the election panel.
+-- The grid moved on all three screens: "Voltar" 51 -> 45, and the screens whose
+-- Voltar does not go to the home gain "Menu principal" at 49.
+DELETE FROM screen_items
+WHERE screen_id IN ('voice', 'voice_groups', 'voice_group')
+  AND ((key IN ('voice.back', 'voice.close', 'voice_groups.back', 'voice_groups.close',
+                'voice_group.back', 'voice_group.close'))
+       OR (key LIKE 'voice%.filler.%' AND slot IN (45, 49)))
+  AND (key, slot) NOT IN (VALUES
+        ('voice.back', 45), ('voice.close', 53),
+        ('voice_groups.back', 45), ('voice_groups.close', 53),
+        ('voice_group.back', 45), ('voice_group.close', 53));
+
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('voice', 4, 'voice.info', 'NOTE_BLOCK', '&b&lVoice Mobile',
+     '["&7Sem o mod instalado, é por aqui","&7que você fala e ouve no celular.","","&8O áudio passa pela ponte","&8do Discord."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('voice', 45, 'voice.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao menu principal."]'::jsonb, 1,
+     '{"type":"open","screen":"nds"}'::jsonb),
+    ('voice', 53, 'voice.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    ('voice_groups', 4, 'voice_groups.info', 'BELL', '&b&lGrupos de voz',
+     '["&7Escolha um grupo para ver","&7quem está nele.","","&8Grupos são criados com","&8/voicechat"]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('voice_groups', 45, 'voice_groups.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta para a tela de voz."]'::jsonb, 1,
+     '{"type":"open","screen":"voice"}'::jsonb),
+    ('voice_groups', 49, 'voice_groups.home', 'NETHER_STAR', '&f&lMenu principal',
+     '["&7Volta direto ao menu principal."]'::jsonb, 1,
+     '{"type":"open","screen":"nds"}'::jsonb),
+    ('voice_groups', 53, 'voice_groups.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    ('voice_group', 4, 'voice_group.info', 'BELL', '&b&lGrupo de voz',
+     '["&7Quem está aqui aparece nas","&7cabeças abaixo.","","&eClique em Juntar-se para","&eentrar no canal."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('voice_group', 45, 'voice_group.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta para a lista de grupos."]'::jsonb, 1,
+     '{"type":"open","screen":"voice_groups"}'::jsonb),
+    ('voice_group', 49, 'voice_group.home', 'NETHER_STAR', '&f&lMenu principal',
+     '["&7Volta direto ao menu principal."]'::jsonb, 1,
+     '{"type":"open","screen":"nds"}'::jsonb),
+    ('voice_group', 53, 'voice_group.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+-- Glass border. Every slot outside the header, Back and Close gets glass —
+-- including the CONTROL slots (11, 13, 15, 18). The service draws over them
+-- (`MergeBySlot` replaces the item in the same slot), so a control that does not
+-- exist in that state leaves glass instead of a hole: a chest screen with a hole
+-- looks like a defect, not like absence. On `voice`, "Voltar" went to 45 and 51
+-- is now glass too; on the group screens, 45/49 are Back/Home and 51/52 are glass.
+
+-- In the group list, the 36-slot band (9..44) belongs to the list, one item per
+-- group or member. The glass stays there too and a group replaces it: without
+-- that, a list with one group would leave thirty-five empty squares.
+
+/* --------------------------------------------------------------- NDSCoins */
+
+-- The market. Only what does NOT depend on state is here: the wallet item (its
+-- `{balance}` is a placeholder), Back and Close. Everything else — the items on
+-- sale (grouped by item), the offers of one item, one player's own shelf, the
+-- chest button, the sort buttons and the daily coin's value — is drawn by the
+-- service, because it depends on WHO is looking and on what is in the database
+-- right now.
+--
+-- The glass covers every non-list slot, including the control slots: the service
+-- draws over it (`MergeBySlot` replaces the item in the same slot), so a control
+-- that does not apply leaves glass instead of a hole. That is how the chest
+-- disappears inside somebody else's shop without leaving a gap.
+-- The grid moved: "Voltar" 51 -> 45 and "Menu principal" at 49 (the Forbes'
+-- Voltar goes to the loja, not to the home). The old glass at 45/49 is cleared
+-- first, or the new rows would be silently skipped by `DO NOTHING`.
+DELETE FROM screen_items
+WHERE screen_id IN ('shop', 'forbes')
+  AND (key IN ('forbes.back', 'forbes.home')
+       OR (key LIKE '%.filler.%' AND slot IN (45, 48, 49)))
+  AND (key, slot) NOT IN (VALUES ('forbes.back', 45));
+
+-- A carteira/diária saiu da loja: o dinheiro agora mora na tela raiz
+-- `ndscoin`. O DELETE por chave remove a linha de um banco já semeado, sem
+-- depender do slot antigo.
+DELETE FROM screen_items WHERE screen_id = 'shop' AND key = 'shop.wallet';
+
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('shop', 53, 'shop.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    ('forbes', 4, 'forbes.info', 'GOLD_BLOCK', '&6&lForbes',
+     '["&7Quem tem mais NDSCoins","&7no servidor, do maior","&7para o menor.","","&7Seu saldo: &f{balance}"]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    -- "Voltar" goes to the PLACAR: the money ranking moved there, and a botão
+    -- that returned to the loja would tell the player it still lives in the shop.
+    ('forbes', 45, 'forbes.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta para o placar."]'::jsonb, 1,
+     '{"type":"open","screen":"ranks"}'::jsonb),
+    ('forbes', 53, 'forbes.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+-- DO UPDATE, not DO NOTHING: the wallet's lore CHANGED when the daily coin
+-- became its click, and a database that already has the old row would keep
+-- telling players to use a button that no longer exists. Icon overrides do not
+-- live here (`ui_icons`), so overwriting these rows is safe.
+ON CONFLICT (screen_id, slot) DO UPDATE
+SET key = EXCLUDED.key, material = EXCLUDED.material, name = EXCLUDED.name,
+    lore = EXCLUDED.lore, amount = EXCLUDED.amount, action = EXCLUDED.action;
+
+-- Glass border of both screens: every slot outside the 36-slot list (9..44), the
+-- header (4) and the buttons. Slot 48 is the shop's ex-Forbes button: the row
+-- moved to the Placar, and the hole it left is filled with glass, not with a
+-- second copy of the same door.
+
+-- Glass of the chest, of the selling bench and of the price keypad.
+--
+-- The chest and the bench draw their own lists (36 slots in the middle rows) and
+-- their own buttons, but the CORNERS and the gaps around the header would be
+-- holes if the database did not fill them. The keypad is the extreme case: most
+-- of its 54 slots are not keys, and a menu full of holes looks broken.
+
+
+/* ------------------------------------------------- placar, extrato e caixa */
+
+-- The scoreboard, the wallet statement and the inbox. Only what does NOT
+-- depend on data is here: headers, buttons and the glass frame. Every list is
+-- drawn by a renderer, because rows change per player and per second.
+--
+-- One rite for all six screens: they are all seed-owned, so the seed deletes
+-- everything and inserts fresh. `inbox.read` sits at 49 where the filler glass
+-- of the others is — the delete of the filler runs first, the same trick as the
+-- Forbes' back.
+DELETE FROM screen_items
+WHERE screen_id IN ('ranks', 'rank_playtime', 'rank_mobs', 'rank_blocks',
+                    'rank_items', 'rank_deaths', 'rank_distance', 'rank_pvp',
+                    'rank_professions', 'rank_hearts', 'ledger', 'inbox');
+
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('ranks', 4, 'ranks.info', 'GOLD_BLOCK', '&6&lPlacar do servidor',
+     '["&7Os recordes de quem joga:","&7tempo, mobs, blocos, mortes,","&7distância, PVP e profissão.","","&8Cada jogador atualiza a","&8própria linha ao abrir","&8o perfil."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('ranks', 10, 'ranks.playtime', 'CLOCK', '&e&lTempo jogado',
+     '["&7Quem passou mais tempo com o","&7servidor aberto, do maior","&7para o menor.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_playtime"}'::jsonb),
+    ('ranks', 12, 'ranks.mobs', 'IRON_SWORD', '&c&lMobs mortos',
+     '["&7Quem derrubou mais mobs, do","&7maior para o menor.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_mobs"}'::jsonb),
+    ('ranks', 13, 'ranks.blocks', 'DIAMOND_PICKAXE', '&b&lBlocos minerados',
+     '["&7Quem minerou mais blocos, do","&7maior para o menor.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_blocks"}'::jsonb),
+    ('ranks', 15, 'ranks.items', 'BREAD', '&6&lItens usados',
+     '["&7Quem mais usou itens: comida,","&7poções, ferramentas.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_items"}'::jsonb),
+    ('ranks', 16, 'ranks.deaths', 'SKELETON_SKULL', '&7&lMortes',
+     '["&7Quem mais morreu, do maior","&7para o menor.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_deaths"}'::jsonb),
+    ('ranks', 19, 'ranks.distance', 'LEATHER_BOOTS', '&a&lDistância andada',
+     '["&7Quem andou mais longe, do","&7maior para o menor.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_distance"}'::jsonb),
+    ('ranks', 21, 'ranks.pvp', 'NETHERITE_SWORD', '&d&lJogadores mortos',
+     '["&7Quem derrubou mais jogadores","&7no PVP, do maior para o","&7menor.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_pvp"}'::jsonb),
+    ('ranks', 23, 'ranks.professions', 'IRON_PICKAXE', '&b&lCarisma de profissão',
+     '["&7Quem subiu mais alto na","&7profissão, com nível e carisma.","","&8É aqui que se vê a","&8profissão de cada jogador.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_professions"}'::jsonb),
+    -- O eixo dos corações: a posse é uma tabela, não um retrato de perfil, então
+    -- a linha de quem está offline também vale.
+    ('ranks', 24, 'ranks.hearts', 'HEART_OF_THE_SEA', '&d&lCorações',
+     '["&7Quem junta mais corações, do","&7maior para o menor.","","&8A posse vem do plugin e","&8vale para quem está offline.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_hearts"}'::jsonb),
+    -- The money ranking left the shop and moved in here: the Placar is where a
+    -- player looks for records, and the wallet is one more record.
+    ('ranks', 25, 'ranks.forbes', 'GOLD_INGOT', '&6&lRanking de NDSCoins',
+     '["&7Quem tem mais NDSCoins no","&7servidor, do maior para o","&7menor.","","&eClique para ver o Forbes."]'::jsonb, 1,
+     '{"type":"open","screen":"forbes"}'::jsonb),
+    ('ranks', 45, 'ranks.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao menu principal."]'::jsonb, 1,
+     '{"type":"open","screen":"nds"}'::jsonb),
+    ('ranks', 53, 'ranks.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    ('rank_playtime', 4, 'rank_playtime.info', 'CLOCK', '&e&lTempo jogado',
+     '["&7Quem passou mais tempo com o","&7servidor aberto.","","&8A linha de cada jogador é","&8a do último perfil que","&8ele abriu."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('rank_mobs', 4, 'rank_mobs.info', 'IRON_SWORD', '&c&lMobs mortos',
+     '["&7Quem derrubou mais mobs.","","&8A linha de cada jogador é","&8a do último perfil que","&8ele abriu."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('rank_blocks', 4, 'rank_blocks.info', 'DIAMOND_PICKAXE', '&b&lBlocos minerados',
+     '["&7Quem minerou mais blocos.","","&8A linha de cada jogador é","&8a do último perfil que","&8ele abriu."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('rank_items', 4, 'rank_items.info', 'BREAD', '&6&lItens usados',
+     '["&7Quem mais usou itens.","","&8A linha de cada jogador é","&8a do último perfil que","&8ele abriu."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('rank_deaths', 4, 'rank_deaths.info', 'SKELETON_SKULL', '&7&lMortes',
+     '["&7Quem mais morreu.","","&8A linha de cada jogador é","&8a do último perfil que","&8ele abriu."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('rank_distance', 4, 'rank_distance.info', 'LEATHER_BOOTS', '&a&lDistância andada',
+     '["&7Quem andou mais longe, em","&7metros e quilômetros.","","&8A linha de cada jogador é","&8a do último perfil que","&8ele abriu."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('rank_pvp', 4, 'rank_pvp.info', 'NETHERITE_SWORD', '&d&lJogadores mortos',
+     '["&7Quem derrubou mais jogadores","&7no PVP.","","&8A linha de cada jogador é","&8a do último perfil que","&8ele abriu."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('rank_professions', 4, 'rank_professions.info', 'IRON_PICKAXE', '&b&lCarisma de profissão',
+     '["&7Quem escolheu o quê e em que","&7nível está, do maior para o","&7menor.","","&8Lido do banco do plugin: vale","&8para quem está offline."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('rank_hearts', 4, 'rank_hearts.info', 'HEART_OF_THE_SEA', '&d&lCorações',
+     '["&7Quem tem mais corações, do","&7maior para o menor.","","&8Lido da posse que o plugin","&8espelha: vale para quem está","&8offline. Quem está online","&8mostra ativos, selados e o","&8bônus de vida."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('rank_playtime', 45, 'rank_playtime.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar."]'::jsonb, 1,
+     '{"type":"open","screen":"ranks"}'::jsonb),
+    ('rank_mobs', 45, 'rank_mobs.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar."]'::jsonb, 1,
+     '{"type":"open","screen":"ranks"}'::jsonb),
+    ('rank_blocks', 45, 'rank_blocks.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar."]'::jsonb, 1,
+     '{"type":"open","screen":"ranks"}'::jsonb),
+    ('rank_items', 45, 'rank_items.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar."]'::jsonb, 1,
+     '{"type":"open","screen":"ranks"}'::jsonb),
+    ('rank_deaths', 45, 'rank_deaths.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar."]'::jsonb, 1,
+     '{"type":"open","screen":"ranks"}'::jsonb),
+    ('rank_distance', 45, 'rank_distance.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar."]'::jsonb, 1,
+     '{"type":"open","screen":"ranks"}'::jsonb),
+    ('rank_pvp', 45, 'rank_pvp.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar."]'::jsonb, 1,
+     '{"type":"open","screen":"ranks"}'::jsonb),
+    ('rank_professions', 45, 'rank_professions.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar."]'::jsonb, 1,
+     '{"type":"open","screen":"ranks"}'::jsonb),
+    ('rank_hearts', 45, 'rank_hearts.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar."]'::jsonb, 1,
+     '{"type":"open","screen":"ranks"}'::jsonb),
+    ('rank_playtime', 53, 'rank_playtime.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+    ('rank_mobs', 53, 'rank_mobs.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+    ('rank_blocks', 53, 'rank_blocks.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+    ('rank_items', 53, 'rank_items.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+    ('rank_deaths', 53, 'rank_deaths.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+    ('rank_distance', 53, 'rank_distance.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+    ('rank_pvp', 53, 'rank_pvp.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+    ('rank_professions', 53, 'rank_professions.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+    ('rank_hearts', 53, 'rank_hearts.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    ('ledger', 4, 'ledger.info', 'BOOK', '&6&lExtrato da carteira',
+     '["&7Compras, vendas e resgates,","&7do mais novo para o mais","&7antigo.","","&8Lido das mesmas tabelas que","&8guardam o dinheiro."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('ledger', 45, 'ledger.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao seu perfil."]'::jsonb, 1,
+     '{"type":"open","screen":"profile"}'::jsonb),
+    ('ledger', 53, 'ledger.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    ('inbox', 4, 'inbox.info', 'BELL', '&e&lCaixa de entrada',
+     '["&7Novidades desde a sua última","&7visita: vendas e enquetes","&7encerradas.","","&7Marque como lidas para","&7limpar o aviso da home."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('inbox', 45, 'inbox.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao menu principal."]'::jsonb, 1,
+     '{"type":"open","screen":"nds"}'::jsonb),
+    ('inbox', 49, 'inbox.read', 'LIME_DYE', '&a&lMarcar como lidas',
+     '["&7Tira o aviso da home: tudo","&7que está aqui fica marcado","&7como visto.","","&8O histórico completo fica","&8no extrato do perfil."]'::jsonb, 1,
+     '{"type":"inbox_read_all"}'::jsonb),
+    ('inbox', 53, 'inbox.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+-- Glass frame of the list screens: every slot outside the 36-slot list (9..44),
+-- the header (4) and the controls. The inbox keeps 49 free: "Marcar como
+-- lidas" sits there.
+
+
+/* ------------------------------------------------------------ profissões */
+
+-- As telas de profissão. Só o esqueleto: cabeçalho, navegação e o vidro.
+-- As LINHAS (a sua ficha, as quinze profissões, a trilha, o comparador) são
+-- desenhadas pelo renderer a partir do retrato que o plugin manda no pedido.
+--
+-- A lista "profissão de cada jogador" saiu daqui: ela virou o eixo
+-- `rank_professions` do Placar. As telas antigas (a sub e a lista velha) são
+-- APAGADAS, não só ignoradas — um banco de antes do deploy ainda as teria, e
+-- uma tela órfã ainda responde a um id antigo.
+DELETE FROM screen_items
+WHERE screen_id IN ('professions', 'professions_choose', 'professions_change',
+                    'professions_sub', 'professions_ranking', 'professions_trail',
+                    'professions_compare');
+DELETE FROM screens WHERE id IN ('professions_ranking', 'professions_sub');
+
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('professions', 4, 'professions.info', 'IRON_PICKAXE', '&b&lProfissões',
+     '["&7Níveis 10 e 25 abrem uma","&7habilidade que fica para sempre.","","&8Nível, carisma e trilha moram","&8no plugin NDSProfessions."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('professions', 45, 'professions.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao menu principal."]'::jsonb, 1,
+     '{"type":"open","screen":"nds"}'::jsonb),
+    ('professions', 53, 'professions.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    ('professions_choose', 4, 'professions_choose.info', 'EMERALD', '&a&lEscolher profissão',
+     '["&7Quinze profissões. Cada uma sobe","&7de nível com um tipo de trabalho","&7e abre duas habilidades.","","&8A escolha vale na hora."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('professions_choose', 45, 'professions_choose.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta às suas profissões."]'::jsonb, 1,
+     '{"type":"open","screen":"professions"}'::jsonb),
+    ('professions_choose', 53, 'professions_choose.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    ('professions_change', 4, 'professions_change.info', 'REDSTONE_TORCH', '&c&lTrocar de profissão',
+     '["&cTrocar apaga o progresso da","&cprofissão atual: nível e carisma.","","&7Você confirma digitando no","&7chat antes de qualquer coisa."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('professions_change', 45, 'professions_change.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta sem trocar nada."]'::jsonb, 1,
+     '{"type":"open","screen":"professions"}'::jsonb),
+    ('professions_change', 53, 'professions_change.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    -- A trilha de UMA profissão. O slug (`professions_trail:minerador`) diz
+    -- qual; os dois nós, os níveis e as descrições vêm do plugin no pedido.
+    ('professions_trail', 4, 'professions_trail.info', 'EXPERIENCE_BOTTLE',
+     '&b&lTrilha de habilidades',
+     '["&7As habilidades abrem nos níveis","&710 e 25 e ficam para sempre.","","&8Os nós vêm do plugin:","&8NDSProfessions."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('professions_trail', 45, 'professions_trail.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta às suas profissões."]'::jsonb, 1,
+     '{"type":"open","screen":"professions"}'::jsonb),
+    ('professions_trail', 53, 'professions_trail.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    -- O comparador de dois jogadores. O slug traz os dois nomes
+    -- (`professions_compare:ana:bruno`) e o plugin manda o ranking.
+    ('professions_compare', 4, 'professions_compare.info', 'COMPARATOR',
+     '&b&lComparar jogadores',
+     '["&7Duas fichas lado a lado:","&7profissão, nível e habilidades.","","&8Escolha na lista de","&8quem tem profissão."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('professions_compare', 45, 'professions_compare.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta às suas profissões."]'::jsonb, 1,
+     '{"type":"open","screen":"professions"}'::jsonb),
+    ('professions_compare', 53, 'professions_compare.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO UPDATE
+SET key = EXCLUDED.key, material = EXCLUDED.material, name = EXCLUDED.name,
+    lore = EXCLUDED.lore, amount = EXCLUDED.amount, action = EXCLUDED.action;
+
+-- Vidro: tudo fora da faixa de lista (9..44), o cabeçalho (4) e os dois botões.
+
+-- A loja da prefeitura saiu do servidor, e com ela o catálogo que morava aqui
+-- (`special_shop_items`). A tela `shop_special` e o seed do catálogo foram
+-- apagados: o que substituiu o item comprado por nível é a HABILIDADE que o
+-- nível abre, e essa vive no plugin, não numa tabela.
+
+-- Banner designs are part of the item contract, not just the material. The
+-- updates are idempotent and cover static controls in every seeded screen.
+UPDATE screen_items
+SET banner_patterns = jsonb_build_array(
+    jsonb_build_object('pattern', 'rhombus', 'color', 'white'),
+    jsonb_build_object('pattern', 'half_vertical_right', 'color', 'black'),
+    jsonb_build_object('pattern', 'border', 'color', 'black'))
+WHERE key LIKE '%.back';
+
+UPDATE screen_items
+SET banner_patterns = jsonb_build_array(
+    jsonb_build_object('pattern', 'cross', 'color', 'red'),
+    jsonb_build_object('pattern', 'border', 'color', 'black'))
+WHERE key LIKE '%.close';
+
+-- One rite for the whole 54-slot grid: any slot a screen does not use becomes
+-- glass. Before this, every screen carried its own hand-written list of filler
+-- slots, and adding a button meant editing that list — which is how a screen
+-- ended up with a hole in a corner nobody noticed.
+--
+-- It runs LAST, so nothing it fills can hide a real row: the conflict is on the
+-- slot, and the real row already owns it. Renderers draw their own items OVER
+-- the glass (`MergeBySlot`), so a dynamic list still lands in a slot that was
+-- glass a moment ago.
+--
+-- The v2 screens are EXCLUDED: on Java they are skinned by the resource pack,
+-- which already draws a card in every slot. Grey panes on top of that art are
+-- noise, and the menu is supposed to breathe (a site layout, not a packed
+-- chest). On Bedrock the same rows become a native form, where decorations do
+-- not exist at all.
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
+       '{"type":"noop"}'::jsonb
+FROM screens s, generate_series(0, 53) AS g(slot)
+WHERE s.size = 54
+  AND s.id NOT IN ('nds', 'nds_shop', 'ndsa', 'admin_professions',
+                   'hearts', 'hearts_transfer', 'hearts_admin', 'pix',
+                   'ndscoin')
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+/* ------------------------------------------------------------------ v2 --- */
+
+-- A casa é a v2. Todo "Voltar"/"Menu principal" que ainda apontava para `main`
+-- passa a apontar para `nds`, inclusive em bancos que já rodaram o seed: os
+-- blocos acima usam `ON CONFLICT DO NOTHING` (as linhas pertencem ao banco), e
+-- um INSERT novo não moveria uma linha existente. O UPDATE é o que faz a troca
+-- de casa chegar sem apagar o ajuste de ninguém — e é idempotente.
+UPDATE screen_items
+SET action = '{"type":"open","screen":"nds"}'::jsonb
+WHERE action = '{"type":"open","screen":"main"}'::jsonb;
+
+-- A casa antiga ('main') não existe mais. O DROP é o que remove a tela de um
+-- banco já semeado: `screen_items` cai junto (ON DELETE CASCADE), e o histórico
+-- de ajustes do admin naquela tela não tem mais para onde voltar.
+DELETE FROM screens WHERE id = 'main';
+
+-- O botão "Voltar" do Pix agora leva à NDSCoin (é de lá que ele abre). O
+-- INSERT acima é DO NOTHING: num banco já semeado a linha antiga continua
+-- apontando para a home, então o UPDATE é o que move o destino.
+UPDATE screen_items
+SET action = '{"type":"open","screen":"ndscoin"}'::jsonb,
+    lore   = '["&7Volta à NDSCoin."]'::jsonb
+WHERE key = 'pix.back';
+
+-- A porta v2 virou `nds` e a central virou `ndsa`. Num banco que rodou o seed
+-- antigo, as ações gravadas ainda apontam para os ids velhos: o DELETE da tela
+-- não conserta o destino do botão, então o UPDATE reescreve o destino ANTES de
+-- a tela sumir. `jsonb_set` mexe no campo, não no texto: o espaçamento do
+-- `jsonb::text` não é contrato.
+UPDATE screen_items
+SET action = jsonb_set(action, '{screen}', to_jsonb(
+        CASE action->>'screen'
+            WHEN 'ndsv2_shop' THEN 'nds_shop'
+            WHEN 'ndsv2a'     THEN 'ndsa'
+            WHEN 'ndsv2'      THEN 'nds'
+        END))
+WHERE action->>'screen' IN ('ndsv2_shop', 'ndsv2a', 'ndsv2');
+
+DELETE FROM screens WHERE id IN ('ndsv2', 'ndsv2_shop', 'ndsv2a');
+
+-- Os dois botões de corações nasceram como `noop`/interceptados no jar. Agora a
+-- coleção é uma tela da API: o UPDATE alcança o banco que já tem as linhas.
+UPDATE screen_items
+SET action = '{"type":"open","screen":"hearts"}'::jsonb
+WHERE key = 'main.hearts' AND action = '{"type":"noop"}'::jsonb;
+UPDATE screen_items
+SET action = '{"type":"open","screen":"hearts_admin"}'::jsonb
+WHERE key = 'admin.hearts';
+
+-- O menu v2: as MESMAS tabelas, os MESMOS itens e o MESMO /v1/click — a única
+-- diferença é a superfície. No Bedrock o plugin desenha um formulário nativo
+-- (Floodgate/Cumulus); no Java é o mesmo baú de 54 slots, agora com a skin do
+-- resource pack (`gui-pack/`, o glyph de 176x222 no título). O slot 4 é o
+-- CABEÇALHO (nome = subtítulo, lore = texto); todo outro item vira botão, em
+-- ordem de slot.
+--
+-- ## O layout é o desenho
+--
+-- Um baú não desenha texto, então não existem títulos de seção: o que separa
+-- os grupos é o ESPAÇO. São duas fileiras, 3 e 4, cada uma com CINCO colunas
+-- (3..7): em cima a CONTA (perfil, placar, ·, corações, profissões) — a coluna
+-- do meio ficou vazia quando o Pix saiu da home; embaixo o SERVIDOR (enquetes,
+-- loja, NDSCoin, baú, caixa de entrada). As fileiras 1 e 2 e as colunas 1, 2, 8
+-- e 9 ficam vazias: a arte já desenha o card, e o menu respira como uma página.
+--
+-- ## Por que DO NOTHING e não DO UPDATE
+--
+-- Estas linhas nascem aqui e depois pertencem ao BANCO: a ideia do v2 é poder
+-- ajustar texto, ícone e destino com um UPDATE, e o próximo `/nds` já mostra
+-- o novo. Um seed que sobrescreve a cada boot apagaria exatamente essa edição.
+-- Para corrigir o layout no código, mude o slot e reinicie: o DELETE por
+-- chave + slot errado (abaixo) move a linha e o INSERT a recria no lugar.
+INSERT INTO screens (id, title, size, renderer, config) VALUES
+    ('nds', '&6☀ &e&lNascer do Sol &8› &fMenu', 54, 'static', '{}'::jsonb),
+    ('nds_shop', '&6&lLoja &8› &fMenu', 54, 'static', '{}'::jsonb),
+    ('ndsa', '&c&lCentral do admin &8› &fMenu', 54, 'static', '{}'::jsonb),
+    ('admin_professions', '&c&lProfissões &8› &c&lAdmin', 54, 'admin_professions',
+     '{}'::jsonb),
+    -- A coleção v2: o catálogo vem do NDSHearts no payload; o seed garante a
+    -- moldura (Voltar/Como usar/Fechar). Doar abre `hearts_transfer:<kind>`.
+    ('hearts', '&d&lCorações', 54, 'hearts', '{}'::jsonb),
+    ('hearts_transfer', '&d&lCorações &8› &fDoar', 54, 'hearts_transfer',
+     '{}'::jsonb),
+    -- O lado do staff: lista de jogadores e, no slug, a grade de um deles.
+    ('hearts_admin', '&c&lCorações &8› &c&lAdmin', 54, 'hearts_admin',
+     '{}'::jsonb),
+    -- O Pix: o elenco online vem no retrato do clique, como nos corações; o
+    -- saldo e o crédito são lidos do Postgres pelo módulo.
+    ('pix', '&a&lPix &8› &fNDSCoins', 54, 'pix', '{}'::jsonb),
+    -- A raiz da NDSCoin: saldo, a porta do Pix e as cinco missões do dia. O
+    -- bônus de primeiro acesso também é creditado por trás desta tela.
+    ('ndscoin', '&6&lNDSCoin', 54, 'ndscoin', '{}'::jsonb)
+ON CONFLICT (id) DO NOTHING;
+
+-- Os ids dos botões da casa são a IDENTIDADE deles no catálogo de ícones e no
+-- badge da caixa de entrada: `main.profile`, `main.inbox`... Uma versão anterior
+-- deste seed gravou `nds.*` nos mesmos slots. O DELETE (por chave, nunca por
+-- slot) libera a vaga antes do INSERT; sem ele, a PK (screen_id, slot) faria o
+-- `DO NOTHING` manter a chave velha e o editor de ícones apontaria para o nada.
+DELETE FROM screen_items
+WHERE screen_id = 'nds'
+  AND key IN ('nds.profile', 'nds.polls', 'nds.shop', 'nds.mine',
+              'nds.storage', 'nds.professions', 'nds.ranks');
+
+-- "Minha loja" saiu da home (a prateleira própria agora só abre por dentro da
+-- Loja). O Pix também: ele tem uma porta só, dentro da NDSCoin, CENTRADA na
+-- fileira de cima — a mesma coluna do centro das missões (31). A home ficou
+-- com 20,21,23,24 em cima e 29,30,31,32,33 embaixo, e a coluna 22 vazia.
+--
+-- Num banco já semeado as linhas estão nos slots antigos — o DELETE por chave +
+-- slot errado libera a vaga sem apagar o texto de quem já está na coluna certa.
+DELETE FROM screen_items
+WHERE screen_id = 'nds'
+  AND key = 'shop.mine';
+-- A porta do Pix na home não existe mais: o DELETE por chave alcança o banco
+-- que já foi semeado com ela no slot 22 (o slot fica vazio, sem vidro, porque
+-- a home é uma tela v2 e o filler genérico não a desenha).
+DELETE FROM screen_items
+WHERE screen_id = 'nds'
+  AND key = 'main.pix';
+-- A porta da NDSCoin saiu da coluna da esquerda (20) para o centro (22), na
+-- coluna das missões. O DELETE por chave + slot errado move a linha existente.
+DELETE FROM screen_items
+WHERE screen_id = 'ndscoin'
+  AND key = 'ndscoin.pix'
+  AND slot <> 22;
+DELETE FROM screen_items
+WHERE screen_id = 'nds'
+  AND (
+       (key = 'main.profile'     AND slot <> 20)
+    OR (key = 'main.ranks'       AND slot <> 21)
+    OR (key = 'main.hearts'      AND slot <> 23)
+    OR (key = 'main.professions' AND slot <> 24)
+    OR (key = 'main.polls'       AND slot <> 29)
+    OR (key = 'main.shop'        AND slot <> 30)
+    OR (key = 'main.storage'     AND slot <> 32)
+    OR (key = 'main.inbox'       AND slot <> 33)
+    OR (key = 'main.ndscoin'     AND slot <> 31)
+  );
+
+-- A chave do botão "Minha Loja" da loja é `shop.mine`, a MESMA do catálogo de
+-- ícones (ela nasceu como atalho da home e agora tema este botão). O DELETE
+-- dispensa as duas chaves num banco já semeado; sem ele a vaga 20 ficaria com
+-- as duas linhas, ou com a versão antiga em CHEST que o DO NOTHING não troca.
+DELETE FROM screen_items
+WHERE screen_id = 'nds_shop' AND key IN ('nds_shop.mine', 'shop.mine');
+
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    -- Cabeçalho e módulos da porta do jogador.
+    ('nds', 4, 'nds.info', 'PAPER', '&f&lMenu do servidor',
+     '["&7Tudo do Nascer do Sol em um lugar só.","&7Escolha uma opção abaixo."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('nds', 21, 'main.ranks', 'GOLD_BLOCK', '&6&lPlacar',
+     '["&7Os recordes do servidor: tempo,","&7mobs, blocos, NDSCoins e profissão.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"ranks"}'::jsonb),
+    ('nds', 20, 'main.profile', 'PLAYER_HEAD', '&f&lMeu Perfil',
+     '["&7Jogador: &f{player}","","&7Seus números, sua profissão","&7e sua evolução.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"profile"}'::jsonb),
+    -- O Pix: uma transferência de NDSCoins entre jogadores. A porta mora na
+    -- tela raiz da NDSCoin, centrada na fileira de cima — a home não tem mais
+    -- um atalho, para o jogador não ver o mesmo botão em dois lugares.
+    ('nds', 29, 'main.polls', 'EMERALD', '&a&lEnquetes',
+     '["&7As perguntas do servidor e","&7o resultado de cada uma.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"polls"}'::jsonb),
+    ('nds', 30, 'main.shop', 'CHEST', '&6&lLoja',
+     '["&7Compre e venda com outros","&7jogadores usando NDSCoins.","","&eClique para entrar."]'::jsonb, 1,
+     '{"type":"open","screen":"nds_shop"}'::jsonb),
+    ('nds', 32, 'main.storage', 'ENDER_CHEST', '&d&lBaú Virtual',
+     '["&7Seu baú pessoal, acessível","&7de qualquer lugar.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"storage"}'::jsonb),
+    -- A coleção agora é uma TELA da API (o plugin manda o catálogo e a posse no
+    -- payload); o módulo `hearts` esconde a linha enquanto estiver desligado.
+    ('nds', 24, 'main.professions', 'IRON_PICKAXE', '&b&lProfissões',
+     '["&7Sua profissão, sua trilha","&7e o carisma de cada um.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"professions"}'::jsonb),
+    ('nds', 23, 'main.hearts', 'HEART_OF_THE_SEA', '&d&lCorações',
+     '["&7Sua coleção de corações.","&7Colete e ganhe vida e","&7habilidades. PvP rouba.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"hearts"}'::jsonb),
+    ('nds', 53, 'nds.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+    ('nds', 33, 'main.inbox', 'BELL', '&e&lCaixa de entrada',
+     '["&7Vendas e enquetes encerradas","&7desde a sua última visita.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"inbox"}'::jsonb),
+    -- A NDSCoin tem uma raiz própria, no centro da fileira de baixo: o saldo,
+    -- a porta do Pix e as cinco missões diárias. A loja não mostra mais a
+    -- carteira.
+    ('nds', 31, 'main.ndscoin', 'GOLD_INGOT', '&6&lNDSCoin',
+     '["&7Seu saldo e as missões","&7do dia em um lugar só.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"ndscoin"}'::jsonb),
+
+    -- A moldura da raiz da NDSCoin. O cabeçalho e as missões são desenhados
+    -- pelo renderer; aqui vivem o Pix e as saídas. O Pix fica no slot 22, a
+    -- coluna do centro: ele aparece alinhado com a missão do meio (31).
+    ('ndscoin', 22, 'ndscoin.pix', 'GOLD_NUGGET', '&a&lEnviar Pix',
+     '["&7Envie NDSCoins para outro","&7jogador na hora.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"pix"}'::jsonb),
+    ('ndscoin', 45, 'ndscoin.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao menu do servidor."]'::jsonb, 1,
+     '{"type":"open","screen":"nds"}'::jsonb),
+    ('ndscoin', 53, 'ndscoin.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    -- O submenu da loja: as duas portas que o v1 escondia dentro de `shop`.
+    ('nds_shop', 4, 'nds_shop.info', 'GOLD_INGOT', '&6&lLoja',
+     '["&7Compre e venda com outros jogadores.","&7Escolha onde quer ir."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('nds_shop', 20, 'shop.mine', 'PLAYER_HEAD', '&6&lMinha Loja',
+     '["&7Sua prateleira: os itens que","&7você colocou à venda.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"shop_shelf"}'::jsonb),
+    ('nds_shop', 24, 'nds_shop.all', 'GOLD_INGOT', '&6&lDemais Lojas',
+     '["&7O catálogo com os itens","&7de todos os jogadores.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"shop"}'::jsonb),
+    ('nds_shop', 45, 'nds_shop.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao menu."]'::jsonb, 1,
+     '{"type":"open","screen":"nds"}'::jsonb),
+
+    -- A central do admin: os controles que o v2 expõe. A taxa de imposto NÃO é
+    -- uma linha daqui: ela mostra um VALOR que o banco guarda, então o módulo
+    -- `shop` a desenha sobre o slot 26 (ver shop/tax.go). Uma linha estática
+    -- mostraria um número que a próxima venda já não usaria.
+    ('ndsa', 4, 'ndsa.info', 'PAPER', '&c&lCentral do admin',
+     '["&7Os controles do servidor,","&7sem sair do jogo."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('ndsa', 20, 'ndsa.modules', 'COMMAND_BLOCK', '&4&lMódulos ativos',
+     '["&7Ligue e desligue os módulos","&7do servidor em tempo real.","","&cDesligar não apaga dados.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_modules"}'::jsonb),
+    ('ndsa', 22, 'ndsa.polls', 'EMERALD', '&a&lEnquetes',
+     '["&7Crie, abra, feche e apure","&7as enquetes do servidor.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_polls"}'::jsonb),
+    ('ndsa', 24, 'admin.hearts', 'HEART_OF_THE_SEA', '&d&lCorações',
+     '["&7Escolha um jogador e dê","&7ou tire corações.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"hearts_admin"}'::jsonb),
+    -- Os ícones: cada botão do servidor é editável sem deploy. O editor lê o
+    -- MESMO item que os jogadores veem, então a prévia é a verdade.
+    ('ndsa', 28, 'ndsa.icons', 'NAME_TAG', '&6&lÍcones',
+     '["&7Troque o item de qualquer","&7botão do servidor.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_icons"}'::jsonb),
+    -- O carisma de todo mundo: dar/tirar XP e o cap global.
+    ('ndsa', 30, 'ndsa.professions', 'IRON_PICKAXE', '&b&lProfissões',
+     '["&7Dê ou tire XP de qualquer","&7jogador e trave o rush","&7com um limite de nível.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_professions"}'::jsonb),
+    ('ndsa', 45, 'ndsa.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao menu do jogador."]'::jsonb, 1,
+     '{"type":"open","screen":"nds"}'::jsonb),
+
+    -- A moldura da coleção. O catálogo inteiro é derivado do payload; aqui só
+    -- vivem os controles que não mudam com o plugin.
+    ('hearts', 45, 'hearts.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao menu do servidor."]'::jsonb, 1,
+     '{"type":"open","screen":"nds"}'::jsonb),
+    ('hearts', 49, 'hearts.howto', 'ENCHANTED_BOOK', '&dComo usar',
+     '["&7PC: &ftecla F&7 (trocar de mão)","&7Celular: &f3 agachadas &7seguidas","","&7Dispara o primeiro coração &fpronto&7.","&7O nome aparece na barra de ação."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('hearts', 53, 'hearts.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    ('hearts_transfer', 45, 'hearts_transfer.back', 'BLACK_BANNER', '&cCorações',
+     '["&7Volta para a sua coleção."]'::jsonb, 1,
+     '{"type":"open","screen":"hearts"}'::jsonb),
+    ('hearts_transfer', 53, 'hearts_transfer.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    ('hearts_admin', 45, 'hearts_admin.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta à central do admin."]'::jsonb, 1,
+     '{"type":"open","screen":"ndsa"}'::jsonb),
+    ('hearts_admin', 53, 'hearts_admin.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    -- O Pix. O cabeçalho e o elenco são desenhados pelo renderer; o seed garante
+    -- a moldura (o slot 51/52 é do pager quando a lista passa de uma página).
+    -- "Voltar" leva à NDSCoin: é de lá que o jogador abre o Pix agora.
+    ('pix', 45, 'pix.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta à NDSCoin."]'::jsonb, 1,
+     '{"type":"open","screen":"ndscoin"}'::jsonb),
+    ('pix', 53, 'pix.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    -- O painel de cap/XP. O cabeçalho (slot 4) é desenhado pelo renderer com o
+    -- cap em vigor; o seed só garante a moldura e a saída.
+    ('admin_professions', 45, 'admin_professions.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta à central do admin."]'::jsonb, 1,
+     '{"type":"open","screen":"ndsa"}'::jsonb),
+    ('admin_professions', 53, 'admin_professions.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;

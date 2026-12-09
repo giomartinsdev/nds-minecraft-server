@@ -1,0 +1,29 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "NDS UI",
+    "description": "Icones do menu NDS para jogadores Bedrock.",
+    "uuid": "fbda1208-5cf7-5cbb-ba16-126f242dfd5f",
+    "version": [
+      1,
+      1,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      21,
+      0
+    ]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "e15deb1f-10f9-5364-aadb-cb2610926af1",
+      "version": [
+        1,
+        1,
+        0
+      ]
+    }
+  ]
+}

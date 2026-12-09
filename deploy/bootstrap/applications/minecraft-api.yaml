@@ -1,0 +1,46 @@
+# minecraft-api — a API de menus do servidor, em PRODUÇÃO.
+#
+# ## Por que uma Application à mão, e não uma pasta gerada pelo appset
+#
+# Esta Application já existia no cluster (criada pelo ApplicationSet do
+# repositório antigo) e é dona de recursos que não podem ser recriados. O
+# caminho do cutover foi ADOTAR em vez de recriar: `kubectl apply` deste arquivo
+# troca `spec.source` na MESMA Application — mesmo nome, mesmo UID — e o ArgoCD
+# compara o desejado com o que está de pé, adotando os objetos pelo nome. Nada é
+# apagado.
+#
+# Por isso o diretório `deploy/apps/applications/minecraft-api/` aparece como
+# `exclude: true` no `appset.yaml`: dois donos para o mesmo nome brigam.
+#
+# ## Procedimento do cutover (feito uma vez)
+#
+#   1. excluir o caminho no appset antigo (o appset é create-update: ele para de
+#      reconciliar o objeto, não o apaga);
+#   2. `kubectl patch application minecraft-api -p '{"metadata":{"ownerReferences":null}}'`
+#      (solta o vínculo com o appset antigo);
+#   3. `kubectl apply -f` este arquivo;
+#   4. `kubectl -n argocd get application minecraft-api` em `Synced/Healthy`.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: minecraft-api
+  namespace: argocd
+  labels:
+    giomartins.dev/managed-by: argocd
+    giomartins.dev/layer: workloads
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/giomartinsdev/nds-minecraft-server.git
+    targetRevision: main
+    path: deploy/apps/applications/minecraft-api
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: applications
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
