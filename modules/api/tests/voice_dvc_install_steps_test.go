@@ -21,7 +21,7 @@ import (
 
 const (
 	liveDir     = "../../../deploy/apps/applications-dev/minecraft-nds-dev"
-	pluginImage = "../../minecraft-plugin/Dockerfile"
+	pluginImage = "../../plugin/Dockerfile"
 )
 
 func registerDVCSteps(sc *godog.ScenarioContext, w *world) {
