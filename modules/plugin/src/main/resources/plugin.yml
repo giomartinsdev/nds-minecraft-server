@@ -1,0 +1,52 @@
+name: NascerDoSol
+version: ${project.version}
+main: dev.giomartins.minecraft.nascerdosol.NascerDoSolPlugin
+api-version: '26.3'
+# Opcional e não `depend`: o menu abre sem o jar de profissões (a tela diz que o
+# catálogo não está disponível). `softdepend` só garante que, quando ele existe,
+# o NDSProfessions liga primeiro — a ponte é por reflection, não por tipo.
+#
+# `NDSHearts`: mesma regra. Sem ele, o botão "Corações" do menu avisa que a
+# coleção não está disponível; com ele, o clique abre o inventário do NDSHearts.
+# A ordem importa (o NDSHearts tem que registrar a API antes do primeiro clique),
+# e é o `softdepend` que garante isso.
+softdepend: [NDSProfessions, NDSHearts, floodgate]
+description: Menu genérico servido pela minecraft-api (votações do Nascer do Sol).
+author: gio
+website: https://github.com/giomartinsdev/nds-minecraft-server
+
+# O plugin não guarda menu nenhum: ele pede o menu à API, desenha os slots e
+# devolve o clique. Por isso o `plugin.yml` é só o comando e a permissão.
+commands:
+  nds:
+    description: Abre o menu do Nascer do Sol.
+    usage: /nds
+    permission: nascerdosol.use
+  hidearmor:
+    description: Esconde a sua armadura dos outros jogadores (sem tirar o item).
+    usage: /hidearmor
+    permission: nascerdosol.hidearmor
+  craude:
+    description: "Pergunta ao Craude (assistente do servidor). Custa NDSCoins."
+    usage: /craude <sua pergunta>
+    permission: nascerdosol.craude
+    permission-message: §cO /craude está desligado.
+  ndsa:
+    description: Abre a central do admin (enquetes, ícones, módulos e corações).
+    usage: /ndsa [recarregar|stats|teste|codec|profissao|pendentes|destravar|coracoes]
+    permission: nascerdosol.admin
+    permission-message: §cO painel de admin é só para admins. Use /nds para o menu.
+
+permissions:
+  nascerdosol.use:
+    description: Abre o menu.
+    default: true
+  nascerdosol.hidearmor:
+    description: Permite usar /hidearmor.
+    default: true
+  nascerdosol.craude:
+    description: Permite usar /craude.
+    default: true
+  nascerdosol.admin:
+    description: "Abre a central do admin (/ndsa): enquetes, ícones, módulos ligados/desligados, os diagnósticos e as profissões (/ndsa profissao)."
+    default: op

@@ -1,0 +1,866 @@
+# NDSHearts — catálogo de corações.
+#
+# ## O que é um coração
+#
+# Não existe ITEM. Coração é POSSE: quem tem, tem — sempre ativo. Cada um vale
+# `hearts` corações de vida (1 = +2 HP) e traz TRÊS coisas:
+#
+#   passive   — o que ele faz SEMPRE (poção infinita ou habilidade do jar).
+#               UMA por coração: se dois corações dão a mesma, um deles não
+#               tem motivo para existir.
+#   cast      — o BOTÃO do coração. O gatilho é um só para todos e mora no
+#               item "Como usar" da coleção; aqui fica só o que o cast faz.
+#   on_hit / on_crit / on_damaged — tempero de combate, com chance.
+#
+# ## Regra de balanceamento
+#
+# Nada de "sumir por 5s" ou "esquiva 50%". Os números abaixo são de um coração
+# só: +2 HP, um efeito curto, uma passiva de sabor. Vários corações juntos somam
+# e é aí que fica forte.
+#
+# ## Posse única, no mundo inteiro
+#
+# Cada `kind` pertence a UM jogador por vez (chave primária no Postgres). Matar
+# outro jogador NÃO rouba nada: a posse só muda por conquista, pelo uso do vale
+# ou por doação. Quem quiser negociar um coração põe o vale na loja como
+# qualquer item — o comprador usa e vira dono. A coleção também permite DOAR.
+#
+# ## Como se ganha (`acquire`)
+#
+#   type: craft      — craftar o item da receita (`recipe`) e usar o item
+#   type: mob_kill   — matar `count` de `entity` (bosses exigem 2–3)
+#
+# Todo coração que dependia de "usar" um material do mundo agora é CRAFTÁVEL:
+# a conquista por item saiu do catálogo (creeper, allay e retorno foram para a
+# bancada). O que sobra de PvE é matar mob — e nada depende de segurar um bloco.
+#
+# `use_item` continua aceito pelo schema (usar `count`x `item`), mas não é usado
+# por nenhum coração hoje. Se voltar, material de BLOCO exige shift para não
+# brigar com a construção (ver `UseListener`).
+#
+# Aquisição é endgame: mobs comuns em centenas, mobs raros em dezenas, bosses
+# múltiplos e crafts com netherite, eco, concha de náutilo ou tridente. Nada de
+# "10 bagas" — cada coração é um projeto, não uma tarefa de 5 minutos.
+#
+# Craftáveis: o item que sai da bancada é um NETHER_STAR com o `kind` gravado
+# no PDC (ver `HeartItems`). Usar o item consome e vira POSSE — a regra "coração
+# não é item" continua valendo para o efeito, o item é só o vale do craft.
+# A posse continua ÚNICA no mundo: o segundo a craftar não consegue absorver.
+#
+# ## Efeitos
+#
+#   on_hit/on_crit: fire, slow, poison, wither, levitation, mining_fatigue,
+#     blindness, weakness, nausea, hunger, darkness, glowing, explosion,
+#     knockback, damage, heal, lifesteal
+#   on_damaged: dodge, deflect, reflect_fire, heal, thorns, ink
+#
+# Nome errado → o console avisa e o coração fica sem aquele efeito; não derruba
+# o boot. O `ConfigCheck` reprova cast repetido, passiva repetida e cast ausente.
+
+# Persistência do NDSHearts.
+#
+# O plugin continua dono da regra: posse, progresso e recarga são decididos por
+# ele. Estas opções dizem ONDE essa verdade é gravada, em ordem de preferência:
+#
+#   1. API HTTP  — quando `api-url` e `api-key` estão preenchidos;
+#   2. Postgres  — quando só `database-url` está preenchido (dev no Kubernetes);
+#   3. memória   — sem nenhum dos dois: o servidor funciona, mas a posse se
+#                  perde no restart.
+#
+# ## Por que a API
+#
+# O servidor de jogo pode rodar fora do cluster e não resolve o Postgres
+# interno. A API pública é a ponte; o schema das tabelas é aplicado pelo boot
+# dela, não daqui.
+#
+# ## Variáveis de ambiente
+#
+# `NDS_HEARTS_API_URL`, `NDS_HEARTS_API_KEY`, `NDS_HEARTS_DATABASE_URL`,
+# `NDS_HEARTS_DATABASE_USER` e `NDS_HEARTS_DATABASE_PASSWORD` vencem estes
+# valores. É assim que o dev no Kubernetes continua apontando para o Postgres do
+# cluster sem editar o arquivo.
+storage:
+  api-url: ""
+  api-key: ""
+  database-url: ""
+  database-user: ""
+  database-password: ""
+
+# ============================================================ convivência
+#
+# Os números abaixo são os padrões APROVADOS. Se este arquivo no servidor for
+# antigo e não tiver estas seções, o plugin usa exatamente estes valores — ele
+# sobe sem config nova e sem perder a coleção. Mexer aqui é opcional.
+#
+# HE1/HE2/HE7 — PvP
+pvp:
+  # Teto de posse ATIVA por jogador. 0 = sem teto. No boot, quem estiver acima
+  # sela o excedente: continua dono, mas sem vida/efeitos, com prazo (`seal`).
+  max-hearts: 3
+
+# HE3 — morte sem assassino (queda, mob, lava, void)
+death:
+  natural-loss: true
+  # chance = min(max-chance, base-chance × (corações − min-hearts))
+  base-chance: 0.10
+  max-chance: 0.60
+  # Piso: nunca perde o último coração por morte natural.
+  min-hearts: 1
+
+# HE4 — inatividade
+inactivity:
+  enabled: true
+  # Dias offline até soltar TODOS os corações do dono.
+  days: 3
+  # De quanto em quanto tempo a varredura roda (minutos).
+  check-minutes: 60
+
+# HE2 — selo do excedente do teto
+#
+# Quem já tem mais corações que `pvp.max-hearts` não perde nada no boot: o
+# excedente fica SELADO (posse preservada, sem vida/passivas/habilidades) e
+# ganha este prazo para o dono reduzir (doar, vender, negociar). Alternar quais
+# corações ficam ativos não reinicia o prazo; quando ele vence, o que continuar
+# selado volta ao pool e entra na regra de preço (HE5).
+seal:
+  enabled: true
+  # Dias para reduzir a coleção antes de o excedente voltar ao pool.
+  days: 3
+
+# HE5 — preço de reconquista (só mob_kill; craft nunca encarece)
+price:
+  enabled: true
+  # Cada retorno ao pool soma este multiplicador (0,20 = +20%).
+  step: 0.20
+  # Teto do multiplicador (3,0 = no máximo o triplo de abates).
+  cap: 3.0
+  # Ao reconquistar, o preço volta a 1,0 (a multa é paga uma vez).
+  reset-on-acquire: true
+
+# HE8 — placar de quem está para perder (sem mostrar a hora)
+board:
+  enabled: true
+  # Intervalo mínimo entre anúncios do placar (minutos). 0 = todo sweep.
+  interval-minutes: 60
+
+hearts:
+
+  # ------------------------------------------------------------ creeper
+  creeper:
+    name: "<gradient:#4ade80:#166534>Coração de Creeper</gradient>"
+    icon: CREEPER_HEAD
+    hearts: 1
+    lore:
+      - "<dark_gray>O pavio ainda está aceso."
+    acquire:
+      type: craft
+    recipe:
+      shape:
+        - "GFG"
+        - "FTF"
+        - "GFG"
+      keys:
+        G: GUNPOWDER
+        F: FIRE_CHARGE
+        T: TNT
+    passive:
+      - explosive_end
+    cast:
+      type: burst
+      cooldown: 45
+    on_hit:
+      - type: damage
+        chance: 0.2
+        amount: 2.0
+
+  # ------------------------------------------------------------ ferro
+  iron:
+    name: "<gradient:#d1d5db:#6b7280>Coração de Ferro</gradient>"
+    icon: IRON_BLOCK
+    hearts: 3
+    lore:
+      - "<dark_gray>Três golems derretidos num só."
+    acquire:
+      type: craft
+    recipe:
+      shape:
+        - "NIN"
+        - "III"
+        - "NIN"
+      keys:
+        N: NETHERITE_SCRAP
+        I: IRON_BLOCK
+    passive:
+      - no_knockback
+    cast:
+      type: clam
+      cooldown: 40
+    on_hit:
+      - type: knockback
+        chance: 0.25
+        power: 1.0
+
+  # ------------------------------------------------------------ wither
+  wither:
+    name: "<gradient:#2b2b2b:#000000>Coração do Wither</gradient>"
+    icon: WITHER_ROSE
+    hearts: 1
+    lore:
+      - "<dark_gray>Arrancado do peito do Wither."
+    acquire:
+      type: mob_kill
+      entity: WITHER
+      count: 2
+    passive:
+      - slow_blood
+    cast:
+      type: blight
+      cooldown: 60
+    on_hit:
+      - type: wither
+        chance: 0.3
+        ticks: 50
+        amplifier: 0
+
+  # ------------------------------------------------------------ dragão
+  dragon:
+    name: "<gradient:#a855f7:#ec4899>Coração do Dragão</gradient>"
+    icon: DRAGON_BREATH
+    hearts: 1
+    lore:
+      - "<dark_gray>O bater de asas ainda ecoa aqui."
+    acquire:
+      type: mob_kill
+      entity: ENDER_DRAGON
+      count: 2
+    passive:
+      - slow_falling
+    cast:
+      type: wing
+      cooldown: 45
+    on_crit:
+      - type: knockback
+        chance: 0.25
+        power: 1.2
+
+  # ------------------------------------------------------------ guardião
+  guardian:
+    name: "<gradient:#0891b2:#22d3ee>Coração do Guardião</gradient>"
+    icon: HEART_OF_THE_SEA
+    hearts: 1
+    lore:
+      - "<dark_gray>Pulsa no ritmo das marés."
+    acquire:
+      type: mob_kill
+      entity: ELDER_GUARDIAN
+      count: 2
+    passive:
+      - resistance
+    cast:
+      type: shell
+      cooldown: 40
+    on_damaged:
+      - type: thorns
+        chance: 0.3
+        amount: 2.0
+
+  # ------------------------------------------------------------ warden
+  warden:
+    name: "<gradient:#0f766e:#052e2b>Coração do Warden</gradient>"
+    icon: SCULK
+    hearts: 1
+    lore:
+      - "<dark_gray>Você ouviu o grito de perto e voltou."
+    acquire:
+      type: mob_kill
+      entity: WARDEN
+      count: 3
+    passive:
+      - night_vision
+    cast:
+      type: growl
+      cooldown: 45
+    on_hit:
+      - type: damage
+        chance: 0.2
+        amount: 3.0
+
+  # ------------------------------------------------------------ fogo
+  fire:
+    name: "<gradient:#ef4444:#f97316>Coração de Fogo</gradient>"
+    icon: MAGMA_CREAM
+    hearts: 1
+    lore:
+      - "<dark_gray>Queima por dentro."
+    acquire:
+      type: mob_kill
+      entity: MAGMA_CUBE
+      count: 50
+    passive:
+      - fire_resistance
+    cast:
+      type: ignite
+      cooldown: 25
+    on_hit:
+      - type: fire
+        chance: 0.3
+        ticks: 60
+
+  # ------------------------------------------------------------ strider
+  strider:
+    name: "<gradient:#fb7185:#881337>Coração de Strider</gradient>"
+    icon: CRIMSON_FUNGUS
+    hearts: 1
+    lore:
+      - "<dark_gray>A lava é só água quente para você."
+    acquire:
+      type: mob_kill
+      entity: STRIDER
+      count: 32
+    passive:
+      - lava_walker
+    cast:
+      type: magma
+      cooldown: 40
+    on_damaged:
+      - type: reflect_fire
+        chance: 0.15
+
+  # ------------------------------------------------------------ coelho
+  rabbit:
+    name: "<gradient:#fbcfe8:#f472b6>Coração de Coelho</gradient>"
+    icon: RABBIT_FOOT
+    hearts: 1
+    lore:
+      - "<dark_gray>Você não cai como os outros."
+    acquire:
+      type: mob_kill
+      entity: RABBIT
+      count: 100
+    passive:
+      - jump_boost
+    cast:
+      type: leap
+      cooldown: 12
+    on_crit:
+      - type: knockback
+        chance: 0.25
+        power: 1.5
+
+  # ------------------------------------------------------------ aranha
+  spider:
+    name: "<gradient:#7f1d1d:#450a0a>Coração de Aranha</gradient>"
+    icon: SPIDER_EYE
+    hearts: 1
+    lore:
+      - "<dark_gray>Paredes são chão para você."
+    acquire:
+      type: mob_kill
+      entity: SPIDER
+      count: 150
+    passive:
+      - climb
+    cast:
+      type: web
+      cooldown: 35
+    on_hit:
+      - type: poison
+        chance: 0.3
+        ticks: 50
+
+  # ------------------------------------------------------------ zumbi
+  zombie:
+    name: "<gradient:#86efac:#166534>Coração de Zumbi</gradient>"
+    icon: ROTTEN_FLESH
+    hearts: 1
+    lore:
+      - "<dark_gray>Morto não sente fome."
+    acquire:
+      type: mob_kill
+      entity: ZOMBIE
+      count: 200
+    passive:
+      - no_hunger
+    cast:
+      type: venom
+      cooldown: 25
+    on_damaged:
+      - type: heal
+        chance: 0.2
+        amount: 1.0
+
+  # ------------------------------------------------------------ esqueleto
+  skeleton:
+    name: "<gradient:#e5e7eb:#6b7280>Coração de Esqueleto</gradient>"
+    icon: BONE
+    hearts: 1
+    lore:
+      - "<dark_gray>Nunca fica sem flecha."
+    acquire:
+      type: mob_kill
+      entity: SKELETON
+      count: 150
+    passive:
+      - arrow_hoard
+    cast:
+      type: volley
+      cooldown: 30
+    on_hit:
+      - type: damage
+        chance: 0.25
+        amount: 1.0
+
+  # ------------------------------------------------------------ enderman
+  enderman:
+    name: "<gradient:#6d28d9:#2e1065>Coração de Enderman</gradient>"
+    icon: ENDER_EYE
+    hearts: 1
+    lore:
+      - "<dark_gray>O golpe passa, você já não está lá."
+    acquire:
+      type: mob_kill
+      entity: ENDERMAN
+      count: 50
+    passive:
+      - absorption
+    cast:
+      type: blink
+      cooldown: 20
+    on_crit:
+      - type: damage
+        chance: 0.25
+        amount: 3.0
+
+  # ------------------------------------------------------------ ghast
+  ghast:
+    name: "<gradient:#e5e7eb:#9ca3af>Coração de Ghast</gradient>"
+    icon: GHAST_TEAR
+    hearts: 1
+    lore:
+      - "<dark_gray>O que vem de longe não te atinge."
+    acquire:
+      type: mob_kill
+      entity: GHAST
+      count: 20
+    passive:
+      - feather_boots
+    cast:
+      type: glide
+      cooldown: 30
+    on_damaged:
+      - type: deflect
+        chance: 0.2
+
+  # ------------------------------------------------------------ tartaruga
+  turtle:
+    name: "<gradient:#22c55e:#14532d>Coração de Tartaruga</gradient>"
+    icon: TURTLE_SCUTE
+    hearts: 1
+    lore:
+      - "<dark_gray>Casco duro, passo lento, vida longa."
+    acquire:
+      type: mob_kill
+      entity: TURTLE
+      count: 15
+    passive:
+      - water_breathing
+    cast:
+      type: slam
+      cooldown: 30
+    on_damaged:
+      - type: thorns
+        chance: 0.3
+        amount: 2.0
+
+  # ------------------------------------------------------------ slime
+  slime:
+    name: "<gradient:#bef264:#4d7c0f>Coração de Slime</gradient>"
+    icon: SLIME_BALL
+    hearts: 1
+    lore:
+      - "<dark_gray>Você quica. O golpe escorrega."
+    acquire:
+      type: mob_kill
+      entity: SLIME
+      count: 100
+    passive:
+      - health_boost
+    cast:
+      type: scuttle
+      cooldown: 30
+    on_damaged:
+      - type: deflect
+        chance: 0.15
+
+  # ------------------------------------------------------------ endermite
+  endermite:
+    name: "<gradient:#a78bfa:#3b0764>Coração de Endermite</gradient>"
+    icon: CHORUS_FRUIT
+    hearts: 1
+    lore:
+      - "<dark_gray>Pequeno, rápido, sempre atrás de você."
+    acquire:
+      type: mob_kill
+      entity: ENDERMITE
+      count: 50
+    passive:
+      - haste
+    cast:
+      type: pounce
+      cooldown: 15
+    on_hit:
+      - type: poison
+        chance: 0.2
+        ticks: 40
+
+  # ------------------------------------------------------------ allay
+  allay:
+    name: "<gradient:#a5f3fc:#2563eb>Coração de Allay</gradient>"
+    icon: AMETHYST_SHARD
+    hearts: 1
+    lore:
+      - "<dark_gray>Quem canta junto anda mais longe."
+    acquire:
+      type: craft
+    recipe:
+      shape:
+        - "SNS"
+        - "FJF"
+        - "SNS"
+      keys:
+        S: AMETHYST_SHARD
+        N: NOTE_BLOCK
+        F: FEATHER
+        J: JUKEBOX
+    passive:
+      - group_speed
+    cast:
+      type: call_herd
+      cooldown: 25
+    on_damaged:
+      - type: deflect
+        chance: 0.15
+
+  # ------------------------------------------------------------ lula
+  squid:
+    name: "<gradient:#c4b5fd:#4c1d95>Coração de Lula</gradient>"
+    icon: INK_SAC
+    hearts: 1
+    lore:
+      - "<dark_gray>O mar é seu, e o mundo some na tinta."
+    acquire:
+      type: mob_kill
+      entity: SQUID
+      count: 50
+    passive:
+      - dolphins_grace
+    cast:
+      type: cloud
+      cooldown: 35
+    on_damaged:
+      - type: ink
+        chance: 0.2
+
+  # ------------------------------------------------------------ bruxa
+  witch:
+    name: "<gradient:#a3e635:#3f6212>Coração de Bruxa</gradient>"
+    icon: GLASS_BOTTLE
+    hearts: 1
+    lore:
+      - "<dark_gray>O caldeirão nunca fecha."
+    acquire:
+      type: mob_kill
+      entity: WITCH
+      count: 30
+    passive:
+      - regeneration
+    cast:
+      type: wail
+      cooldown: 35
+    on_damaged:
+      - type: heal
+        chance: 0.2
+        amount: 1.0
+
+  # ------------------------------------------------------------ raposa
+  fox:
+    name: "<gradient:#fb923c:#7c2d12>Coração de Raposa</gradient>"
+    icon: SWEET_BERRIES
+    hearts: 1
+    lore:
+      - "<dark_gray>Sorrateira, curiosa, impossível de prender."
+    acquire:
+      type: mob_kill
+      entity: FOX
+      count: 32
+    passive:
+      - quiet_step
+    cast:
+      type: burrow
+      cooldown: 40
+    on_crit:
+      - type: damage
+        chance: 0.2
+        amount: 2.0
+
+  # ------------------------------------------------------------ viajante
+  traveler:
+    name: "<gradient:#38bdf8:#1e3a8a>Coração do Viajante</gradient>"
+    icon: COMPASS
+    hearts: 1
+    lore:
+      - "<dark_gray>O mundo é grande demais para andar."
+    acquire:
+      type: craft
+    recipe:
+      shape:
+        - "EEE"
+        - "ECE"
+        - "EEE"
+      keys:
+        E: ENDER_EYE
+        C: COMPASS
+    passive:
+      - speed
+    cast:
+      type: sprint
+      cooldown: 40
+    on_damaged:
+      - type: dodge
+        chance: 0.1
+
+  # ------------------------------------------------------------ retorno
+  # O coração que o dono pediu: uma vez por dia, voltar para casa.
+  anchor:
+    name: "<gradient:#fde68a:#b45309>Coração do Retorno</gradient>"
+    icon: RECOVERY_COMPASS
+    hearts: 1
+    lore:
+      - "<dark_gray>A casa puxa você de volta."
+    acquire:
+      type: craft
+    recipe:
+      shape:
+        - "GCG"
+        - "CAC"
+        - "GCG"
+      keys:
+        G: GLOWSTONE
+        C: COMPASS
+        A: RESPAWN_ANCHOR
+    passive:
+      - home_comfort
+    cast:
+      type: anchor
+      cooldown: 43200
+    on_damaged:
+      - type: heal
+        chance: 0.15
+        amount: 1.0
+
+  # ============================================================ craftáveis
+  #
+  # Não se conquista matando nem usando um material do mundo: o item sai da
+  # BANCADA e, ao ser usado, vira posse. A receita mora aqui (`recipe`), então
+  # trocar a grade é editar o YAML, sem recompilar.
+  #
+  # Posse ÚNICA no mundo como todos os outros: o primeiro a absorver leva, e a
+  # bancada esconde o resultado de quem chega depois (`Recipes#onPrepare`).
+  #
+  # O item é um NETHER_STAR com o `kind` no PDC (`HeartItems`). Todo material
+  # de receita é vanilla de propósito — receita com item de outro plugin vira
+  # dependência invisível.
+
+  # ------------------------------------------------------------ jardineiro
+  gardener:
+    name: "<gradient:#4ade80:#065f46>Coração do Jardineiro</gradient>"
+    icon: WHEAT
+    hearts: 1
+    lore:
+      - "<dark_gray>A terra responde às suas mãos."
+    acquire:
+      type: craft
+    recipe:
+      shape:
+        - "EGE"
+        - "GCG"
+        - "EGE"
+      keys:
+        E: GOLDEN_APPLE
+        G: GOLD_BLOCK
+        C: COMPOSTER
+    passive:
+      - green_thumb
+    cast:
+      type: bloom
+      cooldown: 60
+    on_hit:
+      - type: damage
+        chance: 0.15
+        amount: 1.0
+
+  # ------------------------------------------------------------ bibliotecário
+  librarian:
+    name: "<gradient:#818cf8:#312e81>Coração do Bibliotecário</gradient>"
+    icon: BOOKSHELF
+    hearts: 1
+    lore:
+      - "<dark_gray>Cada página é uma porta."
+    acquire:
+      type: craft
+    recipe:
+      shape:
+        - "BEB"
+        - "ETE"
+        - "BEB"
+      keys:
+        B: BOOKSHELF
+        E: ENCHANTED_BOOK
+        T: ENCHANTING_TABLE
+    passive:
+      - scholar
+    cast:
+      type: insight
+      cooldown: 45
+    on_hit:
+      - type: weakness
+        chance: 0.2
+        ticks: 60
+
+  # ------------------------------------------------------------ engenheiro
+  engineer:
+    name: "<gradient:#f59e0b:#78350f>Coração do Engenheiro</gradient>"
+    icon: TNT
+    hearts: 1
+    lore:
+      - "<dark_gray>Se faz barulho, você construiu."
+    acquire:
+      type: craft
+    recipe:
+      shape:
+        - "TRT"
+        - "ROR"
+        - "TRT"
+      keys:
+        T: TNT
+        R: REDSTONE_BLOCK
+        O: OBSERVER
+    passive:
+      - demolition
+    cast:
+      type: charge
+      cooldown: 40
+    on_damaged:
+      - type: heal
+        chance: 0.1
+        amount: 1.0
+
+  # ------------------------------------------------------------ garimpeiro
+  prospector:
+    name: "<gradient:#22d3ee:#0e7490>Coração do Garimpeiro</gradient>"
+    icon: SPYGLASS
+    hearts: 1
+    lore:
+      - "<dark_gray>A pedra conta onde escondeu."
+    acquire:
+      type: craft
+    recipe:
+      shape:
+        - "DSD"
+        - "SSS"
+        - "DSD"
+      keys:
+        D: DIAMOND_BLOCK
+        S: SPYGLASS
+    passive:
+      - luck
+    cast:
+      type: prospect
+      cooldown: 60
+    on_hit:
+      - type: damage
+        chance: 0.2
+        amount: 1.5
+
+  # ------------------------------------------------------------ arpão
+  harpooner:
+    name: "<gradient:#0ea5e9:#082f49>Coração do Arpão</gradient>"
+    icon: TRIDENT
+    hearts: 1
+    lore:
+      - "<dark_gray>O mar não devolve o que pega."
+    acquire:
+      type: craft
+    recipe:
+      shape:
+        - "NPN"
+        - "PTP"
+        - "NPN"
+      keys:
+        N: NAUTILUS_SHELL
+        P: PRISMARINE_SHARD
+        T: TRIDENT
+    passive:
+      - second_wind
+    cast:
+      type: harpoon
+      cooldown: 25
+    on_damaged:
+      - type: heal
+        chance: 0.15
+        amount: 1.0
+
+  # ------------------------------------------------------------ sentinela
+  sentinel:
+    name: "<gradient:#a78bfa:#1e1b4b>Coração da Sentinela</gradient>"
+    icon: SHIELD
+    hearts: 1
+    lore:
+      - "<dark_gray>Você é a última muralha."
+    acquire:
+      type: craft
+    recipe:
+      shape:
+        - "E E"
+        - "ESE"
+        - "E E"
+      keys:
+        E: ECHO_SHARD
+        S: SHIELD
+    passive:
+      - last_stand
+    cast:
+      type: ward
+      cooldown: 90
+    on_damaged:
+      - type: thorns
+        chance: 0.25
+        amount: 2.0
+
+  # ------------------------------------------------------------ necromante
+  necromancer:
+    name: "<gradient:#86efac:#052e16>Coração do Necromante</gradient>"
+    icon: SOUL_LANTERN
+    hearts: 2
+    lore:
+      - "<dark_gray>A morte é só uma pausa."
+    acquire:
+      type: craft
+    recipe:
+      shape:
+        - "S"
+        - "B"
+        - "N"
+      keys:
+        S: WITHER_SKELETON_SKULL
+        B: BONE_BLOCK
+        N: NETHER_STAR
+    passive:
+      - soul_harvest
+    cast:
+      type: raise
+      cooldown: 120
+    on_hit:
+      - type: wither
+        chance: 0.2
+        ticks: 60

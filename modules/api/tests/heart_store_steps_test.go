@@ -1,0 +1,299 @@
+package tests
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+
+	"github.com/cucumber/godog"
+)
+
+// The persistence routes are a DUMB mirror of what the NDSHearts jar owns. The
+// scenarios talk to the REAL router against the REAL Postgres, exactly like the
+// jar will: same URL, same X-Api-Key, same JSON. What must be proven here is
+// what a fake repo would hide — the upsert that does not duplicate a row and
+// the guarded delete that leaves the heart with its real owner.
+//
+// The collection screen keeps reading the portrait the PLUGIN sends; these
+// routes never feed it. That is why no scenario here opens a menu.
+
+// heartDo performs one request the way the jar does and records the answer in
+// the world, so the assertions read only what the API returned.
+func (w *world) heartDo(method, path string, body any, key string) error {
+	var reader io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		reader = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequest(method, w.server.URL+path, reader)
+	if err != nil {
+		return err
+	}
+	if key != "" {
+		req.Header.Set("X-Api-Key", key)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	w.status = resp.StatusCode
+	w.body, err = io.ReadAll(resp.Body)
+	return err
+}
+
+func (w *world) putHeartOwner(kind, player string) error {
+	return w.heartDo(http.MethodPut, "/v1/nds-hearts/owners/"+kind,
+		map[string]string{"owner": uuidOf(player)}, apiKey)
+}
+
+func (w *world) wantHeartStatus(want int) error {
+	if w.status != want {
+		return fmt.Errorf("status %d, expected %d (body: %s)", w.status, want, w.body)
+	}
+	return nil
+}
+
+func (w *world) heartOwners() ([]struct{ Kind, Owner string }, error) {
+	// The assertion reads the CURRENT table, not whatever the previous response
+	// happened to carry: a delete answer is not an owners list, and decoding
+	// one as the other would make a real regression look green.
+	if err := w.heartDo(http.MethodGet, "/v1/nds-hearts/owners", nil, apiKey); err != nil {
+		return nil, err
+	}
+	var body struct {
+		Owners []struct{ Kind, Owner string } `json:"owners"`
+	}
+	if err := json.Unmarshal(w.body, &body); err != nil {
+		return nil, fmt.Errorf("decode owners: %w (body: %s)", err, w.body)
+	}
+	return body.Owners, nil
+}
+
+func (w *world) heartListHas(kind, player string, want bool) error {
+	owners, err := w.heartOwners()
+	if err != nil {
+		return err
+	}
+	found := false
+	for _, o := range owners {
+		if o.Kind == kind && o.Owner == uuidOf(player) {
+			found = true
+			break
+		}
+	}
+	if found != want {
+		return fmt.Errorf("heart %q of %q present=%v, expected %v (body: %s)",
+			kind, player, found, want, w.body)
+	}
+	return nil
+}
+
+func registerHeartStoreSteps(sc *godog.ScenarioContext, w *world) {
+	// ---------------------------------------------------------------- owners
+	sc.Step(`^o plugin grava que o coração "([^"]*)" é do jogador "([^"]*)"$`,
+		func(kind, player string) error {
+			return w.putHeartOwner(kind, player)
+		})
+
+	sc.Step(`^o plugin grava que o coração "([^"]*)" é do uuid "([^"]*)"$`,
+		func(kind, id string) error {
+			return w.heartDo(http.MethodPut, "/v1/nds-hearts/owners/"+kind,
+				map[string]string{"owner": id}, apiKey)
+		})
+
+	sc.Step(`^o coração "([^"]*)" é do jogador "([^"]*)"$`,
+		func(kind, player string) error {
+			if err := w.putHeartOwner(kind, player); err != nil {
+				return err
+			}
+			return w.wantHeartStatus(http.StatusNoContent)
+		})
+
+	sc.Step(`^o plugin grava de novo que o coração "([^"]*)" é do jogador "([^"]*)"$`,
+		func(kind, player string) error {
+			if err := w.putHeartOwner(kind, player); err != nil {
+				return err
+			}
+			return w.wantHeartStatus(http.StatusNoContent)
+		})
+
+	sc.Step(`^a API devolve os donos dos corações$`, func() error {
+		return w.heartDo(http.MethodGet, "/v1/nds-hearts/owners", nil, apiKey)
+	})
+
+	sc.Step(`^a API recebe um pedido de donos sem a chave$`, func() error {
+		return w.heartDo(http.MethodGet, "/v1/nds-hearts/owners", nil, "")
+	})
+
+	sc.Step(`^a lista contém o coração "([^"]*)" do jogador "([^"]*)"$`,
+		func(kind, player string) error {
+			return w.heartListHas(kind, player, true)
+		})
+
+	sc.Step(`^a lista não contém o coração "([^"]*)"$`, func(kind string) error {
+		for _, player := range []string{"Alex", "Bia", "Caio", "PedroDkk"} {
+			owners, err := w.heartOwners()
+			if err != nil {
+				return err
+			}
+			for _, o := range owners {
+				if o.Kind == kind && o.Owner == uuidOf(player) {
+					return fmt.Errorf("heart %q still belongs to %q (body: %s)", kind, player, w.body)
+				}
+			}
+		}
+		return nil
+	})
+
+	sc.Step(`^a lista tem (\d+) coração(?:ões)?$`, func(want int) error {
+		owners, err := w.heartOwners()
+		if err != nil {
+			return err
+		}
+		if len(owners) != want {
+			return fmt.Errorf("%d hearts, expected %d (body: %s)", len(owners), want, w.body)
+		}
+		return nil
+	})
+
+	sc.Step(`^o plugin tenta tirar o coração "([^"]*)" do jogador "([^"]*)"$`,
+		func(kind, player string) error {
+			return w.heartDo(http.MethodDelete,
+				"/v1/nds-hearts/owners/"+kind+"?owner="+uuidOf(player), nil, apiKey)
+		})
+
+	sc.Step(`^a API não apagou nada$`, func() error {
+		var body struct {
+			Deleted bool `json:"deleted"`
+		}
+		if err := json.Unmarshal(w.body, &body); err != nil {
+			return fmt.Errorf("decode deleted: %w (body: %s)", err, w.body)
+		}
+		if body.Deleted {
+			return fmt.Errorf("deleted a heart the caller does not own (body: %s)", w.body)
+		}
+		return nil
+	})
+
+	sc.Step(`^o plugin apaga todos os corações do jogador "([^"]*)"$`,
+		func(player string) error {
+			return w.heartDo(http.MethodDelete,
+				"/v1/nds-hearts/owners?owner="+uuidOf(player), nil, apiKey)
+		})
+
+	sc.Step(`^a API apagou (\d+) coração(?:ões)?$`, func(want int) error {
+		var body struct {
+			Deleted int `json:"deleted"`
+		}
+		if err := json.Unmarshal(w.body, &body); err != nil {
+			return fmt.Errorf("decode deleted: %w (body: %s)", err, w.body)
+		}
+		if body.Deleted != want {
+			return fmt.Errorf("deleted %d, expected %d (body: %s)", body.Deleted, want, w.body)
+		}
+		return nil
+	})
+
+	// -------------------------------------------------------------- progress
+	sc.Step(`^o plugin grava o progresso (\d+) do jogador "([^"]*)" no coração "([^"]*)"$`,
+		func(value int, player, kind string) error {
+			return w.heartDo(http.MethodPut,
+				"/v1/nds-hearts/progress/"+uuidOf(player)+"/"+kind,
+				map[string]int{"progress": value}, apiKey)
+		})
+
+	sc.Step(`^o plugin tenta gravar o progresso (-?\d+) do jogador "([^"]*)" no coração "([^"]*)"$`,
+		func(value int, player, kind string) error {
+			return w.heartDo(http.MethodPut,
+				"/v1/nds-hearts/progress/"+uuidOf(player)+"/"+kind,
+				map[string]int{"progress": value}, apiKey)
+		})
+
+	sc.Step(`^a API devolve o progresso do jogador "([^"]*)"$`, func(player string) error {
+		return w.heartDo(http.MethodGet, "/v1/nds-hearts/progress/"+uuidOf(player), nil, apiKey)
+	})
+
+	sc.Step(`^o progresso do coração "([^"]*)" é (\d+)$`, func(kind string, want int) error {
+		var body struct {
+			Progress []struct {
+				Kind     string `json:"kind"`
+				Progress int    `json:"progress"`
+			} `json:"progress"`
+		}
+		if err := json.Unmarshal(w.body, &body); err != nil {
+			return fmt.Errorf("decode progress: %w (body: %s)", err, w.body)
+		}
+		for _, p := range body.Progress {
+			if p.Kind == kind {
+				if p.Progress != want {
+					return fmt.Errorf("progress %d, expected %d (body: %s)", p.Progress, want, w.body)
+				}
+				return nil
+			}
+		}
+		return fmt.Errorf("heart %q has no progress row (body: %s)", kind, w.body)
+	})
+
+	// ------------------------------------------------------------- cooldowns
+	sc.Step(`^o plugin grava a recarga (\d+) do jogador "([^"]*)" na habilidade "([^"]*)"$`,
+		func(readyAt int64, player, ability string) error {
+			return w.heartDo(http.MethodPut,
+				"/v1/nds-hearts/cooldowns/"+uuidOf(player)+"/"+ability,
+				map[string]int64{"ready_at": readyAt}, apiKey)
+		})
+
+	sc.Step(`^a API devolve a recarga do jogador "([^"]*)" na habilidade "([^"]*)"$`,
+		func(player, ability string) error {
+			return w.heartDo(http.MethodGet,
+				"/v1/nds-hearts/cooldowns/"+uuidOf(player)+"/"+ability, nil, apiKey)
+		})
+
+	sc.Step(`^a API devolve todas as recargas do jogador "([^"]*)"$`, func(player string) error {
+		return w.heartDo(http.MethodGet,
+			"/v1/nds-hearts/cooldowns/"+uuidOf(player), nil, apiKey)
+	})
+
+	sc.Step(`^a recarga da habilidade "([^"]*)" é (\d+)$`, func(ability string, want int64) error {
+		var body struct {
+			Cooldowns []struct {
+				Ability string `json:"ability"`
+				ReadyAt int64  `json:"ready_at"`
+			} `json:"cooldowns"`
+		}
+		if err := json.Unmarshal(w.body, &body); err != nil {
+			return fmt.Errorf("decode cooldowns: %w (body: %s)", err, w.body)
+		}
+		for _, c := range body.Cooldowns {
+			if c.Ability == ability {
+				if c.ReadyAt != want {
+					return fmt.Errorf("cooldown %q is %d, expected %d (body: %s)",
+						ability, c.ReadyAt, want, w.body)
+				}
+				return nil
+			}
+		}
+		return fmt.Errorf("no cooldown for %q (body: %s)", ability, w.body)
+	})
+
+	sc.Step(`^a recarga é (\d+)$`, func(want int64) error {
+		var body struct {
+			ReadyAt int64 `json:"ready_at"`
+		}
+		if err := json.Unmarshal(w.body, &body); err != nil {
+			return fmt.Errorf("decode ready_at: %w (body: %s)", err, w.body)
+		}
+		if body.ReadyAt != want {
+			return fmt.Errorf("ready_at %d, expected %d (body: %s)", body.ReadyAt, want, w.body)
+		}
+		return nil
+	})
+}

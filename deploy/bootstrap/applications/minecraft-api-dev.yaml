@@ -1,0 +1,31 @@
+# minecraft-api-dev — a API de menus do ambiente de desenvolvimento.
+#
+# Mesma Application, mesmo UID: ver o cabeçalho de `minecraft-api.yaml` para o
+# procedimento de adoção e o motivo de ela não ser gerada pelo appset.
+#
+# `targetRevision: dev` é o que separa dev de produção aqui — não o namespace.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: minecraft-api-dev
+  namespace: argocd
+  labels:
+    giomartins.dev/managed-by: argocd
+    giomartins.dev/layer: workloads
+    giomartins.dev/environment: dev
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/giomartinsdev/nds-minecraft-server.git
+    targetRevision: dev
+    path: deploy/apps/applications-dev/minecraft-api-dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: applications-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

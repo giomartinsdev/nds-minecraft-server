@@ -1,0 +1,17 @@
+{
+  "format_version": 2,
+  "items": {
+    "minecraft:chest": [
+      {
+        "type": "definition",
+        "model": "nascerdosol:icons/backpack",
+        "bedrock_identifier": "nds:backpack",
+        "display_name": "Mochila NDS",
+        "bedrock_options": {
+          "icon": "nds.backpack",
+          "creative_category": "items"
+        }
+      }
+    ]
+  }
+}

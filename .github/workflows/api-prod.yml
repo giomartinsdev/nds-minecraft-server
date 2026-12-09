@@ -1,0 +1,98 @@
+name: API prod
+
+# Publica `minecraft-api` a partir do branch `main`.
+#
+# `main` é PRODUÇÃO: o digest reescrito aqui é o que o servidor de jogo ao vivo
+# usa (`deploy/apps/applications/minecraft-api/`). O build de dev usa outro nome
+# de imagem (api-dev.yml), então os dois nunca se alcançam.
+#
+# O deploy NÃO reinicia o servidor de jogo: o jogo roda fora do cluster, no
+# painel. Um push aqui troca só a API de menus.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "modules/api/**"
+      - ".github/workflows/api-prod.yml"
+      - ".github/actions/build-push-cluster/**"
+      - ".github/scripts/bump-digest.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: vps-arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: modules/api/go.mod
+          cache: false
+      - name: Test (testcontainers: Postgres de verdade)
+        working-directory: modules/api
+        run: go test ./... -count=1
+
+  build-and-push:
+    needs: test
+    runs-on: vps-arm64
+    concurrency:
+      group: minecraft-api-build-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and push minecraft-api (arm64)
+        id: build
+        uses: ./.github/actions/build-push-cluster
+        with:
+          app: minecraft-api
+          context: modules/api
+          dockerfile: modules/api/Dockerfile
+      - run: echo "${{ steps.build.outputs.digest }}" > "$RUNNER_TEMP/digest.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-minecraft-api
+          path: ${{ runner.temp }}/digest.txt
+          retention-days: 1
+
+  deploy:
+    needs: build-and-push
+    runs-on: vps-arm64
+    concurrency:
+      group: image-deploy-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: digest-minecraft-api
+          path: ${{ runner.temp }}
+      - name: Record the digest in git
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          digest=$(tr -d '\r\n' < "$RUNNER_TEMP/digest.txt")
+          [ -n "$digest" ] || { echo "::error::digest vazio"; exit 1; }
+          .github/scripts/bump-digest.sh minecraft-api "$digest"
+          if git diff --cached --quiet; then
+            echo "nenhum manifesto mudou"; exit 0
+          fi
+          git commit -m "deploy: minecraft-api ($(date -u +%Y-%m-%dT%H:%MZ))"
+      - name: Push the digest commit
+        run: |
+          set -euo pipefail
+          if [ -z "$(git log "origin/${GITHUB_REF_NAME}..HEAD" --oneline)" ]; then
+            echo "nada a publicar"; exit 0
+          fi
+          for i in 1 2 3 4; do
+            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              echo "digest publicado"; exit 0
+            fi
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
+            sleep $((i * 3))
+          done
+          echo "::error::não consegui publicar o commit do digest"; exit 1

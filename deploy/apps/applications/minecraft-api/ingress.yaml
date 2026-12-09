@@ -1,0 +1,55 @@
+# Ingress `minecraft-api` — expõe a API de menus para fora do cluster.
+#
+# ## Por que isto existe agora, e não antes
+#
+# O desenho original era "ClusterIP e só": o único consumidor era o plugin no
+# pod `applications/minecraft`, que falava pelo nome do Service. Quando o
+# servidor de jogo saiu do cluster, `minecraft-api.applications.svc.cluster.local`
+# deixou de resolver — nome de Service só existe dentro da rede do cluster. O
+# plugin precisa de um HTTP alcançável de fora, e o NIC já responde na :80
+# pública (hostNetwork), então a API ganha host próprio como as outras.
+#
+# ## O que a exposição NÃO muda: quem autentica
+#
+# Toda rota `/v1` exige `X-Api-Key` (comparação em tempo constante no
+# middleware `apiKey`); só `/healthz` é anônima, porque o probe do kubelet não
+# consegue mandar header. Publicar o host não abre o `/v1/click` para quem não
+# tem a chave.
+#
+# A chave é a defesa REAL de identidade: a API confia no UUID que o plugin
+# manda, então quem tiver a chave pode clicar em nome de qualquer jogador. Por
+# isso ela não vai para log, não vai para o jar, e a rotação é
+# `k8s/bootstrap/minecraft-secret.sh` (API + ConfigMap do plugin juntos).
+#
+# ## Por que não há Cloudflare Access aqui
+#
+# O cliente é o plugin (Java), não um browser: um redirect de SSO Google
+# quebraria toda chamada. `minecraft-api.giomartins.dev` está em
+# `excluded_hostnames` (infra/terraform/variables.tf) exatamente por isso —
+# o registro DNS existe e é proxied (TLS no edge), mas sem Access na frente.
+#
+# ## Sem annotations de WebSocket/streaming
+#
+# A API é request/response puro (GET de tela, POST de clique). As annotations
+# de `proxy-buffering`/timeouts longos dos outros hosts são para SSE, que aqui
+# não existe; `client-max-body-size` fica no default porque o corpo de um
+# clique é JSON de alguns bytes.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ing-minecraft-api
+  labels:
+    app.kubernetes.io/name: minecraft-api
+spec:
+  ingressClassName: nic
+  rules:
+    - host: minecraft-api.giomartins.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: minecraft-api
+                port:
+                  number: 8099

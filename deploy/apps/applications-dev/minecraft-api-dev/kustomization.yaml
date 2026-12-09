@@ -1,0 +1,27 @@
+# minecraft-api-dev — a API de menus do ambiente de desenvolvimento.
+#
+# O par de dev do `applications/minecraft-api`: mesmo código, banco e chave
+# próprios, host próprio. Ver o cabeçalho do deployment para o desenho completo
+# (o que é isolado e por quê).
+#
+# A Application é criada pelo ApplicationSet de DEV
+# (`k8s/bootstrap/appset-dev.yaml`), que varre `k8s/apps/applications-dev/*` no
+# branch `dev`. O ApplicationSet de produção exclui este namespace, então
+# `main` não o aplica — só o `persistence-dev` (o banco) segue `main`.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: applications-dev
+
+resources:
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+
+components:
+  # Mesmo cache do placar lateral que produção usa. O servidor de JOGO fala
+  # com esta API, então o volume aqui é real, não de laboratório.
+  - ../../../components/minecraft-redis
+
+commonLabels:
+  app.kubernetes.io/part-of: giomartins

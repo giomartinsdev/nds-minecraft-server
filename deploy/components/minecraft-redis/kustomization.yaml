@@ -1,0 +1,44 @@
+# Componente: o cache do agregado de carteiras do placar lateral.
+#
+# Fica em `k8s/components/` e não dentro de um serviço porque DOIS serviços o
+# usam: `applications/minecraft-api` (produção) e
+# `applications-dev/minecraft-api-dev`. Copiar o manifesto seria manter duas
+# cópias do mesmo Redis em sincronia à mão.
+#
+# O namespace NÃO está aqui: cada consumidor declara o seu no próprio
+# kustomization, e o transformer de namespace do kustomize alcança os recursos
+# do componente.
+#
+# ## Por que mora junto do consumidor, e não em `support`
+#
+# Cada diretório de `k8s/apps/<ns>/` é uma Application do ApplicationSet. Um
+# `support/redis-wallets/` seria uma Application nova, com nome novo, para
+# guardar chave que expira em 5 segundos. Como recurso de quem consome, ele sobe
+# e desce com o único serviço que o usa.
+#
+# ## Por que não reaproveita o Redis de `support`
+#
+# Aquele é do rate limit do gateway: 64 MB, `noeviction`, chave por janela de
+# 60s. Compartilhar significaria que um `FLUSHALL` de troubleshooting na sidebar
+# derruba o limitador — e um cache descartável passa a disputar memória com um
+# contador onde despejar é conceder orçamento extra a quem está no limite.
+#
+# ## Por que SEM senha, e por que isso é aceitável AQUI
+#
+# O repo é público: nenhum segredo vive no git. A alternativa — `--requirepass`
+# vindo de Secret — exigiria um script de bootstrap por namespace para uma chave
+# cujo conteúdo é saldo que já aparece no jogo. A superfície é ClusterIP puro
+# (sem NodePort, sem Ingress), e o pior caso de um flush indevido é uma leitura a
+# mais no Postgres, que é o modo degradado documentado da rota.
+# `ponytail:` teto conhecido — no dia em que este cache guardar qualquer coisa
+# com dono, a senha entra junto.
+#
+# ## Por que sem PVC
+#
+# Nada aqui precisa sobreviver a um restart: as chaves duram 5 segundos. Um
+# volume para guardar isso é um volume a restaurar num cluster pequeno.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - redis.yaml

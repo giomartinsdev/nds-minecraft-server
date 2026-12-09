@@ -1,0 +1,5 @@
+# O binário é estático e o contexto de build é só o app.
+.git
+target/
+*.md
+tests/

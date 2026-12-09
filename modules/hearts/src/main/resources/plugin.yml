@@ -1,0 +1,26 @@
+name: NDSHearts
+version: ${project.version}
+main: dev.giomartins.minecraft.ndshearts.NdsHeartsPlugin
+api-version: '26.3'
+description: Corações como posse — +vida e efeitos criativos, um dono por coração.
+author: gio
+website: https://github.com/giomartinsdev/nds-minecraft-server
+
+# Soft: o TAB lê `%ndshearts_count%`, mas o plugin funciona sozinho sem o PAPI.
+# O `softdepend` só garante que o PlaceholderAPI carregue antes, para a expansão
+# registrar ainda no boot.
+softdepend: [PlaceholderAPI]
+
+# O driver JDBC vem do Paper, não do jar: `libraries` faz o Paper baixar e
+# carregar no classloader do plugin. Empacotar um driver num servidor que já
+# tem outro é o caminho para dois registros de driver na JVM.
+libraries:
+  - org.postgresql:postgresql:42.7.4
+
+# Sem comandos de propósito: o jogador abre a coleção pela GUI do NascerDoSol
+# (botão dentro do menu /nds), e "dar coração" mora no painel do admin (/ndsa,
+# outro plugin). Este jar guarda só o mecanismo: conquistar, doar, aplicar.
+permissions:
+  ndshearts.admin:
+    description: Reservado — dar corações é /ndsa do NascerDoSol.
+    default: op

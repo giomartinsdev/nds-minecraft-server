@@ -1,0 +1,45 @@
+# Ingress `minecraft-api-dev` — o host que o Paper de teste chama.
+#
+# ## Por que um host público, e não ClusterIP
+#
+# O Paper de teste roda num servidor que NÃO está neste cluster (é o mesmo
+# arranjo do servidor de produção). Nome de Service não sai da rede do cluster,
+# então a API de dev precisa de um host, igual à de produção.
+#
+# ## Por que `-dev` no nome, e não um path em `minecraft-api.giomartins.dev`
+#
+# Um path/ nos mesmos hosts misturaria duas versões da API no mesmo nome: uma
+# mudança de cache, um `api-url` trocado no Paper, e o jogador de produção
+# passaria a falar com o banco de dev sem ninguém notar. Hosts separados fazem
+# um erro desses ser visível no `config.yml`.
+#
+# ## Por que é público sem Cloudflare Access
+#
+# Mesmo motivo da API de produção: o cliente é um plugin Java, não um browser,
+# e um redirect de SSO quebraria toda chamada. A diferença é que AQUI isso é
+# barato: o banco é de teste, não há jogador real, e a chave é descartável.
+# Ainda assim toda rota `/v1` exige `X-Api-Key` (só `/healthz` é pública), então
+# não é um endpoint anônimo — é um endpoint de teste com senha de teste.
+#
+# ## Sem annotations de streaming
+#
+# Request/response puro, como o de produção. Sem WebSocket, sem SSE.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ing-minecraft-api-dev
+  labels:
+    app.kubernetes.io/name: minecraft-api-dev
+spec:
+  ingressClassName: nic
+  rules:
+    - host: minecraft-api-dev.giomartins.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: minecraft-api-dev
+                port:
+                  number: 8099

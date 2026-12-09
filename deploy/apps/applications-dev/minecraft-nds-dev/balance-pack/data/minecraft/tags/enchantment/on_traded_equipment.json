@@ -1,0 +1,21 @@
+{
+  "replace": true,
+  "values": [
+    "minecraft:protection",
+    "minecraft:efficiency",
+    "minecraft:sharpness",
+    "minecraft:unbreaking",
+    "minecraft:power",
+    "minecraft:piercing",
+    "minecraft:fire_protection",
+    "minecraft:feather_falling",
+    "minecraft:projectile_protection",
+    "minecraft:smite",
+    "minecraft:bane_of_arthropods",
+    "minecraft:knockback",
+    "minecraft:loyalty",
+    "minecraft:quick_charge",
+    "minecraft:density",
+    "minecraft:lunge"
+  ]
+}

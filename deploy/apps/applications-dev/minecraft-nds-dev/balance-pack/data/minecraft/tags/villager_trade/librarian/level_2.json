@@ -1,0 +1,17 @@
+{
+  "replace": true,
+  "values": [
+    "minecraft:librarian/2/book_emerald",
+    "minecraft:librarian/2/emerald_lantern",
+    "minecraft:librarian/2/nds_book_fire_protection_1",
+    "minecraft:librarian/2/nds_book_feather_falling_1",
+    "minecraft:librarian/2/nds_book_projectile_protection_1",
+    "minecraft:librarian/2/nds_book_smite_1",
+    "minecraft:librarian/2/nds_book_bane_of_arthropods_1",
+    "minecraft:librarian/2/nds_book_knockback_1",
+    "minecraft:librarian/2/nds_book_loyalty_1",
+    "minecraft:librarian/2/nds_book_quick_charge_1",
+    "minecraft:librarian/2/nds_book_density_1",
+    "minecraft:librarian/2/nds_book_lunge_1"
+  ]
+}

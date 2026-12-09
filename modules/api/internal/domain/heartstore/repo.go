@@ -1,0 +1,232 @@
+// Package heartstore persists what the NDSHearts plugin owns.
+//
+// ## Why this exists, given that the plugin is the source of truth
+//
+// The plugin still decides every rule: who owns a heart, how much progress a
+// player has, when an ability is ready. This package is a DUMB MIRROR — the
+// plugin sends "kind X now belongs to uuid Y" and the row is written. The menu
+// layer never reads these tables; the collection portrait keeps coming from the
+// plugin in every request. That is what avoids a second copy disagreeing with
+// the first the moment a heart is stolen.
+//
+// ## Why the game server needs HTTP and not a direct Postgres connection
+//
+// The server can run outside the cluster (EnxadaHost) and cannot resolve
+// `postgres-dev.persistence-dev.svc.cluster.local`. The public API is the bridge;
+// the database remains one, and the ownership rule (one row per kind) remains a
+// primary key.
+package heartstore
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Owner is one heart and who holds it. `Owner` is a uuid in text form because
+// the plugin speaks strings and the JSON never needs the binary form.
+type Owner struct {
+	Kind       string    `json:"kind"`
+	Owner      string    `json:"owner"`
+	AcquiredAt time.Time `json:"acquired_at"`
+}
+
+// Progress is how far one player is towards conquering one heart.
+type Progress struct {
+	UUID     string `json:"uuid"`
+	Kind     string `json:"kind"`
+	Progress int    `json:"progress"`
+}
+
+// Cooldown is one ability and the instant it is ready again (epoch ms; 0 =
+// ready). The plugin loads every row of a player on join so an ability use never
+// blocks the game thread on a network read.
+type Cooldown struct {
+	Ability string `json:"ability"`
+	ReadyAt int64  `json:"ready_at"`
+}
+
+// Repo is the Postgres side. It is stateless; every method is one statement or
+// one short transaction.
+type Repo struct {
+	pool *pgxpool.Pool
+}
+
+func NewRepo(pool *pgxpool.Pool) *Repo {
+	return &Repo{pool: pool}
+}
+
+// Owners lists every heart. The catalog is bounded by the config (dozens), so
+// loading it whole on boot is cheap by construction.
+func (r *Repo) Owners(ctx context.Context) ([]Owner, error) {
+	rows, err := r.pool.Query(ctx, `
+		select kind, owner::text, acquired_at
+		from nds_hearts_owners
+		order by kind`)
+	if err != nil {
+		return nil, fmt.Errorf("list heart owners: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]Owner, 0)
+	for rows.Next() {
+		var o Owner
+		if err := rows.Scan(&o.Kind, &o.Owner, &o.AcquiredAt); err != nil {
+			return nil, fmt.Errorf("scan heart owner: %w", err)
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+// PutOwner assigns the heart, taking it from whoever had it. The upsert is the
+// admin transfer; the plugin's `grant` (which refuses to take from someone) is
+// decided in the jar before it calls here.
+func (r *Repo) PutOwner(ctx context.Context, kind, owner string) error {
+	_, err := r.pool.Exec(ctx, `
+		insert into nds_hearts_owners (kind, owner)
+		values ($1, $2::uuid)
+		on conflict (kind) do update
+		  set owner = excluded.owner, acquired_at = now()`, kind, owner)
+	if err != nil {
+		return fmt.Errorf("put heart owner %q: %w", kind, err)
+	}
+	return nil
+}
+
+// DeleteOwner removes the heart only if the caller is its real owner. The guard
+// is in the WHERE, not in a read-then-write: two clicks racing must not remove
+// somebody else's heart.
+func (r *Repo) DeleteOwner(ctx context.Context, kind, owner string) (bool, error) {
+	tag, err := r.pool.Exec(ctx, `
+		delete from nds_hearts_owners
+		where kind = $1 and owner = $2::uuid`, kind, owner)
+	if err != nil {
+		return false, fmt.Errorf("delete heart owner %q: %w", kind, err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// DeleteOwners removes every heart of one player — the admin "take all".
+func (r *Repo) DeleteOwners(ctx context.Context, owner string) (int64, error) {
+	tag, err := r.pool.Exec(ctx, `
+		delete from nds_hearts_owners
+		where owner = $1::uuid`, owner)
+	if err != nil {
+		return 0, fmt.Errorf("delete heart owners of %q: %w", owner, err)
+	}
+	return tag.RowsAffected(), nil
+}
+
+// Progress lists one player's progress. Called on join, so the plugin never
+// does a synchronous read on the game thread.
+func (r *Repo) Progress(ctx context.Context, id string) ([]Progress, error) {
+	rows, err := r.pool.Query(ctx, `
+		select uuid::text, kind, progress
+		from nds_hearts_progress
+		where uuid = $1::uuid
+		order by kind`, id)
+	if err != nil {
+		return nil, fmt.Errorf("list heart progress of %q: %w", id, err)
+	}
+	defer rows.Close()
+
+	out := make([]Progress, 0)
+	for rows.Next() {
+		var p Progress
+		if err := rows.Scan(&p.UUID, &p.Kind, &p.Progress); err != nil {
+			return nil, fmt.Errorf("scan heart progress: %w", err)
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+func (r *Repo) PutProgress(ctx context.Context, id, kind string, value int) error {
+	_, err := r.pool.Exec(ctx, `
+		insert into nds_hearts_progress (uuid, kind, progress)
+		values ($1::uuid, $2, $3)
+		on conflict (uuid, kind) do update set progress = excluded.progress`,
+		id, kind, value)
+	if err != nil {
+		return fmt.Errorf("put heart progress of %q/%q: %w", id, kind, err)
+	}
+	return nil
+}
+
+func (r *Repo) DeleteProgressKind(ctx context.Context, id, kind string) error {
+	_, err := r.pool.Exec(ctx, `
+		delete from nds_hearts_progress
+		where uuid = $1::uuid and kind = $2`, id, kind)
+	if err != nil {
+		return fmt.Errorf("delete heart progress of %q/%q: %w", id, kind, err)
+	}
+	return nil
+}
+
+func (r *Repo) DeleteProgress(ctx context.Context, id string) error {
+	_, err := r.pool.Exec(ctx, `
+		delete from nds_hearts_progress
+		where uuid = $1::uuid`, id)
+	if err != nil {
+		return fmt.Errorf("delete heart progress of %q: %w", id, err)
+	}
+	return nil
+}
+
+// Cooldowns lists every ability cooldown of one player. Called on join: the
+// plugin then answers every ability use from memory, never from the network.
+func (r *Repo) Cooldowns(ctx context.Context, id string) ([]Cooldown, error) {
+	rows, err := r.pool.Query(ctx, `
+		select ability, ready_at
+		from nds_hearts_cooldowns
+		where uuid = $1::uuid
+		order by ability`, id)
+	if err != nil {
+		return nil, fmt.Errorf("list heart cooldowns of %q: %w", id, err)
+	}
+	defer rows.Close()
+
+	out := make([]Cooldown, 0)
+	for rows.Next() {
+		var c Cooldown
+		if err := rows.Scan(&c.Ability, &c.ReadyAt); err != nil {
+			return nil, fmt.Errorf("scan heart cooldown: %w", err)
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// Cooldown answers when the ability is ready again (epoch ms; 0 = ready). The
+// plugin copies the whole table for a player on join, so this is only the
+// recovery path for a missing row.
+func (r *Repo) Cooldown(ctx context.Context, id, ability string) (int64, error) {
+	var ready int64
+	err := r.pool.QueryRow(ctx, `
+		select ready_at from nds_hearts_cooldowns
+		where uuid = $1::uuid and ability = $2`, id, ability).Scan(&ready)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("read heart cooldown of %q/%q: %w", id, ability, err)
+	}
+	return ready, nil
+}
+
+func (r *Repo) PutCooldown(ctx context.Context, id, ability string, readyAt int64) error {
+	_, err := r.pool.Exec(ctx, `
+		insert into nds_hearts_cooldowns (uuid, ability, ready_at)
+		values ($1::uuid, $2, $3)
+		on conflict (uuid, ability) do update set ready_at = excluded.ready_at`,
+		id, ability, readyAt)
+	if err != nil {
+		return fmt.Errorf("put heart cooldown of %q/%q: %w", id, ability, err)
+	}
+	return nil
+}

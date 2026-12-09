@@ -1,0 +1,23 @@
+# Service `minecraft-api-dev` — ClusterIP, falado pelo Ingress de dev.
+#
+# Sem consumidor dentro do cluster hoje: quem chama é o Paper de teste, que roda
+# FORA (`k8s/apps/dev/minecraft-api-dev/ingress.yaml`). Se algum dia um
+# `minecraft` de dev subir neste namespace, ele fala pelo nome curto, igual ao
+# par de produção.
+apiVersion: v1
+kind: Service
+metadata:
+  name: minecraft-api-dev
+  labels:
+    app.kubernetes.io/name: minecraft-api-dev
+spec:
+  selector:
+    app.kubernetes.io/name: minecraft-api-dev
+  ports:
+    - name: http
+      port: 8099
+      targetPort: http
+    # ClusterIP puro, como em produção: o Ingress aponta para `http`.
+    - name: metrics
+      port: 9090
+      targetPort: metrics

@@ -1,0 +1,209 @@
+name: Build and push to the cluster registry
+description: >
+  Constrói arm64 no runner nativo e publica no registry que vive dentro do
+  próprio cluster, pelo nome do Service. Sem túnel SSH, sem `docker login`,
+  sem buildx, sem daemon na VPS.
+
+# ## Por que action composta
+#
+# O pedaço é idêntico nos 11 workflows que publicam imagem, e um `with:` errado
+# falha só no dia do build, longe daqui. Um lugar só para a mecânica.
+#
+# ## O que mudou na migração para o runner self-hosted (2026-11)
+#
+# Antes: runner do GitHub, `ssh -L 5000:127.0.0.1:5000` até a VPS, credencial
+# lida do Secret por SSH+kubectl, push para `localhost:5000`.
+#
+# Agora o runner É um pod no cluster (`support/actions-runner`), com um daemon
+# Docker (dind) ao lado. Consequências, todas removendo passos:
+#
+#   1. **Sem túnel.** `registry.support.svc.cluster.local:5000` é o nome do
+#      Service. O registry já era alcançável de dentro do cluster; o túnel
+#      existia só porque o CI estava fora dele.
+#   2. **Sem `docker login`.** O Secret `registry-credentials` (o mesmo
+#      `imagePullSecrets` de metade do namespace `support`) é montado como
+#      `~/.docker/config.json` no container do runner. O CLI do `docker` o lê
+#      sozinho — nenhum valor de senha precisa existir em variável.
+#   3. **Sem `cluster-secret-env.sh`.** A credencial já está no lugar.
+#
+# ## Por que `docker build` puro, e não `buildx` + `build-push-action`
+#
+# O buildx existia por dois motivos, e os dois morreram nesta migração:
+#
+#   1. **`cache-to: type=gha`** exige o driver `docker-container`. Esse cache é
+#      COBRADO em repositório privado — trocar a conta de minutos por uma de
+#      armazenamento não é migrar, é mudar de fatura. Saiu.
+#   2. **`platforms`**, que o driver `docker` não aceita... exceto que aceita:
+#      `docker build --platform` funciona no BuildKit embutido, que é o default
+#      desde o Docker 23.
+#
+# E o buildx ativamente ATRAPALHAVA aqui. O driver `docker-container` roda o
+# buildkitd num container com netns própria, e é de LÁ que o push sai
+# (`DirectPush`). Ou seja: o push não via o DNS do cluster nem o
+# `--insecure-registry` do dockerd, e exigia duas configurações extras
+# (`network=host` + `config-inline` com `registry.insecure`) para funcionar.
+# Com `docker build` + `docker push` o push é feito pelo próprio daemon, que já
+# tem as duas coisas do Deployment: o `--insecure-registry` nos `args` e o DNS
+# do pod. Menos peças, menos modos de falha.
+#
+# ## O digest
+#
+# `build-push-action` devolvia `outputs.digest` de graça. O `docker push` não
+# devolve nada estruturado, então o digest é lido de `RepoDigests`, que o
+# próprio push popula. O formato é `repo@sha256:...`; o chamador quer só
+# `sha256:...`.
+#
+# ## O prune no fim
+#
+# O PVC do dind tem 20Gi e o `local-path` não impõe cota nenhuma. Sem poda, um
+# monorepo com 11 apps enche o disco em semanas e todo build passa a falhar com
+# `no space left on device` — falha que parece bug de Dockerfile.
+
+inputs:
+  app:
+    description: Nome do app = nome do repositório no registry.
+    required: true
+  context:
+    description: Diretório de contexto do build.
+    required: false
+    default: "."
+  dockerfile:
+    description: >
+      Caminho do Dockerfile, relativo à RAIZ do repositório (mesmo quando o
+      contexto aponta para outro diretório). Obrigatório: um `file` vazio
+      sobrescreveria o default e o build falharia de um jeito confuso.
+    required: true
+
+outputs:
+  digest:
+    description: Digest do manifesto publicado.
+    value: ${{ steps.build.outputs.digest }}
+
+runs:
+  using: composite
+  steps:
+    # Falha aqui, com uma mensagem que diz o que fazer, é melhor do que um
+    # `unauthorized` no push depois de 6 minutos de build.
+    #
+    # ## Por que não basta montar o Secret
+    #
+    # O Docker casa credencial por HOST LITERAL. O `registry-credentials` foi
+    # criado a partir de `/root/.docker/config.json` do host, então a única
+    # chave em `auths` é `registry.giomartins.dev:5000` — o nome público. O push
+    # daqui vai para `registry.support.svc.cluster.local:5000`, que é outro
+    # host, e o resultado é `no basic auth credentials` DEPOIS de um build de
+    # dois minutos. O Secret não tem como ganhar essa chave sem ser recriado com
+    # segredo novo no git.
+    #
+    # Saída: copiar o `config.json` para um diretório gravável e duplicar a
+    # entrada de `auths` sob o nome do Service. São os mesmos bytes de
+    # credencial, dois nomes — o Docker não sabe a diferença. Também resolve o
+    # `/root/.docker` read-only, que matava o `docker build` com
+    # `mkdir /root/.docker/buildx`.
+    - name: Make the registry credential usable from the cluster name
+      shell: bash
+      env:
+        REGISTRY: registry.support.svc.cluster.local:5000
+      run: |
+        set -euo pipefail
+        src="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
+        if [ ! -s "$src" ]; then
+          echo "::error::Sem credencial do registry. O Secret support/registry-credentials"
+          echo "::error::precisa estar montado em /root/.docker/config.json no pod do runner"
+          echo "::error::(k8s/apps/support/actions-runner/deployment.yaml)."
+          exit 1
+        fi
+
+        dir=$(mktemp -d)
+        chmod 700 "$dir"
+        python3 - "$src" "$dir/config.json" "$REGISTRY" <<'PY'
+        import json, sys
+
+        src, dst, host = sys.argv[1], sys.argv[2], sys.argv[3]
+        cfg = json.load(open(src))
+        auths = cfg.setdefault("auths", {})
+
+        # Só loga os HOSTNAMES: `auths` guarda a credencial em base64.
+        print("auths no Secret:", ", ".join(sorted(auths)) or "(vazio)")
+
+        if host in auths:
+            print(f"{host} já tem credencial")
+        else:
+            donor = next((v for v in auths.values() if v), None)
+            if donor is None:
+                sys.exit(
+                    "::error::config.json sem nenhuma entrada em auths — "
+                    "o Secret registry-credentials não serve para push"
+                )
+            auths[host] = dict(donor)
+            print(f"{host} -> copiado de outra entrada")
+
+        json.dump(cfg, open(dst, "w"))
+        PY
+        chmod 600 "$dir/config.json"
+
+        # `GITHUB_ENV` vale para os passos seguintes, que são os que buildam e
+        # empurram. O diretório é descartável: o pod é efêmero.
+        echo "DOCKER_CONFIG=$dir" >> "$GITHUB_ENV"
+
+    - name: Build ${{ inputs.app }} (arm64)
+      shell: bash
+      env:
+        REGISTRY: registry.support.svc.cluster.local:5000
+        APP: ${{ inputs.app }}
+        CONTEXT: ${{ inputs.context }}
+        DOCKERFILE: ${{ inputs.dockerfile }}
+      run: |
+        set -euo pipefail
+        # O nó e o runner são arm64: `--platform` é redundância barata que
+        # impede um runner amd64 no futuro de publicar a imagem errada em
+        # silêncio (o manifesto fixa digest, então ninguém veria a arch errada
+        # até um pod falhar com `exec format error`).
+        docker build \
+          --platform linux/arm64 \
+          --tag "$REGISTRY/$APP:latest" \
+          --tag "$REGISTRY/$APP:${{ github.sha }}" \
+          --file "$DOCKERFILE" \
+          "$CONTEXT"
+
+    - name: Push ${{ inputs.app }} and read the digest
+      id: build
+      shell: bash
+      env:
+        REGISTRY: registry.support.svc.cluster.local:5000
+        APP: ${{ inputs.app }}
+      run: |
+        set -euo pipefail
+        # Os DOIS nomes vão para o registry, como antes: `:latest` é o que o
+        # `docker pull` manual usa, o sha é o que fica auditável. O manifesto em
+        # `k8s/` fixa o DIGEST, que é o mesmo blob para os dois.
+        out=$(docker push "$REGISTRY/$APP:${{ github.sha }}")
+        printf '%s\n' "$out" | tail -3
+        docker push "$REGISTRY/$APP:latest" >/dev/null
+
+        # `docker push` não tem saída estruturada: o digest sai na linha
+        # `...: digest: sha256:... size: ...`. Em algumas versões a linha do
+        # topo é `repo@sha256:...`. Casar com o prefixo `sha256:` e 64 hex cobre
+        # os dois formatos e ignora as linhas de progresso.
+        digest=$(printf '%s\n' "$out" | grep -oE 'sha256:[0-9a-f]{64}' | tail -1)
+        case "$digest" in
+          sha256:*) ;;
+          *) echo "::error::push não devolveu digest"; exit 1 ;;
+        esac
+        echo "digest=$digest" >> "$GITHUB_OUTPUT"
+        echo "$APP -> $digest"
+
+    - name: Prune what this build left behind
+      shell: bash
+      run: |
+        set -uo pipefail
+        # `|| true` porque falha de poda não pode reprovar um build que já
+        # publicou a imagem. `builder prune --filter until=168h` mantém uma
+        # semana de cache de BuildKit; `image prune -f` tira as camadas que
+        # nenhuma tag referencia mais.
+        # `docker system df` e não `df -h /var/lib/docker`: o disco que importa
+        # fica no container do dind, então o caminho não existe daqui — e com
+        # `-e` no shell isso reprovava um build que já tinha publicado a imagem.
+        docker builder prune -f --filter until=168h || true
+        docker image prune -f || true
+        docker system df || true

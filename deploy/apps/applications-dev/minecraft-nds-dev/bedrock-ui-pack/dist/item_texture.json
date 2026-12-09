@@ -1,0 +1,191 @@
+{
+  "resource_pack_name": "nds_ui",
+  "texture_name": "atlas.items",
+  "texture_data": {
+    "nds.backpack": {
+      "textures": [
+        "textures/items/backpack"
+      ]
+    },
+    "nds.coracao_allay": {
+      "textures": [
+        "textures/items/coracao_allay"
+      ]
+    },
+    "nds.coracao_aranha": {
+      "textures": [
+        "textures/items/coracao_aranha"
+      ]
+    },
+    "nds.coracao_arpao": {
+      "textures": [
+        "textures/items/coracao_arpao"
+      ]
+    },
+    "nds.coracao_bibliotecario": {
+      "textures": [
+        "textures/items/coracao_bibliotecario"
+      ]
+    },
+    "nds.coracao_bruxa": {
+      "textures": [
+        "textures/items/coracao_bruxa"
+      ]
+    },
+    "nds.coracao_central": {
+      "textures": [
+        "textures/items/coracao_central"
+      ]
+    },
+    "nds.coracao_coelho": {
+      "textures": [
+        "textures/items/coracao_coelho"
+      ]
+    },
+    "nds.coracao_creeper": {
+      "textures": [
+        "textures/items/coracao_creeper"
+      ]
+    },
+    "nds.coracao_ender_dragon": {
+      "textures": [
+        "textures/items/coracao_ender_dragon"
+      ]
+    },
+    "nds.coracao_enderman": {
+      "textures": [
+        "textures/items/coracao_enderman"
+      ]
+    },
+    "nds.coracao_endermite": {
+      "textures": [
+        "textures/items/coracao_endermite"
+      ]
+    },
+    "nds.coracao_engenheiro": {
+      "textures": [
+        "textures/items/coracao_engenheiro"
+      ]
+    },
+    "nds.coracao_esqueleto": {
+      "textures": [
+        "textures/items/coracao_esqueleto"
+      ]
+    },
+    "nds.coracao_fogo": {
+      "textures": [
+        "textures/items/coracao_fogo"
+      ]
+    },
+    "nds.coracao_garimpeiro": {
+      "textures": [
+        "textures/items/coracao_garimpeiro"
+      ]
+    },
+    "nds.coracao_ghast": {
+      "textures": [
+        "textures/items/coracao_ghast"
+      ]
+    },
+    "nds.coracao_golem_de_ferro": {
+      "textures": [
+        "textures/items/coracao_golem_de_ferro"
+      ]
+    },
+    "nds.coracao_guardian": {
+      "textures": [
+        "textures/items/coracao_guardian"
+      ]
+    },
+    "nds.coracao_jardineiro": {
+      "textures": [
+        "textures/items/coracao_jardineiro"
+      ]
+    },
+    "nds.coracao_lula": {
+      "textures": [
+        "textures/items/coracao_lula"
+      ]
+    },
+    "nds.coracao_raposa": {
+      "textures": [
+        "textures/items/coracao_raposa"
+      ]
+    },
+    "nds.coracao_retorno": {
+      "textures": [
+        "textures/items/coracao_retorno"
+      ]
+    },
+    "nds.coracao_slime": {
+      "textures": [
+        "textures/items/coracao_slime"
+      ]
+    },
+    "nds.coracao_strider": {
+      "textures": [
+        "textures/items/coracao_strider"
+      ]
+    },
+    "nds.coracao_tartaruga": {
+      "textures": [
+        "textures/items/coracao_tartaruga"
+      ]
+    },
+    "nds.coracao_viajante": {
+      "textures": [
+        "textures/items/coracao_viajante"
+      ]
+    },
+    "nds.coracao_warden": {
+      "textures": [
+        "textures/items/coracao_warden"
+      ]
+    },
+    "nds.coracao_wither": {
+      "textures": [
+        "textures/items/coracao_wither"
+      ]
+    },
+    "nds.coracao_zumbi": {
+      "textures": [
+        "textures/items/coracao_zumbi"
+      ]
+    },
+    "nds.fechar": {
+      "textures": [
+        "textures/items/fechar"
+      ]
+    },
+    "nds.formulario": {
+      "textures": [
+        "textures/items/formulario"
+      ]
+    },
+    "nds.lojinha": {
+      "textures": [
+        "textures/items/lojinha"
+      ]
+    },
+    "nds.moeda_sol": {
+      "textures": [
+        "textures/items/moeda_sol"
+      ]
+    },
+    "nds.profissoes": {
+      "textures": [
+        "textures/items/profissoes"
+      ]
+    },
+    "nds.ranking": {
+      "textures": [
+        "textures/items/ranking"
+      ]
+    },
+    "nds.voltar": {
+      "textures": [
+        "textures/items/voltar"
+      ]
+    }
+  }
+}

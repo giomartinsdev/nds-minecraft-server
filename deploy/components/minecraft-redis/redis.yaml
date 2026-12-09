@@ -1,0 +1,121 @@
+# redis — cache do agregado de carteiras que o placar lateral lê a cada segundo.
+#
+# ## Por que mora junto do minecraft-api, e não em `support`
+#
+# Cada serviço do repo é uma Application do ApplicationSet, gerada pelo
+# DIRETÓRIO. Um `k8s/apps/applications/redis/` viraria uma Application nova, com
+# nome novo, para guardar uma chave que expira em 5 segundos. Como recurso deste
+# diretório, ele sobe e desce junto do único consumidor que tem.
+#
+# ## Por que não reaproveita o Redis de `support`
+#
+# Aquele é do rate limit do gateway: 64 MB, `noeviction`, chave por janela de
+# 60s. Compartilhar significaria que um `FLUSHALL` de troubleshooting na sidebar
+# derruba o limitador — e que um cache sem importância disputa memória com um
+# contador onde despejar é conceder orçamento extra a quem está no limite.
+#
+# ## Por que SEM senha, e por que isso é aceitável AQUI
+#
+# O repo é público: nenhum segredo vive no git. A alternativa — `--requirepass`
+# vindo de Secret — exigiria um script de bootstrap por namespace para uma chave
+# que guarda saldo em cache. A superfície é ClusterIP puro (sem NodePort, sem
+# Ingress), o conteúdo é público dentro do jogo e o pior caso de um flush
+# indevido é uma leitura a mais no Postgres, que é o modo degradado documentado
+# da rota. `ponytail:` teto conhecido — se este cache passar a guardar qualquer
+# coisa com dono, a senha entra junto.
+#
+# ## Por que sem PVC
+#
+# Nada aqui precisa sobreviver a um restart: as chaves duram 5 segundos. Um
+# volume para guardar isso é um volume para restaurar num cluster pequeno.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minecraft-redis
+  labels:
+    app.kubernetes.io/name: minecraft-redis
+    app.kubernetes.io/component: cache
+spec:
+  replicas: 1
+  # `Recreate`: dois pods com o mesmo nome num cache não é problema, e um
+  # rollout que sobe o novo antes de derrubar o velho só faria o placar alternar
+  # entre dois caches vazios.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: minecraft-redis
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: minecraft-redis
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          # Sem snapshot e sem AOF: o conteúdo expira antes do próximo dump.
+          # `allkeys-lru` (e não `noeviction` como no Redis do gateway): aqui
+          # despejar a chave mais velha é exatamente o comportamento desejado —
+          # o placar pede de novo e o Postgres responde.
+          command:
+            - redis-server
+            - --save
+            - ""
+            - --appendonly
+            - "no"
+            - --maxmemory
+            - 32mb
+            - --maxmemory-policy
+            - allkeys-lru
+          ports:
+            - name: redis
+              containerPort: 6379
+          readinessProbe:
+            exec:
+              command:
+                - redis-cli
+                - ping
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command:
+                - redis-cli
+                - ping
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 48Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minecraft-redis
+  labels:
+    app.kubernetes.io/name: minecraft-redis
+    app.kubernetes.io/component: cache
+spec:
+  # ClusterIP puro: só a API fala com ele, por dentro do cluster.
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: minecraft-redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
