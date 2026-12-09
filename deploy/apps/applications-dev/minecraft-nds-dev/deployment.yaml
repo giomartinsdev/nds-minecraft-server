@@ -94,9 +94,11 @@ spec:
   # repositório. O mundo é restaurado do `~/minecraft-live-final-20261130.tar.gz`
   # (857M, 30 jars) e este número volta a 1 depois do restore.
   #
-  # `0` AGORA, de propósito: o restore de 2026-12-09 está em curso. Quem liga é
-  # o commit que devolve este 1.
-  replicas: 0
+  # `1` de novo: o mundo de 2026-11-30 foi restaurado e conferido
+  # (`/data` com 27 entradas, `world/` de 156M, 30 jars). O marcador
+  # `.world-reset-2026-12-04-2` foi criado À MÃO antes deste boot — sem ele o
+  # initContainer `dataprep` zeraria o mundo restaurado no primeiro start.
+  replicas: 1
   strategy:
     type: Recreate
   selector:
