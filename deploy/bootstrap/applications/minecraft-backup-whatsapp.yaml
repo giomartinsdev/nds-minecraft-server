@@ -19,13 +19,14 @@
 #
 # ## Procedimento do cutover (feito uma vez)
 #
-#   1. excluir o caminho no appset antigo (o appset é create-update: para de
-#      reconciliar, não apaga);
-#   2. `kubectl patch application minecraft-backup-whatsapp -p '{"metadata":{"ownerReferences":null}}'`;
+#   1. `kubectl patch application minecraft-backup-whatsapp -p '{"metadata":{"ownerReferences":null}}'`;
+#   2. excluir o caminho no appset antigo — neste cluster isso APAGA a
+#      Application (política create-delete). O CronJob foi recriado no passo 3;
+#      nenhum backup é perdido, porque o job só escreve no WhatsApp;
 #   3. `kubectl apply -f` este arquivo;
 #   4. `kubectl -n argocd get application minecraft-backup-whatsapp` em
-#      `Synced/Healthy`, e o CronJob `cronjob/minecraft-backup-whatsapp`
-#      intacto em `persistence`.
+#      `Synced/Healthy`, e o CronJob `cronjob/minecraft-backup-whatsapp` de pé
+#      em `persistence` (ele nasce de novo, com o mesmo schedule).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
