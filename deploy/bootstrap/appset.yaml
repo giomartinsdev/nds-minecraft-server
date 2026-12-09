@@ -35,12 +35,33 @@
 # abaixo. Sem o `exclude`, o gerador tentaria criar um objeto com o mesmo nome e
 # brigaria com o arquivo que é dono dele.
 #
-# ATENÇÃO (medido em 2026-12-09): o ApplicationSet deste cluster roda com
-# política create-delete. Tirar um caminho do gerador APAGA a Application dele,
-# e o finalizer de cascata apaga os recursos. No cutover do dev isso levou o PVC
-# do mundo junto (restaurado do backup). Numa adoção, o estado final é sempre o
-# mesmo — excluir, ver sumir, aplicar o arquivo de `applications/` — mas o PVC
-# precisa estar em backup antes.
+# ## O que foi medido no cutover (2026-12-09) — leia antes de mexer
+#
+# O ApplicationSet do cluster antigo APAGA toda Application que já gerou e que
+# deixa de aparecer no gerador. "Deixa de aparecer" vale nas duas direções:
+#
+#   - o diretório some do branch que o gerador lê  → apaga;
+#   - o diretório continua existindo mas ganha (ou perde) `exclude` → apaga.
+#
+# Foram três perdas no mesmo dia, todas por isso: o `minecraft-api` e o
+# `minecraft-backup-whatsapp` sumiram quando os `exclude` foram REMOVIDOS, e o
+# `minecraft-nds-dev` + `minecraft-api-dev` sumiram quando os `exclude` foram
+# RE-ADICIONADOS (o branch `dev` do monorepo ainda tinha os diretórios). O PVC
+# `minecraft-test-data` foi junto em ambos os casos e teve de ser restaurado do
+# backup.
+#
+# A consequência prática:
+#
+#   - `exclude` só protege enquanto ele JÁ existe no reconcile anterior; não dá
+#     para "adicionar depois" sem pagar uma recriação;
+#   - quem for adotar um serviço deve limpar os diretórios de TODOS os branches
+#     que algum appset lê antes de brincar com a lista, e ter o PVC em backup;
+#   - como rede de segurança, os dois appsets do cluster antigo agora têm
+#     `syncPolicy.preserveResourcesOnDeletion: true`: a Application pode sumir,
+#     mas pod e PVC ficam, e reaplicar `applications/<nome>.yaml` adota de novo.
+#
+# O estado final é sempre: a Application não é gerada aqui e é declarada em
+# `deploy/bootstrap/applications/`.
 #
 # ## Nenhum segredo vive no git
 #
