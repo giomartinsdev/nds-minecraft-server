@@ -1105,7 +1105,7 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '["&7Sua profissão, sua trilha","&7e o carisma de cada um.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"professions"}'::jsonb),
     ('nds', 23, 'main.hearts', 'HEART_OF_THE_SEA', '&d&lCorações',
-     '["&7Sua coleção de corações.","&7Colete e ganhe vida e","&7habilidades. PvP rouba.","","&eClique para abrir."]'::jsonb, 1,
+     '["&7Sua coleção de corações.","&7Colete e ganhe vida e","&7habilidades. PvP não rouba.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"hearts"}'::jsonb),
     ('nds', 53, 'nds.close', 'BLACK_BANNER', '&cFechar',
      '["&7Fecha o menu."]'::jsonb, 1,
