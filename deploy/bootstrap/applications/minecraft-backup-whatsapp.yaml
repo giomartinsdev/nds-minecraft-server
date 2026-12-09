@@ -17,16 +17,23 @@
 # O job lê `secret/postgres` por `secretKeyRef`, que não cruza namespace. Ele
 # precisa estar ao lado do banco.
 #
-# ## Procedimento do cutover (feito uma vez)
+# ## Procedimento de adoção (medido, com um incidente no caminho)
 #
-#   1. `kubectl patch application minecraft-backup-whatsapp -p '{"metadata":{"ownerReferences":null}}'`;
-#   2. excluir o caminho no appset antigo — neste cluster isso APAGA a
-#      Application (política create-delete). O CronJob foi recriado no passo 3;
-#      nenhum backup é perdido, porque o job só escreve no WhatsApp;
+# O ApplicationSet do repositório antigo apaga toda Application que já gerou e
+# que deixa de aparecer no gerador — inclusive quando o diretório some do
+# branch. Foi o que aconteceu com este CronJob em 2026-12-09: a Application e o
+# job sumiram juntos ao remover o caminho do appset. Nenhum backup se perdeu (o
+# job só lê o banco e manda no WhatsApp), e ele voltou com um `kubectl apply`
+# deste arquivo.
+#
+# A ordem é a mesma das outras três (ver `minecraft-api.yaml`):
+#
+#   1. limpar o diretório de TODOS os branches que os appsets leem;
+#   2. deixar o appset apagar a Application — com
+#      `preserveResourcesOnDeletion: true` os recursos ficam;
 #   3. `kubectl apply -f` este arquivo;
-#   4. `kubectl -n argocd get application minecraft-backup-whatsapp` em
-#      `Synced/Healthy`, e o CronJob `cronjob/minecraft-backup-whatsapp` de pé
-#      em `persistence` (ele nasce de novo, com o mesmo schedule).
+#   4. conferir `Synced/Healthy` e o CronJob de pé em `persistence`.
+#
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

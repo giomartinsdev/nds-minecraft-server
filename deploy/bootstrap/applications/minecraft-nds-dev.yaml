@@ -3,10 +3,11 @@
 # Mesma Application, mesmo UID: ver o cabeçalho de `minecraft-api.yaml` para o
 # procedimento de adoção e o motivo de ela não ser gerada pelo appset.
 #
-# Este é o servidor que os JOGADORES usam. O mundo mora no PVC
-# `minecraft-test-data`, e a Application é dona dele: recriar a Application
-# apagaria o mundo. `targetRevision: dev` é o branch de trabalho — é isso que
-# faz "push do plugin → servidor com o plugin novo" ser um caminho só.
+# Este é o servidor de TESTE (o de produção roda no painel da EnxadaHost). O
+# mundo mora no PVC `minecraft-test-data`; deletar a Application COM o
+# finalizer de cascata apagaria o mundo (foi o que aconteceu em 2026-12-09, e o
+# mundo voltou do backup). `targetRevision: dev` é o branch de trabalho — é
+# isso que faz "push do plugin → servidor com o plugin novo" ser um caminho só.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
