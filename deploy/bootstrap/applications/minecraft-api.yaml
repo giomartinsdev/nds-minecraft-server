@@ -12,14 +12,21 @@
 # Por isso o diretório `deploy/apps/applications/minecraft-api/` aparece como
 # `exclude: true` no `appset.yaml`: dois donos para o mesmo nome brigam.
 #
-# ## Procedimento do cutover (feito uma vez)
+# ## Procedimento do cutover (feito uma vez, 2026-12-09)
 #
-#   1. excluir o caminho no appset antigo (o appset é create-update: ele para de
-#      reconciliar o objeto, não o apaga);
-#   2. `kubectl patch application minecraft-api -p '{"metadata":{"ownerReferences":null}}'`
+# Neste cluster o ApplicationSet roda com política create-delete: excluir o
+# caminho APAGA a Application, não só para de reconciliá-la. Adotar é sempre
+# excluir, deixar sumir e aplicar este arquivo para recriar a Application já
+# como dona de si mesma. (O finalizer `resources-finalizer` do appset pode
+# apagar os recursos junto — medido no dev, onde o PVC do mundo foi junto e o
+# mundo foi restaurado do backup.)
+#
+#   1. `kubectl patch application minecraft-api -p '{"metadata":{"ownerReferences":null}}'`
 #      (solta o vínculo com o appset antigo);
-#   3. `kubectl apply -f` este arquivo;
-#   4. `kubectl -n argocd get application minecraft-api` em `Synced/Healthy`.
+#   2. excluir o caminho no appset antigo;
+#   3. esperar a Application desaparecer;
+#   4. `kubectl apply -f` este arquivo;
+#   5. `kubectl -n argocd get application minecraft-api` em `Synced/Healthy`.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
