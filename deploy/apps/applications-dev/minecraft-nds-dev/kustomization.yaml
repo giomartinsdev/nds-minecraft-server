@@ -1,8 +1,14 @@
-# minecraft-nds-dev — CLONE DO BACKUP DE PRODUÇÃO rodando o NDSHearts em teste.
+# minecraft-nds-dev — o servidor de jogo de TESTE (clone do mundo de produção).
 #
-# A Application é criada pelo ApplicationSet de PRODUÇÃO (`main`), porque o
-# workflow do plugin grava o digest em `main` — ver o cabeçalho do deployment.
-# `appset-dev.yaml` exclui este diretório justamente por isso.
+# A Application NÃO é gerada pelo appset: ela é declarada à mão em
+# `deploy/bootstrap/applications/minecraft-nds-dev.yaml`, com
+# `targetRevision: dev`, e o caminho aparece como `exclude: true` no
+# `appset.yaml` do cluster antigo. Motivo: ela já existia, é dona do PVC do
+# mundo, e deixar o gerador criar/apagar Application custou o volume duas vezes
+# (ver o cabeçalho daquele appset).
+#
+# Quem builda é o CI deste repositório: cada push em `dev` que toca um plugin
+# publica a imagem e commita o digest no manifesto deste diretório.
 #
 # ## O que este pod é
 #
