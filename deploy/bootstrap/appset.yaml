@@ -23,15 +23,17 @@
 # repositório antigo, e é por isso que o cutover foi feito com as Applications
 # existentes adotando este repo em vez de serem recriadas.
 #
-# ## As três Applications que NÃO são geradas aqui
+# ## As quatro Applications que NÃO são geradas aqui
 #
-# `minecraft-api`, `minecraft-api-dev` e `minecraft-nds-dev` já existiam no
-# cluster e são donas de recursos com PVC. Recriá-las pelo ApplicationSet
-# significaria deletar para criar, e deletar Application apaga recursos. Elas
-# são declaradas à mão em `deploy/bootstrap/applications/` — mesma Application,
-# mesmo UID, `spec.source` trocado no lugar — e por isso aparecem como
-# `exclude: true` abaixo. Sem o `exclude`, o gerador tentaria criar um objeto
-# com o mesmo nome e brigaria com o arquivo que é dono dele.
+# `minecraft-api`, `minecraft-api-dev`, `minecraft-nds-dev` e
+# `minecraft-backup-whatsapp` já existiam no cluster e são donas de recursos que
+# não podem ser recriados (o mundo no PVC, o CronJob de backup em produção).
+# Recriá-las pelo ApplicationSet significaria deletar para criar, e deletar
+# Application apaga recursos. Elas são declaradas à mão em
+# `deploy/bootstrap/applications/` — mesma Application, mesmo UID,
+# `spec.source` trocado no lugar — e por isso aparecem como `exclude: true`
+# abaixo. Sem o `exclude`, o gerador tentaria criar um objeto com o mesmo nome e
+# brigaria com o arquivo que é dono dele.
 #
 # ## Nenhum segredo vive no git
 #
@@ -67,6 +69,8 @@ spec:
           - path: deploy/apps/applications-dev/minecraft-api-dev
             exclude: true
           - path: deploy/apps/applications-dev/minecraft-nds-dev
+            exclude: true
+          - path: deploy/apps/persistence/minecraft-backup-whatsapp
             exclude: true
   template:
     metadata:

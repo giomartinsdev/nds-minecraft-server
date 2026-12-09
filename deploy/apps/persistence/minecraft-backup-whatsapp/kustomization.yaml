@@ -1,7 +1,11 @@
-# O `kustomization.yaml` é a unidade reconciliável. O ApplicationSet cria um
-# Application para cada pasta em k8s/apps/, e o ArgoCD usa este arquivo como
-# entrypoint — os demais YAMLs da pasta não precisam ser listados em lugar
-# nenhum.
+# O `kustomization.yaml` é a unidade reconciliável. O ApplicationSet do stack
+# cria um Application para cada pasta em `deploy/apps/<namespace>/<serviço>`, e
+# o ArgoCD usa este arquivo como entrypoint — os demais YAMLs da pasta não
+# precisam ser listados em lugar nenhum.
+#
+# Neste cluster a Application foi ADOTADA, não criada pelo appset (ver
+# `deploy/bootstrap/applications/minecraft-backup-whatsapp.yaml`): ela já
+# existia no repositório antigo e o caminho está em `exclude` no `appset.yaml`.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
