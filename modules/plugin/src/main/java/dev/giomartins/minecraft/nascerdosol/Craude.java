@@ -17,8 +17,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  *
  * <p>The answer arrives seconds later, and a menu would have to stay open and
  * survive an inventory refresh. A command takes the sentence in the same line
- * the player is already typing in, closes nothing, and replies in chat where
- * everybody nearby can read it.
+ * the player is already typing in, closes nothing, and the answer is broadcast
+ * to EVERY online player (a public line, not a private reply).
  *
  * <p>## Why it costs coins
  *
@@ -153,9 +153,28 @@ final class Craude {
                         return;
                     }
                     if (answer != null && !answer.isBlank()) {
-                        send(player, "&d&lCraude &8» &f" + shorten(answer));
+                        broadcast(answerLine(answer));
                     }
                 });
+    }
+
+    /**
+     * The public line every player reads: the same prefix the asker used to get
+     * privately, now broadcast. Extracted so the shape (prefix, single line,
+     * cap) has a deterministic check without a server.
+     */
+    static String answerLine(String answer) {
+        return "&d&lCraude &8» &f" + shorten(answer);
+    }
+
+    /**
+     * The answer is public: everybody online reads it. Goes through the server
+     * audience (Adventure), not the {@code say} command — the panel console
+     * rejects {@code §}, and a command would also re-route through the chat
+     * formatter (SIR), which is exactly what we do NOT want for a raw answer.
+     */
+    private void broadcast(String legacy) {
+        Bukkit.getScheduler().runTask(plugin, () -> Bukkit.getServer().broadcast(Renderer.text(legacy)));
     }
 
     private static String shorten(String answer) {

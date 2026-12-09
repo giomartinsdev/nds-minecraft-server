@@ -22,7 +22,7 @@ superfície: formulário nativo no Bedrock, baú com a skin de site no Java.
 | `/ndsa teste` | pede o menu, monta o inventário e loga slot a slot — diagnóstico sem jogador |
 | `/ndsa codec` | ida e volta do payload de um item encantado — o que só funciona com servidor vivo |
 | `/hidearmor` | alterna: esconde a sua armadura de todo mundo, sem tirar o item. O estado fica em `hidearmor.json` |
-| `/craude <pergunta>` | pergunta ao assistente do servidor. Cobra `craude.cost` (5) NDSCoins antes de chamar o modelo e estorna se o gateway falhar |
+| `/craude <pergunta>` | pergunta ao assistente do servidor. Cobra `craude.cost` (5) NDSCoins antes de chamar o modelo e estorna se o gateway falhar. **A resposta é pública**: todos os online leem |
 
 ### O sinal da carteira
 
@@ -42,6 +42,25 @@ mvn -q -o dependency:build-classpath -Dmdep.outputFile=/tmp/cp.txt
 java -cp "target/test-classes:target/classes:$(cat /tmp/cp.txt)" \
     dev.giomartins.minecraft.nascerdosol.WalletSignCheck
 ```
+
+### A resposta do `/craude` é pública
+
+O `/craude` responde para **todo mundo**, não só para quem perguntou: a linha
+`Craude » …` é um broadcast do servidor (Adventure, `Server.broadcast`), **não**
+o comando `say`. Isso importa por dois motivos: o console do painel rejeita o
+caractere `§` (`Illegal console input character: 0xa7`), então uma linha montada
+por comando seria descartada; e um comando passaria pelo formatador de chat
+(SIR), que não é o que queremos para um texto cru do modelo. Só a resposta é
+pública — custo, cooldown, saldo e erro continuam privados de quem chamou.
+
+O `CraudeBroadcastCheck` fixa o formato da linha pública (prefixo `Craude »`,
+uma linha só com as quebras do modelo virando espaço, e o corte de tamanho):
+
+```
+java -cp "target/test-classes:target/classes:$(cat /tmp/cp.txt)" \
+    dev.giomartins.minecraft.nascerdosol.CraudeBroadcastCheck
+```
+
 
 `/nds` ignorar argumento era bug: a linha era lida como subcomando e, quando não
 batia com nenhum, abria o menu do próprio jogador mesmo assim — então `/nds @p`
