@@ -35,6 +35,13 @@
 # abaixo. Sem o `exclude`, o gerador tentaria criar um objeto com o mesmo nome e
 # brigaria com o arquivo que é dono dele.
 #
+# ATENÇÃO (medido em 2026-12-09): o ApplicationSet deste cluster roda com
+# política create-delete. Tirar um caminho do gerador APAGA a Application dele,
+# e o finalizer de cascata apaga os recursos. No cutover do dev isso levou o PVC
+# do mundo junto (restaurado do backup). Numa adoção, o estado final é sempre o
+# mesmo — excluir, ver sumir, aplicar o arquivo de `applications/` — mas o PVC
+# precisa estar em backup antes.
+#
 # ## Nenhum segredo vive no git
 #
 # O ArgoCD clona via HTTPS com as credenciais de repo dele (Secret
