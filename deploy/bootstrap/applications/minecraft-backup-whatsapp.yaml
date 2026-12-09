@@ -1,0 +1,52 @@
+# minecraft-backup-whatsapp — dump diário do banco do jogo para o WhatsApp.
+#
+# ## Por que uma Application à mão
+#
+# Mesmo caso das outras três Applications de Minecraft: esta já existia no
+# cluster, criada pelo ApplicationSet do `gio-random-projects`, e é dona de um
+# CronJob que roda em produção. O cutover ADOTA o objeto em vez de recriá-lo —
+# `kubectl apply` deste arquivo troca `spec.source` na MESMA Application (mesmo
+# nome, mesmo UID), e o ArgoCD adota o CronJob existente pelo nome. Nada é
+# apagado e nenhum backup é perdido.
+#
+# Por isso `deploy/apps/persistence/minecraft-backup-whatsapp` aparece como
+# `exclude: true` no `appset.yaml`.
+#
+# ## Por que ele mora em `persistence` e não em `applications`
+#
+# O job lê `secret/postgres` por `secretKeyRef`, que não cruza namespace. Ele
+# precisa estar ao lado do banco.
+#
+# ## Procedimento do cutover (feito uma vez)
+#
+#   1. excluir o caminho no appset antigo (o appset é create-update: para de
+#      reconciliar, não apaga);
+#   2. `kubectl patch application minecraft-backup-whatsapp -p '{"metadata":{"ownerReferences":null}}'`;
+#   3. `kubectl apply -f` este arquivo;
+#   4. `kubectl -n argocd get application minecraft-backup-whatsapp` em
+#      `Synced/Healthy`, e o CronJob `cronjob/minecraft-backup-whatsapp`
+#      intacto em `persistence`.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: minecraft-backup-whatsapp
+  namespace: argocd
+  labels:
+    giomartins.dev/managed-by: argocd
+    giomartins.dev/layer: workloads
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/giomartinsdev/nds-minecraft-server.git
+    targetRevision: main
+    path: deploy/apps/persistence/minecraft-backup-whatsapp
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: persistence
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
