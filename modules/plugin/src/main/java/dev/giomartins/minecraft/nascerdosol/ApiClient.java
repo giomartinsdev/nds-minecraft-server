@@ -448,6 +448,25 @@ public final class ApiClient {
     }
 
     /**
+     * Takes {@code cost} out of the wallet. A POSITIVE {@code cost} means money
+     * LEAVING the player: this method owns the minus sign.
+     *
+     * <p>It exists because the first version of {@code /craude} called
+     * {@link #adjust} with the cost as-is and CREDITED five coins per question —
+     * the route's amount is signed, so "5" is a credit. Measured on 2026-12-09
+     * against the dev API: balance went 5 → 10 → 15 on two questions. A named
+     * call site is what prevents the next feature from repeating it.
+     */
+    CompletableFuture<Dto.Adjust> charge(Dto.Player player, long cost, String reason) {
+        return adjust(player, -cost, reason);
+    }
+
+    /** Gives {@code cost} back — the compensation half of {@link #charge}. */
+    CompletableFuture<Dto.Adjust> refund(Dto.Player player, long cost, String reason) {
+        return adjust(player, cost, reason);
+    }
+
+    /**
      * One chat completion from the AI gateway, with the persona already in the
      * system message.
      *
