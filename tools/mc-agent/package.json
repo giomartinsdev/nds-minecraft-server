@@ -1,0 +1,15 @@
+{
+  "name": "nds-mc-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Agente que entra no servidor Minecraft e testa as habilidades das profissões de verdade.",
+  "scripts": {
+    "start": "node agent.mjs",
+    "catalog": "node agent.mjs catalog",
+    "list": "node agent.mjs --list"
+  },
+  "dependencies": {
+    "mineflayer": "^4.39.0"
+  }
+}
