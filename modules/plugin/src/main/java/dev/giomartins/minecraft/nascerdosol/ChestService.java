@@ -55,7 +55,10 @@ import org.bukkit.plugin.Plugin;
  *   <li><b>A disk journal.</b> If the save cannot reach the API (network, 500,
  *       server stopping), the whole snapshot is written to disk and replayed on
  *       the next open. Until that replay succeeds the chest stays locked, so the
- *       player can never open a session whose base state was never saved.</li>
+ *       player can never open a session whose base state was never saved. The
+ *       lock lives exactly as long as the journal: a save that lands deletes
+ *       the journal and releases the lock, so a snapshot that was applied can
+ *       never keep the chest shut.</li>
  * </ol>
  *
  * <p>## The order that avoids loss
@@ -148,14 +151,15 @@ final class ChestService implements Listener {
     /** Players whose save is in flight: a second open would race the first. */
     private final Set<UUID> saving = new HashSet<>();
     /**
-     * Locked CONTAINERS, keyed by player and kind.
+     * Locked CONTAINERS — one per player and kind — and the rule that decides
+     * whether a lock still means anything (see {@link Locks}).
      *
      * <p>Why not just the player: a pending chest journal does not make the
      * selling bench unsavable. Keying by player alone blocked both containers of a
      * player over a conflict in one of them, which turned one stuck journal into
      * two.
      */
-    private final Set<String> locked = new HashSet<>();
+    private final Locks locks = new Locks();
     /** Server going down: saves go straight to the journal, never to the network. */
     private boolean stopping;
     /**
@@ -189,17 +193,22 @@ final class ChestService implements Listener {
             player.sendMessage(Renderer.text("&eSeu " + kind.label + " está salvando agora. Tente de novo em instantes."));
             return;
         }
-        if (locked.contains(lockKey(id, kind))) {
+        // The lock and its journal are two halves of one fact. A lock whose
+        // journal is gone protects nothing — the save that lands deletes the
+        // journal — so asking `blocks` also drops it. Without that, a save that
+        // landed after a failed one (the quit save) left the chest shut until a
+        // restart or an admin, with no file for the admin to find.
+        boolean wasLocked = locks.held(id, kind);
+        if (locks.blocks(id, kind, journalExists(id, kind))) {
             player.sendMessage(Renderer.text("&cSeu " + kind.label + " tem uma alteração que ainda não foi salva. "
                     + "Fale com um admin."));
             return;
         }
+        if (wasLocked) {
+            plugin.getLogger().info(kind.label + " lock of " + player.getName()
+                    + " had no journal left; released before opening");
+        }
         replayPending(player, kind, () -> fetch(player, kind));
-    }
-
-    /** lockKey scopes a lock to ONE container of ONE player. */
-    private static String lockKey(UUID id, Kind kind) {
-        return id + "|" + kind.name();
     }
 
     private void fetch(Player player, Kind kind) {
@@ -699,6 +708,11 @@ final class ChestService implements Listener {
                         holder.version = result.version();
                         holder.openedSnapshot = current;
                         clearJournal(id, holder.kind);
+                        // The API now holds this exact inventory, so any lock
+                        // from an earlier failed save is obsolete — the quit save
+                        // after a failed close is the case that used to leave the
+                        // chest locked with no journal behind it.
+                        locks.release(id, holder.kind);
                         if (after != null) {
                             after.run();
                         }
@@ -706,8 +720,18 @@ final class ChestService implements Listener {
                     }
                     // The save did not happen: keep the bytes on disk so the next
                     // open replays them. The chest stays locked until it works.
-                    writeJournal(holder, slots);
-                    locked.add(lockKey(id, holder.kind));
+                    boolean journalled = writeJournal(holder, slots);
+                    if (journalled) {
+                        // The snapshot is safe on disk: the lock is droppable as
+                        // soon as that journal is gone (see Locks.blocks).
+                        locks.hold(id, holder.kind);
+                    } else {
+                        // The disk failed too, so there is nothing to replay. The
+                        // only thing keeping the player from reopening onto stale
+                        // API data is this in-memory lock; it must survive until
+                        // an admin looks (Locks.holdHard never auto-drops).
+                        locks.holdHard(id, holder.kind);
+                    }
                     plugin.getLogger().severe(holder.kind.label + " save failed for " + player.getName()
                             + ": " + unwrap(error).getMessage() + " — snapshot journalled");
                     if (player.isOnline()) {
@@ -719,6 +743,11 @@ final class ChestService implements Listener {
     }
 
     /* ------------------------------------------------------------ journal */
+
+    /** Whether this container's journal is on disk — the only proof a lock protects anything. */
+    private boolean journalExists(UUID id, Kind kind) {
+        return Files.exists(journalDir.resolve(id + kind.journalSuffix + ".json"));
+    }
 
     /** Replays a pending journal before opening. {@code next} runs only on success. */
     private void replayPending(Player player, Kind kind, Runnable next) {
@@ -733,7 +762,7 @@ final class ChestService implements Listener {
             pending = GSON.fromJson(Files.readString(file), Dto.NativeSync.class);
         } catch (IOException | RuntimeException e) {
             plugin.getLogger().severe("unreadable " + kind.label + " journal for " + player.getName() + ": " + e);
-            locked.add(lockKey(id, kind));
+            locks.hold(id, kind);
             player.sendMessage(Renderer.text("&cSeu " + kind.label + " tem uma alteração que não pôde ser lida. "
                     + "Fale com um admin."));
             return;
@@ -741,7 +770,7 @@ final class ChestService implements Listener {
         api.syncNativeContainer(kind, pending).whenComplete((result, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (error == null) {
                 clearJournal(id, kind);
-                locked.remove(lockKey(id, kind));
+                locks.release(id, kind);
                 next.run();
                 return;
             }
@@ -753,7 +782,7 @@ final class ChestService implements Listener {
             }
             // Not a version conflict: we cannot tell what the API holds, so keep
             // the journal, lock the chest, and let an admin see it.
-            locked.add(lockKey(id, kind));
+            locks.hold(id, kind);
             plugin.getLogger().severe(kind.label + " journal replay refused for " + player.getName()
                     + " (status " + status + "); stays locked");
             if (player.isOnline()) {
@@ -778,7 +807,7 @@ final class ChestService implements Listener {
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     if (error == null && chest != null && sameContent(pending.slots(), chest.slots())) {
                         clearJournal(id, kind);
-                        locked.remove(lockKey(id, kind));
+                        locks.release(id, kind);
                         plugin.getLogger().info(kind.label + " journal of " + player.getName()
                                 + " was already applied (v" + pending.version() + " -> v" + chest.version()
                                 + "); snapshot discarded and lock released");
@@ -789,7 +818,7 @@ final class ChestService implements Listener {
                         next.run();
                         return;
                     }
-                    locked.add(lockKey(id, kind));
+                    locks.hold(id, kind);
                     plugin.getLogger().severe(kind.label + " journal replay refused for " + player.getName()
                             + " (status 409, stored content differs); stays locked");
                     if (player.isOnline()) {
@@ -821,7 +850,7 @@ final class ChestService implements Listener {
         return out;
     }
 
-    private void writeJournal(Holder holder, List<Dto.NativeSlot> slots) {
+    private boolean writeJournal(Holder holder, List<Dto.NativeSlot> slots) {
         try {
             Files.createDirectories(journalDir);
             Path target = journalDir.resolve(holder.playerUUID + holder.kind.journalSuffix + ".json");
@@ -832,9 +861,13 @@ final class ChestService implements Listener {
             Files.writeString(temp, json, StandardCharsets.UTF_8);
             Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING,
                     StandardCopyOption.ATOMIC_MOVE);
+            return true;
         } catch (IOException e) {
-            // Last resort: the save already failed and now the disk did too.
+            // Last resort: the save already failed and now the disk did too. The
+            // caller keeps the container locked in memory (holdHard) so the player
+            // cannot reopen onto a stale API state and lose the changes silently.
             plugin.getLogger().severe("could not journal " + holder.kind.label + " of " + holder.playerName + ": " + e);
+            return false;
         }
     }
 
@@ -964,7 +997,7 @@ final class ChestService implements Listener {
         Path file = journalDir.resolve(id + kind.journalSuffix + ".json");
         boolean existed = Files.exists(file);
         clearJournal(id, kind);
-        locked.remove(lockKey(id, kind));
+        locks.release(id, kind);
         plugin.getLogger().warning("staff unlocked " + kind.label + " of " + id
                 + (existed ? " and DISCARDED the pending snapshot" : "; there was no journal"));
         if (!existed) {
@@ -1061,6 +1094,83 @@ final class ChestService implements Listener {
     /** Recognizes one of the native chest inventories; {@code null} for anything else. */
     static Holder holder(Inventory inventory) {
         return holderOf(inventory);
+    }
+
+    /**
+     * The in-memory locks, one per container of one player.
+     *
+     * <p>A lock exists to keep a player out of a container whose last changes
+     * were not saved. There are two reasons a lock can be held, and they must
+     * not be treated alike:
+     *
+     * <ul>
+     *   <li><b>Journal-backed</b> ({@link #hold}): the snapshot is safely on
+     *       disk. The moment that journal is gone, the lock protects nothing
+     *       (a save that landed deletes the journal), so {@link #blocks} drops
+     *       it and lets the open through — the admin-free recovery.</li>
+     *   <li><b>Unbacked</b> ({@link #holdHard}): the save failed AND the disk
+     *       refused to journal it, so there is nothing to replay. Opening would
+     *       show the player the API's stale state and silently lose their
+     *       changes. This lock is never auto-dropped; only {@link #release}
+     *       (a later successful save) or a staff unlock clears it.</li>
+     * </ul>
+     */
+    static final class Locks {
+
+        /** Journal-backed locks: droppable as soon as the journal is gone. */
+        private final Set<String> keys = new HashSet<>();
+        /** Unbacked locks (no journal on disk): never auto-dropped. */
+        private final Set<String> hard = new HashSet<>();
+
+        /** Locks a container whose snapshot was successfully journalled. */
+        void hold(UUID id, Kind kind) {
+            String k = key(id, kind);
+            hard.remove(k);
+            keys.add(k);
+        }
+
+        /** Locks a container whose snapshot could NOT be journalled: admin-only. */
+        void holdHard(UUID id, Kind kind) {
+            String k = key(id, kind);
+            keys.remove(k);
+            hard.add(k);
+        }
+
+        void release(UUID id, Kind kind) {
+            String k = key(id, kind);
+            keys.remove(k);
+            hard.remove(k);
+        }
+
+        boolean held(UUID id, Kind kind) {
+            String k = key(id, kind);
+            return keys.contains(k) || hard.contains(k);
+        }
+
+        /**
+         * Whether the open must be refused. An unbacked lock always blocks; a
+         * journal-backed lock is dropped the moment its journal is gone, so a
+         * save that landed after a failed one heals itself on the next open
+         * instead of waiting for a restart or an admin.
+         */
+        boolean blocks(UUID id, Kind kind, boolean journalExists) {
+            String k = key(id, kind);
+            if (hard.contains(k)) {
+                return true;
+            }
+            if (!keys.contains(k)) {
+                return false;
+            }
+            if (!journalExists) {
+                keys.remove(k);
+                return false;
+            }
+            return true;
+        }
+
+        private static String key(UUID id, Kind kind) {
+            return id + "|" + kind.name();
+        }
     }
 
     /** The inventory holder of one open container. */

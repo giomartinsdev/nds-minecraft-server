@@ -207,6 +207,49 @@ loja prometeria um item que nunca existiu. A API também recusa um número **mai
 que o anúncio: o relato é uma afirmação, e aceitar 192 unidades para um anúncio de
 1 inventaria custódia.
 
+## O baú virtual: lock, journal e o 409
+
+O baú (e a prateleira) salva o inventário inteiro no close, com **versão
+otimista**: o save carrega a versão que o plugin leu ao abrir e a API recusa uma
+versão velha com **409**. Se o save não chega na API (rede, 500, 409, servidor
+fechando), o snapshot vai para um **journal em disco** e o container fica
+**travado** até esse journal ser reaplicado na próxima abertura.
+
+A regra que evita travar pra sempre: **o lock vive exatamente enquanto o journal
+existe.** Um save que cai na API apaga o journal e solta o lock. Logo, um lock
+**sem** journal não protege nada — a próxima abertura o descarta e segue (cura
+sem admin). Foi o que faltava: no double-close do Bedrock, o primeiro close
+falhou (409), gravou o journal e travou; o save do quit aplicou o snapshot e
+apagou o journal, **mas o lock em memória ficou**. O jogador lia "fale com um
+admin" para sempre, sem nenhum arquivo para o admin achar.
+
+Duas exceções que continuam bloqueando de propósito:
+
+1. **Sem journal no disco** (o disco também falhou ao gravar): não há o que
+   reaplicar, abrir mostraria o estado velho da API e perderia as mudanças em
+   silêncio. Esse lock nunca se solta sozinho; só um save posterior que dê certo
+   ou um destrave de staff.
+2. **409 com conteúdo diferente** no replay: não é "já aplicado", é conflito de
+   item de verdade. Fica travado e espera decisão humana (comparar o que a API
+   tem com o que o journal pede). Um 409 com conteúdo **igual** é adotado: o
+   snapshot já está na API, então descarta o journal e solta o lock.
+
+Para destravar, `ndsa pendentes` lista os containers travados e `ndsa destravar
+<uuid> [bau|prateleira] confirmar` descarta o journal e solta o lock. Use o
+**UUID**: o destrave por nome só resolve olhando os arquivos de journal, então
+um lock órfão (sem journal) não é encontrado pelo nome.
+
+`ChestLockCheck` fixa as regras acima (bloqueio com journal, cura do lock órfão,
+lock sem journal nunca some sozinho, release no sucesso, escopo por container e
+por jogador):
+
+```
+mvn -q -o test-compile
+mvn -q -o dependency:build-classpath -Dmdep.outputFile=/tmp/cp.txt
+java -cp "target/test-classes:target/classes:$(cat /tmp/cp.txt)" \
+    dev.giomartins.minecraft.nascerdosol.ChestLockCheck
+```
+
 ## Respostas fora de ordem
 
 Cada requisição recebe um número de sequência por jogador, e a resposta mais nova
