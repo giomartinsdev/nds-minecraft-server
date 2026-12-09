@@ -100,7 +100,7 @@ jobs:
           set -euo pipefail
           tag="ndshearts-$(date -u +%Y%m%d-%H%M)-${GITHUB_SHA::7}"
           gh release create "$tag" \
-            --title "NDSHearts ${{GITHUB_SHA::7}}" \
+            --title "NDSHearts $(date -u +%Y-%m-%dT%H:%M) ${GITHUB_SHA::7}" \
             --notes "Jar de produção do plugin NDSHearts, buildado de ${GITHUB_SHA}." \
             NDSHearts.jar NDSHearts.jar.sha256
 
