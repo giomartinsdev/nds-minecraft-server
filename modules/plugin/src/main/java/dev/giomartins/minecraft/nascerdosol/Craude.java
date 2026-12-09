@@ -120,7 +120,7 @@ final class Craude {
             send(player, "&7Pensando...");
         }
 
-        api.adjust(who, cost, "craude")
+        api.charge(who, cost, "craude")
                 .thenCompose(charged -> {
                     if (!charged.ok()) {
                         busy.remove(id);
@@ -135,7 +135,7 @@ final class Craude {
                                     // told the coins came back, and the refund
                                     // does not block the answer path.
                                     if (cost > 0) {
-                                        api.adjust(who, -cost, "craude-falhou");
+                                        api.refund(who, cost, "craude-falhou");
                                     }
                                     plugin.getLogger().warning("/craude falhou para "
                                             + who.name() + ": " + rootCause(error));
