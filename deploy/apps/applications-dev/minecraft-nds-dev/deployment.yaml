@@ -88,11 +88,15 @@ spec:
   # `/data/world` ausente, e um mundo gerado por cima do restaurado é perda de
   # dado silenciosa.
   #
-  # Voltou a 0 em 2026-12-01: o PVC `minecraft-test-data` foi apagado pelo
-  # prune do ArgoCD na migração do app para o branch `dev` e renasceu vazio. O
-  # mundo foi restaurado do `~/minecraft-live-final-20261130.tar.gz` (805M, 30
-  # jars) e este número voltou a 1 depois dele.
-  replicas: 1
+  # Voltou a 0 em 2026-12-01 e de novo em 2026-12-09: o PVC
+  # `minecraft-test-data` foi apagado pelo prune do ArgoCD quando as
+  # Applications foram excluídas do ApplicationSet antigo no cutover para este
+  # repositório. O mundo é restaurado do `~/minecraft-live-final-20261130.tar.gz`
+  # (857M, 30 jars) e este número volta a 1 depois do restore.
+  #
+  # `0` AGORA, de propósito: o restore de 2026-12-09 está em curso. Quem liga é
+  # o commit que devolve este 1.
+  replicas: 0
   strategy:
     type: Recreate
   selector:
