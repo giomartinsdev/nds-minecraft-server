@@ -1,0 +1,121 @@
+# mc-agent — o agente que testa as profissões de verdade
+
+Um cliente Minecraft real (mineflayer) que entra no servidor de dev, vira staff,
+constrói a própria arena e **joga**: quebra parede, derruba árvore, cai de 10
+blocos, bebe poção. As asserções são sobre o mundo (bloco, vida, durabilidade,
+item no inventário) — nunca sobre o relatório do próprio plugin.
+
+## Por que existe
+
+Um teste unitário chama o `AbilityEngine` e prova que o método roda. Não prova
+que um `BlockBreakEvent` de um jogador de verdade abre 3×3, nem que o atributo
+de alcance aparece sem relogar. Foi assim que os bugs anteriores passaram: o
+código compilava, o catálogo prometia, e ninguém tinha entrado para conferir.
+
+## Como rodar
+
+```bash
+cd tools/mc-agent
+npm install
+node agent.mjs              # todos os cenários
+node agent.mjs catalog       # um cenário
+node agent.mjs --list        # nomes
+```
+
+| variável | padrão | para quê |
+| --- | --- | --- |
+| `MC_HOST` | `mc.giomartins.dev` | host do servidor |
+| `MC_PORT` | `25566` | porta do dev |
+| `MC_USER` | `nds-agent` | nome do bot (precisa estar na whitelist) |
+| `MC_VERSION` | `1.21.4` | **protocolo do cliente**; o dev tem ViaBackwards traduzindo 1.21.4 → 26.3 |
+| `MC_PASSWORD` | — | quando o servidor está em `online-mode=true` |
+
+O bot precisa de `whitelist add nds-agent` e `op nds-agent` (nível 4): ele usa
+`/fill`, `/gamemode`, `/effect` e `/ndsa profissao` — as mesmas portas do staff,
+sem tocar em SQLite.
+
+Com o **GrimAC** instalado o bot se autoconcede `grim.exempt` no login
+(`lp user <uuid> permission set grim.exempt true`). Sem isso o Grim devolve o
+bot para o chão no meio de um cenário (setback da simulação) e cliques como
+"abrir a bancada" chegam fora de alcance. A permissão é por **UUID** porque
+`nds-agent` tem hífen e o LuckPerms recusa esse nome como username.
+
+No fim do suite o agent apaga as 26 arenas (plataformas de pedra em `y=250`,
+`x=200..1700`). Elas ficam em chunks **não carregados**, então cada uma leva um
+`forceload` antes do `fill air` — sem isso o `/fill` responde "not loaded" e a
+plataforma fica no mundo para quem entrar depois.
+
+## O que cada cenário prova
+
+| cenário | prova |
+| --- | --- |
+| `backpack` | crafta 8 couros + 1 baú, confere PDC/`item_model` e o clique direito abre o baú virtual |
+| `catalog` | cada uma das 10 profissões, nível 1→10→25→40→50, reporta exatamente os efeitos do catálogo; `resetar` zera |
+| `miner-3x3` | 3×3 vertical na parede, 3×3 no chão olhando para baixo, picareta de ferro **não** abre, agachado desliga |
+| `tree-fell` | um golpe derruba o tronco inteiro |
+| `reach` | `+3` de `block_interaction_range` aplicado na hora, sem relogar |
+| `fall-damage` | queda de 10 blocos dói menos no nível 25 |
+| `durability-save` | 25% menos durabilidade em ~60 blocos |
+| `extra-drop` | 66 minérios de ferro isolados: nível 1 rende 66, nível 40 rende ~76 (15% de extra) |
+| `compact` | nível 50 às vezes dropa `raw_iron_block` |
+| `scaffold` | shift+clique ergue 3 blocos e cobra 3 |
+| `architect` | shift+clique assenta 3×3 e cobra 9 |
+| `potion-long` | poção dura ~1,5× no nível 40 |
+| `growth` | farinha de osso amadurece o trigo a 2 blocos |
+
+O servidor manda o resource pack do CraftEngine na **fase de configuração** e
+só conclui o login quando o cliente responde; o `installTickEnd` responde
+`accepted`/`loaded` por ele (o `acceptResourcePack` do mineflayer cobre só o
+pacote da fase de jogo). Sem isso o bot fica preso em `keep_alive` e nunca
+chega ao spawn.
+
+O `/ce reload all` é comando de jogador; por RCON não funciona.
+
+A arena é flutuante em `y=250`, uma coluna por cenário, e é limpa com `/fill …
+air` no começo de cada um. O mundo de teste fica como estava.
+
+## Armadilhas do dev que já custaram um teste
+
+- **Coleta é a ~1 bloco dos pés** (`getNearestPlayer(item, 1.0)`), não do corpo
+  inteiro. Uma parede de 3 de altura só entrega a fileira de baixo: varra
+  também as alturas, senão o teste lê "0 drops" com o plugin dropando certo.
+- **`COBBLESTONE` é "lixo" no TickFlow** (`fast-trash-despawn` + a lista de
+  materiais do jar). A drop de `stone` morre antes de alguém pegar; por isso o
+  teste de drop usa `iron_ore`.
+- **`/data get` e respostas de selectors não chegam ao cliente traduzido**
+  (ViaBackwards 1.21.4 → 26.3): meça pelo mundo, ou pelas *effect packets*
+  (`bot.entity.effects`) no caso de poção.
+- **`waitForTicks` depende de pacotes de tick que o 26.3 atrás do ViaBackwards
+  nem sempre manda** — o harness conta tempo de parede.
+- **Com o Grim, o `tick_end` precisa fechar dos dois lados do move** e os
+  pacotes de posição são espaçados em ~80ms (`installTickEnd`): o PacketEvents
+  relocado do Grim agrupa um burst e o Paper vê dois moves no mesmo tick, o que
+  derruba a conexão com `invalid_player_movement`. Moves extras são coalescidos
+  (o último vence), nunca descartados.
+- Renomear um jar para `.off` **é desfeito no boot** (o deploy restaura o
+  arquivo); para desligar um plugin de verdade tem que sair da imagem/manifesto.
+- **`/clear` é interceptado pelo SIR** ("Chat has been cleared") e não limpa
+  inventário; use `minecraft:clear` (idem `/give` → `minecraft:give`).
+- **`/tp` sem namespace tem cooldown** (anuncia "Teleporting..." e ignora
+  teleportes seguidos — medido: a posição parava de mudar no meio de uma
+  varredura). Use `minecraft:tp`, que aplica toda chamada.
+- **Só um bot por nome**. Dois processos com `nds-agent` ao mesmo tempo se
+  derrubam ("You logged in from another location") e o que sobrevive fica sem
+  resposta a tudo. O agente agora aborta o suite com a razão em vez de relatar
+  13 falhas falsas — mas a causa é sempre dois clientes iguais.
+- **Veinminer encadeia `#c:ores` sem sneak** (`mustSneak: false`,
+  `searchRadius: 1`). Uma parede sólida de `iron_ore` é uma veia só e some com
+  um golpe; qualquer teste que conte drops por bloco precisa de minérios com
+  2 blocos de distância em todos os eixos (`oreWall` no `scenarios.mjs`).
+- **`bot.dig()` mente sobre o sucesso** quando o servidor recusa (fora de
+  alcance): ele marca ar no cliente e devolve `true`. O único veredito é o
+  mundo do servidor (`fill … air replace <bloco>` ⇒ "Successfully filled N").
+  Foi assim que uma parede de 21 blocos "quebrou 22" com 12 ainda de pé.
+- **Sobra de drop contamina contagem**. Um run abortado deixa `raw_iron` no
+  chão; o próximo `collectDrops` recolhe e o cenário "rende mais que o
+  possível". `resetArena` mata `@e[type=item]` (não afeta `item_display`) e
+  cada fase mata de novo antes de contar.
+- **Pickup é por AABB**: teleportar em cima (às vezes) pega, varrer na frente
+  não. `collectDrops` teleporta no item mais próximo (filtrado por
+  `nbt={Item:{id:"minecraft:raw_iron"}}`) até o servidor dizer que não há mais
+  — varrer `@e[type=item]` sem filtro gasta a volta inteira em flora caída.
