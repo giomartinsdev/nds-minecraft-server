@@ -17,8 +17,16 @@ import org.bukkit.plugin.java.JavaPlugin;
  *
  * <p>The answer arrives seconds later, and a menu would have to stay open and
  * survive an inventory refresh. A command takes the sentence in the same line
- * the player is already typing in, closes nothing, and the answer is broadcast
- * to EVERY online player (a public line, not a private reply).
+ * the player is already typing in and closes nothing.
+ *
+ * <p>## Who reads what
+ *
+ * <p>The model answers in two voices. Only the {@code El Gato} voice — the
+ * performance, the joke — is broadcast to EVERY online player. The
+ * {@code Craude} voice is the useful part, and it is the answer the asker paid
+ * for: it goes back to them privately. Broadcasting the whole dialogue would
+ * give away a paid answer to the crowd and turn global chat into a wall of
+ * model text.
  *
  * <p>## Why it costs coins
  *
@@ -153,25 +161,81 @@ final class Craude {
                         return;
                     }
                     if (answer != null && !answer.isBlank()) {
-                        broadcast(answerLine(answer));
+                        // Só a fala do El Gato é pública (o "espetáculo"); a
+                        // resposta do Craude é a parte útil e vai em privado
+                        // para quem perguntou (que pagou os NDSCoins).
+                        Voices voices = splitVoices(answer);
+                        if (!voices.elGato().isBlank()) {
+                            broadcast(publicElGatoLine(voices.elGato()));
+                        }
+                        if (!voices.craude().isBlank()) {
+                            send(player, privateCraudeLine(voices.craude()));
+                        }
                     }
                 });
     }
 
+    /** The two voices of the model's answer, each WITHOUT its "El Gato:"/"Craude:" label. */
+    record Voices(String elGato, String craude) {}
+
     /**
-     * The public line every player reads: the same prefix the asker used to get
-     * privately, now broadcast. Extracted so the shape (prefix, single line,
-     * cap) has a deterministic check without a server.
+     * Splits the two-voice answer into the El Gato line and the Craude line,
+     * dropping the labels. The {@link #SYSTEM} prompt asks for
+     * {@code El Gato: ... / Craude: ...}, but the model is not a parser: when a
+     * label is missing the whole text falls back to the Craude answer (the part
+     * worth keeping) and the El Gato line is empty.
      */
-    static String answerLine(String answer) {
-        return "&d&lCraude &8» &f" + shorten(answer);
+    static Voices splitVoices(String answer) {
+        String text = answer.replace("\r", "");
+        int gato = indexOfIgnoreCase(text, "el gato:");
+        int craude = indexOfIgnoreCase(text, "craude:");
+        String elGato = "";
+        String craudeText = "";
+        if (gato >= 0 && craude > gato) {
+            elGato = text.substring(gato + "el gato:".length(), craude).trim();
+            craudeText = text.substring(craude + "craude:".length()).trim();
+        } else if (craude >= 0 && gato > craude) {
+            craudeText = text.substring(craude + "craude:".length(), gato).trim();
+            elGato = text.substring(gato + "el gato:".length()).trim();
+        } else if (gato >= 0) {
+            elGato = text.substring(gato + "el gato:".length()).trim();
+        } else if (craude >= 0) {
+            craudeText = text.substring(craude + "craude:".length()).trim();
+        } else {
+            craudeText = text.trim();
+        }
+        return new Voices(elGato, craudeText);
     }
 
     /**
-     * The answer is public: everybody online reads it. Goes through the server
-     * audience (Adventure), not the {@code say} command — the panel console
-     * rejects {@code §}, and a command would also re-route through the chat
-     * formatter (SIR), which is exactly what we do NOT want for a raw answer.
+     * The public line: only the El Gato voice, one line and capped. This is the
+     * only part every online player reads; the Craude answer stays private.
+     */
+    static String publicElGatoLine(String elGato) {
+        return "&d&lEl Gato &8» &f" + shorten(elGato);
+    }
+
+    /** The private line: the Craude voice, only to the player who asked and paid. */
+    static String privateCraudeLine(String craude) {
+        return "&d&lCraude &8» &f" + shorten(craude);
+    }
+
+    private static int indexOfIgnoreCase(String haystack, String needle) {
+        int n = needle.length();
+        for (int i = 0; i + n <= haystack.length(); i++) {
+            if (haystack.regionMatches(true, i, needle, 0, n)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * The El Gato line is the public part: everybody online reads it. Goes
+     * through the server audience (Adventure), not the {@code say} command —
+     * the panel console rejects {@code §}, and a command would also re-route
+     * through the chat formatter (SIR), which is exactly what we do NOT want
+     * for a raw model line.
      */
     private void broadcast(String legacy) {
         Bukkit.getScheduler().runTask(plugin, () -> Bukkit.getServer().broadcast(Renderer.text(legacy)));
