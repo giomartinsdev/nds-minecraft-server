@@ -100,7 +100,7 @@ jobs:
           set -euo pipefail
           tag="ndsprofessions-$(date -u +%Y%m%d-%H%M)-${GITHUB_SHA::7}"
           gh release create "$tag" \
-            --title "NDSProfessions ${{GITHUB_SHA::7}}" \
+            --title "NDSProfessions $(date -u +%Y-%m-%dT%H:%M) ${GITHUB_SHA::7}" \
             --notes "Jar de produção do plugin NDSProfessions, buildado de ${GITHUB_SHA}." \
             NDSProfessions.jar NDSProfessions.jar.sha256
 
