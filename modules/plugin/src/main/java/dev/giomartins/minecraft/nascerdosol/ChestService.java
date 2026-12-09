@@ -151,6 +151,22 @@ final class ChestService implements Listener {
     /** Players whose save is in flight: a second open would race the first. */
     private final Set<UUID> saving = new HashSet<>();
     /**
+     * Containers whose OPEN is in flight — one per player and kind.
+     *
+     * <p>Why this exists: every {@link #open} fetches the container and builds a
+     * {@link Holder} carrying THAT version. Two opens racing (a Bedrock
+     * double-tap on the menu button, the menu and the backpack at once) build
+     * two holders at the SAME version. The first to close saves and advances
+     * the version; the second saves with the old one and is refused with 409 —
+     * then the journal is written and the chest locks until an admin clears it.
+     * Noub_047 hit exactly this on 2026-12-09 (v130 -> v131, then a v130 save
+     * refused ten seconds later), which is what "meu baú bugou de novo" is.
+     *
+     * <p>The guard is per CONTAINER, not per player: a slow chest fetch must
+     * never block the selling bench, and it must never block another player.
+     */
+    private final Opens opening = new Opens();
+    /**
      * Locked CONTAINERS — one per player and kind — and the rule that decides
      * whether a lock still means anything (see {@link Locks}).
      *
@@ -198,6 +214,10 @@ final class ChestService implements Listener {
         // journal — so asking `blocks` also drops it. Without that, a save that
         // landed after a failed one (the quit save) left the chest shut until a
         // restart or an admin, with no file for the admin to find.
+        //
+        // Checked BEFORE taking the open guard: a refused open has no fetch to
+        // release it, and taking the guard first would leave the container
+        // marked in flight forever.
         boolean wasLocked = locks.held(id, kind);
         if (locks.blocks(id, kind, journalExists(id, kind))) {
             player.sendMessage(Renderer.text("&cSeu " + kind.label + " tem uma alteração que ainda não foi salva. "
@@ -208,12 +228,22 @@ final class ChestService implements Listener {
             plugin.getLogger().info(kind.label + " lock of " + player.getName()
                     + " had no journal left; released before opening");
         }
+        // A second open while the FIRST is still fetching would build a second
+        // holder at the same version — the losing save of the race is a 409 by
+        // construction. The guard is released when the fetch finishes, on both
+        // the success and the failure path.
+        if (!opening.begin(id, kind)) {
+            return;
+        }
         replayPending(player, kind, () -> fetch(player, kind));
     }
 
     private void fetch(Player player, Kind kind) {
         api.nativeContainer(kind, MenuSession.dtoOf(player))
                 .whenComplete((chest, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
+                    // The open is no longer in flight: the player may try again
+                    // (on failure) or close and reopen (on success).
+                    opening.end(player.getUniqueId(), kind);
                     if (!player.isOnline()) {
                         return;
                     }
@@ -763,6 +793,7 @@ final class ChestService implements Listener {
         } catch (IOException | RuntimeException e) {
             plugin.getLogger().severe("unreadable " + kind.label + " journal for " + player.getName() + ": " + e);
             locks.hold(id, kind);
+            opening.end(id, kind);
             player.sendMessage(Renderer.text("&cSeu " + kind.label + " tem uma alteração que não pôde ser lida. "
                     + "Fale com um admin."));
             return;
@@ -783,6 +814,7 @@ final class ChestService implements Listener {
             // Not a version conflict: we cannot tell what the API holds, so keep
             // the journal, lock the chest, and let an admin see it.
             locks.hold(id, kind);
+            opening.end(id, kind);
             plugin.getLogger().severe(kind.label + " journal replay refused for " + player.getName()
                     + " (status " + status + "); stays locked");
             if (player.isOnline()) {
@@ -819,6 +851,7 @@ final class ChestService implements Listener {
                         return;
                     }
                     locks.hold(id, kind);
+                    opening.end(id, kind);
                     plugin.getLogger().severe(kind.label + " journal replay refused for " + player.getName()
                             + " (status 409, stored content differs); stays locked");
                     if (player.isOnline()) {
@@ -1094,6 +1127,37 @@ final class ChestService implements Listener {
     /** Recognizes one of the native chest inventories; {@code null} for anything else. */
     static Holder holder(Inventory inventory) {
         return holderOf(inventory);
+    }
+
+    /**
+     * The in-flight OPEN guards, one per container of one player.
+     *
+     * <p>A second {@link #open} of the same container while the first is still
+     * fetching would build a second {@link Holder} at the SAME version. The
+     * first save advances the version; the second is refused with 409 and the
+     * chest locks behind a journal. Refusing the duplicate here removes the
+     * race at the source: only one holder per version can exist.
+     *
+     * <p>Scoped per player AND kind on purpose: a slow chest fetch must not
+     * block the selling bench, and never another player.
+     */
+    static final class Opens {
+
+        private final Set<String> inFlight = new HashSet<>();
+
+        /** Marks the open as in flight. False means one is already running. */
+        boolean begin(UUID id, Kind kind) {
+            return inFlight.add(key(id, kind));
+        }
+
+        /** Clears the guard. Idempotent: the failure paths and the completion agree. */
+        void end(UUID id, Kind kind) {
+            inFlight.remove(key(id, kind));
+        }
+
+        private static String key(UUID id, Kind kind) {
+            return id + "|" + kind.name();
+        }
     }
 
     /**
