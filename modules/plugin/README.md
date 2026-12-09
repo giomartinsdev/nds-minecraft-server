@@ -9,9 +9,9 @@ servidor.
 
 ## O que ele faz
 
-São dois comandos. `/nds` é do jogador; `/ndsa` é de quem tem
-`nascerdosol.admin`. Os dois abrem a mesma superfície: formulário nativo no
-Bedrock, baú com a skin de site no Java.
+São quatro comandos. `/nds`, `/hidearmor` e `/craude` são do jogador;
+`/ndsa` é de quem tem `nascerdosol.admin`. `/nds` e `/ndsa` abrem a mesma
+superfície: formulário nativo no Bedrock, baú com a skin de site no Java.
 
 | | |
 |---|---|
@@ -21,6 +21,27 @@ Bedrock, baú com a skin de site no Java.
 | `/ndsa stats [jogador]` | loga as estatísticas de um jogador |
 | `/ndsa teste` | pede o menu, monta o inventário e loga slot a slot — diagnóstico sem jogador |
 | `/ndsa codec` | ida e volta do payload de um item encantado — o que só funciona com servidor vivo |
+| `/hidearmor` | alterna: esconde a sua armadura de todo mundo, sem tirar o item. O estado fica em `hidearmor.json` |
+| `/craude <pergunta>` | pergunta ao assistente do servidor. Cobra `craude.cost` (5) NDSCoins antes de chamar o modelo e estorna se o gateway falhar |
+
+### O sinal da carteira
+
+`POST /v1/wallets/adjust` leva um valor **assinado**: positivo credita, negativo
+cobra. A primeira versão do `/craude` passava o custo como veio, então cada
+pergunta *creditava* 5 NDSCoins — a mensagem dizia `(-5)` e o log da API
+registrava `"amount":5`. Nada no compilador pega um sinal trocado, e um saldo
+subindo de cinco em cinco não chama atenção.
+
+Por isso o `ApiClient` expõe `charge` (dona do sinal de menos) e `refund`, e o
+`WalletSignCheck` fixa o formato na rede: `charge` manda `-5`, `refund` manda
+`+5`, `adjust` positivo manda `+5`.
+
+```
+mvn -q -o test-compile
+mvn -q -o dependency:build-classpath -Dmdep.outputFile=/tmp/cp.txt
+java -cp "target/test-classes:target/classes:$(cat /tmp/cp.txt)" \
+    dev.giomartins.minecraft.nascerdosol.WalletSignCheck
+```
 
 `/nds` ignorar argumento era bug: a linha era lida como subcomando e, quando não
 batia com nenhum, abria o menu do próprio jogador mesmo assim — então `/nds @p`
