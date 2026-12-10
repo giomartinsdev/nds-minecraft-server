@@ -31,6 +31,10 @@ commands:
     usage: /craude <sua pergunta>
     permission: nascerdosol.craude
     permission-message: §cO /craude está desligado.
+  guild:
+    description: Envia uma mensagem para o chat de uma guilda (pelo tag).
+    usage: /guild <tag> <mensagem>
+    permission: nascerdosol.use
   ndsa:
     description: Abre a central do admin (enquetes, ícones, módulos e corações).
     usage: /ndsa [recarregar|stats|teste|codec|profissao|pendentes|destravar|coracoes]

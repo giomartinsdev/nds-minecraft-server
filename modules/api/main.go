@@ -355,6 +355,9 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 	cqrs.Observe(bus, "journal", journal.NewRecorder(pool).Record)
 	cqrs.Query(bus, kernel.Render)
 	cqrs.Command(bus, kernel.Click)
+	// O chat direto do `/guild <tag> <mensagem>`: uma linha sem abrir menu,
+	// publicando o mesmo evento que o fluxo do baú.
+	cqrs.Command(bus, guildClans.Say)
 	cqrs.Command(bus, market.Refund)
 	cqrs.Command(bus, market.Restore)
 	cqrs.Command(bus, market.CancelListing)

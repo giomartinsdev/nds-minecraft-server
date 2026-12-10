@@ -74,6 +74,16 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
      */
     private VoiceSource voice = VoiceSource.none();
 
+    /**
+     * A expansão {@code %ndsguilds_tag%} registrada NESTA carga.
+     *
+     * <p>O PlaceholderAPI a mantém com {@code persist=true}, então ela NÃO sai
+     * sozinha no disable. Guardar a instância é o que permite desregistrá-la no
+     * {@code /plugman reload}: sem isso a expansão velha (classloader morto)
+     * responderia pelo resto da vida do servidor e a nova não entraria.
+     */
+    private GuildTagExpansion guildTags;
+
     @Override
     public void onEnable() {
         saveDefaultConfig();
@@ -111,12 +121,14 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // memória. Sem API configurada não há o que consultar e a expansão nem
         // é registrada — o menu continua igual.
         if (settings.hasApi()) {
-            GuildTagCache guildTags = new GuildTagCache(this, api);
-            guildTags.start();
+            GuildTagCache tagCache = new GuildTagCache(this, api);
+            tagCache.start();
             if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
                 try {
-                    new GuildTagExpansion(guildTags, getPluginMeta().getVersion()).register();
+                    guildTags = new GuildTagExpansion(tagCache, getPluginMeta().getVersion());
+                    guildTags.register();
                 } catch (RuntimeException e) {
+                    guildTags = null;
                     getLogger().warning("PlaceholderAPI presente mas a expansão de guildas "
                             + "não carregou: " + e);
                 }
@@ -192,6 +204,10 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         if (getCommand("craude") != null) {
             getCommand("craude").setExecutor(this);
         }
+        // O chat da guilda pelo tag: o jogador digita, a linha sai.
+        if (getCommand("guild") != null) {
+            getCommand("guild").setExecutor(this);
+        }
         Bukkit.getPluginManager().registerEvents(new MenuListener(session), this);
         Bukkit.getPluginManager().registerEvents(session.prompts(), this);
         Bukkit.getPluginManager().registerEvents(chest, this);
@@ -259,6 +275,30 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
                 session.forget(player.getUniqueId());
             }
         }
+
+        // Feeds, sweep e sidebar são tasks agendadas. O Paper NÃO as cancela no
+        // disable — no `/plugman reload` elas continuariam rodando no
+        // classloader velho, batendo na API e desenhando na sidebar com o objeto
+        // morto. Cancelar por dono cobre todas de uma vez.
+        getServer().getScheduler().cancelTasks(this);
+
+        // `persist=true` mantém a expansão do PAPI registrada; no reload ela
+        // precisa sair para a nova poder entrar com o mesmo identificador.
+        if (guildTags != null) {
+            try {
+                guildTags.unregister();
+            } catch (Throwable e) {
+                // LinkageError também: se o PlaceholderAPI saiu do ar no meio da
+                // sessão, desregistrar não pode derrubar o disable.
+                getLogger().warning("não consegui desregistrar a expansão de guildas: " + e);
+            }
+            guildTags = null;
+        }
+
+        // Bukkit remove listeners e serviços do plugin no disable, mas deixar a
+        // intenção explícita aqui é o que documenta o contrato de reload.
+        getServer().getServicesManager().unregisterAll(this);
+        org.bukkit.event.HandlerList.unregisterAll(this);
     }
 
     /**
@@ -360,6 +400,48 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
                 return true;
             }
             craude.run(player, args);
+            return true;
+        }
+
+        // /guild <tag> <mensagem>: o chat da guilda direto do chat. O menu tem a
+        // mesma ação (baú → Chat), mas digitar no chat é o caminho natural de
+        // quem está conversando — e não sequestra o `!` de ninguém.
+        //
+        // O tag é o endereço: o jogador pode estar em mais de uma guilda, e a
+        // API valida a associação antes de gravar. O eco vem na resposta (o
+        // autor vê a própria linha); os outros membros recebem pelo feed.
+        if (commandName.equals("guild")) {
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(Component.text(
+                        "O chat da guilda é para jogadores: use dentro do jogo."));
+                return true;
+            }
+            if (args.length < 2) {
+                sender.sendMessage(Component.text("Uso: /guild <tag> <mensagem>"));
+                return true;
+            }
+            String tag = args[0];
+            String text = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
+            api.guildSay(new Dto.Player(player.getUniqueId().toString(), player.getName()),
+                            tag, text, MenuSession.isAdmin(player))
+                    .whenComplete((result, error) -> Bukkit.getScheduler().runTask(this, () -> {
+                        if (error != null) {
+                            getLogger().warning("guild say failed: " + error);
+                            if (player.isOnline()) {
+                                player.sendMessage(Renderer.text(
+                                        "&cNão consegui falar com a API. Tente de novo."));
+                            }
+                            return;
+                        }
+                        // A recusa (não é membro, tag inexistente, mensagem
+                        // vazia) vem como ok:false com a frase pronta.
+                        if (player.isOnline()
+                                && result != null
+                                && result.message() != null
+                                && !result.message().isEmpty()) {
+                            player.sendMessage(Renderer.text(result.message()));
+                        }
+                    }));
             return true;
         }
 
@@ -481,6 +563,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
      *   /ndsa coracoes tirar &lt;jogador&gt; &lt;kind&gt;   — tira um coração
      *   /ndsa coracoes tirar &lt;jogador&gt; tudo     — tira todos
      *   /ndsa coracoes abrir &lt;jogador&gt;          — abre a grade daquele jogador
+     *   /ndsa coracoes recarregar                — relê o config.yml sem restart
      * </pre>
      */
     private void heartsCommand(CommandSender sender, String[] args) {
@@ -491,11 +574,24 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             return;
         }
         String verb = args.length > 1 ? args[1].toLowerCase(java.util.Locale.ROOT) : "";
+        // Reload de catálogo: o jar do NDSHearts não tem comando próprio, e o
+        // número/texto de um coração é a coisa que mais muda. Sem isto, ajustar
+        // o YAML exigiria derrubar o servidor.
+        if (verb.equals("recarregar") || verb.equals("reload")) {
+            if (hearts.reload()) {
+                sender.sendMessage(Component.text(
+                        "NDSHearts recarregado: catálogo, vida, passivos, receitas e preços."));
+            } else {
+                sender.sendMessage(Component.text(
+                        "O NDSHearts não respondeu ao reload. Veja o log do servidor."));
+            }
+            return;
+        }
         // Sem verbo: a aba, que é o jeito de dar/tirar sem decorar kind.
         if (verb.isEmpty()) {
             if (!(sender instanceof Player player)) {
                 sender.sendMessage(Component.text(
-                        "Uso: /ndsa coracoes dar|tirar <jogador> <kind|tudo> | abrir <jogador>"));
+                        "Uso: /ndsa coracoes dar|tirar <jogador> <kind|tudo> | abrir <jogador> | recarregar"));
                 return;
             }
             session.openAdminHearts(player);
@@ -553,7 +649,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             return;
         }
         sender.sendMessage(Component.text(
-                "Uso: /ndsa coracoes [dar|tirar <jogador> <kind|tudo>] | abrir <jogador>"));
+                "Uso: /ndsa coracoes [dar|tirar <jogador> <kind|tudo>] | abrir <jogador> | recarregar"));
     }
 
     private boolean requireAdmin(CommandSender sender) {

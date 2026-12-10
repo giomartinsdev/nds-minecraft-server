@@ -62,7 +62,7 @@ selfHeal) aplica. Nada de `kubectl apply` no dia a dia.
 ### Produção dos plugins (o jar no painel)
 
 O servidor ao vivo **não roda no cluster**: é um painel (EnxadaHost) com upload
-de arquivo. O caminho é:
+de arquivo. O caminho de uma mudança de plataforma é:
 
 1. merge em `main` → `plugin.yml`/`professions.yml`/`hearts.yml` publicam o jar
    como release (`nascerdosol-<data>-<sha>`, `ndsprofessions-…`, `ndshearts-…`);
@@ -70,8 +70,15 @@ de arquivo. O caminho é:
 3. subir em `/plugins/<Jar>.jar` no painel, com backup do anterior;
 4. reiniciar o servidor **somente com 0 jogadores** (`list` pelo console).
 
-O passo 3/4 é manual de propósito: reiniciar um servidor de jogo com gente
-online não é uma decisão que um push deva tomar sozinho.
+Para **código dos três jars** existe o caminho sem restart:
+`tools/ndshot/nds-hotdeploy.sh --panel <plugin> --sim-eu-sei` faz backup,
+confere o jar byte a byte e chama `/plugman reload`. O reload de config é
+`/ndsa recarregar`, `/ndsa coracoes recarregar` e `/ndsa profissao recarregar`.
+Runbook completo: [`docs/minecraft/minecraft-hot-reload.md`](docs/minecraft/minecraft-hot-reload.md).
+
+O passo 3/4 continua manual de propósito: reiniciar um servidor de jogo com
+gente online (ou hot-reloadar produção) não é uma decisão que um push deva
+tomar sozinho. Paper, Geyser, Floodgate e ViaVersion **só** por restart.
 
 ## Bootstrap do cluster (uma vez)
 

@@ -59,8 +59,16 @@ jobs:
   deploy:
     needs: build-and-push
     runs-on: vps-arm64
+    # O grupo é POR WORKFLOW, não um `image-deploy` compartilhado.
+    #
+    # Medido em 2026-12-10: três builds terminando juntos colocam três deploys
+    # na mesma fila. O GitHub mantém só o pendente MAIS NOVO por grupo e
+    # cancela os anteriores — e o digest de um plugin simplesmente não era
+    # publicado (o run aparecia "cancelled" sem nenhum step). O push aqui já
+    # tem rebase + 4 tentativas, então a serialização pode ser só dentro do
+    # mesmo workflow; entre workflows o retry resolve.
     concurrency:
-      group: image-deploy-${{ github.ref }}
+      group: image-deploy-api-prod-${{ github.ref }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4

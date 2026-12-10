@@ -122,8 +122,38 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     /** A porta pública, para o NascerDoSol abrir a GUI e dar corações. */
     private HeartsApi api;
 
+    /**
+     * Marca de "esta JVM já ligou o NDSHearts uma vez".
+     *
+     * <p>System property, de propósito: é da JVM, então sobrevive ao
+     * `onDisable`/`onEnable` do `/plugman reload` — que troca o classloader mas
+     * não o processo — e desaparece no restart de verdade. É o que separa
+     * "boot" (normaliza o teto) de "reload" (não mexe em posse).
+     */
+    private static final String BOOT_MARKER = "nds.hearts.booted";
+
+    /**
+     * A expansão do PlaceholderAPI registrada NESTA carga.
+     *
+     * <p>Guardada para o disable poder desregistrá-la. Com {@code persist=true}
+     * ela não é removida automaticamente — e no {@code /plugman reload} a velha
+     * continuaria respondendo do classloader morto, enquanto a nova não
+     * conseguiria registrar o mesmo identificador.
+     */
+    private HeartsExpansion expansion;
+
     /** Modifier de vida: um só, reaplicado; nunca somado duas vezes. */
     private final NamespacedKey healthKey = new NamespacedKey(this, "hearts");
+
+    /**
+     * Passivos infinitos que ESTE plugin aplicou.
+     *
+     * <p>Serve para o reload: um passivo removido do `config.yml` não está mais
+     * no catálogo novo, mas continua no jogador. A união com este conjunto no
+     * {@link #applyState} é o que permite tirá-lo. Também é o que o disable usa
+     * para não deixar buff eterno quando o jar sai do ar.
+     */
+    private final Set<PotionEffectType> appliedPassives = ConcurrentHashMap.newKeySet();
 
     /**
      * "kind já tem dono" que o jogador já viu nesta sessão.
@@ -154,7 +184,22 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         rules = Rules.of(getConfig());
         loadPrices();
         loadSeals();
-        normalizeHearts();
+
+        // `normalizeHearts()` sela/devolve o que passa do teto — é operação de
+        // BOOT, não de reload. O `/plugman reload` chama este onEnable de novo,
+        // e rodar a normalização aqui selaria corações de quem está acima do
+        // teto só porque o jar foi trocado (por exemplo, logo depois de baixar
+        // `pvp.max-hearts` no config).
+        //
+        // A marca é uma system property: sobrevive ao classloader (é da JVM) e
+        // morre no restart de verdade. Primeiro enable da JVM = boot = normaliza;
+        // qualquer enable posterior = reload = pula.
+        if (System.getProperty(BOOT_MARKER) == null) {
+            System.setProperty(BOOT_MARKER, "1");
+            normalizeHearts();
+        } else {
+            getLogger().info("reload detectado: normalizeHearts() fica para o próximo boot");
+        }
 
         items = new HeartItems(this);
         recipes = new Recipes(this, items);
@@ -184,8 +229,10 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         // normal, só a linha do scoreboard não tem de onde ler.
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
             try {
-                new HeartsExpansion(this).register();
+                expansion = new HeartsExpansion(this);
+                expansion.register();
             } catch (LinkageError e) {
+                expansion = null;
                 getLogger().warning("PlaceholderAPI presente mas a expansão não carregou: " + e);
             }
         }
@@ -197,11 +244,100 @@ public final class NdsHeartsPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        // O que precisa ir para o disco ANTES de qualquer coisa morrer. Preços e
+        // selos são arquivos deste plugin; a posse é o flush do Store.
         savePricesNow();
         saveSealsNow();
+
+        // Cancela as tasks ANTES de fechar o Store: uma varredura em voo não
+        // pode tentar agendar escrita num executor já desligado.
+        getServer().getScheduler().cancelTasks(this);
+
         if (store != null) {
-            store.flush();
+            // close = flush + shutdown dos dois executores (writer/loader). Sem
+            // o shutdown, cada reload deixaria threads da carga antiga vivas.
+            store.close();
         }
+
+        // Fecha só as telas DESTE plugin: a mochila e o baú do NascerDoSol não
+        // são nossos, e fechar o inventário de todo mundo no reload seria um
+        // efeito colateral visível. Aqui também saem os bônus: jar desligado não
+        // deixa vida máxima nem passivo infinito no jogador.
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            clearState(p);
+            var holder = p.getOpenInventory().getTopInventory().getHolder();
+            if (holder instanceof CollectionGui.Holder
+                    || holder instanceof CollectionGui.TransferHolder
+                    || holder instanceof AdminHeartsGui.Holder) {
+                p.closeInventory();
+            }
+        }
+
+        // Receitas não somem sozinhas quando o jar desliga: a tabela é do
+        // servidor. Sem isto, um NDSHearts desligado deixaria receitas
+        // craftáveis que o UseListener não conhece mais.
+        if (recipes != null) {
+            recipes.unregisterAll();
+        }
+
+        // `persist=true` mantém a expansão registrada; no reload ela precisa
+        // sair para a nova poder entrar com o mesmo identificador.
+        if (expansion != null) {
+            try {
+                expansion.unregister();
+            } catch (Throwable e) {
+                // LinkageError incluído: PAPI fora do ar no meio da sessão não
+                // pode derrubar o disable.
+                getLogger().warning("não consegui desregistrar a expansão do PAPI: " + e);
+            }
+            expansion = null;
+        }
+
+        if (api != null) {
+            getServer().getServicesManager().unregister(HeartsApi.class, api);
+        }
+
+        // Listeners: o Paper remove os do plugin no disable, mas chamar aqui é
+        // barato e deixa a invariante explícita para o caminho de reload.
+        org.bukkit.event.HandlerList.unregisterAll(this);
+    }
+
+    /**
+     * Relê {@code config.yml} (catálogo, regras, preços, selos) sem reiniciar.
+     *
+     * <p>## O que muda na hora
+     *
+     * Catálogo, vida máxima, passivos, receitas, preço de reconquista e prazos
+     * de selo. Os jogadores online recebem o estado novo imediatamente
+     * ({@link #applyState}), sem relogar.
+     *
+     * <p>## O que NÃO roda aqui
+     *
+     * {@link #normalizeHearts()} é uma operação DESTRUTIVA de boot: ela sela ou
+     * devolve corações de quem passou do teto. Rodá-la num reload mudaria posse
+     * por causa de uma edição de YAML, então a normalização continua sendo só
+     * do boot. Diminuir {@code pvp.max-hearts} em produção pede restart (ou um
+     * comando de admin explícito), de propósito.
+     *
+     * <p>As varreduras também não são reagendadas: as que já estão de pé leem a
+     * config a cada execução onde importa, e reagendar duplicaria os timers.
+     */
+    void reloadFromDisk() {
+        savePricesNow();
+        saveSealsNow();
+        reloadConfig();
+        catalog.load();
+        rules = Rules.of(getConfig());
+        loadPrices();
+        loadSeals();
+        if (recipes != null) {
+            recipes.register(catalog);
+        }
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            applyState(p);
+        }
+        getLogger().info("NDSHearts recarregado: " + catalog.all().size()
+                + " corações no catálogo");
     }
 
     // ---------------------------------------------------------------- estado
@@ -216,23 +352,19 @@ public final class NdsHeartsPlugin extends JavaPlugin {
      */
     void applyState(Player p) {
         AttributeInstance max = p.getAttribute(Attribute.MAX_HEALTH);
-        String namespace = getName().toLowerCase(Locale.ROOT);
-        if (max != null) {
-            for (AttributeModifier m : new ArrayList<>(max.getModifiers())) {
-                if (m.getKey().getNamespace().equals(namespace)) {
-                    max.removeModifier(m);
-                }
-            }
-        }
+        removeHealthModifiers(p);
 
         // Só os passivos INFINITOS do catálogo são nossos. Remover todo efeito
         // de mesmo tipo apagaria uma poção que o jogador bebeu.
-        Set<PotionEffectType> ours = catalog.passiveTypes();
-        for (PotionEffect effect : new ArrayList<>(p.getActivePotionEffects())) {
-            if (effect.getDuration() == PotionEffect.INFINITE_DURATION && ours.contains(effect.getType())) {
-                p.removePotionEffect(effect.getType());
-            }
-        }
+        //
+        // A união com `appliedPassives` é o que faz o RELOAD limpar um passivo
+        // que saiu do config: o catálogo novo não o conhece, mas o jogador
+        // ainda o tem aplicado. O conjunto guarda o histórico da carga (é
+        // pequeno, um tipo por passiva já usada), então um jogador que entra
+        // depois do reload também perde o efeito órfão.
+        Set<PotionEffectType> ours = new java.util.LinkedHashSet<>(catalog.passiveTypes());
+        ours.addAll(appliedPassives);
+        removeInfinitePassives(p, ours);
 
         int hearts = 0;
         for (String kind : activeKinds(p.getUniqueId())) {
@@ -244,6 +376,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
             for (PotionEffectType type : h.potions()) {
                 p.addPotionEffect(new PotionEffect(type, PotionEffect.INFINITE_DURATION,
                         0, false, false, false));
+                appliedPassives.add(type);
             }
         }
 
@@ -258,6 +391,42 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         if (max != null && p.getHealth() > max.getValue()) {
             p.setHealth(max.getValue());
         }
+    }
+
+    /** Tira os modificadores de vida deste plugin (namespace do próprio jar). */
+    private void removeHealthModifiers(Player p) {
+        AttributeInstance max = p.getAttribute(Attribute.MAX_HEALTH);
+        if (max == null) {
+            return;
+        }
+        String namespace = getName().toLowerCase(Locale.ROOT);
+        for (AttributeModifier m : new ArrayList<>(max.getModifiers())) {
+            if (m.getKey().getNamespace().equals(namespace)) {
+                max.removeModifier(m);
+            }
+        }
+    }
+
+    /** Tira os passivos infinitos de tipos que pertencem a este plugin. */
+    private void removeInfinitePassives(Player p, Set<PotionEffectType> ours) {
+        for (PotionEffect effect : new ArrayList<>(p.getActivePotionEffects())) {
+            if (effect.getDuration() == PotionEffect.INFINITE_DURATION
+                    && ours.contains(effect.getType())) {
+                p.removePotionEffect(effect.getType());
+            }
+        }
+    }
+
+    /**
+     * Devolve o jogador ao estado sem os bônus deste plugin.
+     *
+     * <p>Só no disable: um jar desligado não pode continuar dando vida máxima e
+     * passivo eterno. Os efeitos de poção que o jogador bebeu têm duração finita
+     * e não entram aqui.
+     */
+    private void clearState(Player p) {
+        removeHealthModifiers(p);
+        removeInfinitePassives(p, appliedPassives);
     }
 
     // ---------------------------------------------------------------- posse

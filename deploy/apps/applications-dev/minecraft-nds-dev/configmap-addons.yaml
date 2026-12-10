@@ -205,3 +205,20 @@ data:
     # autor recomenda para servidor público. O `config.yml` fica em
     # `plugins/AxiomPaper/` e o padrão já limita tamanho de pacote e reach.
     paper:axiom-paper-plugin:V2yAy4up      # 6.0.1+26.3
+
+    # ## PlugManX — o caminho de atualizar PLUGIN sem derrubar o servidor
+    #
+    # Habilita `plugman reload NascerDoSol`, `plugman reload NDSHearts` e
+    # `plugman reload NDSProfessions`: disable (flush/cancel/unregister) →
+    # classloader velho sai → jar do disco entra → enable. Leva ~1 s e não
+    # expulsa jogador; quem estiver com o menu aberto só vê a tela fechar.
+    #
+    # Não recarrega Paper, Geyser, Floodgate nem ViaVersion — esses são jar de
+    # servidor e continuam pedindo restart de ~2 min. O runbook completo está em
+    # `docs/minecraft/minecraft-hot-reload.md`.
+    #
+    # 3.2.1 declara 26.3 e é o primeiro com suporte ao loader novo do Paper;
+    # nossos jars usam `plugin.yml` (caminho legado), que ele já recarregava.
+    # Produção (painel) não usa este ConfigMap: o jar entra por upload manual,
+    # uma vez, com o servidor online e backup do jar anterior.
+    paper:plugmanx:j22EUw2Y                 # 3.2.1

@@ -185,6 +185,9 @@ func NewRouter(h *Handlers) http.Handler {
 		// tela do `/nds`. Guilda, cargo, membros e chat nunca passam por aqui.
 		if h.Guilds != nil {
 			router.Get("/v1/guilds/tags", h.GuildTags)
+			// O chat direto do `/guild <tag> <mensagem>`: uma linha, sem abrir
+			// baú. A mensagem entra na MESMA tabela que o feed lê.
+			router.Post("/v1/guilds/say", h.GuildSay)
 		}
 		router.Get("/v1/storage", h.GetStorage)
 		router.Post("/v1/storage/sync", h.SyncStorage)
