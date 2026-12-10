@@ -35,7 +35,13 @@
 #   tools/ndshot/nds-hotdeploy.sh --dev   nascerdosol
 #   tools/ndshot/nds-hotdeploy.sh --dev   ndshearts --loop 20
 #   tools/ndshot/nds-hotdeploy.sh --panel ndsprofessions --sim-eu-sei
+#   tools/ndshot/nds-hotdeploy.sh --panel nascerdosol --sim-eu-sei --upload-only
 #   tools/ndshot/nds-hotdeploy.sh --list
+#
+#   `--upload-only` (só com `--panel`): faz backup, envia, confere `cmp` e para.
+#   É para o jar que precisa entrar ANTES de um restart — por exemplo o
+#   PlugManX, que não consegue recarregar a si mesmo. Não dispara reload
+#   nenhum; o jar é lido no próximo boot.
 #
 #   Sem kubeconfig local, use o mesmo switch do minecraft-restore.sh:
 #   KUBECTL="ssh ubuntu@<host> sudo -n k3s kubectl" ... --dev <plugin>
@@ -83,12 +89,13 @@ usage() {
   sed -n '2,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
-TARGET="" PLUGIN="" LOOPS=0 CONFIRM=0
+TARGET="" PLUGIN="" LOOPS=0 CONFIRM=0 UPLOAD_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --dev) TARGET=dev ;;
     --panel) TARGET=panel ;;
     --sim-eu-sei) CONFIRM=1 ;;
+    --upload-only) UPLOAD_ONLY=1 ;;
     --loop) shift; LOOPS="${1:-0}" ;;
     --list) TARGET=list ;;
     -h|--help) usage; exit 0 ;;
@@ -97,6 +104,10 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+if [ "$UPLOAD_ONLY" = 1 ] && [ "$TARGET" != panel ]; then
+  die "--upload-only só vale com --panel"
+fi
 
 if [ "$TARGET" = list ]; then
   echo "plugins: nascerdosol ndshearts ndsprofessions"
@@ -238,6 +249,13 @@ if [ "$TARGET" = dev ]; then
   SHA_REMOTE="$(remote_sha)"
   [ "$SHA_LOCAL" = "$SHA_REMOTE" ] || { restore; die "sha256 remoto != local; jar anterior restaurado"; }
   note "sha256 confere no servidor"
+fi
+
+if [ "$UPLOAD_ONLY" = 1 ]; then
+  note "jar enviado e conferido (cmp); entra no próximo boot, sem reload"
+  echo "ok: $BUKKIT_NAME no painel é o jar $SHA_LOCAL"
+  note "backup do jar anterior: $LOG_DIR/$JAR.bak-$STAMP"
+  exit 0
 fi
 
 reload_once() { console "plugman reload $BUKKIT_NAME"; }
