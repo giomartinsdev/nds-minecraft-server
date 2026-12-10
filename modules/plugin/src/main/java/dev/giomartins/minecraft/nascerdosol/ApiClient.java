@@ -248,6 +248,27 @@ public final class ApiClient {
     }
 
     /**
+     * Sends one line to a guild chat by TAG — the `/guild <tag> <mensagem>`
+     * command.
+     *
+     * <p>Not a click: the player has no chest open. The API validates the
+     * membership and answers with the same echo the menu flow produces, so the
+     * author sees the line immediately while the other members receive it
+     * through the live feed.
+     */
+    CompletableFuture<Dto.Result> guildSay(Dto.Player player, String tag, String text, boolean admin) {
+        String body = GSON.toJson(java.util.Map.of(
+                "tag", tag,
+                "text", text,
+                "admin", admin,
+                "player", player));
+        return send(request(baseUrl + "/v1/guilds/say")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build(), Dto.Result.class);
+    }
+
+    /**
      * The live feed: what happened to each online player since the last notice
      * the plugin showed.
      *

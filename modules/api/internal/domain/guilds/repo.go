@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/errs"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/pgxdb"
@@ -96,6 +97,16 @@ func (r *Repo) ListForPlayer(ctx context.Context, playerUUID string) ([]Guild, e
 		return nil, fmt.Errorf("list guilds of player: %w", err)
 	}
 	return collectGuilds(rows)
+}
+
+// ByTag finds the guild that owns a tag. The lookup ignores case because the
+// tag is TYPED by humans in `/guild <tag> <mensagem>`: refusing `lob` because
+// the row says `LOB` would be a shift-key bug, not a rule.
+func (r *Repo) ByTag(ctx context.Context, tag string) (Guild, error) {
+	row := r.db.QueryRow(ctx,
+		`SELECT `+guildColumns+` FROM guilds g WHERE upper(g.tag) = upper($1)`,
+		strings.TrimSpace(tag))
+	return scanGuild(row)
 }
 
 // ListAll is the admin list: every guild, active first. The panel is invisible
