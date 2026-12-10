@@ -570,6 +570,7 @@ type Stats struct {
 	Deaths        int        `json:"deaths"`
 	DistanceCm    int        `json:"distance_cm"`
 	PlayersKilled int        `json:"players_killed"`
+	FishCaught    int        `json:"fish_caught"`
 	TopMob        string     `json:"top_mob"`
 	TopMobCount   int        `json:"top_mob_count"`
 	TopBlock      string     `json:"top_block"`

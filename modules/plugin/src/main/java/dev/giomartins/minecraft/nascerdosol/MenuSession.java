@@ -73,6 +73,15 @@ final class MenuSession {
     }
 
     /**
+     * The shared stats cache. The live feed reads the same portrait the menu
+     * does: one scan per player per TTL, and the mission progress on the action
+     * bar can never disagree with the mission screen.
+     */
+    StatsCache stats() {
+        return stats;
+    }
+
+    /**
      * Reports a join and lets the API credit the one-time welcome bonus.
      *
      * <p>The API is the gate, not the plugin: two replicas can see the same

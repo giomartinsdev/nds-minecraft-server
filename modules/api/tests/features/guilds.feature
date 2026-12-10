@@ -85,6 +85,19 @@ Funcionalidade: Guildas (clãs) do Nascer do Sol
     E o jogador "Bia" clica no item "Alex"
     Então a resposta não é ok
 
+  Cenario: o Voltar dos membros volta para a MESMA guilda
+    # O "Voltar" do seed abre `guild` sem id, e uma guilda sem slug é um baú
+    # vazio. O id tem que vir da tela de membros que o jogador está vendo.
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é membro da guilda "Lobos"
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Lobos"
+    E o jogador "Alex" clica no item "Membros"
+    E o jogador "Alex" clica no item "Voltar"
+    Então o menu aberto começa com "guild:"
+    E o menu aberto tem o item "Lobos"
+    E o menu aberto tem o item "Membros"
+
   Cenario: inativar some com a guilda das listas e do placar
     Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
     E "Alex" registrou 3 mortes no placar
@@ -224,6 +237,21 @@ Funcionalidade: Guildas (clãs) do Nascer do Sol
     E o jogador "PedroDkk" digita "INATIVAR" na pergunta "guild_deactivate"
     Então a resposta é ok
     E o menu aberto tem o item "Reativar guilda"
+
+  Cenario: o Voltar dos membros do admin volta para o painel do admin
+    # A lista de membros é a MESMA tela nos dois mundos; o prefixo
+    # `admin_guild_members:` é o que faz o "Voltar" do staff parar no painel
+    # do admin, e não na tela do jogador.
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é membro da guilda "Lobos"
+    Quando o jogador "PedroDkk" abre o menu "admin_guilds"
+    E o jogador "PedroDkk" clica no item "Lobos"
+    E o jogador "PedroDkk" clica no item "Membros"
+    Então o menu aberto começa com "admin_guild_members:"
+    E o menu aberto tem o item "Bia"
+    Quando o jogador "PedroDkk" clica no item "Voltar"
+    Então o menu aberto começa com "admin_guild:"
+    E o menu aberto tem o item "Membros"
 
   Cenario: o placar por guilda soma os membros e deixa ver por pessoa
     Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"

@@ -95,7 +95,10 @@ func (m *Module) Renderers() map[string]menu.Renderer {
 		"guild_invites": m.renderInvites,
 		"admin_guilds":  m.renderAdminGuilds,
 		"admin_guild":   m.renderAdminGuild,
-		"tags":          m.renderTags,
+		// A MESMA lista de membros, com um prefixo diferente só para o
+		// "Voltar" saber de onde veio (painel do admin × tela do jogador).
+		"admin_guild_members": m.renderMembers,
+		"tags":                m.renderTags,
 	}
 	for _, axis := range rankAxes {
 		renderers["rank_guild_"+axis] = m.renderRankGuild(axis)
@@ -725,7 +728,13 @@ func (m *Module) kickFromText(ctx context.Context, req menu.Request, action ui.A
 	}
 	events := []cqrs.Event{GuildMemberLeft{GuildID: g.ID, PlayerUUID: target.PlayerUUID,
 		PlayerName: target.PlayerName, At: m.now()}}
-	rendered, err := req.Render(ctx, "guild_members:"+g.ID)
+	// A lista redesenhada continua na tela de ONDE veio: expulsar pelo painel
+	// do admin não pode jogar o admin na tela do jogador.
+	back := "guild_members:" + g.ID
+	if req.Base == "admin_guild_members" {
+		back = "admin_guild_members:" + g.ID
+	}
+	rendered, err := req.Render(ctx, back)
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
@@ -1085,7 +1094,22 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 	case "guild.invite":
 		return ui.Action{Type: "guild_invite_ask"}, true
 	case "guild.members":
+		// A tela de membros carrega a ORIGEM no prefixo: o admin volta para o
+		// painel dele, o jogador volta para a tela da guilda. Sem isso o
+		// "Voltar" do admin cairia na tela do jogador.
+		if req.Base == "admin_guild" {
+			return ui.Action{Type: "open", Screen: "admin_guild_members:" + req.Slug}, true
+		}
 		return ui.Action{Type: "open", Screen: "guild_members:" + req.Slug}, true
+	case "guild_members.back":
+		// O "Voltar" da lista de membros. A linha do seed abre a tela da
+		// guilda SEM o id, e uma tela de guilda sem slug é um baú vazio. O id
+		// da guilda vive no slug da TELA ATUAL (`guild_members:<id>` ou
+		// `admin_guild_members:<id>`), então a resposta é montada aqui.
+		if req.Base == "admin_guild_members" {
+			return ui.Action{Type: "open", Screen: "admin_guild:" + req.Slug}, true
+		}
+		return ui.Action{Type: "open", Screen: "guild:" + req.Slug}, true
 	case "guild.chat":
 		return ui.Action{Type: "guild_chat_ask"}, true
 	case "guild.deactivate":

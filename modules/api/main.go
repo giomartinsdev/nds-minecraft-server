@@ -175,7 +175,7 @@ func main() {
 		// a screen in `/nds`.
 		Guilds: guildsModule,
 
-		// O feed ao vivo que o plugin drena a cada dois segundos. Lê as mesmas
+		// O feed ao vivo que o plugin drena a cada três segundos. Lê as mesmas
 		// linhas derivadas da caixa, filtradas pelas escolhas do jogador.
 		Notifications: notifyModule,
 	}
@@ -316,9 +316,12 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 	// (`/g`, the feed, the tag map) belong to the same instance the screens use,
 	// so both see the same rows and the same arithmetic.
 	guildClans := guilds.NewModule(guilds.NewRepo(pool))
+	// A mesma instância das missões alimenta a tela e o feed: rotação do dia,
+	// linha de base e "já resgatou" saem de um lugar só.
+	coin := ndscoin.NewModule(ndscoin.NewRepo(pool), time.Now)
 	// A tela de preferências e o feed usam a MESMA instância da caixa: o feed
 	// não pode re-derivar o UNION de novidades num segundo lugar.
-	notify := notifications.NewModule(notifications.NewRepo(pool), mail, switches, time.Now)
+	notify := notifications.NewModule(notifications.NewRepo(pool), mail, coin, switches, time.Now)
 
 	modules := []menu.Module{
 		polls,
@@ -331,7 +334,7 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 		hearts.NewModule(),
 		heartrank.NewModule(heartrank.NewRepo(pool)),
 		pix.NewModule(pix.NewRepo(pool)),
-		ndscoin.NewModule(ndscoin.NewRepo(pool), time.Now),
+		coin,
 		ledger.NewModule(ledger.NewRepo(pool), time.Now),
 		mail,
 		notify,

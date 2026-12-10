@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/cucumber/godog"
 
@@ -148,6 +149,38 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		return fmt.Errorf("tomorrow's missions are the same set as today's: %+v", today)
 	})
 
+	// The cutover is a DATE, not a deploy: a scenario asks the module what a
+	// specific day pays, so the assertion never depends on when the suite runs.
+	sc.Step(`^as missões do dia "([^"]*)" não têm missão de PvP$`, func(day string) error {
+		at, err := missionDay(day)
+		if err != nil {
+			return err
+		}
+		for _, mission := range ndscoin.MissionsFor(at) {
+			if mission.Metric == ndscoin.MetricPlayers {
+				return fmt.Errorf("mission %q on %s still measures player kills", mission.ID, day)
+			}
+		}
+		return nil
+	})
+
+	sc.Step(`^as missões do dia "([^"]*)" pagam no máximo (\d+) NDSCoins$`,
+		func(day string, limit int) error {
+			at, err := missionDay(day)
+			if err != nil {
+				return err
+			}
+			var sum int64
+			for _, mission := range ndscoin.MissionsFor(at) {
+				sum += mission.Reward
+			}
+			if sum > int64(limit) {
+				return fmt.Errorf("missions on %s pay %d NDSCoins, expected at most %d",
+					day, sum, limit)
+			}
+			return nil
+		})
+
 	sc.Step(`^a carteira de "([^"]*)" tem a recompensa da missão (\d+)$`,
 		func(player string, n int) error {
 			mission, ok := missionAt(n)
@@ -244,9 +277,16 @@ func (w *world) claimMission(player string, n int) error {
 		distanceCm:    int(full),
 		playSeconds:   int(full),
 		playersKilled: int(full),
+		fishCaught:    int(full),
 	}
 	return w.clickWithStats("ndscoin", player, nil,
 		ndscoin.MissionPrefix+mission.ID, &progress)
+}
+
+// missionDay reads a scenario date as the API reads a mission day: midnight in
+// Brazil, not in the machine's timezone.
+func missionDay(day string) (time.Time, error) {
+	return time.ParseInLocation("2006-01-02", day, ui.Brazil)
 }
 
 func (w *world) walletEquals(player string, want int64) error {

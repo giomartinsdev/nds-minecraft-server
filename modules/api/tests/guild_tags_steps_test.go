@@ -39,6 +39,24 @@ func registerGuildTagsSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
+	sc.Step(`^o autocompletar de "/guild" traz "([^"]*)"$`, func(tag string) error {
+		for _, got := range w.guildTagList {
+			if got == tag {
+				return nil
+			}
+		}
+		return fmt.Errorf("autocompletar não traz %q: %+v", tag, w.guildTagList)
+	})
+
+	sc.Step(`^o autocompletar de "/guild" não traz "([^"]*)"$`, func(tag string) error {
+		for _, got := range w.guildTagList {
+			if got == tag {
+				return fmt.Errorf("autocompletar traz %q, esperado ausente: %+v", tag, w.guildTagList)
+			}
+		}
+		return nil
+	})
+
 	sc.Step(`^"([^"]*)" escolheu a tag "([^"]*)"$`, func(name, tag string) error {
 		return w.guilds.SetTagChoice(context.Background(), uuidOf(name), tag)
 	})
@@ -65,11 +83,13 @@ func (w *world) getGuildTags() error {
 		return fmt.Errorf("tags status %d: %s", resp.StatusCode, w.body)
 	}
 	var answer struct {
-		Tags map[string]string `json:"tags"`
+		Tags      map[string]string `json:"tags"`
+		GuildTags []string          `json:"guild_tags"`
 	}
 	if err := json.Unmarshal(w.body, &answer); err != nil {
 		return fmt.Errorf("decode tags: %w (body: %s)", err, w.body)
 	}
 	w.guildTags = answer.Tags
+	w.guildTagList = answer.GuildTags
 	return nil
 }

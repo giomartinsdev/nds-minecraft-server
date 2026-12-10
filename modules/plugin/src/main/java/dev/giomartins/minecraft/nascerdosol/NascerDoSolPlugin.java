@@ -85,6 +85,13 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
      */
     private GuildTagExpansion guildTags;
 
+    /**
+     * O cache do mapa de tags. Guardado porque o autocompletar do {@code /guild}
+     * lê a MESMA resposta do TAB: uma atualização de tag aparece nos dois de uma
+     * vez, sem uma segunda rota.
+     */
+    private GuildTagCache guildTagCache;
+
     @Override
     public void onEnable() {
         saveDefaultConfig();
@@ -123,6 +130,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // é registrada — o menu continua igual.
         if (settings.hasApi()) {
             GuildTagCache tagCache = new GuildTagCache(this, api);
+            this.guildTagCache = tagCache;
             tagCache.start();
             if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
                 try {
@@ -140,7 +148,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // de quem está jogando sem abrir o `/nds`. O feed roda SEMPRE (com API
         // configurada), mesmo com a sidebar desligada: a barra de ação é a UI.
         if (settings.hasApi()) {
-            this.notifications = new NotificationFeed(this, api);
+            this.notifications = new NotificationFeed(this, api, session.stats());
             notifications.start();
         }
 
@@ -213,6 +221,16 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         PluginCommand guildCommand = getCommand("guild");
         if (guildCommand != null && guildCommand.getPlugin() == this) {
             guildCommand.setExecutor(this);
+            // O TAB completa com TAG de guilda, nunca com nome de jogador: o
+            // primeiro argumento é o endereço do chat, e o Bukkit sugere a lista
+            // de online por padrão quando ninguém responde. Argumento a mais
+            // (a mensagem) não tem sugestão.
+            guildCommand.setTabCompleter((sender, command, alias, args) -> {
+                if (args.length != 1 || guildTagCache == null) {
+                    return List.of();
+                }
+                return guildTagCache.completions(args[0]);
+            });
         }
         Bukkit.getPluginManager().registerEvents(new MenuListener(session), this);
         Bukkit.getPluginManager().registerEvents(session.prompts(), this);

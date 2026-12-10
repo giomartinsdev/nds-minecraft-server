@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -38,6 +39,7 @@ type Baseline struct {
 	BlocksMined   int64
 	DistanceCm    int64
 	PlayersKilled int64
+	FishCaught    int64
 }
 
 // Progress is one mission as the screen draws it.
@@ -123,41 +125,82 @@ func (r *Repo) Snapshot(ctx context.Context, player ui.Player, stats ui.Stats, d
 	if _, err := r.db.Exec(ctx, `
 		INSERT INTO mission_baselines
 			(player_uuid, claim_date, play_seconds, mobs_killed, blocks_mined,
-			 distance_cm, players_killed)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+			 distance_cm, players_killed, fish_caught)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (player_uuid, claim_date) DO NOTHING`,
 		player.UUID, day, stats.PlaySeconds, stats.MobsKilled, stats.BlocksMined,
-		stats.DistanceCm, stats.PlayersKilled); err != nil {
+		stats.DistanceCm, stats.PlayersKilled, stats.FishCaught); err != nil {
 		return Baseline{}, nil, fmt.Errorf("record mission baseline: %w", err)
 	}
 
-	var base Baseline
-	err := r.db.QueryRow(ctx, `
-		SELECT play_seconds, mobs_killed, blocks_mined, distance_cm, players_killed
-		FROM mission_baselines
-		WHERE player_uuid = $1 AND claim_date = $2`, player.UUID, day).
-		Scan(&base.PlaySeconds, &base.MobsKilled, &base.BlocksMined,
-			&base.DistanceCm, &base.PlayersKilled)
+	base, err := baselineIn(ctx, r.db, player.UUID, day)
 	if err != nil {
 		return Baseline{}, nil, fmt.Errorf("read mission baseline: %w", err)
 	}
 
+	claimed, err := r.claimed(ctx, player.UUID, day)
+	if err != nil {
+		return Baseline{}, nil, err
+	}
+	return base, claimed, nil
+}
+
+// claimed is the set of today's missions already paid. It is the same read
+// Snapshot and the live feed need, in one place: a mission cannot be "done but
+// still unclaimed" in one query and "claimed" in the other.
+func (r *Repo) claimed(ctx context.Context, playerUUID, day string) (map[string]bool, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT mission_id FROM mission_claims
-		WHERE player_uuid = $1 AND claim_date = $2`, player.UUID, day)
+		WHERE player_uuid = $1 AND claim_date = $2`, playerUUID, day)
 	if err != nil {
-		return Baseline{}, nil, fmt.Errorf("read mission claims: %w", err)
+		return nil, fmt.Errorf("read mission claims: %w", err)
 	}
 	defer rows.Close()
 	claimed := map[string]bool{}
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			return Baseline{}, nil, fmt.Errorf("scan mission claim: %w", err)
+			return nil, fmt.Errorf("scan mission claim: %w", err)
 		}
 		claimed[id] = true
 	}
-	return base, claimed, rows.Err()
+	return claimed, rows.Err()
+}
+
+// Finished reports today's missions the player already reached but has NOT
+// claimed, given the statistics of the moment. It is the source of the live
+// "missão completa" notice: the screen says "Clique para resgatar" and this
+// says it on the action bar before the player opens the chest.
+//
+// It is a READ. Unlike Snapshot it never records a baseline: a player who never
+// opened the NDSCoin screen today has no start line for the day, so the answer
+// is empty instead of pretending the whole lifetime counted. The screen is
+// still the only door that starts measuring.
+func (r *Repo) Finished(ctx context.Context, playerUUID string, now time.Time, stats ui.Stats) ([]Mission, error) {
+	day := Day(now)
+	base, err := baselineIn(ctx, r.db, playerUUID, day)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read mission baseline: %w", err)
+	}
+	claimed, err := r.claimed(ctx, playerUUID, day)
+	if err != nil {
+		return nil, err
+	}
+	var out []Mission
+	for _, mission := range MissionsFor(now) {
+		if claimed[mission.ID] {
+			// The claim already produces its own inbox event; a second notice
+			// for the same mission would say the same thing twice.
+			continue
+		}
+		if progressOf(mission.Metric, stats, base) >= mission.Target {
+			out = append(out, mission)
+		}
+	}
+	return out, nil
 }
 
 // Claim pays one mission. The claim row is the idempotency gate: a retried
@@ -312,14 +355,22 @@ func creditIn(ctx context.Context, tx pgx.Tx, player ui.Player, amount int64) (W
 	return wallet, nil
 }
 
-func baselineIn(ctx context.Context, tx pgx.Tx, playerUUID, day string) (Baseline, error) {
+// queryRower is the one method a baseline read needs: both the pool and a
+// transaction satisfy it, so Snapshot (no transaction) and Claim (inside one)
+// share the exact same SQL.
+type queryRower interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+func baselineIn(ctx context.Context, q queryRower, playerUUID, day string) (Baseline, error) {
 	var base Baseline
-	err := tx.QueryRow(ctx, `
-		SELECT play_seconds, mobs_killed, blocks_mined, distance_cm, players_killed
+	err := q.QueryRow(ctx, `
+		SELECT play_seconds, mobs_killed, blocks_mined, distance_cm, players_killed,
+		       fish_caught
 		FROM mission_baselines
 		WHERE player_uuid = $1 AND claim_date = $2`,
 		playerUUID, day).Scan(&base.PlaySeconds, &base.MobsKilled, &base.BlocksMined,
-		&base.DistanceCm, &base.PlayersKilled)
+		&base.DistanceCm, &base.PlayersKilled, &base.FishCaught)
 	return base, err
 }
 
@@ -339,6 +390,8 @@ func progressOf(metric Metric, stats ui.Stats, base Baseline) int64 {
 		current, start = int64(stats.PlaySeconds), base.PlaySeconds
 	case MetricPlayers:
 		current, start = int64(stats.PlayersKilled), base.PlayersKilled
+	case MetricFish:
+		current, start = int64(stats.FishCaught), base.FishCaught
 	}
 	if current < start {
 		return 0
