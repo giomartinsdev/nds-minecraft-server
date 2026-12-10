@@ -124,7 +124,7 @@ spec:
           # Placeholder de 64 zeros: `bump-digest.sh` reconhece a linha pela forma
           # `@sha256:` e o primeiro build do workflow o troca pelo digest real.
           # Tag móvel não entra, senão o ArgoCD não vê build novo.
-          image: registry.giomartins.dev:5000/ndshearts@sha256:499505bc9995b9f01a33c875d4b33852105a778a82f6be7ffbacb3f2fec7ed24
+          image: registry.giomartins.dev:5000/ndshearts@sha256:7cf68321f161e16fdd8d95ba1e7c663d4d70de89fdff3d7076d0219ee51d3bc1
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
