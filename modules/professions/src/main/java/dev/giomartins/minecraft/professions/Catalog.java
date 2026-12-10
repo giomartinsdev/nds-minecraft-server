@@ -162,7 +162,7 @@ public final class Catalog {
                                 "25% de chance de não consumir material ao fabricar armadura.",
                                 Material.LEATHER_CHESTPLATE, Ability.Effect.ARMOR_SAVE),
                         ability("armadura_reforcada", 15, "Armadura Reforçada",
-                                "Toda armadura craftada sai com +20% de durabilidade e defesa.",
+                                "Toda armadura craftada sai com +20% de durabilidade e +20% de defesa.",
                                 Material.DIAMOND_CHESTPLATE, Ability.Effect.ARMOR_BONUS)));
 
         main("ferramenteiro", "Ferramenteiro", "Fabricação de ferramentas de mineração, construção e coleta.",
@@ -172,7 +172,7 @@ public final class Catalog {
                                 "25% de chance de não consumir material ao fabricar ferramenta.",
                                 Material.IRON_PICKAXE, Ability.Effect.TOOL_SAVE),
                         ability("ferramenta_reforcada", 15, "Ferramenta Reforçada",
-                                "Toda ferramenta craftada sai com +20% de durabilidade e eficiência.",
+                                "Toda ferramenta craftada sai com +20% de durabilidade e Eficiência I.",
                                 Material.DIAMOND_PICKAXE, Ability.Effect.TOOL_BONUS)));
 
         main("ferreiro", "Ferreiro", "Fabricação de armas para combate.",
@@ -182,7 +182,7 @@ public final class Catalog {
                                 "25% de chance de não consumir material ao fabricar arma.",
                                 Material.DIAMOND_SWORD, Ability.Effect.WEAPON_SAVE),
                         ability("arma_reforcada", 15, "Arma Reforçada",
-                                "Toda arma craftada sai com +20% de durabilidade e dano.",
+                                "Toda arma craftada sai com +20% de durabilidade e +20% de dano corpo a corpo.",
                                 Material.DIAMOND_SWORD, Ability.Effect.WEAPON_BONUS)));
 
         main("cozinheiro", "Cozinheiro", "Preparação de alimentos e refeições.",
@@ -212,7 +212,7 @@ public final class Catalog {
                                 "25% de chance de gastar menos lápis-lazúli e XP ao encantar.",
                                 Material.LAPIS_LAZULI, Ability.Effect.ENCHANT_SAVE),
                         ability("encantamento_superior", 15, "Encantamento Superior",
-                                "25% de chance de obter encantamentos com +1 nível.",
+                                "25% de chance de +1 nível no encantamento, até o teto vanilla.",
                                 Material.ENCHANTED_BOOK, Ability.Effect.ENCHANT_PLUS)));
     }
 

@@ -66,15 +66,15 @@ public record Ability(
         RANGED_HOSTILE_LOOT,
         /** 25% chance not to consume the materials of an armor craft. */
         ARMOR_SAVE,
-        /** 30% chance of armor with +20% durability and defense. */
+        /** Guaranteed armor craft with +20% durability and defense. */
         ARMOR_BONUS,
         /** 25% chance not to consume the materials of a weapon craft. */
         WEAPON_SAVE,
-        /** 30% chance of a weapon with +20% durability and damage. */
+        /** Guaranteed weapon craft with +20% durability and damage. */
         WEAPON_BONUS,
         /** 25% chance not to consume the materials of a tool craft. */
         TOOL_SAVE,
-        /** 30% chance of a tool with +20% durability and efficiency. */
+        /** Guaranteed tool craft with +20% durability and Efficiency I. */
         TOOL_BONUS,
         /** 25% chance of one extra food unit from a craft or a furnace. */
         FOOD_EXTRA,

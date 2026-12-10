@@ -1,5 +1,7 @@
 package dev.giomartins.minecraft.professions;
 
+import com.google.common.collect.LinkedHashMultimap;
+import com.google.common.collect.Multimap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -121,7 +123,7 @@ final class AbilityEngine implements Listener {
     /**
      * The gear bonus is GUARANTEED, not a roll.
      *
-     * <p>The level-25 node promises "+20% de durabilidade e dano". At 30% it was
+     * <p>The level-15 node promises "+20% de durabilidade e dano". At 30% it was
      * invisible: four out of five swords came out plain, and a player who spent
      * twelve diamonds had no way to tell whether the ability was even active.
      * A card that names a bonus should deliver it on every craft — the material
@@ -1001,14 +1003,23 @@ final class AbilityEngine implements Listener {
         if (meta == null) {
             return;
         }
-        if (meta instanceof Damageable damageable && damageable.hasMaxDamage()) {
-            damageable.setMaxDamage((int) Math.round(
-                    damageable.getMaxDamage() * (1.0 + BONUS_DURABILITY)));
+        if (meta instanceof Damageable damageable) {
+            // A fresh craft has no max_damage component: the value lives in the
+            // item type's defaults. hasMaxDamage() is false there, so reading it
+            // unconditionally both skipped the bonus and threw when the item did
+            // not carry an explicit component. Prefer the explicit value when
+            // another plugin set one; otherwise ask the material.
+            int base = damageable.hasMaxDamage()
+                    ? damageable.getMaxDamage() : type.getMaxDurability();
+            if (base > 0) {
+                damageable.setMaxDamage((int) Math.round(
+                        base * (1.0 + BONUS_DURABILITY)));
+            }
         }
         if (bonus == Ability.Effect.ARMOR_BONUS) {
-            boostAttribute(meta, Attribute.ARMOR, EquipmentSlotGroup.ARMOR);
+            boostAttribute(meta, type, Attribute.ARMOR, EquipmentSlotGroup.ARMOR);
         } else if (bonus == Ability.Effect.WEAPON_BONUS) {
-            boostAttribute(meta, Attribute.ATTACK_DAMAGE, EquipmentSlotGroup.MAINHAND);
+            boostAttribute(meta, type, Attribute.ATTACK_DAMAGE, EquipmentSlotGroup.MAINHAND);
         } else if (bonus == Ability.Effect.TOOL_BONUS) {
             int level = Math.min(Enchantment.EFFICIENCY.getMaxLevel(),
                     meta.getEnchantLevel(Enchantment.EFFICIENCY) + 1);
@@ -1019,27 +1030,46 @@ final class AbilityEngine implements Listener {
     }
 
     /**
-     * Adds 20% of the item's own base value as a flat modifier. The base is the
-     * sum of the modifiers the item already carries, which is where modern
-     * Minecraft stores a chestplate's armour points.
+     * Adds 20% of the item's own base value as a flat modifier.
+     *
+     * <p>The base cannot be read from the item meta of a fresh craft: since
+     * 1.20.5 the armour and attack values live in the item type's default
+     * attribute component, and {@link ItemMeta#getAttributeModifiers(Attribute)}
+     * returns {@code null} until a plugin writes one. Iterating that null was
+     * the NPE that aborted every armour and weapon craft in production.
+     *
+     * <p>It also means adding a single modifier is not enough: writing any
+     * attribute modifier replaces the whole component, so the defaults have to
+     * be copied back first — otherwise a diamond chestplate would lose its 8
+     * armour points and keep only the +1.6 bonus.
      */
-    private void boostAttribute(ItemMeta meta, Attribute attribute,
+    private void boostAttribute(ItemMeta meta, Material type, Attribute attribute,
             EquipmentSlotGroup fallbackSlot) {
+        Multimap<Attribute, AttributeModifier> modifiers = LinkedHashMultimap.create();
+        if (meta.hasAttributeModifiers()) {
+            modifiers.putAll(meta.getAttributeModifiers());
+        } else {
+            modifiers.putAll(type.getDefaultAttributeModifiers());
+        }
+
         double base = 0;
         EquipmentSlotGroup slot = fallbackSlot;
-        for (AttributeModifier modifier : meta.getAttributeModifiers(attribute)) {
+        for (AttributeModifier modifier : modifiers.get(attribute)) {
             base += modifier.getAmount();
             if (modifier.getSlotGroup() != null) {
                 slot = modifier.getSlotGroup();
             }
         }
         if (base <= 0) {
+            // Bows, crossbows and shields have no attack-damage attribute; the
+            // durability half of the bonus still applies.
             return;
         }
         NamespacedKey key = new NamespacedKey(plugin, "prof_bonus_"
                 + attribute.getKey().getKey() + "_" + System.nanoTime());
-        meta.addAttributeModifier(attribute, new AttributeModifier(key,
+        modifiers.put(attribute, new AttributeModifier(key,
                 base * BONUS_STAT, AttributeModifier.Operation.ADD_NUMBER, slot));
+        meta.setAttributeModifiers(modifiers);
     }
 
     /** More hunger and saturation, without changing what the food is. */
