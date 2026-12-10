@@ -36,12 +36,18 @@
 #   tools/ndshot/nds-hotdeploy.sh --dev   ndshearts --loop 20
 #   tools/ndshot/nds-hotdeploy.sh --panel ndsprofessions --sim-eu-sei
 #   tools/ndshot/nds-hotdeploy.sh --panel nascerdosol --sim-eu-sei --upload-only
+#   tools/ndshot/nds-hotdeploy.sh --panel nascerdosol --sim-eu-sei --upload-only \
+#       --jar ~/Downloads/NascerDoSol.jar
 #   tools/ndshot/nds-hotdeploy.sh --list
 #
 #   `--upload-only` (só com `--panel`): faz backup, envia, confere `cmp` e para.
 #   É para o jar que precisa entrar ANTES de um restart — por exemplo o
 #   PlugManX, que não consegue recarregar a si mesmo. Não dispara reload
 #   nenhum; o jar é lido no próximo boot.
+#
+#   `--jar <arquivo>`: usa um jar já pronto (o asset do release do CI) em vez
+#   de rodar o Maven. Se existir `<arquivo>.sha256` ao lado, ele é conferido
+#   antes de qualquer escrita no painel.
 #
 #   Sem kubeconfig local, use o mesmo switch do minecraft-restore.sh:
 #   KUBECTL="ssh ubuntu@<host> sudo -n k3s kubectl" ... --dev <plugin>
@@ -89,13 +95,14 @@ usage() {
   sed -n '2,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
-TARGET="" PLUGIN="" LOOPS=0 CONFIRM=0 UPLOAD_ONLY=0
+TARGET="" PLUGIN="" LOOPS=0 CONFIRM=0 UPLOAD_ONLY=0 JAR_OVERRIDE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dev) TARGET=dev ;;
     --panel) TARGET=panel ;;
     --sim-eu-sei) CONFIRM=1 ;;
     --upload-only) UPLOAD_ONLY=1 ;;
+    --jar) shift; JAR_OVERRIDE="${1:-}" ;;
     --loop) shift; LOOPS="${1:-0}" ;;
     --list) TARGET=list ;;
     -h|--help) usage; exit 0 ;;
@@ -155,11 +162,23 @@ kube() {
 }
 
 # ------------------------------------------------------------------ build
-echo "== build $MODULE =="
-(cd "$ROOT/modules/$MODULE" && mvn -B -ntp -q package -DskipTests)
-LOCAL_JAR="$ROOT/modules/$MODULE/target/$JAR"
-[ -f "$LOCAL_JAR" ] || die "build não gerou $LOCAL_JAR"
+if [ -n "$JAR_OVERRIDE" ]; then
+  echo "== jar fornecido =="
+  [ -f "$JAR_OVERRIDE" ] || die "jar não encontrado: $JAR_OVERRIDE"
+  LOCAL_JAR="$(cd "$(dirname "$JAR_OVERRIDE")" && pwd)/$(basename "$JAR_OVERRIDE")"
+  [ "$(basename "$LOCAL_JAR")" = "$JAR" ] || die "o arquivo precisa se chamar $JAR"
+else
+  echo "== build $MODULE =="
+  (cd "$ROOT/modules/$MODULE" && mvn -B -ntp -q package -DskipTests)
+  LOCAL_JAR="$ROOT/modules/$MODULE/target/$JAR"
+  [ -f "$LOCAL_JAR" ] || die "build não gerou $LOCAL_JAR"
+fi
 SHA_LOCAL="$(shasum -a 256 "$LOCAL_JAR" | awk '{print $1}')"
+if [ -f "$LOCAL_JAR.sha256" ]; then
+  WANT="$(awk '{print $1}' "$LOCAL_JAR.sha256")"
+  [ "$SHA_LOCAL" = "$WANT" ] || die "sha256 do jar não confere com $LOCAL_JAR.sha256"
+  note "sha256 confere com o .sha256 publicado"
+fi
 note "$JAR  $SHA_LOCAL  ($(wc -c < "$LOCAL_JAR" | tr -d ' ') bytes)"
 
 if [ "$TARGET" = dev ]; then
