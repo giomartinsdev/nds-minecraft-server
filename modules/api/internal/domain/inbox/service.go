@@ -190,6 +190,28 @@ func (m *Module) Feed(ctx context.Context, playerUUID string) (Snapshot, error) 
 	return Snapshot{Count: count, Since: since, Events: events}, nil
 }
 
+// EventsSince returns the derived novidades after an ARBITRARY instant.
+//
+// The live feed does not share the inbox watermark: a player's badge is "what I
+// have not ACKNOWLEDGED", while the feed is "what happened since the last notice
+// I SHOWED". Both read the same derived rows; only the starting line differs.
+// A zero `since` falls back to the same DefaultWindow the inbox uses when the
+// player never marked anything as read.
+func (m *Module) EventsSince(ctx context.Context, playerUUID string, since time.Time) ([]Event, error) {
+	now := m.now()
+	if since.IsZero() {
+		since = now.Add(-DefaultWindow)
+	}
+	return m.repo.Events(ctx, playerUUID, since, now)
+}
+
+// Unread is the badge number, exported for the live feed: a notice never moves
+// the watermark, so the sidebar line and the chest agree on "unread" even while
+// the feed is draining.
+func (m *Module) Unread(ctx context.Context, playerUUID string) (int, error) {
+	return m.count(ctx, playerUUID)
+}
+
 // since is THE definition of "when the player's inbox starts".
 //
 // With a watermark it is the mark. Without one — a player who never clicked

@@ -61,6 +61,12 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
      */
     private WalletFeed wallets;
     /**
+     * The live notices pushed to the action bar. It runs independently of the
+     * sidebar: a player who hid the scoreboard still deserves the news, and the
+     * feed is the only thing that reads the per-player cursor.
+     */
+    private NotificationFeed notifications;
+    /**
      * Voice: {@link VoiceGroups} when Simple Voice Chat is present,
      * {@link VoiceSource#none()} otherwise. The field is the INTERFACE type on
      * purpose — a concrete field would resolve voice chat classes when this class
@@ -100,13 +106,38 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // somebody holding a menu open.
         new AnnouncementFeed(this, api).start();
 
+        // A tag do TAB: o único dado de guilda fora das telas do `/nds`. O
+        // cache busca o mapa inteiro a cada minuto; o placeholder responde da
+        // memória. Sem API configurada não há o que consultar e a expansão nem
+        // é registrada — o menu continua igual.
+        if (settings.hasApi()) {
+            GuildTagCache guildTags = new GuildTagCache(this, api);
+            guildTags.start();
+            if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
+                try {
+                    new GuildTagExpansion(guildTags, getPluginMeta().getVersion()).register();
+                } catch (RuntimeException e) {
+                    getLogger().warning("PlaceholderAPI presente mas a expansão de guildas "
+                            + "não carregou: " + e);
+                }
+            }
+        }
+
+        // As notificações ao vivo: o único caminho que leva uma novidade à tela
+        // de quem está jogando sem abrir o `/nds`. O feed roda SEMPRE (com API
+        // configurada), mesmo com a sidebar desligada: a barra de ação é a UI.
+        if (settings.hasApi()) {
+            this.notifications = new NotificationFeed(this, api);
+            notifications.start();
+        }
+
         // The sidebar's source: the wallet aggregate of everybody online, one
         // request a second, cached by the API. Disabled means NO request at all —
         // polling a feed nobody draws would be a request a second for nothing.
         if (settings.sidebarEnabled()) {
             this.wallets = new WalletFeed(this, api);
             wallets.start();
-            new Sidebar(this, wallets, settings.sidebarTitle()).start();
+            new Sidebar(this, wallets, notifications, settings.sidebarTitle()).start();
         }
 
         // The stats of EVERYBODY, read from the world files and sent in one

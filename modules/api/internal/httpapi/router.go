@@ -34,6 +34,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartstore"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/inbox"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/menu"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/notifications"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shelf"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shop"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/statistics"
@@ -109,6 +110,14 @@ type Handlers struct {
 	// Inbox serves the structured novidades (JSON). Nil disables the route; the
 	// chest keeps drawing the same data through the menu renderer.
 	Inbox InboxSource
+	// Guilds serves the tag map behind `%ndsguilds_tag%`. The rest of the
+	// guildas feature is a screen in `/nds`; only the TAB line needs a route.
+	// Nil disables the route.
+	Guilds GuildTagsSource
+	// Notifications serves the live feed the plugin drains every two seconds.
+	// Nil disables the route; the menus keep working, the player simply stops
+	// receiving on-screen notices.
+	Notifications NotificationsSource
 }
 
 // IconSource is what GET /v1/icons reads: icon id → what replaces the default.
@@ -128,6 +137,12 @@ type StatsSink interface {
 // a future SSE (or the web panel) can stream it without parsing menu slots.
 type InboxSource interface {
 	Feed(ctx context.Context, playerUUID string) (inbox.Snapshot, error)
+}
+
+// NotificationsSource is the live feed. It is a read of the same derived rows
+// the inbox draws, filtered per player, plus the notices and guild invites.
+type NotificationsSource interface {
+	Feed(ctx context.Context, requests []notifications.FeedRequest) (notifications.Answer, error)
 }
 
 // NewRouter mounts the routes. `/healthz` is public (the kubelet probe cannot send
@@ -166,6 +181,11 @@ func NewRouter(h *Handlers) http.Handler {
 		// the whole server, not the player holding the chest open.
 		router.Get("/v1/announcements", h.Announcements)
 		router.Post("/v1/announcements/{id}", h.MarkAnnounced)
+		// A tag que o TAB desenha: o único dado de guilda que não cabe numa
+		// tela do `/nds`. Guilda, cargo, membros e chat nunca passam por aqui.
+		if h.Guilds != nil {
+			router.Get("/v1/guilds/tags", h.GuildTags)
+		}
 		router.Get("/v1/storage", h.GetStorage)
 		router.Post("/v1/storage/sync", h.SyncStorage)
 		router.Get("/v1/shelf", h.GetShelf)
@@ -184,6 +204,12 @@ func NewRouter(h *Handlers) http.Handler {
 		// truth instead of re-deriving the query.
 		if h.Inbox != nil {
 			router.Get("/v1/inbox", h.InboxSnapshot)
+		}
+		// O feed ao vivo: o plugin manda o elenco ONLINE num lote e recebe o
+		// que aconteceu desde o último aviso de cada um. É leitura pura; o
+		// cursor mora na memória de quem avisa.
+		if h.Notifications != nil {
+			router.Post("/v1/notifications", h.NotificationsFeed)
 		}
 		router.Post("/v1/listings/{id}/restore", h.RestoreListing)
 		router.Post("/v1/listings/{id}/cancel", h.CancelListing)

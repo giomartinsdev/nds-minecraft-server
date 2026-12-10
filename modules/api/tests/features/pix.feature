@@ -42,7 +42,7 @@ Funcionalidade: Pix entre jogadores
     Quando o servidor sobe e aplica o seed de novo
     E o jogador "Alex" abre o menu "nds"
     Então o menu aberto não tem a chave "main.pix"
-    E o slot 22 está vazio
+    E o item do slot 22 é "Guildas"
     Quando o jogador "Alex" abre o menu "ndscoin"
     Então o item do slot 22 é "Enviar Pix"
     E o slot 20 está vazio

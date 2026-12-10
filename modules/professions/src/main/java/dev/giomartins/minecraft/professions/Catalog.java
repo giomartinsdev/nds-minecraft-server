@@ -102,7 +102,7 @@ public final class Catalog {
                                 "25% mais rápido para fisgar.",
                                 Material.FISHING_ROD, Ability.Effect.FISH_SPEED),
                         ability("aguas_raras", 15, "Águas Raras",
-                                "25% mais chance de itens raros na pesca.",
+                                "5% de chance de um tesouro extra na pesca.",
                                 Material.NAUTILUS_SHELL, Ability.Effect.FISH_RARE)));
 
         main("acougueiro", "Açougueiro", "Abate de animais e obtenção de carnes.",

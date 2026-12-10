@@ -16,6 +16,7 @@ import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
@@ -52,6 +53,7 @@ import org.bukkit.inventory.BrewerInventory;
 import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.inventory.meta.components.FoodComponent;
@@ -90,7 +92,23 @@ final class AbilityEngine implements Listener {
     private static final double VEIN_MINE_CHANCE = 0.50;
     private static final double CROP_EXTRA_CHANCE = 0.15;
     private static final double AUTO_REPLANT_CHANCE = 0.50;
-    private static final double FISH_RARE_CHANCE = 0.25;
+    /**
+     * The Pescador's treasure roll.
+     *
+     * <p>It used to be 25%: one extra prize on every fourth catch. With Lure III
+     * and Anzol Rápido a dedicated fisher lands a catch every six seconds, so
+     * that was roughly 150 extra prizes an hour — saddles, name tags, nautilus
+     * shells and (before the book table was fixed) enchanted books. That is not
+     * a rare drop, it is a factory.
+     *
+     * <p>5% is the base chance vanilla gives its own treasure category, and here
+     * it is a bonus ON TOP of the fish, so the fisherman still ends up ahead of
+     * vanilla. The roll stays a roll; the table is what makes it rare.
+     *
+     * <p>Package-private because the balance test pins it: the catalog card
+     * prints this number, and a silent edit would make the card lie.
+     */
+    static final double FISH_RARE_CHANCE = 0.05;
     private static final double ANIMAL_EXTRA_CHANCE = 0.15;
     private static final double ANIMAL_DOUBLE_CHANCE = 0.25;
     private static final double FLOWER_EXTRA_CHANCE = 0.15;
@@ -556,15 +574,216 @@ final class AbilityEngine implements Listener {
             return;
         }
         if (effects.contains(Ability.Effect.FISH_RARE) && chance(FISH_RARE_CHANCE)) {
-            drop(player, player.getLocation(), treasure(), 1);
+            int professionLevel = professions.mainLevel(player.getUniqueId());
+            drop(player, player.getLocation(), treasure(maxTreasureBookLevel(professionLevel)));
         }
     }
 
-    private static Material treasure() {
-        List<Material> pool = List.of(Material.HEART_OF_THE_SEA, Material.NAUTILUS_SHELL,
-                Material.NAME_TAG, Material.SADDLE, Material.DIAMOND,
-                Material.ENCHANTED_BOOK);
-        return pool.get(ThreadLocalRandom.current().nextInt(pool.size()));
+    /**
+     * One prize of the treasure, and the share of the table it occupies.
+     *
+     * <p>## Why weights, and why these items
+     *
+     * <p>The table used to be a uniform list that included DIAMOND and
+     * HEART_OF_THE_SEA at 25% per catch. A heart of the sea is the gate to a
+     * Conduit, and a diamond is the endgame currency of every villager trade:
+     * one afternoon of fishing paid for every conduit on the server and
+     * undercut every miner. Fishing pays FISHING loot; buried treasure and the
+     * mines keep the rest.
+     *
+     * <p>What is left is the vanilla treasure category's own prizes. The cheap
+     * ones (name tag, saddle, lily pad) carry the table because they are
+     * flavour; the nautilus shell is the tail, because eight of them are a
+     * Conduit and that must be a project, not an afternoon.
+     */
+    record TreasureLoot(Material material, int weight) {
+    }
+
+    /** The plain prizes, with weights; the book rolls separately. */
+    static final List<TreasureLoot> TREASURE_LOOT = List.of(
+            new TreasureLoot(Material.NAME_TAG, 45),
+            new TreasureLoot(Material.SADDLE, 30),
+            new TreasureLoot(Material.LILY_PAD, 15),
+            new TreasureLoot(Material.NAUTILUS_SHELL, 10));
+
+    /**
+     * The book's share of the same table.
+     *
+     * <p>At 5% treasure and 10/110 book, a book is ~0.45% of catches: one every
+     * ~220 fish. Before, it was 1 in 24 catches, on a table of Mending and
+     * Fortune III. The book is the rare prize of the table, not half of it.
+     */
+    static final int TREASURE_BOOK_WEIGHT = 10;
+
+    /**
+     * One treasure, on the floor.
+     *
+     * <p>The roll is weighted, not uniform: see {@link #TREASURE_LOOT}. The
+     * book is rolled first because it is the one prize built here and not
+     * handed out as a bare material; a bare {@code Material.ENCHANTED_BOOK} IS
+     * a blank book — no {@code stored_enchantments}, the client shows no
+     * enchantment line and the anvil refuses it. That was the bug R3zet hit.
+     */
+    private static ItemStack treasure(int maxBookLevel) {
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        int total = TREASURE_BOOK_WEIGHT;
+        for (TreasureLoot loot : TREASURE_LOOT) {
+            total += loot.weight();
+        }
+        int roll = random.nextInt(total);
+        if (roll < TREASURE_BOOK_WEIGHT) {
+            return treasureBook(random, maxBookLevel);
+        }
+        roll -= TREASURE_BOOK_WEIGHT;
+        for (TreasureLoot loot : TREASURE_LOOT) {
+            if (roll < loot.weight()) {
+                return new ItemStack(loot.material(), 1);
+            }
+            roll -= loot.weight();
+        }
+        // Unreachable: the weights add up to `total`. Keeping a real item here
+        // means a future table edit can never print "nothing" from a treasure.
+        return new ItemStack(Material.NAME_TAG, 1);
+    }
+
+    /**
+     * One book the treasure may carry: the enchantment key and the vanilla
+     * ceiling of that key.
+     *
+     * <p>The id is resolved against the registry when the book is BUILT, not at
+     * class load, because the registry only exists on a running server. Keeping
+     * it a string also makes the table testable without a server.
+     */
+    record TreasureBook(String id, int maxLevel) {
+    }
+
+    /**
+     * Every enchantment a treasure book may roll, and its vanilla ceiling.
+     *
+     * <p>Deliberately vanilla keys that the anvil can actually apply. No curses:
+     * a treasure is a gift, and Binding/Vanishing on a random drop is a prank.
+     *
+     * <p>## Why the best enchants are absent
+     *
+     * <p>A book is worth exactly the anvil copy stack it replaces. The first
+     * table handed out Mending, Silk Touch, Fortune III and sharpness IV — a
+     * level of power that normally costs a villager farm plus levels, printed
+     * for free by a fishing rod. That is not a treasure; it is an economy leak:
+     * the market price of every book collapses and the enchanters stop buying
+     * anything.
+     *
+     * <p>So no endgame key is here at all — Fortune, Silk Touch, Mending,
+     * Infinity and the mace enchants stay endgame, earned by villagers, trading,
+     * loot structures or the professions' own progression.
+     *
+     * <p>## Why the level is rolled
+     *
+     * <p>Level I on every row made the rarest prize of the trade feel like a
+     * joke next to the first villager trade. The book now rolls between I and a
+     * ceiling that follows the profession level above the node (see
+     * {@link #maxTreasureBookLevel(int)}), and every row also honours its own
+     * vanilla ceiling: aqua_affinity is I forever, Knockback stops at II.
+     */
+    static final List<TreasureBook> TREASURE_BOOKS = List.of(
+            new TreasureBook("unbreaking", 3),
+            new TreasureBook("efficiency", 5),
+            new TreasureBook("protection", 4),
+            new TreasureBook("sharpness", 5),
+            new TreasureBook("power", 5),
+            new TreasureBook("respiration", 3),
+            new TreasureBook("depth_strider", 3),
+            new TreasureBook("aqua_affinity", 1),
+            new TreasureBook("feather_falling", 4),
+            new TreasureBook("projectile_protection", 4),
+            new TreasureBook("fire_protection", 4),
+            new TreasureBook("blast_protection", 4),
+            new TreasureBook("smite", 5),
+            new TreasureBook("bane_of_arthropods", 5),
+            new TreasureBook("looting", 3),
+            new TreasureBook("knockback", 2),
+            new TreasureBook("lure", 3),
+            new TreasureBook("luck_of_the_sea", 3),
+            new TreasureBook("loyalty", 3),
+            new TreasureBook("impaling", 5));
+
+    /**
+     * The level of the Pescador node that unlocks the treasure; the book
+     * ceiling is anchored on it so a trail edit moves both together.
+     */
+    private static final int TREASURE_BOOK_NODE_LEVEL = treasureNodeLevel();
+
+    private static int treasureNodeLevel() {
+        Catalog.Profession pescador = Catalog.mainProfession("pescador");
+        if (pescador != null) {
+            for (Ability ability : pescador.trail()) {
+                if (ability.effect() == Ability.Effect.FISH_RARE) {
+                    return ability.level();
+                }
+            }
+        }
+        return 15;
+    }
+
+    /**
+     * The highest book level a fisherman at {@code professionLevel} may roll.
+     *
+     * <p>Anchored on the node: +1 every two levels above it, ceiling three.
+     * Level 15–16 rolls I only, 17–18 reaches II, 19 and above reaches III —
+     * never a free Fortune V. A missing store level (0/1) still returns I
+     * instead of an out-of-range roll.
+     */
+    static int maxTreasureBookLevel(int professionLevel) {
+        int offset = (professionLevel - TREASURE_BOOK_NODE_LEVEL) / 2;
+        return Math.max(1, Math.min(3, 1 + offset));
+    }
+
+    /**
+     * A level between I and {@code ceiling}, inclusive.
+     *
+     * <p>Uniform on purpose: the ceiling is already the reward for the
+     * profession level, and a fisherman a few levels into the node should still
+     * see the occasional higher book, not only the top one.
+     */
+    static int rollTreasureBookLevel(ThreadLocalRandom random, int ceiling) {
+        return 1 + random.nextInt(Math.max(1, ceiling));
+    }
+
+    static TreasureBook rollTreasureBook(ThreadLocalRandom random) {
+        return TREASURE_BOOKS.get(random.nextInt(TREASURE_BOOKS.size()));
+    }
+
+    /**
+     * The book itself, with the enchantment STORED.
+     *
+     * <p>{@code addStoredEnchant} is the point: {@code addEnchant} on a book
+     * only paints the glint and leaves the anvil with nothing to apply. The
+     * roll is bounded before it reaches the book — the profession ceiling AND
+     * the enchantment's own vanilla ceiling — so a silent reject can never turn
+     * this back into a blank book.
+     */
+    private static ItemStack treasureBook(ThreadLocalRandom random, int maxBookLevel) {
+        ItemStack book = new ItemStack(Material.ENCHANTED_BOOK);
+        ItemMeta meta = book.getItemMeta();
+        if (!(meta instanceof EnchantmentStorageMeta storage)) {
+            return new ItemStack(Material.NAME_TAG, 1);
+        }
+        TreasureBook spec = null;
+        Enchantment enchantment = null;
+        // The roll can name a key this server version does not have (an update
+        // removed it). Try the next one instead of shipping a blank book.
+        for (int tries = 0; tries < TREASURE_BOOKS.size() && enchantment == null; tries++) {
+            spec = rollTreasureBook(random);
+            enchantment = Registry.ENCHANTMENT.get(NamespacedKey.minecraft(spec.id()));
+        }
+        if (enchantment == null || spec == null) {
+            // Fishing pays fishing loot even when the registry is broken.
+            return new ItemStack(Material.NAME_TAG, 1);
+        }
+        int ceiling = Math.min(maxBookLevel,
+                Math.min(spec.maxLevel(), enchantment.getMaxLevel()));
+        storage.addStoredEnchant(enchantment, rollTreasureBookLevel(random, ceiling), true);
+        book.setItemMeta(storage);
+        return book;
     }
 
     /* ------------------------------------------------------------ shearing */
@@ -931,7 +1150,15 @@ final class AbilityEngine implements Listener {
         if (material == null || material.isAir()) {
             return;
         }
-        player.getWorld().dropItemNaturally(at, new ItemStack(material, amount));
+        drop(player, at, new ItemStack(material, amount));
+    }
+
+    /** Drops a finished stack exactly as built (a real enchanted book, not a material). */
+    private static void drop(Player player, Location at, ItemStack stack) {
+        if (stack == null || stack.getType().isAir()) {
+            return;
+        }
+        player.getWorld().dropItemNaturally(at, stack);
     }
 
     /** Puts an item in the player's inventory, or on the floor when it is full. */

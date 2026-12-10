@@ -168,7 +168,35 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
     -- Two cards side by side. The slug is `<name a>:<name b>`, and the ranking
     -- the plugin already sent is the whole source.
     ('professions_compare', '&b&lComparar &8› &b&lProfissões', 54, 'professions_compare',
-     '{}'::jsonb)
+     '{}'::jsonb),
+    -- As guildas. Cada tela tem um renderer próprio porque a lista é derivada
+    -- por espectador; a moldura (Voltar/Fechar) e os botões fixos vivem no seed.
+    -- A mesma tela `guild` desenha qualquer guilda: o id viaja no slug.
+    ('guilds', '&e&lGuildas &8› &fMenu', 54, 'guilds', '{}'::jsonb),
+    ('guild', '&e&lGuilda &8› &e&lGuildas', 54, 'guild', '{}'::jsonb),
+    ('guild_members', '&f&lMembros &8› &e&lGuilda', 54, 'guild_members', '{}'::jsonb),
+    ('guild_invites', '&e&lConvites &8› &e&lGuildas', 54, 'guild_invites', '{}'::jsonb),
+    ('tags', '&b&lTags &8› &f&lMeu perfil', 54, 'tags', '{}'::jsonb),
+    ('admin_guilds', '&c&lGuildas &8› &c&lCentral', 54, 'admin_guilds', '{}'::jsonb),
+    ('admin_guild', '&c&lGuilda &8› &c&lGuildas', 54, 'admin_guild', '{}'::jsonb),
+    -- O placar por guilda. O hub é estático; cada eixo é uma tela dinâmica que
+    -- soma os membros. `list_slots` começa em 10 para a primeira fileira nascer
+    -- alinhada à esquerda, como uma tabela.
+    ('rank_guilds', '&6&lPlacar de guildas &8› &6&lPlacar', 54, 'static', '{}'::jsonb),
+    ('rank_guild_playtime', '&e&lTempo por guilda &8› &6&lPlacar', 54, 'rank_guild_playtime',
+     '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb),
+    ('rank_guild_mobs', '&c&lMobs por guilda &8› &6&lPlacar', 54, 'rank_guild_mobs',
+     '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb),
+    ('rank_guild_blocks', '&b&lBlocos por guilda &8› &6&lPlacar', 54, 'rank_guild_blocks',
+     '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb),
+    ('rank_guild_items', '&6&lItens por guilda &8› &6&lPlacar', 54, 'rank_guild_items',
+     '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb),
+    ('rank_guild_deaths', '&7&lMortes por guilda &8› &6&lPlacar', 54, 'rank_guild_deaths',
+     '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb),
+    ('rank_guild_distance', '&a&lDistância por guilda &8› &6&lPlacar', 54, 'rank_guild_distance',
+     '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb),
+    ('rank_guild_pvp', '&d&lPVP por guilda &8› &6&lPlacar', 54, 'rank_guild_pvp',
+     '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb)
 -- DO UPDATE, not DO NOTHING: the size and the list slots of a screen are part of
 -- the layout contract, and a database created before the 54-slot migration still
 -- says 27. `DO NOTHING` would make the seed "apply" while every boot keeps the
@@ -929,6 +957,171 @@ WHERE s.size = 54
                    'ndscoin')
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
+/* ---------------------------------------------------------------- guildas */
+
+-- As guildas são um módulo de primeiro nível: a moldura e os botões fixos
+-- vivem aqui; a lista, os membros, o chat e o placar são desenhados pelo
+-- renderer (um por espectador). O DELETE por tela garante que uma mudança de
+-- layout chegue a um banco já semeado — o INSERT sozinho não move linha.
+DELETE FROM screen_items
+WHERE screen_id IN ('guilds', 'guild', 'guild_members', 'guild_invites', 'tags',
+                    'admin_guilds', 'admin_guild', 'rank_guilds',
+                    'rank_guild_playtime', 'rank_guild_mobs', 'rank_guild_blocks',
+                    'rank_guild_items', 'rank_guild_deaths', 'rank_guild_distance',
+                    'rank_guild_pvp');
+
+-- As portas de guildas em telas que já existem viajam por chave + slot errado:
+-- um banco semeado antes deste módulo não tem a linha, e um banco semeado numa
+-- versão anterior a mantém no slot antigo.
+DELETE FROM screen_items
+WHERE screen_id = 'ranks' AND key = 'ranks.guilds' AND slot <> 31;
+DELETE FROM screen_items
+WHERE screen_id = 'profile' AND key = 'profile.tags' AND slot <> 31;
+
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    -- O hub do jogador: as guildas DELE. Os botões Criar/Convites/Tags são
+    -- derivados pelo renderer; aqui só a saída.
+    ('guilds', 45, 'guilds.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao menu do servidor."]'::jsonb, 1,
+     '{"type":"open","screen":"nds"}'::jsonb),
+    ('guilds', 53, 'guilds.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('guild', 45, 'guild.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta às suas guildas."]'::jsonb, 1,
+     '{"type":"open","screen":"guilds"}'::jsonb),
+    ('guild', 53, 'guild.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('guild_members', 45, 'guild_members.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta para a guilda."]'::jsonb, 1,
+     '{"type":"open","screen":"guild"}'::jsonb),
+    ('guild_members', 53, 'guild_members.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('guild_invites', 45, 'guild_invites.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta às suas guildas."]'::jsonb, 1,
+     '{"type":"open","screen":"guilds"}'::jsonb),
+    ('guild_invites', 53, 'guild_invites.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('tags', 45, 'tags.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao seu perfil."]'::jsonb, 1,
+     '{"type":"open","screen":"profile"}'::jsonb),
+    ('tags', 53, 'tags.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('admin_guilds', 45, 'admin_guilds.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta à central do admin."]'::jsonb, 1,
+     '{"type":"open","screen":"ndsa"}'::jsonb),
+    ('admin_guilds', 53, 'admin_guilds.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('admin_guild', 45, 'admin_guild.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta à lista de guildas."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_guilds"}'::jsonb),
+    ('admin_guild', 53, 'admin_guild.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    -- O hub do placar por guilda: um botão por eixo, no mesmo tom do placar
+    -- individual.
+    ('rank_guilds', 4, 'rank_guilds.info', 'SHIELD', '&6&lPlacar de guildas',
+     '["&7A soma dos membros de cada","&7guilda, por eixo.","","&8Os números são do último","&8retrato de cada membro."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('rank_guilds', 10, 'rank_guilds.playtime', 'CLOCK', '&e&lTempo jogado',
+     '["&7Quem somou mais tempo.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_guild_playtime"}'::jsonb),
+    ('rank_guilds', 11, 'rank_guilds.mobs', 'IRON_SWORD', '&c&lMobs mortos',
+     '["&7Quem somou mais mobs.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_guild_mobs"}'::jsonb),
+    ('rank_guilds', 12, 'rank_guilds.blocks', 'DIAMOND_PICKAXE', '&b&lBlocos minerados',
+     '["&7Quem somou mais blocos.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_guild_blocks"}'::jsonb),
+    ('rank_guilds', 13, 'rank_guilds.items', 'BREAD', '&6&lItens usados',
+     '["&7Quem somou mais itens.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_guild_items"}'::jsonb),
+    ('rank_guilds', 14, 'rank_guilds.deaths', 'SKELETON_SKULL', '&7&lMortes',
+     '["&7Quem somou mais mortes.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_guild_deaths"}'::jsonb),
+    ('rank_guilds', 15, 'rank_guilds.distance', 'LEATHER_BOOTS', '&a&lDistância andada',
+     '["&7Quem somou mais distância.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_guild_distance"}'::jsonb),
+    ('rank_guilds', 16, 'rank_guilds.pvp', 'NETHERITE_SWORD', '&d&lJogadores mortos',
+     '["&7Quem somou mais PVP.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_guild_pvp"}'::jsonb),
+    ('rank_guilds', 45, 'rank_guilds.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar."]'::jsonb, 1,
+     '{"type":"open","screen":"ranks"}'::jsonb),
+    ('rank_guilds', 53, 'rank_guilds.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    -- Cada eixo: o cabeçalho (slot 4), a saída para o hub e o fechar. As linhas
+    -- e o botão "Ver por pessoa" são desenhados pelo renderer.
+    ('rank_guild_playtime', 4, 'rank_guild_playtime.info', 'CLOCK', '&e&lTempo por guilda',
+     '["&7A soma do tempo jogado de","&7cada guilda.","","&8A linha de cada membro é","&8a do último perfil aberto."]'::jsonb, 1, '{"type":"noop"}'::jsonb),
+    ('rank_guild_playtime', 45, 'rank_guild_playtime.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar de guildas."]'::jsonb, 1, '{"type":"open","screen":"rank_guilds"}'::jsonb),
+    ('rank_guild_playtime', 53, 'rank_guild_playtime.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('rank_guild_mobs', 4, 'rank_guild_mobs.info', 'IRON_SWORD', '&c&lMobs por guilda',
+     '["&7A soma de mobs de cada","&7guilda.","","&8A linha de cada membro é","&8a do último perfil aberto."]'::jsonb, 1, '{"type":"noop"}'::jsonb),
+    ('rank_guild_mobs', 45, 'rank_guild_mobs.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar de guildas."]'::jsonb, 1, '{"type":"open","screen":"rank_guilds"}'::jsonb),
+    ('rank_guild_mobs', 53, 'rank_guild_mobs.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('rank_guild_blocks', 4, 'rank_guild_blocks.info', 'DIAMOND_PICKAXE', '&b&lBlocos por guilda',
+     '["&7A soma de blocos de cada","&7guilda.","","&8A linha de cada membro é","&8a do último perfil aberto."]'::jsonb, 1, '{"type":"noop"}'::jsonb),
+    ('rank_guild_blocks', 45, 'rank_guild_blocks.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar de guildas."]'::jsonb, 1, '{"type":"open","screen":"rank_guilds"}'::jsonb),
+    ('rank_guild_blocks', 53, 'rank_guild_blocks.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('rank_guild_items', 4, 'rank_guild_items.info', 'BREAD', '&6&lItens por guilda',
+     '["&7A soma de itens usados de","&7cada guilda.","","&8A linha de cada membro é","&8a do último perfil aberto."]'::jsonb, 1, '{"type":"noop"}'::jsonb),
+    ('rank_guild_items', 45, 'rank_guild_items.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar de guildas."]'::jsonb, 1, '{"type":"open","screen":"rank_guilds"}'::jsonb),
+    ('rank_guild_items', 53, 'rank_guild_items.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('rank_guild_deaths', 4, 'rank_guild_deaths.info', 'SKELETON_SKULL', '&7&lMortes por guilda',
+     '["&7A soma de mortes de cada","&7guilda.","","&8A linha de cada membro é","&8a do último perfil aberto."]'::jsonb, 1, '{"type":"noop"}'::jsonb),
+    ('rank_guild_deaths', 45, 'rank_guild_deaths.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar de guildas."]'::jsonb, 1, '{"type":"open","screen":"rank_guilds"}'::jsonb),
+    ('rank_guild_deaths', 53, 'rank_guild_deaths.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('rank_guild_distance', 4, 'rank_guild_distance.info', 'LEATHER_BOOTS', '&a&lDistância por guilda',
+     '["&7A soma da distância de cada","&7guilda.","","&8A linha de cada membro é","&8a do último perfil aberto."]'::jsonb, 1, '{"type":"noop"}'::jsonb),
+    ('rank_guild_distance', 45, 'rank_guild_distance.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar de guildas."]'::jsonb, 1, '{"type":"open","screen":"rank_guilds"}'::jsonb),
+    ('rank_guild_distance', 53, 'rank_guild_distance.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('rank_guild_pvp', 4, 'rank_guild_pvp.info', 'NETHERITE_SWORD', '&d&lPVP por guilda',
+     '["&7A soma de jogadores mortos","&7de cada guilda.","","&8A linha de cada membro é","&8a do último perfil aberto."]'::jsonb, 1, '{"type":"noop"}'::jsonb),
+    ('rank_guild_pvp', 45, 'rank_guild_pvp.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar de guildas."]'::jsonb, 1, '{"type":"open","screen":"rank_guilds"}'::jsonb),
+    ('rank_guild_pvp', 53, 'rank_guild_pvp.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    -- A porta do placar individual para o de guildas, sozinha na fileira de
+    -- baixo e centralizada: é uma TROCA de visão (guilda/pessoa), não mais um
+    -- eixo da mesma grade.
+    ('ranks', 31, 'ranks.guilds', 'SHIELD', '&e&lPor guilda',
+     '["&7O placar somado por guilda:","&7mortes, tempo, blocos e mais.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_guilds"}'::jsonb),
+
+    -- A escolha da tag no perfil, também centralizada na fileira de baixo: as
+    -- oito categorias ocupam as duas fileiras de cima.
+    ('profile', 31, 'profile.tags', 'NAME_TAG', '&b&lTags',
+     '["&7Escolha a tag que aparece","&7no seu perfil, entre as das","&7suas guildas e as do admin.","","&eClique para escolher."]'::jsonb, 1,
+     '{"type":"open","screen":"tags"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO UPDATE
+SET key = EXCLUDED.key, material = EXCLUDED.material, name = EXCLUDED.name,
+    lore = EXCLUDED.lore, amount = EXCLUDED.amount, action = EXCLUDED.action;
+
 /* ------------------------------------------------------------------ v2 --- */
 
 -- A casa é a v2. Todo "Voltar"/"Menu principal" que ainda apontava para `main`
@@ -1005,6 +1198,12 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
     ('nds', '&6☀ &e&lNascer do Sol &8› &fMenu', 54, 'static', '{}'::jsonb),
     ('nds_shop', '&6&lLoja &8› &fMenu', 54, 'static', '{}'::jsonb),
     ('ndsa', '&c&lCentral do admin &8› &fMenu', 54, 'static', '{}'::jsonb),
+    -- As preferências de notificação: uma linha por tipo, desenhada pelo
+    -- renderer. A banda é a mesma das outras listas de quatro fileiras.
+    ('notifications', '&e&lNotificações', 54, 'notifications',
+     '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb),
+    -- Os avisos do admin: uma tela estática, porque os dois botões não mudam.
+    ('admin_notices', '&c&lAvisos &8› &c&lCentral', 54, 'static', '{}'::jsonb),
     ('admin_professions', '&c&lProfissões &8› &c&lAdmin', 54, 'admin_professions',
      '{}'::jsonb),
     -- A coleção v2: o catálogo vem do NDSHearts no payload; o seed garante a
@@ -1067,7 +1266,13 @@ WHERE screen_id = 'nds'
     OR (key = 'main.storage'     AND slot <> 32)
     OR (key = 'main.inbox'       AND slot <> 33)
     OR (key = 'main.ndscoin'     AND slot <> 31)
+    OR (key = 'main.guilds'      AND slot <> 22)
+    OR (key = 'main.notifications' AND slot <> 25)
   );
+-- A porta das guildas na central do admin, pelo mesmo motivo: é uma linha v2,
+-- então o seed move a existente e nunca sobrescreve o que o admin editou.
+DELETE FROM screen_items
+WHERE screen_id = 'ndsa' AND key = 'ndsa.guilds' AND slot <> 32;
 
 -- A chave do botão "Minha Loja" da loja é `shop.mine`, a MESMA do catálogo de
 -- ícones (ela nasceu como atalho da home e agora tema este botão). O DELETE
@@ -1084,7 +1289,11 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('nds', 21, 'main.ranks', 'GOLD_BLOCK', '&6&lPlacar',
      '["&7Os recordes do servidor: tempo,","&7mobs, blocos, NDSCoins e profissão.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"ranks"}'::jsonb),
-    ('nds', 20, 'main.profile', 'PLAYER_HEAD', '&f&lMeu Perfil',
+    -- As guildas, no centro da fileira de cima: o slot ficou vago quando o Pix
+    -- saiu da home. O módulo esconde esta linha enquanto estiver desligado.
+    ('nds', 22, 'main.guilds', 'SHIELD', '&e&lGuildas',
+     '["&7Seus clãs: membros, chat,","&7convites e o placar por guilda.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"guilds"}'::jsonb),    ('nds', 20, 'main.profile', 'PLAYER_HEAD', '&f&lMeu Perfil',
      '["&7Jogador: &f{player}","","&7Seus números, sua profissão","&7e sua evolução.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"profile"}'::jsonb),
     -- O Pix: uma transferência de NDSCoins entre jogadores. A porta mora na
@@ -1119,6 +1328,11 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('nds', 31, 'main.ndscoin', 'GOLD_INGOT', '&6&lNDSCoin',
      '["&7Seu saldo e as missões","&7do dia em um lugar só.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"ndscoin"}'::jsonb),
+    -- A porta das notificações, no fim da fileira de cima: o jogador escolhe
+    -- ali o que quer ver na tela. O módulo esconde esta linha desligado.
+    ('nds', 25, 'main.notifications', 'BELL', '&e&lNotificações',
+     '["&7Escolha o que você quer","&7receber na tela enquanto joga.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"notifications"}'::jsonb),
 
     -- A moldura da raiz da NDSCoin. O cabeçalho e as missões são desenhados
     -- pelo renderer; aqui vivem o Pix e as saídas. O Pix fica no slot 22, a
@@ -1172,6 +1386,16 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('ndsa', 30, 'ndsa.professions', 'IRON_PICKAXE', '&b&lProfissões',
      '["&7Dê ou tire XP de qualquer","&7jogador e trave o rush","&7com um limite de nível.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_professions"}'::jsonb),
+    -- A auditoria das guildas: todas, inclusive as inativas, com membros e chat.
+    ('ndsa', 32, 'ndsa.guilds', 'SHIELD', '&c&lGuildas',
+     '["&7Todas as guildas, membros e","&7o histórico do chat para","&7auditar e moderar.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_guilds"}'::jsonb),
+    -- Os avisos: uma linha de chat que vira uma notificação na tela de todo
+    -- mundo (ou de um jogador só). Não passa pelo broadcast do servidor: quem
+    -- está offline vê depois, na caixa de entrada.
+    ('ndsa', 34, 'ndsa.notices', 'BELL', '&e&lAvisos',
+     '["&7Mande um recado para todos","&7ou para um jogador só.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_notices"}'::jsonb),
     ('ndsa', 45, 'ndsa.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta ao menu do jogador."]'::jsonb, 1,
      '{"type":"open","screen":"nds"}'::jsonb),
@@ -1218,6 +1442,40 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '["&7Volta à central do admin."]'::jsonb, 1,
      '{"type":"open","screen":"ndsa"}'::jsonb),
     ('admin_professions', 53, 'admin_professions.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+/* ------------------------------------------------------------ notificações */
+
+-- A moldura das preferências. Os dez interruptores e o "Ligar tudo" são
+-- desenhados pelo renderer (o estado é por jogador); aqui só as saídas.
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('notifications', 4, 'notifications.info', 'BELL', '&e&lNotificações',
+     '["&7Escolha o que aparece na sua","&7tela enquanto você joga.","","&8Tudo começa ligado.","&8Desligar não apaga a caixa."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('notifications', 45, 'notifications.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao menu do servidor."]'::jsonb, 1,
+     '{"type":"open","screen":"nds"}'::jsonb),
+    ('notifications', 53, 'notifications.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    -- Os dois botões do admin. O texto é pedido no chat; o handler do módulo
+    -- guarda o aviso na tabela `notices`.
+    ('admin_notices', 4, 'admin_notices.info', 'BELL', '&e&lAvisos',
+     '["&7Um aviso vira uma notificação","&7na tela de quem está jogando","&7e espera na caixa de entrada","&7de quem está offline."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('admin_notices', 20, 'notice.all', 'BELL', '&a&lAvisar todos',
+     '["&7Manda o mesmo recado para","&7todos os jogadores.","","&eClique para escrever."]'::jsonb, 1,
+     '{"type":"notice_all"}'::jsonb),
+    ('admin_notices', 22, 'notice.player', 'PLAYER_HEAD', '&a&lAvisar jogador',
+     '["&7Manda um recado para uma","&7pessoa só.","","&eClique para escrever."]'::jsonb, 1,
+     '{"type":"notice_player"}'::jsonb),
+    ('admin_notices', 45, 'admin_notices.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta à central do admin."]'::jsonb, 1,
+     '{"type":"open","screen":"ndsa"}'::jsonb),
+    ('admin_notices', 53, 'admin_notices.close', 'BLACK_BANNER', '&cFechar',
      '["&7Fecha o menu."]'::jsonb, 1,
      '{"type":"close"}'::jsonb)
 ON CONFLICT (screen_id, slot) DO NOTHING;

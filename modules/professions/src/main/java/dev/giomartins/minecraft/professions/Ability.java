@@ -42,7 +42,7 @@ public record Ability(
         AUTO_REPLANT,
         /** 25% shorter fishing wait. */
         FISH_SPEED,
-        /** 25% chance of a rare item on a catch. */
+        /** 5% chance of a treasure on a catch. */
         FISH_RARE,
         /** 15% extra meat from an animal kill. */
         ANIMAL_EXTRA,

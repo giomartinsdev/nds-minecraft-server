@@ -1,0 +1,54 @@
+package dev.giomartins.minecraft.nascerdosol;
+
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Self-check for {@code %ndsguilds_tag%}. No framework, no server.
+ *
+ * <pre>
+ *   mvn -q -o test-compile
+ *   mvn -q -o dependency:build-classpath -Dmdep.outputFile=/tmp/cp.txt
+ *   java -cp "target/test-classes:target/classes:$(cat /tmp/cp.txt)" \
+ *       dev.giomartins.minecraft.nascerdosol.GuildTagCheck
+ * </pre>
+ *
+ * <p>What is at risk: the placeholder returns {@code null} for a player who did
+ * not choose a tag, and a null placeholder is drawn RAW in the TAB ({@code
+ * %ndsguilds_tag%} literal). The cache therefore answers with an empty string —
+ * never null — and only for a UUID present in the chosen-tags map. Guild and
+ * membership are not part of this map at all: being in a guild is not the same
+ * as choosing to show its tag.
+ */
+public final class GuildTagCheck {
+
+    public static void main(String[] args) {
+        UUID bia = UUID.fromString("00000000-0000-0000-0009-01f290d81a27");
+        UUID alex = UUID.fromString("00000000-0000-0000-0009-01f290d81b28");
+        Map<String, String> tags = Map.of(bia.toString(), "VIP");
+
+        // 1. Quem escolheu recebe a tag.
+        eq("VIP", GuildTagCache.tagFor(tags, bia), "chosen tag");
+
+        // 2. Quem não escolheu (mesmo sendo membro) devolve vazio, não a tag
+        //    da guilda e não null.
+        eq("", GuildTagCache.tagFor(tags, alex), "no choice -> empty");
+
+        // 3. Entradas ausentes não explodem nem imprimem "null".
+        eq("", GuildTagCache.tagFor(tags, null), "null player -> empty");
+        eq("", GuildTagCache.tagFor(null, bia), "null map -> empty");
+        eq("", GuildTagCache.tagFor(Map.of(), bia), "empty map -> empty");
+
+        System.out.println("GuildTagCheck: OK");
+    }
+
+    private static void eq(String want, String got, String what) {
+        if (!want.equals(got)) {
+            fail(what + ": expected \"" + want + "\", got \"" + got + "\"");
+        }
+    }
+
+    private static void fail(String message) {
+        throw new AssertionError(message);
+    }
+}

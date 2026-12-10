@@ -1,0 +1,237 @@
+package tests
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/cucumber/godog"
+)
+
+// notification_steps covers the live feed the plugin drains every couple of
+// seconds: the same derived events the inbox already knows, filtered by the
+// player's per-kind switches, plus the admin notices and guild invites.
+//
+// The feed is a READ. Its "since" travels in the request (the plugin owns the
+// cursor), so no scenario has to create a cursor row or advance a watermark —
+// and rendering the inbox is still the only thing that marks news as read.
+func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
+	/* -------------------------------------------------------------- givens */
+
+	sc.Step(`^o último aviso de "([^"]*)" foi há "(\d+)" minutos?$`,
+		func(player string, minutes int) error {
+			w.notifSince[player] = time.Now().Add(-time.Duration(minutes) * time.Minute)
+			return nil
+		})
+
+	sc.Step(`^um convite da guilda "([^"]*)" para "([^"]*)"$`,
+		func(guildName, player string) error {
+			g, err := w.guildNamed(guildName)
+			if err != nil {
+				return err
+			}
+			return w.guilds.Invite(context.Background(), g.ID, player, "Caio")
+		})
+
+	/* ------------------------------------------------------------- actions */
+
+	// The admin flow a real admin performs: the door on `ndsa`, the screen, the
+	// prompt in the anvil/chat, the typed line. The assertion then reads the
+	// RESULT the plugin would draw, never the database.
+	sc.Step(`^o admin "([^"]*)" manda o aviso "([^"]*)" para todos$`,
+		func(admin, text string) error {
+			return w.sendNotice(admin, "Avisar todos", text)
+		})
+
+	// The single-player notice carries the target in the prompt line: the anvil
+	// has no second field, so "Bia: prêmio" is the wire the plugin would send.
+	sc.Step(`^o admin "([^"]*)" manda o aviso "([^"]*)" para "([^"]*)"$`,
+		func(admin, text, target string) error {
+			return w.sendNotice(admin, "Avisar jogador", target+": "+text)
+		})
+
+	/* ---------------------------------------------------------- assertions */
+
+	sc.Step(`^o feed de notificações de "([^"]*)" tem "(\d+)" eventos?$`,
+		func(player string, want int) error {
+			events, err := w.notificationEvents(player)
+			if err != nil {
+				return err
+			}
+			if len(events) != want {
+				return fmt.Errorf("feed de %q tem %d eventos, esperado %d: %+v",
+					player, len(events), want, events)
+			}
+			return nil
+		})
+
+	sc.Step(`^o feed de notificações de "([^"]*)" tem um evento do tipo "([^"]*)"$`,
+		func(player, kind string) error {
+			events, err := w.notificationEvents(player)
+			if err != nil {
+				return err
+			}
+			for _, event := range events {
+				if event.Kind == kind {
+					return nil
+				}
+			}
+			return fmt.Errorf("feed de %q não tem evento %q: %+v", player, kind, events)
+		})
+
+	sc.Step(`^o feed de notificações de "([^"]*)" não tem um evento do tipo "([^"]*)"$`,
+		func(player, kind string) error {
+			events, err := w.notificationEvents(player)
+			if err != nil {
+				return err
+			}
+			for _, event := range events {
+				if event.Kind == kind {
+					return fmt.Errorf("feed de %q tem evento %q, esperado ausente: %+v",
+						player, kind, event)
+				}
+			}
+			return nil
+		})
+
+	sc.Step(`^o feed de notificações de "([^"]*)" tem o aviso "([^"]*)"$`,
+		func(player, text string) error {
+			events, err := w.notificationEvents(player)
+			if err != nil {
+				return err
+			}
+			for _, event := range events {
+				if event.Kind == "notice" && strings.Contains(event.Detail, text) {
+					return nil
+				}
+				if event.Kind == "notice" && strings.Contains(event.Title, text) {
+					return nil
+				}
+			}
+			return fmt.Errorf("feed de %q não tem o aviso %q: %+v", player, text, events)
+		})
+
+	sc.Step(`^o feed de notificações de "([^"]*)" não tem o aviso "([^"]*)"$`,
+		func(player, text string) error {
+			events, err := w.notificationEvents(player)
+			if err != nil {
+				return err
+			}
+			for _, event := range events {
+				if event.Kind == "notice" &&
+					(strings.Contains(event.Detail, text) || strings.Contains(event.Title, text)) {
+					return fmt.Errorf("feed de %q tem o aviso %q, esperado ausente", player, text)
+				}
+			}
+			return nil
+		})
+
+	sc.Step(`^o lore do evento de guilda menciona "([^"]*)"$`, func(needle string) error {
+		events, err := w.notificationEvents("Alex")
+		if err != nil {
+			return err
+		}
+		for _, event := range events {
+			if event.Kind == "guild" && strings.Contains(event.Detail, needle) {
+				return nil
+			}
+		}
+		return fmt.Errorf("evento de guilda não menciona %q: %+v", needle, events)
+	})
+}
+
+// sendNotice drives the admin screens exactly like the plugin does: open the
+// door, click the button, answer the prompt.
+func (w *world) sendNotice(admin, button, text string) error {
+	if err := w.open("admin_notices", admin); err != nil {
+		return err
+	}
+	if w.status != http.StatusOK {
+		return fmt.Errorf("abrir admin_notices: status %d (%s)", w.status, w.body)
+	}
+	item, ok := w.itemNamed(button)
+	if !ok {
+		return fmt.Errorf("admin_notices não tem o botão %q", button)
+	}
+	if err := w.click(w.render.Screen, admin, nil, item.Key); err != nil {
+		return err
+	}
+	if w.result.Prompt == nil {
+		return fmt.Errorf("click em %q não pediu texto: %s", button, w.body)
+	}
+	return w.answer(w.render.Screen, admin, w.result.Prompt.ID, text)
+}
+
+// notificationEvents reads POST /v1/notifications the way the plugin will: one
+// batch with the player's uuid, name and the instant of the last notice shown.
+// The default window is the inbox month: with no cursor the feed does not
+// pretend the player never had news, it replays the same window the chest uses.
+func (w *world) notificationEvents(player string) ([]notificationEvent, error) {
+	since := time.Now().Add(-30 * 24 * time.Hour)
+	if at, ok := w.notifSince[player]; ok {
+		since = at
+	}
+	payload := map[string]any{
+		"players": []map[string]string{{
+			"uuid":  uuidOf(player),
+			"name":  player,
+			"since": since.UTC().Format(time.RFC3339Nano),
+		}},
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequest(http.MethodPost, w.server.URL+"/v1/notifications",
+		bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("X-Api-Key", apiKey)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("notifications status %d: %s", resp.StatusCode, body)
+	}
+	var answer notificationFeedAnswer
+	if err := json.Unmarshal(body, &answer); err != nil {
+		return nil, fmt.Errorf("decode notifications: %w (%s)", err, body)
+	}
+	if len(answer.Feeds) != 1 {
+		return nil, fmt.Errorf("notifications answer has %d feeds, expected 1: %s",
+			len(answer.Feeds), body)
+	}
+	return answer.Feeds[0].Events, nil
+}
+
+type notificationFeedAnswer struct {
+	Now   string             `json:"now"`
+	Feeds []notificationFeed `json:"feeds"`
+}
+
+type notificationFeed struct {
+	UUID   string              `json:"uuid"`
+	Unread int                 `json:"unread"`
+	Events []notificationEvent `json:"events"`
+}
+
+type notificationEvent struct {
+	ID       string `json:"id"`
+	Kind     string `json:"kind"`
+	Title    string `json:"title"`
+	Detail   string `json:"detail"`
+	Material string `json:"material"`
+}
