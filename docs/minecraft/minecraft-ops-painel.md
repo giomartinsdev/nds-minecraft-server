@@ -19,6 +19,9 @@ Escrito depois do incidente de 2026-12-10 (ver o fim do documento).
    Antes de tocar em qualquer arquivo de dado: baixar uma cópia.
 3. **Jar só sobe com o servidor `offline`**, e só é aceito depois de baixar de
    volta e comparar `sha256` com o build local. Hash diferente = não liga.
+   A única exceção é o hot reload de plugin (`tools/ndshot/nds-hotdeploy.sh`),
+   que exige ordem explícita, backup do jar anterior e verificação byte a byte
+   antes do `/plugman reload`; ver `minecraft-hot-reload.md`.
 4. **`files/write` recebe corpo cru.** Mandar JSON grava o JSON dentro do
    arquivo (foi assim que o `config.yml` virou lixo em 10/12). Use
    `--data-binary` + `Content-Type: application/octet-stream` e `?file=...` na

@@ -1,5 +1,8 @@
 package dev.giomartins.minecraft.ndshearts;
 
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
@@ -36,14 +39,34 @@ final class Recipes implements Listener {
 
     private final Plugin plugin;
     private final HeartItems items;
+    /**
+     * Kinds com receita registrada NESTA carga.
+     *
+     * <p>Existe para o reload: o catálogo novo pode não ter mais um kind que o
+     * antigo tinha, e sem esta memória a receita velha ficaria no servidor
+     * craftando um item órfão. Um restart zera a tabela do Paper; um reload não.
+     */
+    private final Set<String> registered = new LinkedHashSet<>();
 
     Recipes(Plugin plugin, HeartItems items) {
         this.plugin = plugin;
         this.items = items;
     }
 
-    /** (Re)registra todas as receitas do catálogo. */
+    /** (Re)registra todas as receitas do catálogo, apagando o que saiu dele. */
     void register(Catalog catalog) {
+        Set<String> next = new LinkedHashSet<>();
+        for (Heart h : catalog.all()) {
+            if (h.recipe() != null) {
+                next.add(h.kind());
+            }
+        }
+        for (String stale : staleKeys(registered, next)) {
+            Bukkit.removeRecipe(new NamespacedKey(plugin, stale));
+        }
+        registered.clear();
+        registered.addAll(next);
+
         int count = 0;
         for (Heart h : catalog.all()) {
             if (h.recipe() == null) {
@@ -64,6 +87,35 @@ final class Recipes implements Listener {
         if (count > 0) {
             plugin.getLogger().info("receitas de coração registradas: " + count);
         }
+    }
+
+    /** Tira TODAS as receitas deste plugin (disable/reload). */
+    void unregisterAll() {
+        for (String kind : registered) {
+            Bukkit.removeRecipe(new NamespacedKey(plugin, kind));
+        }
+        registered.clear();
+    }
+
+    /**
+     * Os kinds que estavam registrados e não estão mais no catálogo.
+     *
+     * <p>Lógica pura de propósito: é a única parte do reload que dá para provar
+     * sem o servidor de pé. {@link ReloadCheck} cobre os casos que mudam a
+     * resposta (crescer, encolher, renomear, reload repetido, vazio).
+     */
+    static Set<String> staleKeys(Collection<String> previous, Collection<String> next) {
+        Set<String> stale = new LinkedHashSet<>();
+        if (previous == null || previous.isEmpty()) {
+            return stale;
+        }
+        Set<String> keep = next == null ? Set.of() : new LinkedHashSet<>(next);
+        for (String kind : previous) {
+            if (kind != null && !keep.contains(kind)) {
+                stale.add(kind);
+            }
+        }
+        return stale;
     }
 
     /**

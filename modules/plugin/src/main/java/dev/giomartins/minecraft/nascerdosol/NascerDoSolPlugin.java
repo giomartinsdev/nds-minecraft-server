@@ -74,6 +74,16 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
      */
     private VoiceSource voice = VoiceSource.none();
 
+    /**
+     * A expansão {@code %ndsguilds_tag%} registrada NESTA carga.
+     *
+     * <p>O PlaceholderAPI a mantém com {@code persist=true}, então ela NÃO sai
+     * sozinha no disable. Guardar a instância é o que permite desregistrá-la no
+     * {@code /plugman reload}: sem isso a expansão velha (classloader morto)
+     * responderia pelo resto da vida do servidor e a nova não entraria.
+     */
+    private GuildTagExpansion guildTags;
+
     @Override
     public void onEnable() {
         saveDefaultConfig();
@@ -111,12 +121,14 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // memória. Sem API configurada não há o que consultar e a expansão nem
         // é registrada — o menu continua igual.
         if (settings.hasApi()) {
-            GuildTagCache guildTags = new GuildTagCache(this, api);
-            guildTags.start();
+            GuildTagCache tagCache = new GuildTagCache(this, api);
+            tagCache.start();
             if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
                 try {
-                    new GuildTagExpansion(guildTags, getPluginMeta().getVersion()).register();
+                    guildTags = new GuildTagExpansion(tagCache, getPluginMeta().getVersion());
+                    guildTags.register();
                 } catch (RuntimeException e) {
+                    guildTags = null;
                     getLogger().warning("PlaceholderAPI presente mas a expansão de guildas "
                             + "não carregou: " + e);
                 }
@@ -259,6 +271,30 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
                 session.forget(player.getUniqueId());
             }
         }
+
+        // Feeds, sweep e sidebar são tasks agendadas. O Paper NÃO as cancela no
+        // disable — no `/plugman reload` elas continuariam rodando no
+        // classloader velho, batendo na API e desenhando na sidebar com o objeto
+        // morto. Cancelar por dono cobre todas de uma vez.
+        getServer().getScheduler().cancelTasks(this);
+
+        // `persist=true` mantém a expansão do PAPI registrada; no reload ela
+        // precisa sair para a nova poder entrar com o mesmo identificador.
+        if (guildTags != null) {
+            try {
+                guildTags.unregister();
+            } catch (Throwable e) {
+                // LinkageError também: se o PlaceholderAPI saiu do ar no meio da
+                // sessão, desregistrar não pode derrubar o disable.
+                getLogger().warning("não consegui desregistrar a expansão de guildas: " + e);
+            }
+            guildTags = null;
+        }
+
+        // Bukkit remove listeners e serviços do plugin no disable, mas deixar a
+        // intenção explícita aqui é o que documenta o contrato de reload.
+        getServer().getServicesManager().unregisterAll(this);
+        org.bukkit.event.HandlerList.unregisterAll(this);
     }
 
     /**
@@ -481,6 +517,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
      *   /ndsa coracoes tirar &lt;jogador&gt; &lt;kind&gt;   — tira um coração
      *   /ndsa coracoes tirar &lt;jogador&gt; tudo     — tira todos
      *   /ndsa coracoes abrir &lt;jogador&gt;          — abre a grade daquele jogador
+     *   /ndsa coracoes recarregar                — relê o config.yml sem restart
      * </pre>
      */
     private void heartsCommand(CommandSender sender, String[] args) {
@@ -491,11 +528,24 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             return;
         }
         String verb = args.length > 1 ? args[1].toLowerCase(java.util.Locale.ROOT) : "";
+        // Reload de catálogo: o jar do NDSHearts não tem comando próprio, e o
+        // número/texto de um coração é a coisa que mais muda. Sem isto, ajustar
+        // o YAML exigiria derrubar o servidor.
+        if (verb.equals("recarregar") || verb.equals("reload")) {
+            if (hearts.reload()) {
+                sender.sendMessage(Component.text(
+                        "NDSHearts recarregado: catálogo, vida, passivos, receitas e preços."));
+            } else {
+                sender.sendMessage(Component.text(
+                        "O NDSHearts não respondeu ao reload. Veja o log do servidor."));
+            }
+            return;
+        }
         // Sem verbo: a aba, que é o jeito de dar/tirar sem decorar kind.
         if (verb.isEmpty()) {
             if (!(sender instanceof Player player)) {
                 sender.sendMessage(Component.text(
-                        "Uso: /ndsa coracoes dar|tirar <jogador> <kind|tudo> | abrir <jogador>"));
+                        "Uso: /ndsa coracoes dar|tirar <jogador> <kind|tudo> | abrir <jogador> | recarregar"));
                 return;
             }
             session.openAdminHearts(player);
@@ -553,7 +603,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             return;
         }
         sender.sendMessage(Component.text(
-                "Uso: /ndsa coracoes [dar|tirar <jogador> <kind|tudo>] | abrir <jogador>"));
+                "Uso: /ndsa coracoes [dar|tirar <jogador> <kind|tudo>] | abrir <jogador> | recarregar"));
     }
 
     private boolean requireAdmin(CommandSender sender) {

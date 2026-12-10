@@ -137,6 +137,11 @@ public final class NdsProfessionsPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        // Bukkit does not cancel a plugin's scheduled tasks on disable. This jar
+        // keeps its persistence on its own executor (shutdown below), but any
+        // Bukkit task must not survive a `/plugman reload` running old code.
+        // Cancel first so nothing scheduled can touch the store while it closes.
+        getServer().getScheduler().cancelTasks(this);
         // Flush BEFORE the store closes: the rows still live in memory, and the
         // last flush could be up to `save-seconds` old.
         if (professions != null) {
@@ -147,6 +152,9 @@ public final class NdsProfessionsPlugin extends JavaPlugin {
         if (store != null) {
             store.close();
         }
+        // Listeners are removed by the plugin manager on disable; explicit here
+        // documents the reload contract and costs nothing.
+        org.bukkit.event.HandlerList.unregisterAll(this);
     }
 
     /* ----------------------------------------------------- read surface */
