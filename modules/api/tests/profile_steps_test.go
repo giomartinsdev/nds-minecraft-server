@@ -32,6 +32,7 @@ type stats struct {
 	deaths        int
 	distanceCm    int
 	playersKilled int
+	fishCaught    int
 	topMob        string
 	topMobCount   int
 	topBlock      string
@@ -149,6 +150,7 @@ func (s stats) query() string {
 	add("st_deaths", s.deaths)
 	add("st_distance_cm", s.distanceCm)
 	add("st_players_killed", s.playersKilled)
+	add("st_fish_caught", s.fishCaught)
 	if s.topMob != "" {
 		q.Set("st_top_mob", s.topMob)
 	}

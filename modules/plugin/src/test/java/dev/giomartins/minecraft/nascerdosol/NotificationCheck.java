@@ -1,5 +1,7 @@
 package dev.giomartins.minecraft.nascerdosol;
 
+import java.util.List;
+
 /**
  * Self-check for the live notices. No framework, no server.
  *
@@ -56,6 +58,20 @@ public final class NotificationCheck {
                         "WRITABLE_BOOK"));
         contains(longChat, "passa do limite da action bar", "chat is not truncated");
         eq(null, NotificationFeed.chatLine(null), "null chat event");
+
+        // 6. O retrato da missão que viaja no poll: exatamente os números que
+        //    uma missão mede. Sem retrato, `null` — e não um retrato zerado,
+        //    que pareceria uma vida inteira sem progresso.
+        Dto.Stats stats = new Dto.Stats(120, 7, 3, 9, 1, 4500, "ZOMBIE", 7,
+                "STONE", 3, List.of(), List.of(), List.of(), 2, 4);
+        Dto.NotificationMission mission = NotificationFeed.missionOf(stats);
+        eq(120, mission.playSeconds(), "mission play seconds");
+        eq(7, mission.mobsKilled(), "mission mobs");
+        eq(3, mission.blocksMined(), "mission blocks");
+        eq(4500, mission.distanceCm(), "mission distance");
+        eq(2, mission.playersKilled(), "mission player kills");
+        eq(4, mission.fishCaught(), "mission fish");
+        eq(null, NotificationFeed.missionOf(null), "no portrait -> no mission");
 
         System.out.println("NotificationCheck: OK");
     }

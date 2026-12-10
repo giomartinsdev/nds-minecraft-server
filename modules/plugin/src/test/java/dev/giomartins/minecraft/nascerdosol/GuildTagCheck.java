@@ -1,5 +1,6 @@
 package dev.giomartins.minecraft.nascerdosol;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -46,7 +47,23 @@ public final class GuildTagCheck {
         eq("", GuildTagExpansion.text(""), "no tag -> no space");
         eq("", GuildTagExpansion.text(null), "null tag -> no space");
 
+        // 5. O autocompletar do /guild: só TAG, filtrada pelo que já foi
+        //    digitado, sem diferenciar maiúsculas. Lista vazia é a resposta que
+        //    impede o Bukkit de sugerir nomes de jogadores online.
+        List<String> catalog = List.of("LOB", "COR", "LOBO");
+        eqList(List.of("LOB", "LOBO"), GuildTagCache.complete(catalog, "lo"), "prefix, case-insensitive");
+        eqList(List.of("LOB", "COR", "LOBO"), GuildTagCache.complete(catalog, ""), "empty prefix -> all");
+        eqList(List.of(), GuildTagCache.complete(catalog, "zzz"), "no match -> empty");
+        eqList(List.of(), GuildTagCache.complete(null, "lo"), "null catalog -> empty");
+        eqList(List.of(), GuildTagCache.complete(List.of(), "lo"), "empty catalog -> empty");
+
         System.out.println("GuildTagCheck: OK");
+    }
+
+    private static void eqList(List<String> want, List<String> got, String what) {
+        if (!want.equals(got)) {
+            fail(what + ": expected " + want + ", got " + got);
+        }
     }
 
     private static void eq(String want, String got, String what) {

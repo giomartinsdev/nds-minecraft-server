@@ -1,5 +1,7 @@
 package dev.giomartins.minecraft.nascerdosol;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.bukkit.Bukkit;
@@ -34,6 +36,11 @@ final class GuildTagCache {
     private final ApiClient api;
     /** Última resposta boa. Uma falha não apaga as tags já conhecidas. */
     private volatile Map<String, String> tags = Map.of();
+    /**
+     * A lista de tags das guildas ativas, o "catálogo" que o `/guild` completa.
+     * Vem na MESMA resposta do mapa: um poll só para o TAB e para o chat.
+     */
+    private volatile List<String> guildTags = List.of();
     private boolean busy;
 
     GuildTagCache(Plugin plugin, ApiClient api) {
@@ -65,6 +72,36 @@ final class GuildTagCache {
         return tag == null ? "" : tag;
     }
 
+    /**
+     * As tags que o {@code /guild <tag>} oferece para o que já foi digitado.
+     *
+     * <p>Vazio é uma resposta legítima (e a que impede o Bukkit de sugerir
+     * nomes de jogadores online): o comando só aceita tag de guilda.
+     */
+    List<String> completions(String typed) {
+        return complete(guildTags, typed);
+    }
+
+    /** A filtragem pura, testável sem servidor. */
+    static List<String> complete(List<String> tags, String typed) {
+        if (tags == null || tags.isEmpty()) {
+            return List.of();
+        }
+        String prefix = typed == null ? "" : typed;
+        List<String> out = new ArrayList<>();
+        for (String tag : tags) {
+            if (tag == null || tag.isBlank()) {
+                continue;
+            }
+            // `regionMatches(true, ...)` compara sem diferenciar maiúsculas: a
+            // tag é sempre maiúscula, mas quem digita começa em minúscula.
+            if (tag.regionMatches(true, 0, prefix, 0, prefix.length())) {
+                out.add(tag);
+            }
+        }
+        return out;
+    }
+
     private void poll() {
         if (busy) {
             return;
@@ -78,6 +115,12 @@ final class GuildTagCache {
                     return;
                 }
                 tags = Map.copyOf(answer.tags());
+                // A lista pode vir ausente de uma API antiga: aí o autocompletar
+                // fica vazio em vez de derrubar o comando, e o mapa do TAB
+                // continua valendo.
+                guildTags = answer.guildTags() == null
+                        ? List.of()
+                        : List.copyOf(answer.guildTags());
             } finally {
                 busy = false;
             }

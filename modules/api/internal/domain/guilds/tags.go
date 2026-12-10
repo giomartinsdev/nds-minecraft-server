@@ -17,3 +17,11 @@ import (
 func (m *Module) TagMap(ctx context.Context) (map[string]string, error) {
 	return m.repo.AllTagChoices(ctx)
 }
+
+// ActiveTags is the address book of the guild chat: the tags `/guild <tag> ...`
+// can reach, which is what the plugin offers in tab-completion. It is public on
+// purpose — the same tags already travel in the guild rankings — and it lists
+// only ACTIVE guilds.
+func (m *Module) ActiveTags(ctx context.Context) ([]string, error) {
+	return m.repo.ActiveTags(ctx)
+}

@@ -37,3 +37,19 @@ Funcionalidade: A tag de guilda no TAB
     E "Bia" escolheu a tag "VIP"
     Quando o plugin busca as tags de guilda
     Então as tags de guilda não mencionam "Lobos"
+
+  Cenario: o /guild completa com as tags das guildas ativas
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E a guilda "Corvos" com a tag "COR" do dono "Caio"
+    Quando o plugin busca as tags de guilda
+    Então o autocompletar de "/guild" traz "LOB"
+    E o autocompletar de "/guild" traz "COR"
+
+  Cenario: guilda inativa sai do autocompletar
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Lobos"
+    E o jogador "Alex" clica no item "Inativar guilda"
+    E o jogador "Alex" digita "INATIVAR" na pergunta "guild_deactivate"
+    E o plugin busca as tags de guilda
+    Então o autocompletar de "/guild" não traz "LOB"

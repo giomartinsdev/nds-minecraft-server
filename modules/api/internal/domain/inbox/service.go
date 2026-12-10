@@ -34,7 +34,7 @@ const ActionReadAll = "inbox_read_all"
 // the stored `open notifications` action keep working through it. The inbox has
 // no door of its own any more: it is one row INSIDE the notifications screen,
 // and this badge is what tells the player there is something new there.
-const badgeSlot = 25
+const badgeSlot = 33
 
 // Module plugs the inbox into the screen kernel.
 type Module struct {

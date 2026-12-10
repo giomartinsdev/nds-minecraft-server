@@ -150,7 +150,7 @@ func missionItem(slot int, mission Mission, current int64, claimed bool) ui.Item
 // claim pays one completed mission. Every refusal happens before any write or
 // inside the transaction, so a click never half-claims.
 func (m *Module) claim(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
-	mission, ok := MissionByID(strings.TrimSpace(action.Ref))
+	mission, ok := MissionByID(m.day(), strings.TrimSpace(action.Ref))
 	if !ok || !isToday(mission.ID, m.now()) {
 		return refusal("&cEssa missão não está disponível hoje."), nil, nil
 	}
@@ -196,7 +196,15 @@ func refusal(message string) ui.Result {
 /* ----------------------------------------------------------------- helpers */
 
 func (m *Module) day() string {
-	return m.now().In(ui.Brazil).Format("2006-01-02")
+	return Day(m.now())
+}
+
+// Finished is the slice of the module the live feed needs: today's missions the
+// player already reached but has not claimed, from the statistics of an instant.
+// Keeping it on the module gives the feed the same rotation and the same day the
+// screen uses, without a second copy of either.
+func (m *Module) Finished(ctx context.Context, playerUUID string, now time.Time, stats ui.Stats) ([]Mission, error) {
+	return m.repo.Finished(ctx, playerUUID, now, stats)
 }
 
 func isToday(id string, now time.Time) bool {

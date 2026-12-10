@@ -199,9 +199,15 @@ CREATE TABLE IF NOT EXISTS mission_baselines (
     blocks_mined  BIGINT NOT NULL DEFAULT 0,
     distance_cm   BIGINT NOT NULL DEFAULT 0,
     players_killed BIGINT NOT NULL DEFAULT 0,
+    fish_caught   BIGINT NOT NULL DEFAULT 0,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (player_uuid, claim_date)
 );
+
+-- Fishing replaced the PvP missions; a database seeded before it needs the
+-- column, and an existing baseline simply starts fishing from zero.
+ALTER TABLE mission_baselines
+    ADD COLUMN IF NOT EXISTS fish_caught BIGINT NOT NULL DEFAULT 0;
 
 -- One claim per player, day and mission. The primary key is the idempotency
 -- key: a retried click inserts nothing and therefore pays nothing twice.

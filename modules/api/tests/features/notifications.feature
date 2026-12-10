@@ -1,7 +1,7 @@
 Feature: Notificações ao vivo
 
   A caixa de entrada guarda o histórico; a notificação é o AVISO que chega sem
-  abrir o `/nds`. O plugin pergunta à API, a cada 2 segundos, o que aconteceu
+  abrir o `/nds`. O plugin pergunta à API, a cada 3 segundos, o que aconteceu
   para cada jogador online desde o último aviso. A resposta é DERIVADA das
   mesmas tabelas da caixa (venda, compra, Pix, missão, diária, boas-vindas,
   enquete encerrada), mais os avisos que o admin manda pela central e os
@@ -58,6 +58,21 @@ Feature: Notificações ao vivo
     Given a venda de "Alex" para "Bia" aconteceu há "3" dias
     Then o feed de notificações de "Alex" tem um evento do tipo "sale"
     When o último aviso de "Alex" foi há "1" minuto
+    Then o feed de notificações de "Alex" tem "0" eventos
+
+  Scenario: a missão cumprida avisa na tela antes do resgate
+    # A missão só é notícia no INSTANTE em que fica completa: o plugin manda o
+    # retrato da missão em cada poll, e o NDSCoin compara com a linha de base do
+    # dia. O resgate continua sendo um clique separado.
+    Given a caixa de "Alex" foi lida há "10" minutos
+    And as missões de "Alex" começam a contar agora
+    And o feed de "Alex" carrega a missão 1 cumprida
+    Then o feed de notificações de "Alex" tem um evento do tipo "mission"
+    And o feed de notificações de "Alex" tem "1" eventos
+
+  Scenario: sem o retrato da missão o feed não inventa missão completa
+    Given a caixa de "Alex" foi lida há "10" minutos
+    And as missões de "Alex" começam a contar agora
     Then o feed de notificações de "Alex" tem "0" eventos
 
   Scenario: desligar o Pix silencia só o Pix
