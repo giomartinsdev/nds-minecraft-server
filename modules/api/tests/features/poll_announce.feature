@@ -97,7 +97,7 @@ Feature: Anúncio do fim da enquete
     And "Bia" já votou na opção "Zumbi" da enquete "mayor"
     And a enquete "mayor" já terminou
     When o jogador "Bia" abre o menu "nds"
-    Then o lore do item "Caixa de entrada" menciona "novidades"
+    Then o lore do item "Notificações" menciona "novidades"
     When o jogador "Bia" abre o menu "inbox"
     Then o menu aberto tem o item "Enquete encerrada"
     And o lore do item "Enquete encerrada" menciona "Zumbi"
@@ -110,7 +110,7 @@ Feature: Anúncio do fim da enquete
     And o jogador "Bia" clica no item "Marcar como lidas"
     Then a resposta é ok
     When o jogador "Bia" abre o menu "nds"
-    Then o lore do item "Caixa de entrada" não menciona "novidades"
+    Then o lore do item "Notificações" não menciona "novidades"
 
   Scenario: o dono continua sabendo do próprio fim
     Given a enquete "mayor" já terminou

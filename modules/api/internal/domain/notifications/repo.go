@@ -136,6 +136,49 @@ func (r *Repo) Invites(ctx context.Context, playerName string, since, now time.T
 	return scanEvents(rows)
 }
 
+/* -------------------------------------------------------------------- chat */
+
+// GuildChat returns the guild lines that reached the player's guilds after
+// `since`, EXCLUDING the ones they wrote themselves: the sender already saw
+// the line in their own chat when they typed it, and echoing it back two
+// seconds later would duplicate every message for whoever sent it.
+//
+// ## Why it lives in the feed and not in a route of its own
+//
+// The chat is the ONE guild read whose audience is "every member, online,
+// right now" — the same shape the notices already have. A route would need the
+// plugin to know who the members are; the feed already answers per player, and
+// the membership check happens here, in SQL, where it cannot be skipped.
+//
+// Membership is `guild_members` OR the owner column: the owner is inserted as a
+// member on creation, but an old row (or a manual fix) must not silence the
+// founder's own guild.
+func (r *Repo) GuildChat(ctx context.Context, playerUUID string, since, now time.Time,
+	limit int) ([]FeedEvent, error) {
+	if limit < 1 {
+		limit = 12
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT 'guild_chat:' || m.id, 'guild_chat', m.created_at,
+		       '[' || g.tag || '] ' || m.player_name,
+		       m.body,
+		       'WRITABLE_BOOK'
+		FROM guild_messages m
+		JOIN guilds g ON g.id = m.guild_id
+		WHERE m.player_uuid <> $1
+		  AND m.created_at > $2 AND m.created_at <= $3
+		  AND (EXISTS (SELECT 1 FROM guild_members mem
+		               WHERE mem.guild_id = m.guild_id AND mem.player_uuid = $1)
+		       OR g.owner_uuid = $1)
+		ORDER BY m.created_at ASC, m.id ASC
+		LIMIT $4`, playerUUID, since, now, limit)
+	if err != nil {
+		return nil, fmt.Errorf("guild chat feed: %w", err)
+	}
+	defer rows.Close()
+	return scanEvents(rows)
+}
+
 // scanEvents reads the six-column shape every feed query returns.
 func scanEvents(rows pgx.Rows) ([]FeedEvent, error) {
 	var out []FeedEvent

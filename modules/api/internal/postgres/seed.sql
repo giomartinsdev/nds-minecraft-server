@@ -819,8 +819,8 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '["&7Novidades desde a sua última","&7visita: vendas e enquetes","&7encerradas.","","&7Marque como lidas para","&7limpar o aviso da home."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
     ('inbox', 45, 'inbox.back', 'BLACK_BANNER', '&cVoltar',
-     '["&7Volta ao menu principal."]'::jsonb, 1,
-     '{"type":"open","screen":"nds"}'::jsonb),
+     '["&7Volta às notificações."]'::jsonb, 1,
+     '{"type":"open","screen":"notifications"}'::jsonb),
     ('inbox', 49, 'inbox.read', 'LIME_DYE', '&a&lMarcar como lidas',
      '["&7Tira o aviso da home: tudo","&7que está aqui fica marcado","&7como visto.","","&8O histórico completo fica","&8no extrato do perfil."]'::jsonb, 1,
      '{"type":"inbox_read_all"}'::jsonb),
@@ -1264,11 +1264,15 @@ WHERE screen_id = 'nds'
     OR (key = 'main.polls'       AND slot <> 29)
     OR (key = 'main.shop'        AND slot <> 30)
     OR (key = 'main.storage'     AND slot <> 32)
-    OR (key = 'main.inbox'       AND slot <> 33)
     OR (key = 'main.ndscoin'     AND slot <> 31)
     OR (key = 'main.guilds'      AND slot <> 22)
     OR (key = 'main.notifications' AND slot <> 25)
   );
+-- A caixa de entrada não tem mais porta própria na home: ela mora DENTRO da
+-- tela de notificações. O DELETE por chave remove a linha de um banco já
+-- semeado; sem ele, a home antiga continuaria com dois sinos (33 e 25).
+DELETE FROM screen_items
+WHERE screen_id = 'nds' AND key = 'main.inbox';
 -- A porta das guildas na central do admin, pelo mesmo motivo: é uma linha v2,
 -- então o seed move a existente e nunca sobrescreve o que o admin editou.
 DELETE FROM screen_items
@@ -1319,9 +1323,6 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('nds', 53, 'nds.close', 'BLACK_BANNER', '&cFechar',
      '["&7Fecha o menu."]'::jsonb, 1,
      '{"type":"close"}'::jsonb),
-    ('nds', 33, 'main.inbox', 'BELL', '&e&lCaixa de entrada',
-     '["&7Vendas e enquetes encerradas","&7desde a sua última visita.","","&eClique para ver."]'::jsonb, 1,
-     '{"type":"open","screen":"inbox"}'::jsonb),
     -- A NDSCoin tem uma raiz própria, no centro da fileira de baixo: o saldo,
     -- a porta do Pix e as cinco missões diárias. A loja não mostra mais a
     -- carteira.
@@ -1329,9 +1330,10 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '["&7Seu saldo e as missões","&7do dia em um lugar só.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"ndscoin"}'::jsonb),
     -- A porta das notificações, no fim da fileira de cima: o jogador escolhe
-    -- ali o que quer ver na tela. O módulo esconde esta linha desligado.
+    -- ali o que quer ver na tela, e a caixa de entrada mora LÁ DENTRO. Um sino
+    -- só na home. O módulo esconde esta linha desligado e desenha o badge nela.
     ('nds', 25, 'main.notifications', 'BELL', '&e&lNotificações',
-     '["&7Escolha o que você quer","&7receber na tela enquanto joga.","","&eClique para abrir."]'::jsonb, 1,
+     '["&7O que chega para você:","&7avisos na tela e a caixa","&7de entrada.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"notifications"}'::jsonb),
 
     -- A moldura da raiz da NDSCoin. O cabeçalho e as missões são desenhados
@@ -1448,12 +1450,25 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 
 /* ------------------------------------------------------------ notificações */
 
--- A moldura das preferências. Os dez interruptores e o "Ligar tudo" são
--- desenhados pelo renderer (o estado é por jogador); aqui só as saídas.
+-- O banco já semeado guarda o "Voltar" da caixa apontando para a home; a caixa
+-- virou sub-tela das notificações. O INSERT abaixo não atualiza (DO NOTHING),
+-- então a correção de quem já tem a linha é este UPDATE.
+UPDATE screen_items
+SET action = '{"type":"open","screen":"notifications"}'::jsonb
+WHERE screen_id = 'inbox' AND key = 'inbox.back'
+  AND action IS DISTINCT FROM '{"type":"open","screen":"notifications"}'::jsonb;
+
+-- A moldura das preferências. Os interruptores e o "Ligar tudo" são
+-- desenhados pelo renderer (o estado é por jogador); aqui só a porta da caixa
+-- de entrada e as saídas.
 INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('notifications', 4, 'notifications.info', 'BELL', '&e&lNotificações',
      '["&7Escolha o que aparece na sua","&7tela enquanto você joga.","","&8Tudo começa ligado.","&8Desligar não apaga a caixa."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
+    -- A caixa de entrada É uma linha desta tela: a home tem um sino só.
+    ('notifications', 8, 'notifications.inbox', 'CHEST', '&e&lCaixa de entrada',
+     '["&7Vendas, compras, Pix, missões","&7e enquetes encerradas desde","&7a sua última visita.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"inbox"}'::jsonb),
     ('notifications', 45, 'notifications.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta ao menu do servidor."]'::jsonb, 1,
      '{"type":"open","screen":"nds"}'::jsonb),
