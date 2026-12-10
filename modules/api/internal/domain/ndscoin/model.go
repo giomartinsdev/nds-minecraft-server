@@ -46,7 +46,12 @@ const (
 	MetricBlocks   Metric = "blocks_mined"
 	MetricDistance Metric = "distance_cm"
 	MetricPlay     Metric = "play_seconds"
-	MetricPlayers  Metric = "players_killed"
+	// MetricPlayers only lives in the frozen legacy table below. PvP missions
+	// left the rotation because they turned the server into a scoreboard of
+	// grudges; the metric stays so a claim made on a pre-cutover day still
+	// measures and pays exactly what that day showed.
+	MetricPlayers Metric = "players_killed"
+	MetricFish    Metric = "fish_caught"
 )
 
 // Mission is one entry of the pool.
@@ -59,9 +64,50 @@ type Mission struct {
 	Reward   int64
 }
 
-// Pool is the closed list the rotation draws from. Adding a mission is enough
-// to put it in circulation; the day decides when.
+// rewardCutover is the first mission day (Brazil) that draws from Pool.
+//
+// It exists because a nerf cannot reach backwards: a day that started with the
+// old table keeps its old targets and rewards until midnight, and only the NEXT
+// rotation is cheaper. MissionsFor picks the table by day, so the cut is
+// atomic — no player sees half a day of each.
+const rewardCutover = "2026-12-11"
+
+// Pool is the live table: the PvP missions were replaced by fishing and every
+// reward was cut to roughly 40% of the pre-nerf value. Adding a mission is
+// enough to put it in circulation; the day decides when.
 var Pool = []Mission{
+	{ID: "matar_5", Title: "Matar 5 mobs", Material: "STONE_SWORD", Metric: MetricMobs, Target: 5, Reward: 2},
+	{ID: "matar_10", Title: "Matar 10 mobs", Material: "IRON_SWORD", Metric: MetricMobs, Target: 10, Reward: 3},
+	{ID: "matar_25", Title: "Matar 25 mobs", Material: "DIAMOND_SWORD", Metric: MetricMobs, Target: 25, Reward: 6},
+	{ID: "matar_50", Title: "Matar 50 mobs", Material: "NETHERITE_SWORD", Metric: MetricMobs, Target: 50, Reward: 10},
+	{ID: "matar_75", Title: "Matar 75 mobs", Material: "NETHERITE_SWORD", Metric: MetricMobs, Target: 75, Reward: 14},
+	{ID: "minerar_10", Title: "Minerar 10 blocos", Material: "WOODEN_PICKAXE", Metric: MetricBlocks, Target: 10, Reward: 2},
+	{ID: "minerar_20", Title: "Minerar 20 blocos", Material: "STONE_PICKAXE", Metric: MetricBlocks, Target: 20, Reward: 3},
+	{ID: "minerar_50", Title: "Minerar 50 blocos", Material: "IRON_PICKAXE", Metric: MetricBlocks, Target: 50, Reward: 6},
+	{ID: "minerar_100", Title: "Minerar 100 blocos", Material: "DIAMOND_PICKAXE", Metric: MetricBlocks, Target: 100, Reward: 10},
+	{ID: "minerar_150", Title: "Minerar 150 blocos", Material: "NETHERITE_PICKAXE", Metric: MetricBlocks, Target: 150, Reward: 14},
+	{ID: "andar_250", Title: "Andar 250 metros", Material: "LEATHER_BOOTS", Metric: MetricDistance, Target: 25_000, Reward: 2},
+	{ID: "andar_500", Title: "Andar 500 metros", Material: "CHAINMAIL_BOOTS", Metric: MetricDistance, Target: 50_000, Reward: 3},
+	{ID: "andar_1000", Title: "Andar 1 km", Material: "IRON_BOOTS", Metric: MetricDistance, Target: 100_000, Reward: 6},
+	{ID: "andar_2000", Title: "Andar 2 km", Material: "DIAMOND_BOOTS", Metric: MetricDistance, Target: 200_000, Reward: 9},
+	{ID: "jogar_5", Title: "Jogar 5 minutos", Material: "CLOCK", Metric: MetricPlay, Target: 300, Reward: 1},
+	{ID: "jogar_15", Title: "Jogar 15 minutos", Material: "CLOCK", Metric: MetricPlay, Target: 900, Reward: 2},
+	{ID: "jogar_30", Title: "Jogar 30 minutos", Material: "CLOCK", Metric: MetricPlay, Target: 1_800, Reward: 4},
+	{ID: "jogar_60", Title: "Jogar 1 hora", Material: "CLOCK", Metric: MetricPlay, Target: 3_600, Reward: 7},
+	{ID: "pescar_5", Title: "Pescar 5 peixes", Material: "FISHING_ROD", Metric: MetricFish, Target: 5, Reward: 2},
+	{ID: "pescar_10", Title: "Pescar 10 peixes", Material: "COD", Metric: MetricFish, Target: 10, Reward: 3},
+	{ID: "pescar_25", Title: "Pescar 25 peixes", Material: "SALMON", Metric: MetricFish, Target: 25, Reward: 6},
+	{ID: "pescar_50", Title: "Pescar 50 peixes", Material: "TROPICAL_FISH", Metric: MetricFish, Target: 50, Reward: 10},
+	{ID: "pescar_75", Title: "Pescar 75 peixes", Material: "PUFFERFISH", Metric: MetricFish, Target: 75, Reward: 14},
+}
+
+// legacyPool is the table that was live before rewardCutover, frozen on
+// purpose. A mission day that started under it must end under it: the same five
+// missions, the same targets, the same rewards — including the PvP rows.
+//
+// It can be deleted once no replica can answer for a day before the cutover
+// (the cutover itself already guarantees new days never touch it).
+var legacyPool = []Mission{
 	{ID: "matar_5", Title: "Matar 5 mobs", Material: "STONE_SWORD", Metric: MetricMobs, Target: 5, Reward: 4},
 	{ID: "matar_10", Title: "Matar 10 mobs", Material: "IRON_SWORD", Metric: MetricMobs, Target: 10, Reward: 8},
 	{ID: "matar_25", Title: "Matar 25 mobs", Material: "DIAMOND_SWORD", Metric: MetricMobs, Target: 25, Reward: 15},
@@ -102,8 +148,9 @@ const DailyMissions = 5
 // kinds of work.
 func MissionsFor(now time.Time) []Mission {
 	day := now.In(location()).Format("2006-01-02")
-	ranked := make([]Mission, len(Pool))
-	copy(ranked, Pool)
+	table := tableFor(day)
+	ranked := make([]Mission, len(table))
+	copy(ranked, table)
 	score := make(map[string]uint64, len(ranked))
 	for _, mission := range ranked {
 		score[mission.ID] = hash(day + ":" + mission.ID)
@@ -125,14 +172,33 @@ func MissionsFor(now time.Time) []Mission {
 	return picked
 }
 
-// MissionByID finds a mission in the pool, whether or not it is today's.
-func MissionByID(id string) (Mission, bool) {
-	for _, mission := range Pool {
+// Day is the server's mission day for an instant. It is the same timezone the
+// rest of the menu uses, so "today" means the same thing everywhere — the
+// screen, the claims and the live feed cannot disagree about midnight.
+func Day(now time.Time) string {
+	return now.In(location()).Format("2006-01-02")
+}
+
+// MissionByID finds a mission in the table that was live on `day`, whether or
+// not it is today's. That is what a stale click needs: a mission drawn before
+// midnight must still be measured and paid with the numbers the screen showed.
+func MissionByID(day, id string) (Mission, bool) {
+	for _, mission := range tableFor(day) {
 		if mission.ID == id {
 			return mission, true
 		}
 	}
 	return Mission{}, false
+}
+
+// tableFor picks the mission table of a day. ISO dates compare as strings, and
+// the cutover is a single date: every day before it keeps the frozen table, so a
+// nerf never reaches backwards into a day that already started.
+func tableFor(day string) []Mission {
+	if day < rewardCutover {
+		return legacyPool
+	}
+	return Pool
 }
 
 // location is the server's day. It is the same timezone the rest of the menu

@@ -179,6 +179,9 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
     ('tags', '&b&lTags &8› &f&lMeu perfil', 54, 'tags', '{}'::jsonb),
     ('admin_guilds', '&c&lGuildas &8› &c&lCentral', 54, 'admin_guilds', '{}'::jsonb),
     ('admin_guild', '&c&lGuilda &8› &c&lGuildas', 54, 'admin_guild', '{}'::jsonb),
+    -- A lista de membros vista pelo staff: MESMO renderer da tela do jogador, e
+    -- um prefixo só dela para o "Voltar" retornar ao painel do admin.
+    ('admin_guild_members', '&c&lMembros &8› &c&lGuilda', 54, 'admin_guild_members', '{}'::jsonb),
     -- O placar por guilda. O hub é estático; cada eixo é uma tela dinâmica que
     -- soma os membros. `list_slots` começa em 10 para a primeira fileira nascer
     -- alinhada à esquerda, como uma tabela.
@@ -965,7 +968,8 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- layout chegue a um banco já semeado — o INSERT sozinho não move linha.
 DELETE FROM screen_items
 WHERE screen_id IN ('guilds', 'guild', 'guild_members', 'guild_invites', 'tags',
-                    'admin_guilds', 'admin_guild', 'rank_guilds',
+                    'admin_guilds', 'admin_guild', 'admin_guild_members',
+                    'rank_guilds',
                     'rank_guild_playtime', 'rank_guild_mobs', 'rank_guild_blocks',
                     'rank_guild_items', 'rank_guild_deaths', 'rank_guild_distance',
                     'rank_guild_pvp');
@@ -1021,6 +1025,14 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '["&7Volta à lista de guildas."]'::jsonb, 1,
      '{"type":"open","screen":"admin_guilds"}'::jsonb),
     ('admin_guild', 53, 'admin_guild.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    -- O "Voltar" do admin usa a MESMA chave da lista do jogador: o handler do
+    -- módulo lê o prefixo da tela e devolve ao painel do admin.
+    ('admin_guild_members', 45, 'guild_members.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta para a guilda."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_guild"}'::jsonb),
+    ('admin_guild_members', 53, 'guild_members.close', 'BLACK_BANNER', '&cFechar',
      '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
 
     -- O hub do placar por guilda: um botão por eixo, no mesmo tom do placar
@@ -1235,7 +1247,8 @@ WHERE screen_id = 'nds'
 -- "Minha loja" saiu da home (a prateleira própria agora só abre por dentro da
 -- Loja). O Pix também: ele tem uma porta só, dentro da NDSCoin, CENTRADA na
 -- fileira de cima — a mesma coluna do centro das missões (31). A home ficou
--- com 20,21,23,24 em cima e 29,30,31,32,33 embaixo, e a coluna 22 vazia.
+-- com 20,21,22,23,24 em cima e 29,30,31,32,33 embaixo: o sino fecha a fileira
+-- de baixo, na coluna 7, e a coluna 8 fica vazia.
 --
 -- Num banco já semeado as linhas estão nos slots antigos — o DELETE por chave +
 -- slot errado libera a vaga sem apagar o texto de quem já está na coluna certa.
@@ -1266,7 +1279,7 @@ WHERE screen_id = 'nds'
     OR (key = 'main.storage'     AND slot <> 32)
     OR (key = 'main.ndscoin'     AND slot <> 31)
     OR (key = 'main.guilds'      AND slot <> 22)
-    OR (key = 'main.notifications' AND slot <> 25)
+    OR (key = 'main.notifications' AND slot <> 33)
   );
 -- A caixa de entrada não tem mais porta própria na home: ela mora DENTRO da
 -- tela de notificações. O DELETE por chave remove a linha de um banco já
@@ -1329,10 +1342,11 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('nds', 31, 'main.ndscoin', 'GOLD_INGOT', '&6&lNDSCoin',
      '["&7Seu saldo e as missões","&7do dia em um lugar só.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"ndscoin"}'::jsonb),
-    -- A porta das notificações, no fim da fileira de cima: o jogador escolhe
-    -- ali o que quer ver na tela, e a caixa de entrada mora LÁ DENTRO. Um sino
-    -- só na home. O módulo esconde esta linha desligado e desenha o badge nela.
-    ('nds', 25, 'main.notifications', 'BELL', '&e&lNotificações',
+    -- A porta das notificações fecha a fileira de baixo, na coluna 7: ali o
+    -- jogador escolhe o que quer ver na tela, e a caixa de entrada mora LÁ
+    -- DENTRO. Um sino só na home. O módulo esconde esta linha desligado e
+    -- desenha o badge nela.
+    ('nds', 33, 'main.notifications', 'BELL', '&e&lNotificações',
      '["&7O que chega para você:","&7avisos na tela e a caixa","&7de entrada.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"notifications"}'::jsonb),
 

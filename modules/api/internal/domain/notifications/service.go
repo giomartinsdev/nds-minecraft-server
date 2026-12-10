@@ -9,26 +9,37 @@ import (
 
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/inbox"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/menu"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/ndscoin"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/cqrs"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
 
+// MissionChecker is what the feed asks the NDSCoin module: which of today's
+// missions this player already reached, without claiming. An interface (and not
+// the module) keeps the feed free to be wired without NDSCoin in a test.
+type MissionChecker interface {
+	Finished(ctx context.Context, playerUUID string, now time.Time, stats ui.Stats) ([]ndscoin.Mission, error)
+}
+
 // Module draws the preferences screen, answers the admin notices and serves the
 // live feed to the plugin.
 type Module struct {
-	repo  *Repo
-	inbox *inbox.Module
-	flags menu.Flags
-	now   func() time.Time
+	repo     *Repo
+	inbox    *inbox.Module
+	missions MissionChecker
+	flags    menu.Flags
+	now      func() time.Time
 }
 
-// NewModule wires the repository, the derived-news reader, the switchboard and
-// the clock. `flags` may be nil: then the module always counts as on.
-func NewModule(repo *Repo, mail *inbox.Module, flags menu.Flags, now func() time.Time) *Module {
+// NewModule wires the repository, the derived-news reader, the mission checker,
+// the switchboard and the clock. `flags` and `missions` may be nil: without the
+// first the module always counts as on; without the second the feed simply has
+// no completion notices.
+func NewModule(repo *Repo, mail *inbox.Module, missions MissionChecker, flags menu.Flags, now func() time.Time) *Module {
 	if now == nil {
 		now = time.Now
 	}
-	return &Module{repo: repo, inbox: mail, flags: flags, now: now}
+	return &Module{repo: repo, inbox: mail, missions: missions, flags: flags, now: now}
 }
 
 func (*Module) Name() string { return Name }
@@ -316,6 +327,32 @@ func (m *Module) one(ctx context.Context, request FeedRequest, now time.Time) (F
 		return Feed{}, err
 	}
 	events = append(events, chat...)
+
+	// A missão CUMPRIDA ainda não resgatada. O resgate já vira novidade pela
+	// caixa (e é a única forma de receber o dinheiro); o que faltava era o aviso
+	// no instante em que o jogador mata o último mob ou anda o último metro. O
+	// plugin manda o retrato da missão a cada poll e o NDSCoin decide com a
+	// MESMA rotação e a MESMA linha de base da tela — nenhuma contagem paralela.
+	//
+	// O `id` é estável por dia e missão: o anel de vistos do plugin o mostra uma
+	// vez, mesmo que a condição continue verdadeira em todos os polls seguintes.
+	if request.Stats != nil && m.missions != nil {
+		finished, err := m.missions.Finished(ctx, request.UUID, now, *request.Stats)
+		if err != nil {
+			return Feed{}, err
+		}
+		day := ndscoin.Day(now)
+		for _, mission := range finished {
+			events = append(events, FeedEvent{
+				ID:       "mission_done:" + day + ":" + mission.ID,
+				Kind:     inbox.KindMission,
+				At:       now,
+				Title:    "Missão completa",
+				Detail:   mission.Title + " — resgate na NDSCoin.",
+				Material: mission.Material,
+			})
+		}
+	}
 
 	filtered := events[:0]
 	for _, event := range events {

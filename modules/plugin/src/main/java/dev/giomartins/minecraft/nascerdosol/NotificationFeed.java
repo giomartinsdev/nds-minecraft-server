@@ -18,13 +18,13 @@ import org.bukkit.plugin.Plugin;
 
 /**
  * The live notices: what happened to each online player, pushed to the action
- * bar every couple of seconds.
+ * bar every few seconds.
  *
  * <p>This is the "SSE for Minecraft" the API cannot reach by itself: Paper has
  * no server-push channel, so the plugin asks. The cursor — "the last instant I
  * already showed" — lives HERE, in memory, not in Postgres. The feed route is a
  * pure read: reading it never marks the inbox as read, and a restart replays at
- * most a couple of seconds of notices.
+ * most a few seconds of notices.
  *
  * <p>One poll, one batch: the whole online roster travels together, exactly like
  * the wallet aggregate the sidebar drains. A request per player would multiply
@@ -36,8 +36,12 @@ import org.bukkit.plugin.Plugin;
  */
 final class NotificationFeed {
 
-    /** Two seconds: fast enough to feel live, slow enough to be a cheap poll. */
-    private static final long POLL_TICKS = 40L;
+    /**
+     * Three seconds: fast enough to feel live, slow enough to be a cheap poll —
+     * and long enough that each notice stays on the action bar before the next
+     * one replaces it (one notice per poll).
+     */
+    private static final long POLL_TICKS = 60L;
 
     /** How many event ids one player's dedupe ring remembers. */
     private static final int SEEN_LIMIT = 256;
@@ -53,24 +57,31 @@ final class NotificationFeed {
 
     private final Plugin plugin;
     private final ApiClient api;
+    /**
+     * The same portrait the menu sends. The mission on the action bar has to be
+     * the mission of the screen — re-reading Paper with another TTL here would
+     * let the two disagree on the same tick.
+     */
+    private final StatsCache stats;
     /** Guards against two overlapping ticks: a slow answer must not stack. */
     private boolean busy;
 
     /** Per player: the instant of the last notice shown, as the API sent it. */
     private final Map<UUID, String> cursors = new HashMap<>();
-    /** Per player: notices waiting their two seconds on the action bar. */
+    /** Per player: notices waiting their three seconds on the action bar. */
     private final Map<UUID, Deque<Dto.NotificationEvent>> queues = new HashMap<>();
     /** Per player: ids already queued, so a boundary event is not shown twice. */
     private final Map<UUID, Set<String>> seen = new HashMap<>();
     /** Per player: the inbox badge, read by the sidebar. */
     private final Map<UUID, Integer> unread = new HashMap<>();
 
-    NotificationFeed(Plugin plugin, ApiClient api) {
+    NotificationFeed(Plugin plugin, ApiClient api, StatsCache stats) {
         this.plugin = plugin;
         this.api = api;
+        this.stats = stats;
     }
 
-    /** Polls once now and every two seconds after. */
+    /** Polls once now and every three seconds after. */
     void start() {
         poll();
         // Main thread on purpose: the online list is Bukkit state, and the HTTP
@@ -101,7 +112,8 @@ final class NotificationFeed {
             players.add(new Dto.NotificationPlayer(
                     player.getUniqueId().toString(),
                     player.getName(),
-                    cursors.get(player.getUniqueId())));
+                    cursors.get(player.getUniqueId()),
+                    missionOf(stats == null ? null : stats.get(player))));
         }
 
         busy = true;
@@ -146,7 +158,7 @@ final class NotificationFeed {
             }
             // O chat primeiro: ele é uma conversa, não um aviso de tela. Vai
             // tudo de uma vez e em ordem, para não pingar uma linha a cada
-            // dois segundos. Depois, o aviso da vez na action bar.
+            // três segundos. Depois, o aviso da vez na action bar.
             drainChat(player);
             showNext(player);
         }
@@ -275,6 +287,26 @@ final class NotificationFeed {
         }
         int end = text.offsetByCodePoints(0, limit - 1);
         return text.substring(0, end) + "…";
+    }
+
+    /**
+     * The five numbers a mission measures, taken from the full portrait.
+     *
+     * <p>Null means "nothing to say": an older API without the field gets no
+     * completion notice instead of a zero portrait, which would look like a
+     * lifetime that never counted.
+     */
+    static Dto.NotificationMission missionOf(Dto.Stats stats) {
+        if (stats == null) {
+            return null;
+        }
+        return new Dto.NotificationMission(
+                stats.playSeconds(),
+                stats.mobsKilled(),
+                stats.blocksMined(),
+                stats.distanceCm(),
+                stats.playersKilled(),
+                stats.fishCaught());
     }
 
     private static UUID uuidOf(Dto.NotificationFeed feed) {

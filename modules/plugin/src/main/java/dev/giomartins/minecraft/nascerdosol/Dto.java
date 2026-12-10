@@ -78,8 +78,16 @@ public final class Dto {
     /** One finished poll waiting for its broadcast. */
     public record Announcement(String slug, String line) {}
 
-    /** The uuid → displayed tag map behind {@code %ndsguilds_tag%}. */
-    public record GuildTags(java.util.Map<String, String> tags) {}
+    /**
+     * The uuid → displayed tag map behind {@code %ndsguilds_tag%}, plus the
+     * active guild tags the {@code /guild} command completes from.
+     *
+     * <p>The two travel together so the plugin keeps ONE guild poll: the TAB
+     * map and the chat address book always describe the same instant.
+     */
+    public record GuildTags(
+            @SerializedName("tags") java.util.Map<String, String> tags,
+            @SerializedName("guild_tags") java.util.List<String> guildTags) {}
 
     /**
      * The wallet aggregate the sidebar draws: one row per player asked for.
@@ -446,7 +454,10 @@ public final class Dto {
             @SerializedName("items") List<StatLine> items,
             // PVP: how many PLAYERS this player killed. A total, not a list —
             // Paper records that it was a player, never which one.
-            @SerializedName("players_killed") int playersKilled) {}
+            @SerializedName("players_killed") int playersKilled,
+            // Fishing replaced the PvP missions: a calm stat that a lone
+            // player can advance without hunting anybody.
+            @SerializedName("fish_caught") int fishCaught) {}
 
     /**
      * One ranking row: the name the player reads, the count and the icon.
@@ -512,16 +523,35 @@ public final class Dto {
     /* -------------------------------------------------------- notificações */
 
     /**
-     * One player in the live-feed batch: who, and from WHEN the API should look.
+     * One player in the live-feed batch: who, from WHEN the API should look,
+     * and the live mission portrait.
      *
      * <p>{@code since} is RFC3339 with nanos. The plugin keeps it in memory, per
      * player; a null/blank value means "no cursor yet" and the API falls back to
      * the inbox window.
+     *
+     * <p>{@code mission} is optional: Gson omits a null, and the API then skips
+     * the "mission completed" notice for that player instead of guessing.
      */
     public record NotificationPlayer(
             @SerializedName("uuid") String uuid,
             @SerializedName("name") String name,
-            @SerializedName("since") String since) {}
+            @SerializedName("since") String since,
+            @SerializedName("mission") NotificationMission mission) {}
+
+    /**
+     * The five numbers the daily missions measure, read fresh from Paper.
+     *
+     * <p>It is NOT the whole {@code Stats}: the ranking lists stay in the click
+     * body, and a poll every three seconds must carry only what a mission needs.
+     */
+    public record NotificationMission(
+            @SerializedName("play_seconds") int playSeconds,
+            @SerializedName("mobs_killed") int mobsKilled,
+            @SerializedName("blocks_mined") int blocksMined,
+            @SerializedName("distance_cm") int distanceCm,
+            @SerializedName("players_killed") int playersKilled,
+            @SerializedName("fish_caught") int fishCaught) {}
 
     /** The batch request: everybody online, one round trip. */
     public record NotificationRequest(

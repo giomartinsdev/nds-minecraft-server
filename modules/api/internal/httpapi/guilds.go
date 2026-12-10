@@ -17,12 +17,18 @@ import (
 // `/nds`; a chest cannot draw a TAB line, so this map travels by route.
 type GuildTagsSource interface {
 	TagMap(ctx context.Context) (map[string]string, error)
+	// ActiveTags is the tag list `/guild <tag>` completes from. It is a second
+	// read on the same route so the plugin keeps ONE guild poll: the TAB map
+	// and the chat address book arrive together.
+	ActiveTags(ctx context.Context) ([]string, error)
 }
 
-// GuildTags is the uuid → displayed tag map behind `%ndsguilds_tag%`.
+// GuildTags is the uuid → displayed tag map behind `%ndsguilds_tag%`, plus the
+// tag list the `/guild` command completes from.
 //
 // It exposes ONLY the tag the player chose to show — the public half of a guild
-// membership by definition. Guild names, member lists and invitations never
+// membership by definition — and the tags of the active guilds, which the guild
+// rankings already publish. Guild names, member lists and invitations never
 // travel here.
 func (h *Handlers) GuildTags(w http.ResponseWriter, r *http.Request) {
 	if h.Guilds == nil {
@@ -34,7 +40,15 @@ func (h *Handlers) GuildTags(w http.ResponseWriter, r *http.Request) {
 		h.mapError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"tags": tags})
+	guildTags, err := h.Guilds.ActiveTags(r.Context())
+	if err != nil {
+		h.mapError(w, err)
+		return
+	}
+	if guildTags == nil {
+		guildTags = []string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tags": tags, "guild_tags": guildTags})
 }
 
 // Compile-time guard: the domain module is the implementation the router wires.

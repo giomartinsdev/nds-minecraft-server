@@ -18,7 +18,11 @@
 // never silently marks the chest as read.
 package notifications
 
-import "time"
+import (
+	"time"
+
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
+)
 
 // Name is the module id in the admin switchboard and the kernel's flags.
 const Name = "notifications"
@@ -113,6 +117,11 @@ type FeedRequest struct {
 	UUID  string
 	Name  string
 	Since time.Time
+	// Stats is the live mission portrait the plugin sends on every poll. Nil
+	// means "not sent" (an older plugin, or a player whose portrait was not
+	// read this tick): the feed then skips the completion notice instead of
+	// guessing progress from zero.
+	Stats *ui.Stats
 }
 
 // Feed is one player's answer: the badge number and the events after `since`.

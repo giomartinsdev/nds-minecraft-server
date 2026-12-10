@@ -114,7 +114,7 @@ type Handlers struct {
 	// guildas feature is a screen in `/nds`; only the TAB line needs a route.
 	// Nil disables the route.
 	Guilds GuildTagsSource
-	// Notifications serves the live feed the plugin drains every two seconds.
+	// Notifications serves the live feed the plugin drains every few seconds.
 	// Nil disables the route; the menus keep working, the player simply stops
 	// receiving on-screen notices.
 	Notifications NotificationsSource
@@ -674,6 +674,7 @@ func (h *Handlers) Click(w http.ResponseWriter, r *http.Request) {
 			Deaths        int    `json:"deaths"`
 			DistanceCm    int    `json:"distance_cm"`
 			PlayersKilled int    `json:"players_killed"`
+			FishCaught    int    `json:"fish_caught"`
 			TopMob        string `json:"top_mob"`
 			TopMobCount   int    `json:"top_mob_count"`
 			TopBlock      string `json:"top_block"`
@@ -742,6 +743,7 @@ func (h *Handlers) Click(w http.ResponseWriter, r *http.Request) {
 			Deaths:        body.Stats.Deaths,
 			DistanceCm:    body.Stats.DistanceCm,
 			PlayersKilled: body.Stats.PlayersKilled,
+			FishCaught:    body.Stats.FishCaught,
 			TopMob:        strings.TrimSpace(body.Stats.TopMob),
 			TopMobCount:   body.Stats.TopMobCount,
 			TopBlock:      strings.TrimSpace(body.Stats.TopBlock),
@@ -812,6 +814,7 @@ func statsFromQuery(r *http.Request) ui.Stats {
 		Deaths:        number(statsQueryPrefix + "deaths"),
 		DistanceCm:    number(statsQueryPrefix + "distance_cm"),
 		PlayersKilled: number(statsQueryPrefix + "players_killed"),
+		FishCaught:    number(statsQueryPrefix + "fish_caught"),
 		TopMob:        strings.TrimSpace(query.Get(statsQueryPrefix + "top_mob")),
 		TopMobCount:   number(statsQueryPrefix + "top_mob_count"),
 		TopBlock:      strings.TrimSpace(query.Get(statsQueryPrefix + "top_block")),

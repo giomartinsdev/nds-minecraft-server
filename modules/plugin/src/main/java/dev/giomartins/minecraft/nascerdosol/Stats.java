@@ -135,7 +135,8 @@ final class Stats {
                 mobLines,
                 blockLines,
                 itemLines,
-                player.getStatistic(Statistic.PLAYER_KILLS));
+                player.getStatistic(Statistic.PLAYER_KILLS),
+                player.getStatistic(Statistic.FISH_CAUGHT));
     }
 
     /**

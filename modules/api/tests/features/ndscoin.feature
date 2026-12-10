@@ -88,6 +88,15 @@ Feature: NDSCoin — bônus de entrada, missões diárias e imposto
     Then as missões de hoje são cinco e sem repetição
     And as missões de amanhã são diferentes das de hoje
 
+  Scenario: o nerf e a pesca valem do dia seguinte em diante
+    # O corte é por DATA: o dia 10 já começou com a tabela antiga e não muda
+    # embaixo de quem está jogando. Do dia 11 em diante a rotação é a nova —
+    # sem PvP (as missões de matar jogador viraram pesca) e com recompensas
+    # de ~40% do valor anterior.
+    Then as missões do dia "2026-12-10" pagam no máximo 145 NDSCoins
+    And as missões do dia "2026-12-11" não têm missão de PvP
+    And as missões do dia "2026-12-11" pagam no máximo 60 NDSCoins
+
   Scenario: cumprir uma missão credita a recompensa uma vez
     Given o jogador "Alex" abriu o NDSCoin sem progresso
     When o jogador "Alex" cumpre a missão 1
