@@ -7,6 +7,7 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -205,8 +206,13 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             getCommand("craude").setExecutor(this);
         }
         // O chat da guilda pelo tag: o jogador digita, a linha sai.
-        if (getCommand("guild") != null) {
-            getCommand("guild").setExecutor(this);
+        //
+        // `/guild` é um nome genérico: se outro plugin já o registrou, o
+        // comando devolvido não é NOSSO, e trocar o executor dele seria
+        // sequestrar a feature de outro. Só assume quando o dono é este plugin.
+        PluginCommand guildCommand = getCommand("guild");
+        if (guildCommand != null && guildCommand.getPlugin() == this) {
+            guildCommand.setExecutor(this);
         }
         Bukkit.getPluginManager().registerEvents(new MenuListener(session), this);
         Bukkit.getPluginManager().registerEvents(session.prompts(), this);
