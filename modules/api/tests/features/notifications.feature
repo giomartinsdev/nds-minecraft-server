@@ -135,6 +135,23 @@ Feature: Notificações ao vivo
     Then o feed de notificações de "Alex" tem um evento do tipo "guild"
     And o lore do evento de guilda menciona "Lobos"
 
+  Scenario: a home tem um sino só — a caixa de entrada mora dentro
+    When o jogador "Alex" abre o menu "nds"
+    Then o menu aberto tem o item "Notificações"
+    And o menu aberto não tem o item "Caixa de entrada"
+
+  Scenario: a caixa de entrada é uma linha da tela de notificações
+    When o jogador "Alex" abre o menu "notifications"
+    Then o menu aberto tem o item "Caixa de entrada"
+    When o jogador "Alex" clica no item "Caixa de entrada"
+    Then o menu aberto é "inbox"
+    When o jogador "Alex" clica no item "Voltar"
+    Then o menu aberto é "notifications"
+
+  Scenario: o chat da guilda tem interruptor próprio
+    When o jogador "Alex" abre o menu "notifications"
+    Then o menu aberto tem o item "Chat da guilda"
+
   Scenario: desligar o módulo inteiro cala o feed
     Given o módulo "notifications" está desligado
     And a caixa de "Alex" foi lida há "10" minutos

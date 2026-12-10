@@ -233,8 +233,11 @@ func (m *Module) renderGuild(ctx context.Context, req menu.Request) (menu.Fragme
 			Lore:   []string{"&7Quem faz parte da guilda.", "", "&eClique para ver."},
 			Amount: 1},
 		ui.Item{Slot: 48, Key: "guild.chat", Material: "WRITABLE_BOOK",
-			Name:   "&f&lChat",
-			Lore:   m.chatLore(ctx, g.ID),
+			Name: "&f&lChat",
+			Lore: append(m.chatLore(ctx, g.ID), "",
+				"&eClique para falar: a mensagem",
+				"&eaparece no chat de todos os",
+				"&emembros, na hora."),
 			Amount: 1},
 	)
 	if manager {
@@ -776,8 +779,14 @@ func (m *Module) sayFromText(ctx context.Context, req menu.Request, action ui.Ac
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
-	return ui.Result{OK: true, Message: "&aMensagem enviada.", Sound: ui.SoundVote,
-		Open: &rendered}, events, nil
+	// O eco vai no formato do chat da guilda: o autor vê a própria linha no
+	// chat (e não um "Mensagem enviada."), e os outros membros a recebem no
+	// chat pelo feed. Quem escreveu não volta pelo feed — o SQL o exclui.
+	return ui.Result{OK: true,
+			Message: fmt.Sprintf("&8[&b%s&8] &f%s&7: &f%s", g.Tag, req.Player.Name, body),
+			Sound:   ui.SoundVote,
+			Open:    &rendered},
+		events, nil
 }
 
 func (m *Module) askDeactivate(ctx context.Context, req menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {

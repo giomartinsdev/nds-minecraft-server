@@ -27,12 +27,12 @@ Feature: Caixa de entrada
 
   Scenario: sem novidade nenhuma a home não avisa
     When o jogador "Alex" abre o menu "nds"
-    Then o lore do item "Caixa de entrada" não menciona "novidades"
+    Then o lore do item "Notificações" não menciona "novidades"
 
   Scenario: quem nunca abriu a caixa vê a venda das últimas semanas
     Given a venda de "Alex" para "Bia" aconteceu há "3" dias
     When o jogador "Alex" abre o menu "nds"
-    Then o lore do item "Caixa de entrada" menciona "novidades"
+    Then o lore do item "Notificações" menciona "novidades"
     When o jogador "Alex" abre o menu "inbox"
     Then o menu aberto tem o item "DIAMOND"
     And o lore do item "DIAMOND" menciona "Bia comprou"
@@ -40,7 +40,7 @@ Feature: Caixa de entrada
   Scenario: a janela inicial tem limite
     Given a venda de "Alex" para "Bia" aconteceu há "45" dias
     When o jogador "Alex" abre o menu "nds"
-    Then o lore do item "Caixa de entrada" não menciona "novidades"
+    Then o lore do item "Notificações" não menciona "novidades"
     When o jogador "Alex" abre o menu "inbox"
     Then o menu aberto tem o item "Tudo em dia"
 
@@ -54,8 +54,9 @@ Feature: Caixa de entrada
     And o jogador "Bia" tem 1000 NDSCoins
     And o jogador "Bia" compra 2 unidades de "DIAMOND" de "Alex"
     When o jogador "Alex" abre o menu "nds"
-    Then o lore do item "Caixa de entrada" menciona "novidades"
-    When o jogador "Alex" clica no item "Caixa de entrada"
+    Then o lore do item "Notificações" menciona "novidades"
+    When o jogador "Alex" clica no item "Notificações"
+    And o jogador "Alex" clica no item "Caixa de entrada"
     Then o menu aberto é "inbox"
     And o menu aberto tem o item "DIAMOND"
     And o lore do item "DIAMOND" menciona "Bia comprou 2x"
@@ -63,7 +64,7 @@ Feature: Caixa de entrada
     Then a resposta é ok
     And o menu aberto tem o item "Tudo em dia"
     When o jogador "Alex" abre o menu "nds"
-    Then o lore do item "Caixa de entrada" não menciona "novidades"
+    Then o lore do item "Notificações" não menciona "novidades"
 
   Scenario: a enquete do dono que encerrou também é novidade
     Given a caixa de "Alex" foi lida há "10" minutos

@@ -124,6 +124,28 @@ Funcionalidade: Guildas (clãs) do Nascer do Sol
     E o jogador "Bia" clica no item "Chat"
     Então o lore do item "Chat" menciona "oi time"
 
+  Cenario: a mensagem da guilda chega no chat dos membros, e não volta para quem escreveu
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é membro da guilda "Lobos"
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Lobos"
+    E o jogador "Alex" clica no item "Chat"
+    E o jogador "Alex" digita "oi time" na pergunta "guild_say"
+    Então o feed de notificações de "Bia" tem a mensagem da guilda "oi time" de "Alex"
+    E o feed de notificações de "Alex" não tem um evento do tipo "guild_chat"
+    E o feed de notificações de "Caio" não tem um evento do tipo "guild_chat"
+
+  Cenario: desligar o chat da guilda silencia só o chat
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é membro da guilda "Lobos"
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Lobos"
+    E o jogador "Alex" clica no item "Chat"
+    E o jogador "Alex" digita "oi time" na pergunta "guild_say"
+    E o jogador "Bia" abre o menu "notifications"
+    E o jogador "Bia" clica no item "Chat da guilda"
+    Então o feed de notificações de "Bia" não tem um evento do tipo "guild_chat"
+
   Cenario: a tag exibida é escolhida no perfil entre guildas e tags de admin
     Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
     E "Bia" é membro da guilda "Lobos"

@@ -69,6 +69,11 @@ const DefaultLookback = 30 * 24 * time.Hour
 // absence must not hand it a page of history.
 const capEvents = 20
 
+// capChat bounds the guild lines one answer carries. The chat is drawn as real
+// chat lines, not one per poll: a burst that happened while the plugin was away
+// must not turn into a wall of text on the next tick.
+const capChat = 12
+
 // Kind is one class of news the player can silence.
 type Kind struct {
 	ID       string
@@ -89,6 +94,7 @@ var Kinds = []Kind{
 	{"poll", "Enquetes", "BOOK"},
 	{"notice", "Avisos do servidor", "BELL"},
 	{"guild", "Convites de guilda", "SHIELD"},
+	{"guild_chat", "Chat da guilda", "WRITABLE_BOOK"},
 }
 
 // kindOf finds a catalog entry; the second return is false for an id the screen

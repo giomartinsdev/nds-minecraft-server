@@ -147,8 +147,8 @@ var catalog = []catalogEntry{
 		Where: []string{"&7O botão Placar no menu principal."},
 	},
 	{
-		Key: "main.inbox", Name: "Caixa de entrada", Material: "BELL",
-		Where: []string{"&7O botão Caixa de entrada", "&7no menu principal."},
+		Key: "main.notifications", Name: "Notificações", Material: "BELL",
+		Where: []string{"&7O botão Notificações", "&7no menu principal."},
 	},
 	// The poll OWNER row (slots 46..50): only the owner or an admin sees them,
 	// but they are as swappable as any control. The default look of the hide

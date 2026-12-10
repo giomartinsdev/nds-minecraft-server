@@ -43,6 +43,20 @@ public final class NotificationCheck {
         eq("curto", NotificationFeed.truncate("curto", 5), "limit is inclusive");
         eq(null, NotificationFeed.truncate(null, 5), "null text");
 
+        // 5. O chat de guilda é uma linha de conversa, não um aviso: sem o
+        //    marcador "✦" e sem corte.
+        String chat = NotificationFeed.chatLine(
+                new Dto.NotificationEvent("guild_chat:7", "guild_chat",
+                        "[LOB] Alex", "oi time", "WRITABLE_BOOK"));
+        eq("&b[LOB] Alex&7: &foi time", chat, "guild chat line");
+        noContains(chat, "✦", "chat has no notice marker");
+        String longChat = NotificationFeed.chatLine(
+                new Dto.NotificationEvent("guild_chat:8", "guild_chat",
+                        "[LOB] Bia", "uma frase bem comprida que passa do limite da action bar",
+                        "WRITABLE_BOOK"));
+        contains(longChat, "passa do limite da action bar", "chat is not truncated");
+        eq(null, NotificationFeed.chatLine(null), "null chat event");
+
         System.out.println("NotificationCheck: OK");
     }
 
