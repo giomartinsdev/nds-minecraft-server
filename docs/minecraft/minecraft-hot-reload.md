@@ -76,7 +76,10 @@ faz, no disable:
   excedente do teto) continua sendo só de restart. Baixar `pvp.max-hearts` em
   produção pede restart, de propósito. A separação é uma system property
   (`nds.hearts.booted`) que sobrevive ao classloader: o primeiro `onEnable` da
-  JVM normaliza, qualquer `/plugman reload` depois só recarrega estado.
+  JVM normaliza, qualquer `/plugman reload` depois só recarrega estado. Na
+  PRIMEIRA troca de jar para esta versão a marca ainda não existe (o código
+  antigo não a escrevia), então esse reload roda a normalização uma vez — é a
+  transição. Depois dela, nunca mais.
 
 O que o reload **não** conserta: estado estático novo. Evite `static` mutável
 nos jars; se precisar, limpe no disable. Cada reload deixa um pouco de classe
