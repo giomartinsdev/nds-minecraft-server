@@ -308,6 +308,14 @@ func (m *Module) one(ctx context.Context, request FeedRequest, now time.Time) (F
 		}
 		events = append(events, invites...)
 	}
+	// O chat das guildas do jogador. É derivado de `guild_messages` e chega
+	// como um evento `guild_chat`; o plugin o desenha no CHAT, não na action
+	// bar. Quem escreveu não recebe o próprio eco (o SQL exclui).
+	chat, err := m.repo.GuildChat(ctx, request.UUID, since, now, capChat)
+	if err != nil {
+		return Feed{}, err
+	}
+	events = append(events, chat...)
 
 	filtered := events[:0]
 	for _, event := range events {

@@ -104,7 +104,7 @@ Feature: Uma grade só em todas as telas
     And o menu aberto tem o item "Baú virtual"
     And o menu aberto tem o item "Profissões"
     And o menu aberto tem o item "Placar"
-    And o menu aberto tem o item "Caixa de entrada"
+    And o menu aberto tem o item "Notificações"
     # "Minha loja" saiu da home: a prateleira própria fica dentro da Loja.
     And o menu aberto não tem o item "Minha loja"
     And o menu aberto não tem dois itens no mesmo slot
@@ -113,8 +113,9 @@ Feature: Uma grade só em todas as telas
     # Duas fileiras de ícones (colunas 3..7), com a porta das notificações logo
     # depois das profissões: em cima a conta (perfil, placar, guildas, corações,
     # profissões, notificações), embaixo o servidor (enquetes, loja, NDSCoin,
-    # baú, caixa). As colunas 1, 2, 8, 9 e as fileiras 1 e 2 ficam em branco
-    # para o menu respirar como uma página.
+    # baú). A caixa de entrada mora DENTRO das notificações: um sino só. As
+    # colunas 1, 2, 8, 9 e as fileiras 1 e 2 ficam em branco para o menu
+    # respirar como uma página.
     Given o módulo "hearts" está ligado
     When o jogador "Alex" abre o menu "nds"
     Then o item do slot 20 é "Meu Perfil"
@@ -127,7 +128,7 @@ Feature: Uma grade só em todas as telas
     And o item do slot 30 é "Loja"
     And o item do slot 31 é "NDSCoin"
     And o item do slot 32 é "Baú Virtual"
-    And o item do slot 33 é "Caixa de entrada"
+    And o slot 33 está vazio
     And o slot 18 está vazio
     And o slot 19 está vazio
     And o slot 26 está vazio
@@ -143,10 +144,12 @@ Feature: Uma grade só em todas as telas
     Then o item do slot 21 é "Placar"
     And o item do slot 22 é "Guildas"
     And o item do slot 23 é "Corações"
+    And o item do slot 25 é "Notificações"
     And o item do slot 30 é "Loja"
     And o item do slot 31 é "NDSCoin"
-    And o item do slot 33 é "Caixa de entrada"
+    And o slot 33 está vazio
     And o menu aberto não tem o item "Minha loja"
+    And o menu aberto não tem o item "Caixa de entrada"
     And o menu aberto não tem dois itens no mesmo slot
 
   # ---------------------------------------------------------------- enquetes

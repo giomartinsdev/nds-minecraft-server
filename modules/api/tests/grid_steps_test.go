@@ -53,7 +53,7 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		if _, err := pool.Exec(ctx,
 			`DELETE FROM screen_items WHERE screen_id = 'nds' AND key IN (
 			     'main.profile', 'main.ranks', 'main.hearts', 'main.professions',
-			     'main.polls', 'main.shop', 'main.storage', 'main.inbox', 'shop.mine',
+			     'main.polls', 'main.shop', 'main.storage', 'main.inbox', 'main.notifications', 'shop.mine',
 			     'main.pix', 'main.guilds')`); err != nil {
 			return fmt.Errorf("clear the new home: %w", err)
 		}

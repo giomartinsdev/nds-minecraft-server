@@ -146,7 +146,7 @@ Feature: Os ícones do sistema são configuráveis em runtime
     Then o menu aberto tem a chave "admin_icons.page.next"
     And o menu aberto não tem a chave "admin_icons.page.prev"
     And o menu aberto tem a chave "icon.main.ranks"
-    And o menu aberto tem a chave "icon.main.inbox"
+    And o menu aberto tem a chave "icon.main.notifications"
     And o menu aberto tem a chave "icon.poll.extend.168h"
     And o menu aberto não tem a chave "icon.main.ndscoin"
     And o menu aberto não tem a chave "icon.voice.leave"
