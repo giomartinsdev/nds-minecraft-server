@@ -123,6 +123,16 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     private HeartsApi api;
 
     /**
+     * Marca de "esta JVM já ligou o NDSHearts uma vez".
+     *
+     * <p>System property, de propósito: é da JVM, então sobrevive ao
+     * `onDisable`/`onEnable` do `/plugman reload` — que troca o classloader mas
+     * não o processo — e desaparece no restart de verdade. É o que separa
+     * "boot" (normaliza o teto) de "reload" (não mexe em posse).
+     */
+    private static final String BOOT_MARKER = "nds.hearts.booted";
+
+    /**
      * A expansão do PlaceholderAPI registrada NESTA carga.
      *
      * <p>Guardada para o disable poder desregistrá-la. Com {@code persist=true}
@@ -174,7 +184,22 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         rules = Rules.of(getConfig());
         loadPrices();
         loadSeals();
-        normalizeHearts();
+
+        // `normalizeHearts()` sela/devolve o que passa do teto — é operação de
+        // BOOT, não de reload. O `/plugman reload` chama este onEnable de novo,
+        // e rodar a normalização aqui selaria corações de quem está acima do
+        // teto só porque o jar foi trocado (por exemplo, logo depois de baixar
+        // `pvp.max-hearts` no config).
+        //
+        // A marca é uma system property: sobrevive ao classloader (é da JVM) e
+        // morre no restart de verdade. Primeiro enable da JVM = boot = normaliza;
+        // qualquer enable posterior = reload = pula.
+        if (System.getProperty(BOOT_MARKER) == null) {
+            System.setProperty(BOOT_MARKER, "1");
+            normalizeHearts();
+        } else {
+            getLogger().info("reload detectado: normalizeHearts() fica para o próximo boot");
+        }
 
         items = new HeartItems(this);
         recipes = new Recipes(this, items);
