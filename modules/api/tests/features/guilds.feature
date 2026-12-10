@@ -146,6 +146,48 @@ Funcionalidade: Guildas (clãs) do Nascer do Sol
     E o jogador "Bia" clica no item "Chat da guilda"
     Então o feed de notificações de "Bia" não tem um evento do tipo "guild_chat"
 
+  Cenario: /guild manda a mensagem pelo tag, sem abrir menu
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é membro da guilda "Lobos"
+    Quando o jogador "Alex" manda "oi time" para a guilda "LOB"
+    Então a resposta é ok
+    E o feed de notificações de "Bia" tem a mensagem da guilda "oi time" de "Alex"
+    E o feed de notificações de "Alex" não tem um evento do tipo "guild_chat"
+
+  Cenario: /guild vai só para a guilda do tag, mesmo com o jogador em duas
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E a guilda "Corvos" com a tag "COR" do dono "Caio"
+    E "Bia" é membro da guilda "Lobos"
+    E "Bia" é membro da guilda "Corvos"
+    Quando o jogador "Bia" manda "só lobos" para a guilda "LOB"
+    Então a resposta é ok
+    E o feed de notificações de "Alex" tem a mensagem da guilda "só lobos" de "Bia"
+    E o feed de notificações de "Caio" não tem um evento do tipo "guild_chat"
+
+  Cenario: /guild recusa quem não é membro
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    Quando o jogador "Caio" manda "oi" para a guilda "LOB"
+    Então a resposta não é ok
+    E a mensagem menciona "membro"
+    E o feed de notificações de "Alex" não tem um evento do tipo "guild_chat"
+
+  Cenario: /guild recusa tag que não existe
+    Quando o jogador "Alex" manda "oi" para a guilda "XXX"
+    Então a resposta não é ok
+    E a mensagem menciona "guilda"
+
+  Cenario: /guild recusa mensagem vazia
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    Quando o jogador "Alex" manda "" para a guilda "LOB"
+    Então a resposta não é ok
+    E a mensagem menciona "mensagem"
+
+  Cenario: /guild recusa mensagem longa demais
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    Quando o jogador "Alex" manda uma mensagem de 200 letras para a guilda "LOB"
+    Então a resposta não é ok
+    E a mensagem menciona "longa"
+
   Cenario: a tag exibida é escolhida no perfil entre guildas e tags de admin
     Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
     E "Bia" é membro da guilda "Lobos"

@@ -9,10 +9,10 @@ servidor.
 
 ## O que ele faz
 
-São quatro comandos. `/nds`, `/hidearmor` e `/craude` são do jogador;
+São cinco comandos. `/nds`, `/hidearmor`, `/craude` e `/guild` são do jogador;
 `/ndsa` é de quem tem `nascerdosol.admin`. `/nds` e `/ndsa` abrem a mesma
 superfície: formulário nativo no Bedrock, baú com a skin de site no Java.
-Guildas não acrescentam comando: tudo mora nas telas do `/nds`.
+Guildas moram nas telas do `/nds`; o `/guild` é só o atalho do chat.
 
 | | |
 |---|---|
@@ -24,11 +24,13 @@ Guildas não acrescentam comando: tudo mora nas telas do `/nds`.
 | `/ndsa codec` | ida e volta do payload de um item encantado — o que só funciona com servidor vivo |
 | `/hidearmor` | alterna: esconde a sua armadura de todo mundo, sem tirar o item. O estado fica em `hidearmor.json` |
 | `/craude <pergunta>` | pergunta ao assistente do servidor. Cobra `craude.cost` (5) NDSCoins antes de chamar o modelo e estorna se o gateway falhar. **Só a fala do El Gato é pública**; a resposta do Craude vai em privado para quem perguntou |
+| `/guild <tag> <mensagem>` | manda uma linha para o chat da guilda dona do tag. Só membro fala (admin também); o autor vê o próprio eco e os outros membros recebem pelo feed |
 
 ### A tag de guilda no TAB
 
-Guildas não têm comando próprio: criar, convidar, conversar, escolher a tag e
-ver o ranking são telas dentro do `/nds`. A única coisa que um baú não desenha é
+Guildas não têm menu de chat próprio: criar, convidar, escolher a tag e ver o
+ranking são telas dentro do `/nds`, e o `/guild <tag> <mensagem>` manda a linha
+sem abrir baú. A única coisa que um baú não desenha é
 a linha do TAB, e é para isso que existe o placeholder.
 
 `%ndsguilds_tag%` (PlaceholderAPI) mostra a tag que o jogador escolheu exibir no

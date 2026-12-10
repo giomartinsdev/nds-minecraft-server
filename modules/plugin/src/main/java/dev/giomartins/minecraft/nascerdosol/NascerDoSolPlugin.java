@@ -204,6 +204,10 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         if (getCommand("craude") != null) {
             getCommand("craude").setExecutor(this);
         }
+        // O chat da guilda pelo tag: o jogador digita, a linha sai.
+        if (getCommand("guild") != null) {
+            getCommand("guild").setExecutor(this);
+        }
         Bukkit.getPluginManager().registerEvents(new MenuListener(session), this);
         Bukkit.getPluginManager().registerEvents(session.prompts(), this);
         Bukkit.getPluginManager().registerEvents(chest, this);
@@ -396,6 +400,48 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
                 return true;
             }
             craude.run(player, args);
+            return true;
+        }
+
+        // /guild <tag> <mensagem>: o chat da guilda direto do chat. O menu tem a
+        // mesma ação (baú → Chat), mas digitar no chat é o caminho natural de
+        // quem está conversando — e não sequestra o `!` de ninguém.
+        //
+        // O tag é o endereço: o jogador pode estar em mais de uma guilda, e a
+        // API valida a associação antes de gravar. O eco vem na resposta (o
+        // autor vê a própria linha); os outros membros recebem pelo feed.
+        if (commandName.equals("guild")) {
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(Component.text(
+                        "O chat da guilda é para jogadores: use dentro do jogo."));
+                return true;
+            }
+            if (args.length < 2) {
+                sender.sendMessage(Component.text("Uso: /guild <tag> <mensagem>"));
+                return true;
+            }
+            String tag = args[0];
+            String text = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
+            api.guildSay(new Dto.Player(player.getUniqueId().toString(), player.getName()),
+                            tag, text, MenuSession.isAdmin(player))
+                    .whenComplete((result, error) -> Bukkit.getScheduler().runTask(this, () -> {
+                        if (error != null) {
+                            getLogger().warning("guild say failed: " + error);
+                            if (player.isOnline()) {
+                                player.sendMessage(Renderer.text(
+                                        "&cNão consegui falar com a API. Tente de novo."));
+                            }
+                            return;
+                        }
+                        // A recusa (não é membro, tag inexistente, mensagem
+                        // vazia) vem como ok:false com a frase pronta.
+                        if (player.isOnline()
+                                && result != null
+                                && result.message() != null
+                                && !result.message().isEmpty()) {
+                            player.sendMessage(Renderer.text(result.message()));
+                        }
+                    }));
             return true;
         }
 

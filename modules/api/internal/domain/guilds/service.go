@@ -789,6 +789,64 @@ func (m *Module) sayFromText(ctx context.Context, req menu.Request, action ui.Ac
 		events, nil
 }
 
+// SayCommand sends one line to the guild chat by TAG. It is the
+// `/guild <tag> <mensagem>` door: the one guild action that cannot wait for a
+// chest to be opened and clicked through.
+type SayCommand struct {
+	Tag        string
+	PlayerUUID string
+	PlayerName string
+	Body       string
+	// Admin is the plugin's assertion that the player holds the admin
+	// permission, exactly like a click. It only bypasses the membership check.
+	Admin bool
+}
+
+// Say is the direct chat handler. It writes the same row and publishes the same
+// event as the menu flow `sayFromText`, so the notification feed (which derives
+// `guild_chat` from `guild_messages`) delivers the line with no extra wiring.
+func (m *Module) Say(ctx context.Context, cmd SayCommand) (cqrs.Outcome, error) {
+	body := cleanText(cmd.Body)
+	if body == "" {
+		return cqrs.Outcome{Result: ui.Result{OK: false, Message: "&cEscreva a mensagem."}}, nil
+	}
+	if len([]rune(body)) > maxMessage {
+		return cqrs.Outcome{Result: denied(fmt.Sprintf(
+			"&cMensagem longa demais (máximo %d caracteres).", maxMessage))}, nil
+	}
+	if strings.TrimSpace(cmd.Tag) == "" {
+		return cqrs.Outcome{Result: denied("&cInforme a tag da guilda.")}, nil
+	}
+	g, err := m.repo.ByTag(ctx, cmd.Tag)
+	if errors.Is(err, errs.ErrNotFound) {
+		return cqrs.Outcome{Result: denied("&cNenhuma guilda com esse tag.")}, nil
+	}
+	if err != nil {
+		return cqrs.Outcome{}, err
+	}
+	member, err := m.repo.IsMember(ctx, g.ID, cmd.PlayerUUID)
+	if err != nil {
+		return cqrs.Outcome{}, err
+	}
+	if !member && !cmd.Admin {
+		return cqrs.Outcome{Result: denied("&cVocê não é membro desta guilda.")}, nil
+	}
+	if err := m.repo.Say(ctx, g.ID, cmd.PlayerUUID, cmd.PlayerName, body); err != nil {
+		return cqrs.Outcome{}, err
+	}
+	events := []cqrs.Event{GuildMessageSent{GuildID: g.ID, PlayerUUID: cmd.PlayerUUID,
+		PlayerName: cmd.PlayerName, Body: body, At: m.now()}}
+	// The stale screen the author may have open is not redrawn: the command
+	// runs with no menu. The author sees the same echo the menu flow produces,
+	// and the other members receive the line through the live feed.
+	return cqrs.Outcome{
+		Result: ui.Result{OK: true,
+			Message: fmt.Sprintf("&8[&b%s&8] &f%s&7: &f%s", g.Tag, cmd.PlayerName, body),
+			Sound:   ui.SoundVote},
+		Events: events,
+	}, nil
+}
+
 func (m *Module) askDeactivate(ctx context.Context, req menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
 	g, err := m.repo.Get(ctx, req.Slug)
 	if err != nil {
