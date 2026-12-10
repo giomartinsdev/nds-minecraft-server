@@ -66,7 +66,7 @@ spec:
           # reconhece a linha pela forma `@sha256:`, então o primeiro build
           # sobrescreve isto com o digest real. Enquanto isso o pod fica em
           # `ImagePullBackOff` e se resolve no primeiro sync depois do bump.
-          image: registry.giomartins.dev:5000/minecraft-api@sha256:e344f47af4662d9550e857928f50b2a21e2e685b277b93f26fcfae1a2f44a25f
+          image: registry.giomartins.dev:5000/minecraft-api@sha256:f870085751e719318653a78811c0b498e4302b04e586c09ef1ca493f3434cfa3
           ports:
             - name: http
               containerPort: 8099
