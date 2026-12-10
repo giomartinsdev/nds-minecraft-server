@@ -184,7 +184,7 @@ spec:
         # ConfigMap abaixo, com a API de DEV. É este passo que impede o teste de
         # escrever no banco dos jogadores.
         - name: nascerdosol
-          image: registry.giomartins.dev:5000/nascerdosol@sha256:393cb373aa2467c9b1be8cf1b8f6d58b7099899c7ddebb4ffc8bff20ffdb8556
+          image: registry.giomartins.dev:5000/nascerdosol@sha256:3b8fedd790ddf10d3ccca788b684da6b9713ee2f2f32da19c2c072067a2a1f44
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -340,7 +340,7 @@ spec:
         # Desativa o `AdventureProfessions*.jar` que vem no backup: os dois
         # escutam os mesmos eventos e dariam XP dobrado.
         - name: professions
-          image: registry.giomartins.dev:5000/ndsprofessions@sha256:90c17a55f24db777b0a2378022e8a676f44e3934ac6dc06f5431492344533b9e
+          image: registry.giomartins.dev:5000/ndsprofessions@sha256:079201437da070766d315a941fa590870fc9c15b462f0d5067bdebb3f579e372
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
