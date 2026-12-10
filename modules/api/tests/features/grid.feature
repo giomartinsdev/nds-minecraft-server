@@ -69,6 +69,21 @@ Feature: Uma grade só em todas as telas
     And o item do slot 53 usa o material "BLACK_BANNER"
     And o item do slot 53 tem os padrões "cross:red,border:black"
 
+  Scenario: o seed devolve a caixa de entrada de um banco velho
+    # Num banco JÁ semeado as telas `notifications` e `admin_notices` existiam
+    # quando o preenchimento genérico de vidro rodou: o vidro ocupou os slots
+    # livres ANTES do INSERT das linhas fixas, e o `ON CONFLICT DO NOTHING`
+    # descartou a linha de verdade em silêncio. Num banco novo as telas só
+    # nascem depois do vidro — por isso a suíte passava e a produção perdeu a
+    # caixa de entrada (slot 8) e o Voltar/Fechar das notificações.
+    Given um banco antigo só com o vidro das notificações
+    When o servidor sobe e aplica o seed de novo
+    And o jogador "Alex" abre o menu "notifications"
+    Then o item do slot 4 é "Notificações"
+    And o item do slot 8 é "Caixa de entrada"
+    And o item do slot 45 é "Voltar"
+    And o item do slot 53 é "Fechar"
+
   Scenario: o controle sem padrão continua compatível
     When o jogador "Alex" abre o menu "nds"
     Then o item chamado "Profissões" tem os padrões vazios
