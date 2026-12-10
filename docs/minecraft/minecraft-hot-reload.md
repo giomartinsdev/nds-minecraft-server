@@ -95,9 +95,24 @@ tools/ndshot/nds-hotdeploy.sh --dev nascerdosol
 tools/ndshot/nds-hotdeploy.sh --dev ndshearts --loop 20
 ```
 
+Sem kubeconfig do cluster na máquina do operador, aponte o binário (o script
+usa o mesmo wrapper `kube` do `minecraft-restore.sh`, então `sh -c` e
+redirecionamentos atravessam o ssh inteiros):
+
+```bash
+KUBECTL="ssh ubuntu@168.138.135.6 sudo -n k3s kubectl" \
+  tools/ndshot/nds-hotdeploy.sh --dev nascerdosol
+```
+
 O script usa `kubectl exec` no `deploy/minecraft-nds-dev` e `rcon-cli` com a
 senha lida de `/data/server.properties` **dentro do pod** (nunca passa pelo
 stdout local). Jogadores do dev não são expulsos.
+
+O jar trocado no dev é **efêmero**: os initContainers do manifesto reescrevem
+`/data/plugins/*.jar` a partir da imagem a cada boot do pod. Isso é de
+propósito — o digest versionado continua sendo a verdade, e um restart do dev
+volta para o build do CI. Se o teste precisa sobreviver a um roll, faça o
+caminho normal (commit em `dev` → CI → ArgoCD).
 
 Smoke test manual, com um jogador online:
 
