@@ -38,6 +38,12 @@
       apenas não aparece (nunca derruba o plugin inteiro).
     -->
     <voicechat.version>2.6.27</voicechat.version>
+    <!--
+      A API do PlaceholderAPI é `provided`: quem a entrega é o jar já instalado
+      no servidor. Só a expansão `%ndsguilds_tag%` a usa; sem o plugin, ela
+      simplesmente não é registrada e o menu continua funcionando.
+    -->
+    <placeholderapi.version>2.12.3</placeholderapi.version>
   </properties>
 
   <repositories>
@@ -56,6 +62,10 @@
     <repository>
       <id>opencollab</id>
       <url>https://repo.opencollab.dev/main/</url>
+    </repository>
+    <repository>
+      <id>placeholderapi</id>
+      <url>https://repo.extendedclip.com/content/repositories/placeholderapi/</url>
     </repository>
   </repositories>
 
@@ -76,6 +86,12 @@
       <groupId>org.geysermc.cumulus</groupId>
       <artifactId>cumulus</artifactId>
       <version>1.1.2</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>me.clip</groupId>
+      <artifactId>placeholderapi</artifactId>
+      <version>${placeholderapi.version}</version>
       <scope>provided</scope>
     </dependency>
   </dependencies>

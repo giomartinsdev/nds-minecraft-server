@@ -49,6 +49,7 @@ import (
 
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/config"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/balance"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/guilds"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartrank"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/hearts"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartstore"
@@ -58,6 +59,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/ledger"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/menu"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/ndscoin"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/notifications"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/pix"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/poll"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/professions"
@@ -111,7 +113,7 @@ func main() {
 		}
 		log.Info("dev balance bootstrap", "amount", cfg.DevSeedBalance, "applied", applied)
 	}
-	bus, shelfRepo, inboxModule, kernel := compose(log, pool)
+	bus, shelfRepo, inboxModule, guildsModule, notifyModule, kernel := compose(log, pool)
 
 	// ## The wallet aggregate behind the sidebar
 	//
@@ -168,6 +170,14 @@ func main() {
 		// The JSON feed behind the inbox: the same novidades the chest draws,
 		// exposed for a future SSE/panel. Reading does not move the watermark.
 		Inbox: inboxModule,
+
+		// The tag map behind `%ndsguilds_tag%`: the only guild read that is not
+		// a screen in `/nds`.
+		Guilds: guildsModule,
+
+		// O feed ao vivo que o plugin drena a cada dois segundos. Lê as mesmas
+		// linhas derivadas da caixa, filtradas pelas escolhas do jogador.
+		Notifications: notifyModule,
 	}
 
 	// Every request here is a short JSON round-trip (one click, one render),
@@ -277,10 +287,20 @@ func hiddenKeys() map[string][]menu.Hidden {
 			out[base] = append(out[base], menu.Hidden{Key: key, Module: ndscoin.Name})
 		}
 	}
+	for base, keys := range guilds.HiddenKeys() {
+		for _, key := range keys {
+			out[base] = append(out[base], menu.Hidden{Key: key, Module: guilds.Name})
+		}
+	}
+	for base, keys := range notifications.HiddenKeys() {
+		for _, key := range keys {
+			out[base] = append(out[base], menu.Hidden{Key: key, Module: notifications.Name})
+		}
+	}
 	return out
 }
 
-func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inbox.Module, []string) {
+func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inbox.Module, *guilds.Module, *notifications.Module, []string) {
 	switches := toggles.NewModule(toggles.NewRepo(pool))
 	market := shop.NewModule(shop.NewRepo(pool), time.Now)
 	shelfRepo := shelf.NewRepo(pool, time.Now)
@@ -292,6 +312,13 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 	// The inbox module is returned as well as registered: the HTTP layer serves
 	// its Snapshot on /v1/inbox, and a second instance would be a second clock.
 	mail := inbox.NewModule(inbox.NewRepo(pool), time.Now)
+	// The guilds module is returned for the same reason: the live chat routes
+	// (`/g`, the feed, the tag map) belong to the same instance the screens use,
+	// so both see the same rows and the same arithmetic.
+	guildClans := guilds.NewModule(guilds.NewRepo(pool))
+	// A tela de preferências e o feed usam a MESMA instância da caixa: o feed
+	// não pode re-derivar o UNION de novidades num segundo lugar.
+	notify := notifications.NewModule(notifications.NewRepo(pool), mail, switches, time.Now)
 
 	modules := []menu.Module{
 		polls,
@@ -299,6 +326,7 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 		chest,
 		bench,
 		statistics.NewModule(statistics.NewRepo(pool)),
+		guildClans,
 		professions.NewModule(),
 		hearts.NewModule(),
 		heartrank.NewModule(heartrank.NewRepo(pool)),
@@ -306,6 +334,7 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 		ndscoin.NewModule(ndscoin.NewRepo(pool), time.Now),
 		ledger.NewModule(ledger.NewRepo(pool), time.Now),
 		mail,
+		notify,
 		switches,
 		voice.NewModule(),
 		icons,
@@ -340,5 +369,5 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 	for _, module := range modules {
 		names = append(names, module.Name())
 	}
-	return bus, shelfRepo, mail, names
+	return bus, shelfRepo, mail, guildClans, notify, names
 }

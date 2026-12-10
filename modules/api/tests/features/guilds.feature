@@ -1,0 +1,189 @@
+# language: pt
+Funcionalidade: Guildas (clãs) do Nascer do Sol
+
+  Uma guilda é um grupo de jogadores com nome e tag próprios. O jogador pode
+  estar em MAIS DE UMA guilda, e isso não é mostrado para os outros: a tela só
+  lista as guildas de quem está olhando. A tag escolhida no perfil é a única
+  parte pública, e mesmo assim só quando o jogador quiser.
+
+  O chat é o grupo da guilda: mensagem de um membro chega a todos os membros,
+  fica no histórico e o admin consegue ler para moderar.
+
+  Contexto:
+    Dado um servidor de teste com o seed aplicado
+
+  Cenario: a home leva às guildas e o hub oferece criar e tags
+    Quando o jogador "Alex" abre o menu "nds"
+    E o jogador "Alex" clica no item "Guildas"
+    Então o menu aberto é "guilds"
+    E o menu aberto tem o item "Criar guilda"
+    E o menu aberto tem o item "Tags"
+    E o menu aberto tem o item "Voltar"
+    E o menu aberto tem o item "Fechar"
+
+  Cenario: criar uma guilda com nome e tag
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Criar guilda"
+    Então a resposta pede um texto no chat
+    Quando o jogador "Alex" digita "Lobos" na pergunta "guild_name"
+    Então a resposta pede um texto no chat
+    Quando o jogador "Alex" digita "LOB" na pergunta "guild_tag"
+    Então a resposta é ok
+    E o menu aberto é "guilds"
+    E o menu aberto tem o item "Lobos"
+    E o lore do item "Lobos" menciona "[LOB]"
+
+  Cenario: tag fora do formato é recusada
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Criar guilda"
+    E o jogador "Alex" digita "Lobos" na pergunta "guild_name"
+    E o jogador "Alex" digita "lobos" na pergunta "guild_tag"
+    Então a resposta não é ok
+    E a mensagem menciona "tag"
+
+  Cenario: tag já usada é recusada
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    Quando o jogador "Bia" abre o menu "guilds"
+    E o jogador "Bia" clica no item "Criar guilda"
+    E o jogador "Bia" digita "Corvos" na pergunta "guild_name"
+    E o jogador "Bia" digita "LOB" na pergunta "guild_tag"
+    Então a resposta não é ok
+    E a mensagem menciona "tag"
+
+  Cenario: convidar e aceitar coloca o jogador na guilda
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Lobos"
+    E o jogador "Alex" clica no item "Convidar"
+    E o jogador "Alex" digita "Bia" na pergunta "guild_invite"
+    Então a resposta é ok
+    Quando o jogador "Bia" abre o menu "guilds"
+    E o jogador "Bia" clica no item "Convites"
+    Então a resposta é ok
+    Quando o jogador "Bia" clica no item "Lobos"
+    E o jogador "Bia" clica no item "Membros"
+    Então o menu aberto tem o item "Bia"
+    E o item "Bia" tem a cabeça de "Bia"
+
+  Cenario: o dono expulsa um membro
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é membro da guilda "Lobos"
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Lobos"
+    E o jogador "Alex" clica no item "Membros"
+    E o jogador "Alex" clica no item "Bia"
+    E o jogador "Alex" digita "Bia" na pergunta "guild_kick"
+    Então a resposta é ok
+    E o menu aberto não tem o item "Bia"
+
+  Cenario: membro comum não expulsa ninguém
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é membro da guilda "Lobos"
+    Quando o jogador "Bia" abre o menu "guilds"
+    E o jogador "Bia" clica no item "Lobos"
+    E o jogador "Bia" clica no item "Membros"
+    E o jogador "Bia" clica no item "Alex"
+    Então a resposta não é ok
+
+  Cenario: inativar some com a guilda das listas e do placar
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Alex" registrou 3 mortes no placar
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Lobos"
+    E o jogador "Alex" clica no item "Inativar guilda"
+    E o jogador "Alex" digita "INATIVAR" na pergunta "guild_deactivate"
+    Então a resposta é ok
+    E o menu aberto é "guilds"
+    E o menu aberto não tem o item "Lobos"
+    Quando o jogador "Alex" abre o menu "rank_guild_deaths"
+    Então o menu aberto não tem o item "Lobos"
+
+  Cenario: a pessoa pode estar em duas guildas e cada uma só vê a sua
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E a guilda "Corvos" com a tag "COR" do dono "Caio"
+    E "Bia" é membro da guilda "Lobos"
+    E "Bia" é membro da guilda "Corvos"
+    Quando o jogador "Bia" abre o menu "guilds"
+    Então o menu aberto tem o item "Lobos"
+    E o menu aberto tem o item "Corvos"
+    Quando o jogador "Alex" abre o menu "guilds"
+    Então o menu aberto tem o item "Lobos"
+    E o menu aberto não tem o item "Corvos"
+
+  Cenario: o chat da guilda chega a todos os membros e fica no histórico
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é membro da guilda "Lobos"
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Lobos"
+    E o jogador "Alex" clica no item "Chat"
+    E o jogador "Alex" digita "oi time" na pergunta "guild_say"
+    Então a resposta é ok
+    E o lore do item "Chat" menciona "oi time"
+    Quando o jogador "Bia" abre o menu "guilds"
+    E o jogador "Bia" clica no item "Lobos"
+    E o jogador "Bia" clica no item "Chat"
+    Então o lore do item "Chat" menciona "oi time"
+
+  Cenario: a tag exibida é escolhida no perfil entre guildas e tags de admin
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é membro da guilda "Lobos"
+    E "Bia" recebeu a tag de admin "VIP"
+    Quando o jogador "Bia" abre o menu "profile"
+    E o jogador "Bia" clica no item "Tags"
+    Então o menu aberto é "tags"
+    E o menu aberto tem o item "[LOB]"
+    E o menu aberto tem o item "[VIP]"
+    E o lore do item "[LOB]" não menciona "em uso"
+    Quando o jogador "Bia" clica no item "[LOB]"
+    Então a resposta é ok
+    E o lore do item "[LOB]" menciona "em uso"
+    Quando o jogador "Bia" clica no item "Sem tag"
+    Então a resposta é ok
+    E o lore do item "[LOB]" não menciona "em uso"
+
+  Cenario: a tela de admin é só do admin e mostra guildas, membros e chat
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é membro da guilda "Lobos"
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Lobos"
+    E o jogador "Alex" clica no item "Chat"
+    E o jogador "Alex" digita "segredo do time" na pergunta "guild_say"
+    Quando o jogador "Bia" abre o menu "admin_guilds"
+    Então a resposta é 403
+    Quando o jogador "PedroDkk" abre o menu "admin_guilds"
+    Então o menu aberto tem o item "Lobos"
+    Quando o jogador "PedroDkk" clica no item "Lobos"
+    Então o menu aberto começa com "admin_guild:"
+    E o menu aberto tem o item "Inativar guilda"
+    E o lore do item "Lobos" menciona "segredo do time"
+    Quando o jogador "PedroDkk" clica no item "Inativar guilda"
+    E o jogador "PedroDkk" digita "INATIVAR" na pergunta "guild_deactivate"
+    Então a resposta é ok
+    E o menu aberto tem o item "Reativar guilda"
+
+  Cenario: o placar por guilda soma os membros e deixa ver por pessoa
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E a guilda "Corvos" com a tag "COR" do dono "Caio"
+    E "Bia" é membro da guilda "Lobos"
+    E "Alex" registrou 3 mortes no placar
+    E "Bia" registrou 2 mortes no placar
+    E "Caio" registrou 10 mortes no placar
+    Quando o jogador "Alex" abre o menu "ranks"
+    E o jogador "Alex" clica no item "Por guilda"
+    Então o menu aberto é "rank_guilds"
+    E o menu aberto tem o item "Mortes"
+    Quando o jogador "Alex" clica no item "Mortes"
+    Então o menu aberto é "rank_guild_deaths"
+    E o item do slot 10 é "Corvos"
+    E o item do slot 11 é "Lobos"
+    E o lore do item "Lobos" menciona "5"
+    Quando o jogador "Alex" clica no item "Lobos"
+    Então o menu aberto começa com "rank_guild_deaths:"
+    E o menu aberto tem o item "Bia"
+    Quando o jogador "Alex" clica no item "Voltar"
+    Então o menu aberto é "rank_guild_deaths"
+
+  Cenario: sem guilda o hub explica em vez de abrir uma lista vazia
+    Quando o jogador "Alex" abre o menu "guilds"
+    Então o menu aberto tem o item "Nenhuma guilda ainda"
+    E a resposta não é ok

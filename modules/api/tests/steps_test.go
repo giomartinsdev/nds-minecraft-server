@@ -20,6 +20,7 @@ import (
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/balance"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/guilds"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartrank"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/hearts"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartstore"
@@ -29,6 +30,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/ledger"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/menu"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/ndscoin"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/notifications"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/pix"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/poll"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/professions"
@@ -180,6 +182,12 @@ func TestLedger(t *testing.T)      { runFeature(t, "ledger.feature") }
 func TestInbox(t *testing.T)       { runFeature(t, "inbox.feature") }
 func TestToggles(t *testing.T)     { runFeature(t, "toggles.feature") }
 func TestProfessions(t *testing.T) { runFeature(t, "professions.feature") }
+func TestGuilds(t *testing.T)      { runFeature(t, "guilds.feature") }
+func TestGuildTags(t *testing.T)   { runFeature(t, "guild_tags.feature") }
+
+// TestNotifications is the live feed: the same derived news as the inbox,
+// filtered by the player's switches, plus the admin notices and guild invites.
+func TestNotifications(t *testing.T) { runFeature(t, "notifications.feature") }
 
 // TestPollAnnounce is the END of a poll: the queue the plugin broadcasts and the
 // `announced_at` that makes it happen once.
@@ -238,6 +246,9 @@ func runFeature(t *testing.T, file string) {
 			registerNDSCoinSteps(sc, w)
 			registerTaxSteps(sc, w)
 			registerStatsSweepSteps(sc, w)
+			registerGuildsSteps(sc, w)
+			registerGuildTagsSteps(sc, w)
+			registerNotificationSteps(sc, w)
 		},
 		Options: &godog.Options{
 			Format:   "pretty",
@@ -266,6 +277,16 @@ type world struct {
 	shop    *shop.Repo
 	storage *storage.Repo
 	shelf   *shelf.Repo
+	guilds  *guilds.Repo
+
+	// The tag map behind `%ndsguilds_tag%`, read from the only guild route
+	// that is not a screen in `/nds`.
+	guildTags map[string]string
+
+	// notifSince is the cursor the plugin would hold for each player: the
+	// instant of the last live notice shown. It lives in the scenario, not in
+	// the database — the feed is a pure read.
+	notifSince map[string]time.Time
 
 	// lastStorageID / lastShelfID remember the row a withdrawal took out, so a
 	// scenario can restore the SAME id twice — the only way to prove the
@@ -361,8 +382,11 @@ func (w *world) reset() error {
 		          pix_transfers,
 		          daily_claims, wallets, poll_votes, poll_options, polls,
 		          ui_icons, module_flags, server_settings, player_stats, inbox_reads,
+		          notices, notification_prefs,
 		          welcome_bonuses, mission_baselines, mission_claims,
 		          dev_bootstrap,
+		          guild_messages, guild_invites, guild_members, guild_tags,
+		          guild_tag_choices, guild_creations, guilds,
 		          nds_hearts_owners, nds_hearts_progress, nds_hearts_cooldowns,
 		          screen_items, screens CASCADE`); err != nil {
 		return fmt.Errorf("clean database: %w", err)
@@ -393,7 +417,11 @@ func (w *world) reset() error {
 	w.shop = shop.NewRepo(pool)
 	w.storage = storage.NewRepo(pool)
 	w.shelf = shelf.NewRepo(pool, clock)
-	w.bus, w.inbox = composeForTests(w.screens, w.polls, w.shop, w.storage, w.shelf)
+	w.guilds = guilds.NewRepo(pool)
+	var clans *guilds.Module
+	var notify *notifications.Module
+	w.bus, w.inbox, clans, notify = composeForTests(w.screens, w.polls, w.shop,
+		w.storage, w.shelf, w.guilds)
 
 	// A fresh registry and a fresh log buffer per scenario: a counter incremented
 	// by the previous scenario would make "pelo menos 1 requisição" pass without
@@ -414,18 +442,20 @@ func (w *world) reset() error {
 	// `router.Use` and read chi's RouteContext. Wrapping the router from outside
 	// labels every series `unmatched`.
 	w.server = httptest.NewServer(httpapi.NewRouter(&httpapi.Handlers{
-		Bus:     w.bus,
-		Storage: w.storage,
-		Shelf:   w.shelf,
-		Icons:   icon.NewRepo(pool),
-		APIKey:  apiKey,
-		Log:     reqLog,
-		Metrics: w.metrics,
-		Stats:   statistics.NewRepo(pool),
-		Hearts:  heartstore.NewRepo(pool),
-		Welcome: ndscoin.NewRepo(pool),
-		Adjust:  ndscoin.NewRepo(pool),
-		Inbox:   w.inbox,
+		Bus:           w.bus,
+		Storage:       w.storage,
+		Shelf:         w.shelf,
+		Icons:         icon.NewRepo(pool),
+		APIKey:        apiKey,
+		Log:           reqLog,
+		Metrics:       w.metrics,
+		Stats:         statistics.NewRepo(pool),
+		Hearts:        heartstore.NewRepo(pool),
+		Welcome:       ndscoin.NewRepo(pool),
+		Adjust:        ndscoin.NewRepo(pool),
+		Inbox:         w.inbox,
+		Guilds:        clans,
+		Notifications: notify,
 		Balances: balance.New(
 			countingStore{inner: balance.NewRepo(pool), reads: w.balanceReads},
 			switchableCache{inner: w.cache, off: w.cacheOff},
@@ -447,6 +477,8 @@ func (w *world) reset() error {
 	w.lastShelfID = ""
 	w.withdrawalStorageID = ""
 	w.currentPriceRow = ""
+	w.guildTags = nil
+	w.notifSince = map[string]time.Time{}
 	w.result = ui.Result{}
 	dayOffset = 0
 	return nil
@@ -460,7 +492,8 @@ func composeForTests(
 	market *shop.Repo,
 	chest *storage.Repo,
 	bench *shelf.Repo,
-) (*cqrs.Bus, *inbox.Module) {
+	guildRepo *guilds.Repo,
+) (*cqrs.Bus, *inbox.Module, *guilds.Module, *notifications.Module) {
 	switches := toggles.NewModule(toggles.NewRepo(pool))
 	shopModule := shop.NewModule(market, clock)
 	storageModule := storage.NewModule(chest)
@@ -468,14 +501,18 @@ func composeForTests(
 	iconsRepo := icon.NewRepo(pool)
 	pollModule := poll.NewModule(polls, time.Now)
 	mail := inbox.NewModule(inbox.NewRepo(pool), time.Now)
+	clans := guilds.NewModule(guildRepo)
+	notify := notifications.NewModule(notifications.NewRepo(pool), mail, switches, clock)
 	modules := []menu.Module{
 		pollModule,
 		shopModule,
 		storageModule,
 		shelfModule,
 		statistics.NewModule(statistics.NewRepo(pool)),
+		clans,
 		ledger.NewModule(ledger.NewRepo(pool), time.Now),
 		mail,
+		notify,
 		professions.NewModule(),
 		hearts.NewModule(),
 		heartrank.NewModule(heartrank.NewRepo(pool)),
@@ -505,7 +542,7 @@ func composeForTests(
 	cqrs.Command(bus, shelfModule.Trim)
 	cqrs.Query(bus, pollModule.AnnounceQueue)
 	cqrs.Command(bus, pollModule.Announce)
-	return bus, mail
+	return bus, mail, clans, notify
 }
 
 // uuids fixed per name: the scenario says "Alex" and the database always gets
@@ -1088,6 +1125,16 @@ func hiddenKeys() map[string][]menu.Hidden {
 	for base, keys := range pix.HiddenKeys() {
 		for _, key := range keys {
 			out[base] = append(out[base], menu.Hidden{Key: key, Module: pix.Name})
+		}
+	}
+	for base, keys := range guilds.HiddenKeys() {
+		for _, key := range keys {
+			out[base] = append(out[base], menu.Hidden{Key: key, Module: guilds.Name})
+		}
+	}
+	for base, keys := range notifications.HiddenKeys() {
+		for _, key := range keys {
+			out[base] = append(out[base], menu.Hidden{Key: key, Module: notifications.Name})
 		}
 	}
 	return out

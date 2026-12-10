@@ -111,7 +111,7 @@ func registerDVCSteps(sc *godog.ScenarioContext, w *world) {
 		// A Discord bot token is `<base64ish>.<6 chars>.<38 chars>`; the
 		// placeholder in the template is the only allowed value.
 		for name, body := range map[string]string{
-			"deployment.yaml": deployment,
+			"deployment.yaml":    deployment,
 			"configmap-dvc.yaml": dvcConfigMap,
 		} {
 			for _, line := range strings.Split(body, "\n") {

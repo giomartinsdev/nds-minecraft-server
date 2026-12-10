@@ -8,6 +8,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 
 /**
@@ -71,14 +72,24 @@ final class ItemBuilder {
             meta.lore(lore);
         }
         if (spec.enchants() != null) {
+            // An enchanted book carries STORED enchantments. `addEnchant` on the
+            // book only paints the glint: the anvil then finds nothing to apply
+            // and refuses it. Same bug the fisherman's treasure had.
+            EnchantmentStorageMeta book =
+                    meta instanceof EnchantmentStorageMeta storage ? storage : null;
             for (Dto.Enchant enchant : spec.enchants()) {
                 Enchantment found = enchantment(enchant.id());
                 if (found == null) {
                     continue;
                 }
+                int level = Math.max(1, enchant.level());
                 // `true` = ignore the vanilla level cap. That flag IS the feature:
                 // the top of each catalogue is above what a book can teach.
-                meta.addEnchant(found, Math.max(1, enchant.level()), true);
+                if (book != null) {
+                    book.addStoredEnchant(found, level, true);
+                } else {
+                    meta.addEnchant(found, level, true);
+                }
             }
         }
         stack.setItemMeta(meta);

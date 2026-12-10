@@ -78,6 +78,9 @@ public final class Dto {
     /** One finished poll waiting for its broadcast. */
     public record Announcement(String slug, String line) {}
 
+    /** The uuid → displayed tag map behind {@code %ndsguilds_tag%}. */
+    public record GuildTags(java.util.Map<String, String> tags) {}
+
     /**
      * The wallet aggregate the sidebar draws: one row per player asked for.
      *
@@ -505,4 +508,46 @@ public final class Dto {
      * {@link Result}.
      */
     public record ApiError(@SerializedName("error") String error) {}
+
+    /* -------------------------------------------------------- notificações */
+
+    /**
+     * One player in the live-feed batch: who, and from WHEN the API should look.
+     *
+     * <p>{@code since} is RFC3339 with nanos. The plugin keeps it in memory, per
+     * player; a null/blank value means "no cursor yet" and the API falls back to
+     * the inbox window.
+     */
+    public record NotificationPlayer(
+            @SerializedName("uuid") String uuid,
+            @SerializedName("name") String name,
+            @SerializedName("since") String since) {}
+
+    /** The batch request: everybody online, one round trip. */
+    public record NotificationRequest(
+            @SerializedName("players") List<NotificationPlayer> players) {}
+
+    /** The batch answer: one feed per player, plus the server clock. */
+    public record Notifications(
+            @SerializedName("now") String now,
+            @SerializedName("feeds") List<NotificationFeed> feeds) {}
+
+    /**
+     * One player's feed: the badge number and the events after the cursor.
+     *
+     * <p>The badge is the INBOX watermark count; the events are the "since the
+     * last notice shown" slice. They are deliberately different numbers.
+     */
+    public record NotificationFeed(
+            @SerializedName("uuid") String uuid,
+            @SerializedName("unread") int unread,
+            @SerializedName("events") List<NotificationEvent> events) {}
+
+    /** One live notice. The plugin only draws it; it stores no copy. */
+    public record NotificationEvent(
+            @SerializedName("id") String id,
+            @SerializedName("kind") String kind,
+            @SerializedName("title") String title,
+            @SerializedName("detail") String detail,
+            @SerializedName("material") String material) {}
 }

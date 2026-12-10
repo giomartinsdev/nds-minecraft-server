@@ -590,6 +590,34 @@ CREATE TABLE IF NOT EXISTS inbox_reads (
     seen_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Os avisos do admin: a única notícia que não deriva de outra tabela. Sem
+-- target_uuid o aviso é para TODOS; com ele, para um jogador só. O par
+-- (target_uuid, target_name) é resolvido uma vez, na hora do envio: o feed lê
+-- pelo uuid, então um jogador que muda de nome não perde o aviso.
+CREATE TABLE IF NOT EXISTS notices (
+    id          BIGSERIAL PRIMARY KEY,
+    text        TEXT NOT NULL,
+    target_uuid TEXT,
+    target_name TEXT,
+    author_uuid TEXT NOT NULL,
+    author_name TEXT NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS notices_target ON notices (target_uuid, created_at DESC);
+CREATE INDEX IF NOT EXISTS notices_created ON notices (created_at DESC);
+
+-- O que o jogador quer receber na tela. Ausência de linha significa LIGADO:
+-- a tabela guarda só as exceções, e "Ligar tudo" apaga as linhas dele. O kind é
+-- a mesma string do feed (`sale`, `pix_in`, `notice`...).
+CREATE TABLE IF NOT EXISTS notification_prefs (
+    player_uuid TEXT NOT NULL,
+    kind        TEXT NOT NULL,
+    enabled     BOOLEAN NOT NULL DEFAULT true,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (player_uuid, kind)
+);
+
 -- ---------------------------------------------------------------------------
 -- A loja da prefeitura saiu do servidor.
 --
@@ -871,9 +899,11 @@ BEGIN
     VALUES (
         'trigger', TG_TABLE_NAME, TG_OP, k,
         COALESCE(NULLIF(j->>'player_uuid', ''), NULLIF(j->>'buyer_uuid', ''),
-                 NULLIF(j->>'seller_uuid', ''), NULLIF(j->>'voter_uuid', ''), ''),
+                 NULLIF(j->>'seller_uuid', ''), NULLIF(j->>'voter_uuid', ''),
+                 NULLIF(j->>'owner_uuid', ''), ''),
         COALESCE(NULLIF(j->>'player_name', ''), NULLIF(j->>'buyer_name', ''),
-                 NULLIF(j->>'seller_name', ''), NULLIF(j->>'voter_name', ''), ''),
+                 NULLIF(j->>'seller_name', ''), NULLIF(j->>'voter_name', ''),
+                 NULLIF(j->>'owner_name', ''), ''),
         b, a);
     RETURN NULL;
 END $$;
@@ -988,3 +1018,101 @@ CREATE TABLE IF NOT EXISTS nds_hearts_cooldowns (
   ready_at bigint not null,
   primary key (uuid, ability)
 );
+
+-- ---------------------------------------------------------------------------
+-- Guildas (clãs)
+--
+-- Uma guilda é um grupo com nome e tag. `guild_members` é a única fonte de
+-- vínculo: nada impede a mesma pessoa de estar em duas guildas, e a lista de
+-- um jogador só mostra as DELE — a multiplicidade é privada. A única parte
+-- pública é a tag escolhida em `guild_tag_choices`.
+--
+-- Inativar é um booleano, nunca um DELETE: membros, convites e chat continuam
+-- no banco para o painel do admin auditar, e reativar devolve a guilda às
+-- listas exatamente como estava.
+CREATE TABLE IF NOT EXISTS guilds (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    tag        TEXT NOT NULL,
+    owner_uuid TEXT NOT NULL,
+    owner_name TEXT NOT NULL,
+    active     BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- A tag é pública e única, mas a comparação é sem caixa: "LOB" e "lob" seriam
+-- a mesma guilda aos olhos de quem lê o chat. O serviço ainda exige MAIÚSCULAS;
+-- este índice é a segunda barreira contra uma escrita direta no banco.
+CREATE UNIQUE INDEX IF NOT EXISTS guilds_tag_unique ON guilds (upper(tag));
+
+CREATE TABLE IF NOT EXISTS guild_members (
+    guild_id    TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
+    player_uuid TEXT NOT NULL,
+    player_name TEXT NOT NULL,
+    role        TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('owner', 'member')),
+    joined_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (guild_id, player_uuid)
+);
+
+CREATE INDEX IF NOT EXISTS guild_members_player ON guild_members (player_uuid);
+
+-- O convite guarda o NOME digitado: a API não tem diretório de jogadores, e o
+-- UUID só é conhecido quando quem aceita clica — o próprio pedido traz a
+-- identidade. `invitee` é o nome em minúsculas, a chave do confronto.
+CREATE TABLE IF NOT EXISTS guild_invites (
+    guild_id    TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
+    invitee     TEXT NOT NULL,
+    player_name TEXT NOT NULL,
+    invited_by  TEXT NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (guild_id, invitee)
+);
+
+CREATE TABLE IF NOT EXISTS guild_messages (
+    id          BIGSERIAL PRIMARY KEY,
+    guild_id    TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
+    player_uuid TEXT NOT NULL,
+    player_name TEXT NOT NULL,
+    body        TEXT NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS guild_messages_guild ON guild_messages (guild_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS guild_tags (
+    player_uuid TEXT NOT NULL,
+    tag         TEXT NOT NULL,
+    granted_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (player_uuid, tag)
+);
+
+CREATE TABLE IF NOT EXISTS guild_tag_choices (
+    player_uuid TEXT PRIMARY KEY,
+    tag         TEXT NOT NULL DEFAULT ''
+);
+
+-- O nome digitado na primeira pergunta da criação espera a tag na segunda. O
+-- plugin manda só o id do prompt, então este rascunho é o estado entre as duas
+-- linhas de chat — uma linha por jogador, apagada no fim.
+CREATE TABLE IF NOT EXISTS guild_creations (
+    player_uuid TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+DROP TRIGGER IF EXISTS audit_journal ON guilds;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON guilds
+    FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
+
+DROP TRIGGER IF EXISTS audit_journal ON guild_members;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON guild_members
+    FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
+
+DROP TRIGGER IF EXISTS audit_journal ON guild_messages;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON guild_messages
+    FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
+
+DROP TRIGGER IF EXISTS audit_journal ON guild_tags;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON guild_tags
+    FOR EACH ROW EXECUTE FUNCTION audit_journal_write();

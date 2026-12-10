@@ -1,0 +1,542 @@
+package guilds
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/errs"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/pgxdb"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// ErrTagTaken means another guild already owns the tag. The service turns it
+// into a sentence; the caller must always get a refusal, never a raw 500.
+var ErrTagTaken = errors.New("guild tag already taken")
+
+// Repo is the guilds persistence.
+type Repo struct {
+	db *pgxpool.Pool
+}
+
+// NewRepo wires the pool.
+func NewRepo(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
+
+const guildColumns = `
+	g.id, g.name, g.tag, g.owner_uuid, g.owner_name, g.active, g.created_at,
+	(SELECT count(*) FROM guild_members mm WHERE mm.guild_id = g.id)`
+
+func scanGuild(row interface{ Scan(...any) error }) (Guild, error) {
+	var g Guild
+	err := row.Scan(&g.ID, &g.Name, &g.Tag, &g.OwnerUUID, &g.OwnerName,
+		&g.Active, &g.CreatedAt, &g.Members)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Guild{}, errs.ErrNotFound
+	}
+	return g, err
+}
+
+// Create inserts the guild and the owner membership in ONE transaction: a guild
+// without its owner would be an orphan nobody could manage.
+func (r *Repo) Create(ctx context.Context, name, tag, ownerUUID, ownerName string) (Guild, error) {
+	id := pgxdb.ShortID()
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return Guild{}, fmt.Errorf("begin guild: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO guilds (id, name, tag, owner_uuid, owner_name)
+		VALUES ($1, $2, $3, $4, $5)`, id, name, tag, ownerUUID, ownerName); err != nil {
+		if isUnique(err) {
+			return Guild{}, ErrTagTaken
+		}
+		return Guild{}, fmt.Errorf("insert guild: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO guild_members (guild_id, player_uuid, player_name, role)
+		VALUES ($1, $2, $3, 'owner')`, id, ownerUUID, ownerName); err != nil {
+		return Guild{}, fmt.Errorf("insert guild owner: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Guild{}, fmt.Errorf("commit guild: %w", err)
+	}
+	return Guild{
+		ID: id, Name: name, Tag: tag, OwnerUUID: ownerUUID,
+		OwnerName: ownerName, Active: true, Members: 1,
+	}, nil
+}
+
+func isUnique(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+// Get reads one guild, active or not: the detail screen decides what a viewer
+// may do with an inactive one.
+func (r *Repo) Get(ctx context.Context, id string) (Guild, error) {
+	row := r.db.QueryRow(ctx, `SELECT `+guildColumns+` FROM guilds g WHERE g.id = $1`, id)
+	return scanGuild(row)
+}
+
+// ListForPlayer returns the ACTIVE guilds of one player, ordered by name. It is
+// the only list the player hub uses, which is why the same person can see two
+// guilds and a stranger sees none of them.
+func (r *Repo) ListForPlayer(ctx context.Context, playerUUID string) ([]Guild, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT `+guildColumns+`
+		FROM guilds g
+		JOIN guild_members m ON m.guild_id = g.id
+		WHERE m.player_uuid = $1 AND g.active
+		ORDER BY lower(g.name)`, playerUUID)
+	if err != nil {
+		return nil, fmt.Errorf("list guilds of player: %w", err)
+	}
+	return collectGuilds(rows)
+}
+
+// ListAll is the admin list: every guild, active first. The panel is invisible
+// to players (the kernel gates the screen), so it can show the inactive ones.
+func (r *Repo) ListAll(ctx context.Context) ([]Guild, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT `+guildColumns+`
+		FROM guilds g
+		ORDER BY g.active DESC, lower(g.name)`)
+	if err != nil {
+		return nil, fmt.Errorf("list all guilds: %w", err)
+	}
+	return collectGuilds(rows)
+}
+
+func collectGuilds(rows interface {
+	Next() bool
+	Scan(...any) error
+	Err() error
+	Close()
+}) ([]Guild, error) {
+	defer rows.Close()
+	var out []Guild
+	for rows.Next() {
+		g, err := scanGuild(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan guild: %w", err)
+		}
+		out = append(out, g)
+	}
+	return out, rows.Err()
+}
+
+// Members lists the members with the owner first.
+func (r *Repo) Members(ctx context.Context, guildID string) ([]Member, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT guild_id, player_uuid, player_name, role, joined_at
+		FROM guild_members
+		WHERE guild_id = $1
+		ORDER BY CASE role WHEN 'owner' THEN 0 ELSE 1 END, lower(player_name)`, guildID)
+	if err != nil {
+		return nil, fmt.Errorf("list guild members: %w", err)
+	}
+	defer rows.Close()
+	var out []Member
+	for rows.Next() {
+		var m Member
+		if err := rows.Scan(&m.GuildID, &m.PlayerUUID, &m.PlayerName, &m.Role, &m.JoinedAt); err != nil {
+			return nil, fmt.Errorf("scan guild member: %w", err)
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// MemberByName finds one member by the display name (case-insensitive). The kick
+// prompt carries a typed name, and this is how that name becomes a row.
+func (r *Repo) MemberByName(ctx context.Context, guildID, name string) (Member, error) {
+	var m Member
+	err := r.db.QueryRow(ctx, `
+		SELECT guild_id, player_uuid, player_name, role, joined_at
+		FROM guild_members
+		WHERE guild_id = $1 AND lower(player_name) = lower($2)`, guildID, name).
+		Scan(&m.GuildID, &m.PlayerUUID, &m.PlayerName, &m.Role, &m.JoinedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Member{}, errs.ErrNotFound
+	}
+	return m, err
+}
+
+// MemberByUUID finds one member by identity. The member row of the screen is a
+// head, so its key carries the uuid and the click resolves it here.
+func (r *Repo) MemberByUUID(ctx context.Context, guildID, playerUUID string) (Member, error) {
+	var m Member
+	err := r.db.QueryRow(ctx, `
+		SELECT guild_id, player_uuid, player_name, role, joined_at
+		FROM guild_members
+		WHERE guild_id = $1 AND player_uuid = $2`, guildID, playerUUID).
+		Scan(&m.GuildID, &m.PlayerUUID, &m.PlayerName, &m.Role, &m.JoinedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Member{}, errs.ErrNotFound
+	}
+	return m, err
+}
+
+// IsMember answers whether the player is in the guild. Chat and accepting an
+// invite are the actions that need it.
+func (r *Repo) IsMember(ctx context.Context, guildID, playerUUID string) (bool, error) {
+	var exists bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM guild_members WHERE guild_id = $1 AND player_uuid = $2)`,
+		guildID, playerUUID).Scan(&exists)
+	return exists, err
+}
+
+// AddMember joins a player. The role is never overwritten: the owner who
+// re-accepts a stale invite stays the owner.
+func (r *Repo) AddMember(ctx context.Context, guildID, playerUUID, playerName, role string) error {
+	if role == "" {
+		role = "member"
+	}
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO guild_members (guild_id, player_uuid, player_name, role)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (guild_id, player_uuid) DO UPDATE
+		SET player_name = EXCLUDED.player_name`, guildID, playerUUID, playerName, role)
+	if err != nil {
+		return fmt.Errorf("add guild member: %w", err)
+	}
+	return nil
+}
+
+// RemoveMember expels one player. The owner is refused by the SERVICE: the repo
+// would happily delete the row and orphan the guild.
+func (r *Repo) RemoveMember(ctx context.Context, guildID, playerUUID string) error {
+	_, err := r.db.Exec(ctx, `
+		DELETE FROM guild_members WHERE guild_id = $1 AND player_uuid = $2`,
+		guildID, playerUUID)
+	if err != nil {
+		return fmt.Errorf("remove guild member: %w", err)
+	}
+	return nil
+}
+
+// Rename changes the display name.
+func (r *Repo) Rename(ctx context.Context, guildID, name string) error {
+	_, err := r.db.Exec(ctx, `UPDATE guilds SET name = $2, updated_at = now() WHERE id = $1`,
+		guildID, name)
+	if err != nil {
+		return fmt.Errorf("rename guild: %w", err)
+	}
+	return nil
+}
+
+// Retag changes the tag, with the same unique rule as creation.
+func (r *Repo) Retag(ctx context.Context, guildID, tag string) error {
+	_, err := r.db.Exec(ctx, `UPDATE guilds SET tag = $2, updated_at = now() WHERE id = $1`,
+		guildID, tag)
+	if isUnique(err) {
+		return ErrTagTaken
+	}
+	if err != nil {
+		return fmt.Errorf("retag guild: %w", err)
+	}
+	return nil
+}
+
+// SetActive flips the guild in or out of the lists.
+func (r *Repo) SetActive(ctx context.Context, guildID string, active bool) error {
+	_, err := r.db.Exec(ctx, `UPDATE guilds SET active = $2, updated_at = now() WHERE id = $1`,
+		guildID, active)
+	if err != nil {
+		return fmt.Errorf("set guild active: %w", err)
+	}
+	return nil
+}
+
+/* ----------------------------------------------------------------- invites */
+
+// Invite stores a pending invitation by NAME. Re-inviting the same person
+// refreshes the row instead of creating a second one.
+func (r *Repo) Invite(ctx context.Context, guildID, name, invitedBy string) error {
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO guild_invites (guild_id, invitee, player_name, invited_by)
+		VALUES ($1, lower($2), $2, $3)
+		ON CONFLICT (guild_id, invitee) DO UPDATE
+		SET player_name = EXCLUDED.player_name,
+		    invited_by = EXCLUDED.invited_by,
+		    created_at = now()`, guildID, name, invitedBy)
+	if err != nil {
+		return fmt.Errorf("invite to guild: %w", err)
+	}
+	return nil
+}
+
+// InvitesFor lists the pending invites of one player, matched by name.
+func (r *Repo) InvitesFor(ctx context.Context, name string) ([]Invite, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT i.guild_id, g.name, g.tag, i.player_name, i.invited_by, i.created_at
+		FROM guild_invites i
+		JOIN guilds g ON g.id = i.guild_id
+		WHERE g.active AND i.invitee = lower($1)
+		ORDER BY i.created_at DESC`, name)
+	if err != nil {
+		return nil, fmt.Errorf("list invites: %w", err)
+	}
+	defer rows.Close()
+	var out []Invite
+	for rows.Next() {
+		var i Invite
+		if err := rows.Scan(&i.GuildID, &i.GuildName, &i.GuildTag, &i.PlayerName,
+			&i.InvitedBy, &i.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan invite: %w", err)
+		}
+		out = append(out, i)
+	}
+	return out, rows.Err()
+}
+
+// DeleteInvite removes the pending invitation of one name in one guild.
+func (r *Repo) DeleteInvite(ctx context.Context, guildID, name string) error {
+	_, err := r.db.Exec(ctx, `
+		DELETE FROM guild_invites WHERE guild_id = $1 AND invitee = lower($2)`,
+		guildID, name)
+	if err != nil {
+		return fmt.Errorf("delete invite: %w", err)
+	}
+	return nil
+}
+
+/* -------------------------------------------------------------------- chat */
+
+// Say stores one chat line.
+func (r *Repo) Say(ctx context.Context, guildID, playerUUID, playerName, body string) error {
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO guild_messages (guild_id, player_uuid, player_name, body)
+		VALUES ($1, $2, $3, $4)`, guildID, playerUUID, playerName, body)
+	if err != nil {
+		return fmt.Errorf("guild chat: %w", err)
+	}
+	return nil
+}
+
+// Messages returns the LAST `limit` lines in chronological order, so a tooltip
+// reads like a conversation and not like a stack.
+func (r *Repo) Messages(ctx context.Context, guildID string, limit int) ([]Message, error) {
+	if limit < 1 {
+		limit = 8
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT id, guild_id, player_uuid, player_name, body, created_at
+		FROM guild_messages
+		WHERE guild_id = $1
+		ORDER BY id DESC
+		LIMIT $2`, guildID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("guild messages: %w", err)
+	}
+	defer rows.Close()
+	var out []Message
+	for rows.Next() {
+		var m Message
+		if err := rows.Scan(&m.ID, &m.GuildID, &m.PlayerUUID, &m.PlayerName,
+			&m.Body, &m.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan guild message: %w", err)
+		}
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	return out, nil
+}
+
+/* ----------------------------------------------------------------- creation */
+
+// SaveDraft keeps the name typed for the second half of the creation flow. The
+// prompt cannot carry it (the plugin sends only the prompt id), so the draft is
+// the state between the two chat lines — one row per player, harmless.
+func (r *Repo) SaveDraft(ctx context.Context, playerUUID, name string) error {
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO guild_creations (player_uuid, name)
+		VALUES ($1, $2)
+		ON CONFLICT (player_uuid) DO UPDATE
+		SET name = EXCLUDED.name, created_at = now()`, playerUUID, name)
+	if err != nil {
+		return fmt.Errorf("save guild draft: %w", err)
+	}
+	return nil
+}
+
+// DraftName returns the name waiting for a tag, or "" when there is none.
+func (r *Repo) DraftName(ctx context.Context, playerUUID string) (string, error) {
+	var name string
+	err := r.db.QueryRow(ctx, `
+		SELECT name FROM guild_creations WHERE player_uuid = $1`, playerUUID).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return name, err
+}
+
+// ClearDraft removes the draft after a successful creation.
+func (r *Repo) ClearDraft(ctx context.Context, playerUUID string) error {
+	_, err := r.db.Exec(ctx, `DELETE FROM guild_creations WHERE player_uuid = $1`, playerUUID)
+	return err
+}
+
+/* ------------------------------------------------------------------- tags */
+
+// AdminTags lists the tags an admin granted to one player.
+func (r *Repo) AdminTags(ctx context.Context, playerUUID string) ([]string, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT tag FROM guild_tags WHERE player_uuid = $1 ORDER BY tag`, playerUUID)
+	if err != nil {
+		return nil, fmt.Errorf("list admin tags: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var tag string
+		if err := rows.Scan(&tag); err != nil {
+			return nil, err
+		}
+		out = append(out, tag)
+	}
+	return out, rows.Err()
+}
+
+// AddAdminTag grants one tag.
+func (r *Repo) AddAdminTag(ctx context.Context, playerUUID, tag string) error {
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO guild_tags (player_uuid, tag) VALUES ($1, $2)
+		ON CONFLICT (player_uuid, tag) DO NOTHING`, playerUUID, tag)
+	if err != nil {
+		return fmt.Errorf("grant admin tag: %w", err)
+	}
+	return nil
+}
+
+// TagChoice is the tag the player chose to show, or "".
+func (r *Repo) TagChoice(ctx context.Context, playerUUID string) (string, error) {
+	var tag string
+	err := r.db.QueryRow(ctx, `
+		SELECT tag FROM guild_tag_choices WHERE player_uuid = $1`, playerUUID).Scan(&tag)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return tag, err
+}
+
+// SetTagChoice stores the chosen tag; an empty tag clears the choice.
+func (r *Repo) SetTagChoice(ctx context.Context, playerUUID, tag string) error {
+	if tag == "" {
+		_, err := r.db.Exec(ctx, `DELETE FROM guild_tag_choices WHERE player_uuid = $1`, playerUUID)
+		return err
+	}
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO guild_tag_choices (player_uuid, tag) VALUES ($1, $2)
+		ON CONFLICT (player_uuid) DO UPDATE SET tag = EXCLUDED.tag`, playerUUID, tag)
+	if err != nil {
+		return fmt.Errorf("choose tag: %w", err)
+	}
+	return nil
+}
+
+/* ---------------------------------------------------------------- rankings */
+
+// axisColumns is the one place an axis name becomes a column, mirroring the
+// player scoreboard. A guild ranking and a player ranking must read the same
+// numbers, or "Lobos tem 5 mortes" would contradict its own members' rows.
+var axisColumns = map[string]string{
+	"playtime": "play_seconds",
+	"mobs":     "mobs_killed",
+	"blocks":   "blocks_mined",
+	"items":    "items_used",
+	"deaths":   "deaths",
+	"distance": "distance_cm",
+	"pvp":      "players_killed",
+}
+
+// RankGuilds sums the ACTIVE guilds' members on one axis. Inactive guilds are
+// out of the board by definition: the list they left is the same one the rank
+// is part of.
+func (r *Repo) RankGuilds(ctx context.Context, axis string, limit int) ([]GuildRank, error) {
+	column, ok := axisColumns[axis]
+	if !ok {
+		return nil, fmt.Errorf("unknown guild axis %q", axis)
+	}
+	rows, err := r.db.Query(ctx, fmt.Sprintf(`
+		SELECT g.id, g.name, g.tag, count(m.player_uuid),
+		       COALESCE(SUM(s.%s), 0)::bigint
+		FROM guilds g
+		JOIN guild_members m ON m.guild_id = g.id
+		LEFT JOIN player_stats s ON s.player_uuid = m.player_uuid
+		WHERE g.active
+		GROUP BY g.id, g.name, g.tag
+		ORDER BY 5 DESC, lower(g.name) ASC
+		LIMIT $1`, column), limit)
+	if err != nil {
+		return nil, fmt.Errorf("rank guilds by %s: %w", axis, err)
+	}
+	defer rows.Close()
+	var out []GuildRank
+	for rows.Next() {
+		var g GuildRank
+		if err := rows.Scan(&g.GuildID, &g.Name, &g.Tag, &g.Members, &g.Total); err != nil {
+			return nil, fmt.Errorf("scan guild rank: %w", err)
+		}
+		out = append(out, g)
+	}
+	return out, rows.Err()
+}
+
+// RankMembers lists one guild's members on one axis, for the "ver por pessoa"
+// side of the switch.
+func (r *Repo) RankMembers(ctx context.Context, guildID, axis string) ([]MemberRank, error) {
+	column, ok := axisColumns[axis]
+	if !ok {
+		return nil, fmt.Errorf("unknown guild axis %q", axis)
+	}
+	rows, err := r.db.Query(ctx, fmt.Sprintf(`
+		SELECT m.player_uuid, m.player_name, m.role, COALESCE(s.%s, 0)::bigint
+		FROM guild_members m
+		LEFT JOIN player_stats s ON s.player_uuid = m.player_uuid
+		WHERE m.guild_id = $1
+		ORDER BY 4 DESC, lower(m.player_name) ASC`, column), guildID)
+	if err != nil {
+		return nil, fmt.Errorf("rank guild members by %s: %w", axis, err)
+	}
+	defer rows.Close()
+	var out []MemberRank
+	for rows.Next() {
+		var m MemberRank
+		if err := rows.Scan(&m.PlayerUUID, &m.PlayerName, &m.Role, &m.Total); err != nil {
+			return nil, fmt.Errorf("scan member rank: %w", err)
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// AllTagChoices is the uuid → displayed tag map. Every row here is a tag the
+// player CHOSE to show, so this is the public slice and nothing else.
+func (r *Repo) AllTagChoices(ctx context.Context) (map[string]string, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT player_uuid, tag FROM guild_tag_choices WHERE tag <> ''`)
+	if err != nil {
+		return nil, fmt.Errorf("list tag choices: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var uuid, tag string
+		if err := rows.Scan(&uuid, &tag); err != nil {
+			return nil, err
+		}
+		out[uuid] = tag
+	}
+	return out, rows.Err()
+}

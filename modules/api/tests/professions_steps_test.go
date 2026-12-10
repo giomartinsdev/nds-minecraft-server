@@ -70,7 +70,7 @@ func catalogOf() []professionEntry {
 		}, []ui.XpRate{{Activity: "por colheita", XP: 2}}, 2, "por colheita"},
 		{"pescador", "Pescador", "Pesca de peixes e tesouros aquaticos.", "FISHING_ROD", []ui.Trait{
 			{ID: "anzol_rapido", Level: 10, Name: "Anzol Rápido", Description: "25% mais rápido para fisgar.", Icon: "FISHING_ROD"},
-			{ID: "aguas_raras", Level: 25, Name: "Águas Raras", Description: "25% mais chance de itens raros na pesca.", Icon: "NAUTILUS_SHELL"},
+			{ID: "aguas_raras", Level: 25, Name: "Águas Raras", Description: "5% de chance de um tesouro extra na pesca.", Icon: "NAUTILUS_SHELL"},
 		}, []ui.XpRate{{Activity: "por peixe", XP: 2}, {Activity: "por tesouro", XP: 3}, {Activity: "por lixo", XP: 1}}, 2, "por peixe"},
 		{"acougueiro", "Açougueiro", "Abate de animais e obtencao de carnes.", "BEEF", []ui.Trait{
 			{ID: "abate_limpo", Level: 10, Name: "Abate Limpo", Description: "15% de chance de recurso extra ao abater animais.", Icon: "PORKCHOP"},

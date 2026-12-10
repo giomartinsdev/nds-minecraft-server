@@ -12,6 +12,7 @@ servidor.
 São quatro comandos. `/nds`, `/hidearmor` e `/craude` são do jogador;
 `/ndsa` é de quem tem `nascerdosol.admin`. `/nds` e `/ndsa` abrem a mesma
 superfície: formulário nativo no Bedrock, baú com a skin de site no Java.
+Guildas não acrescentam comando: tudo mora nas telas do `/nds`.
 
 | | |
 |---|---|
@@ -23,6 +24,54 @@ superfície: formulário nativo no Bedrock, baú com a skin de site no Java.
 | `/ndsa codec` | ida e volta do payload de um item encantado — o que só funciona com servidor vivo |
 | `/hidearmor` | alterna: esconde a sua armadura de todo mundo, sem tirar o item. O estado fica em `hidearmor.json` |
 | `/craude <pergunta>` | pergunta ao assistente do servidor. Cobra `craude.cost` (5) NDSCoins antes de chamar o modelo e estorna se o gateway falhar. **Só a fala do El Gato é pública**; a resposta do Craude vai em privado para quem perguntou |
+
+### A tag de guilda no TAB
+
+Guildas não têm comando próprio: criar, convidar, conversar, escolher a tag e
+ver o ranking são telas dentro do `/nds`. A única coisa que um baú não desenha é
+a linha do TAB, e é para isso que existe o placeholder.
+
+`%ndsguilds_tag%` (PlaceholderAPI) mostra a tag que o jogador escolheu exibir no
+perfil. O `GuildTagCache` busca `GET /v1/guilds/tags` a cada minuto — é a única
+parte pública da associação: nem guilda, nem cargo, nem lista de membros, nem
+conversa. Quem não escolheu tag recebe string vazia, nunca `null` (um
+placeholder nulo é desenhado cru no TAB). Sem PlaceholderAPI a expansão não é
+registrada e o resto do plugin segue igual.
+
+```
+mvn -q -o test-compile
+mvn -q -o dependency:build-classpath -Dmdep.outputFile=/tmp/cp.txt
+java -cp "target/test-classes:target/classes:$(cat /tmp/cp.txt)" \
+    dev.giomartins.minecraft.nascerdosol.GuildTagCheck
+```
+
+### As notificações ao vivo
+
+O servidor não tem canal de push: o plugin pergunta. A cada dois segundos ele
+manda o elenco **online** inteiro em uma requisição (`POST /v1/notifications`,
+um lote como o da carteira) e recebe o que aconteceu desde o último aviso que
+mostrou. O cursor — "até aqui eu já avisei" — vive na memória do
+`NotificationFeed`, não numa tabela: a rota é leitura pura e nunca marca a caixa
+de entrada como lida.
+
+O aviso aparece na **barra de ação** (`&8[&e✦&8] título detalhe`) com um som
+curto, um por vez, numa fila por jogador. A sidebar ganha a linha "Novidades: N"
+quando o badge da caixa não é zero. Os tipos são os mesmos da caixa (venda,
+compra, Pix, missão, diária, boas-vindas, enquete encerrada) mais os avisos do
+admin e os convites de guilda.
+
+O jogador escolhe o que quer receber na tela **Notificações** do `/nds`; tudo
+nasce ligado. Desligar um tipo silencia só o aviso na tela — a caixa de entrada
+continua guardando o fato. O admin manda um aviso em `/ndsa` → **Avisos**, para
+todos ou para um jogador; o texto é perguntado no chat e fica em `notices`, então
+quem estava offline vê depois na caixa.
+
+```
+mvn -q -o test-compile
+mvn -q -o dependency:build-classpath -Dmdep.outputFile=/tmp/cp.txt
+java -cp "target/test-classes:target/classes:$(cat /tmp/cp.txt)" \
+    dev.giomartins.minecraft.nascerdosol.NotificationCheck
+```
 
 ### O sinal da carteira
 

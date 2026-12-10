@@ -42,13 +42,22 @@ final class Sidebar {
     /** The one line a player reads. Constant on purpose: see the class comment. */
     private static final String LABEL = "Sua carteira";
 
+    /**
+     * The second line: novidades. It appears only when the inbox badge is not
+     * zero — a permanent "Novidades: 0" would be a line the player learns to
+     * ignore.
+     */
+    private static final String NOTICES = "Novidades";
+
     private final Plugin plugin;
     private final WalletFeed wallets;
+    private final NotificationFeed notifications;
     private final String title;
 
-    Sidebar(Plugin plugin, WalletFeed wallets, String title) {
+    Sidebar(Plugin plugin, WalletFeed wallets, NotificationFeed notifications, String title) {
         this.plugin = plugin;
         this.wallets = wallets;
+        this.notifications = notifications;
         this.title = title;
     }
 
@@ -73,6 +82,16 @@ final class Sidebar {
             viewer.setScoreboard(board);
         }
         objective.getScore(LABEL).setScore(scoreOf(viewer));
+
+        // The badge line: drawn from the live feed's last answer, never from a
+        // second request. A zero news count removes the line instead of drawing
+        // a constant zero.
+        int news = notifications == null ? 0 : notifications.unreadOf(viewer.getUniqueId());
+        if (news > 0) {
+            objective.getScore(NOTICES).setScore(Math.min(Integer.MAX_VALUE, news));
+        } else {
+            board.resetScores(NOTICES);
+        }
     }
 
     /** The score column is an int; the balance is a long, but not by that much. */

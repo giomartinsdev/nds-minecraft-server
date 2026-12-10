@@ -152,6 +152,9 @@ func (r *Repo) Count(ctx context.Context, playerUUID string, since, now time.Tim
 		     WHERE p.to_uuid = $1 AND p.created_at > $2)
 		  + (SELECT count(*) FROM pix_transfers p
 		     WHERE p.from_uuid = $1 AND p.created_at > $2)
+		  + (SELECT count(*) FROM notices n
+		     WHERE n.created_at > $2
+		       AND (n.target_uuid IS NULL OR n.target_uuid = $1))
 		  + (SELECT count(*) FROM polls p
 		     WHERE `+pollConcerns+`
 		           AND p.ends_at > $2 AND p.ends_at <= $3)
@@ -248,6 +251,12 @@ func (r *Repo) Events(ctx context.Context, playerUUID string, since, now time.Ti
 		         'GOLD_NUGGET'
 		  FROM pix_transfers p
 		  WHERE p.from_uuid = $1 AND p.created_at > $2
+		  UNION ALL
+		  SELECT 'notice:' || n.id, 'notice', n.created_at,
+		         'Aviso do servidor', n.text, 'BELL'
+		  FROM notices n
+		  WHERE n.created_at > $2
+		    AND (n.target_uuid IS NULL OR n.target_uuid = $1)
 		  UNION ALL
 		  SELECT 'poll:' || p.slug, 'poll', p.ends_at, 'Enquete encerrada',
 		         CASE WHEN w.votes > 0

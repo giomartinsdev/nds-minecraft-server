@@ -242,6 +242,27 @@ public final class ApiClient {
                 Dto.Announcements.class);
     }
 
+    /** The tag each player chose to show, for {@code %ndsguilds_tag%}. */
+    CompletableFuture<Dto.GuildTags> guildTags() {
+        return send(request(baseUrl + "/v1/guilds/tags").GET().build(), Dto.GuildTags.class);
+    }
+
+    /**
+     * The live feed: what happened to each online player since the last notice
+     * the plugin showed.
+     *
+     * <p>POST and a batch because the cursor is per player and travels in the
+     * body. A request per player would be one round trip every two seconds for
+     * each person online; one body carries the whole roster.
+     */
+    CompletableFuture<Dto.Notifications> notifications(Dto.NotificationRequest body) {
+        HttpRequest request = request(baseUrl + "/v1/notifications")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(body)))
+                .build();
+        return send(request, Dto.Notifications.class);
+    }
+
     /**
      * Tells the API the line went out, so the same result is not broadcast again
      * after a restart.

@@ -10,7 +10,7 @@ api-version: '26.3'
 # coleção não está disponível; com ele, o clique abre o inventário do NDSHearts.
 # A ordem importa (o NDSHearts tem que registrar a API antes do primeiro clique),
 # e é o `softdepend` que garante isso.
-softdepend: [NDSProfessions, NDSHearts, floodgate]
+softdepend: [NDSProfessions, NDSHearts, floodgate, PlaceholderAPI]
 description: Menu genérico servido pela minecraft-api (votações do Nascer do Sol).
 author: gio
 website: https://github.com/giomartinsdev/nds-minecraft-server

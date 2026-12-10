@@ -1,0 +1,75 @@
+package tests
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+
+	"github.com/cucumber/godog"
+)
+
+// registerGuildTagsSteps wires the ONLY guild read outside a menu: the tag map
+// behind `%ndsguilds_tag%`. Everything else is a screen in `/nds`.
+func registerGuildTagsSteps(sc *godog.ScenarioContext, w *world) {
+	sc.Step(`^o plugin busca as tags de guilda$`, func() error {
+		return w.getGuildTags()
+	})
+
+	sc.Step(`^as tags de guilda trazem "([^"]*)" com "([^"]*)"$`, func(name, tag string) error {
+		if got := w.guildTags[uuidOf(name)]; got != tag {
+			return fmt.Errorf("tag of %s is %q, expected %q (map: %+v)", name, got, tag, w.guildTags)
+		}
+		return nil
+	})
+
+	sc.Step(`^as tags de guilda não trazem "([^"]*)"$`, func(name string) error {
+		if tag, ok := w.guildTags[uuidOf(name)]; ok {
+			return fmt.Errorf("%s has tag %q, expected none", name, tag)
+		}
+		return nil
+	})
+
+	sc.Step(`^as tags de guilda não mencionam "([^"]*)"$`, func(needle string) error {
+		if strings.Contains(strings.ToLower(string(w.body)), strings.ToLower(needle)) {
+			return fmt.Errorf("tags body mentions %q: %s", needle, w.body)
+		}
+		return nil
+	})
+
+	sc.Step(`^"([^"]*)" escolheu a tag "([^"]*)"$`, func(name, tag string) error {
+		return w.guilds.SetTagChoice(context.Background(), uuidOf(name), tag)
+	})
+}
+
+// getGuildTags reads the map the plugin caches for `%ndsguilds_tag%`.
+func (w *world) getGuildTags() error {
+	req, err := http.NewRequest(http.MethodGet, w.server.URL+"/v1/guilds/tags", nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-Api-Key", apiKey)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	w.status = resp.StatusCode
+	w.body, err = io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("tags status %d: %s", resp.StatusCode, w.body)
+	}
+	var answer struct {
+		Tags map[string]string `json:"tags"`
+	}
+	if err := json.Unmarshal(w.body, &answer); err != nil {
+		return fmt.Errorf("decode tags: %w (body: %s)", err, w.body)
+	}
+	w.guildTags = answer.Tags
+	return nil
+}

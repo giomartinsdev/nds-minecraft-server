@@ -988,6 +988,25 @@ func ParseScreenID(id string) (base, slug string) {
 	if rest, ok := strings.CutPrefix(id, "poll:"); ok {
 		return "poll", rest
 	}
+	// One guild. The slug is the guild id; the same template draws the guild
+	// card for the owner and for the admin.
+	if rest, ok := strings.CutPrefix(id, "guild:"); ok {
+		return "guild", rest
+	}
+	// One guild's members. The suffix is the guild id, so one template serves
+	// every guild.
+	if rest, ok := strings.CutPrefix(id, "guild_members:"); ok {
+		return "guild_members", rest
+	}
+	// The admin guild panel. `admin_guilds:` is the list's page; `admin_guild:`
+	// is one guild. The longer prefix is checked first so the list is not
+	// swallowed by the singular.
+	if rest, ok := strings.CutPrefix(id, "admin_guilds:"); ok {
+		return "admin_guilds", rest
+	}
+	if rest, ok := strings.CutPrefix(id, "admin_guild:"); ok {
+		return "admin_guild", rest
+	}
 	// A voice group: the suffix is the group UUID in Simple Voice Chat, which
 	// changes with every group created — hence one template and the target in
 	// the id.
@@ -1045,7 +1064,10 @@ func ParseScreenID(id string) (base, slug string) {
 	// because the base itself contains no colon — a blind split would also
 	// swallow ids whose suffix is data (a poll slug, a player uuid).
 	for _, page := range []string{"ledger", "pix", "rank_playtime", "rank_mobs", "rank_blocks",
-		"rank_items", "rank_deaths", "rank_distance", "rank_pvp", "rank_professions"} {
+		"rank_items", "rank_deaths", "rank_distance", "rank_pvp", "rank_professions",
+		"guilds", "rank_guilds", "rank_guild_playtime", "rank_guild_mobs",
+		"rank_guild_blocks", "rank_guild_items", "rank_guild_deaths",
+		"rank_guild_distance", "rank_guild_pvp"} {
 		if rest, ok := strings.CutPrefix(id, page+":"); ok {
 			return page, rest
 		}
@@ -1061,5 +1083,6 @@ func ParseScreenID(id string) (base, slug string) {
 // admin's own `/ndsa` is unaffected.
 func IsAdminScreen(base string) bool {
 	return base == "admin" || base == "admin_polls" || base == "admin_modules" ||
-		base == "admin_icons" || base == "ndsa"
+		base == "admin_icons" || base == "admin_guilds" || base == "admin_guild" ||
+		base == "admin_notices" || base == "ndsa"
 }

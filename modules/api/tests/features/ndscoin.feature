@@ -55,7 +55,7 @@ Feature: NDSCoin — bônus de entrada, missões diárias e imposto
   Scenario: a home tem a porta do NDSCoin no centro, sem repetir o Pix
     When o jogador "Alex" abre o menu "nds"
     Then o item do slot 31 é "NDSCoin"
-    And o slot 22 está vazio
+    And o item do slot 22 é "Guildas"
     And o menu aberto não tem o item "Pix"
     When o jogador "Alex" clica no item "NDSCoin"
     Then o menu aberto é "ndscoin"

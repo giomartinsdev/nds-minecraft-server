@@ -1,0 +1,362 @@
+package notifications
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/inbox"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/menu"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/cqrs"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
+)
+
+// Module draws the preferences screen, answers the admin notices and serves the
+// live feed to the plugin.
+type Module struct {
+	repo  *Repo
+	inbox *inbox.Module
+	flags menu.Flags
+	now   func() time.Time
+}
+
+// NewModule wires the repository, the derived-news reader, the switchboard and
+// the clock. `flags` may be nil: then the module always counts as on.
+func NewModule(repo *Repo, mail *inbox.Module, flags menu.Flags, now func() time.Time) *Module {
+	if now == nil {
+		now = time.Now
+	}
+	return &Module{repo: repo, inbox: mail, flags: flags, now: now}
+}
+
+func (*Module) Name() string { return Name }
+
+func (m *Module) Renderers() map[string]menu.Renderer {
+	return map[string]menu.Renderer{
+		Screen: m.renderPrefs,
+	}
+}
+
+// Placeholders has nothing to resolve: the screen is plain labels and states.
+func (*Module) Placeholders(context.Context, menu.Request) (map[string]string, error) {
+	return nil, nil
+}
+
+/* ------------------------------------------------------------------ screen */
+
+// renderPrefs draws one row per kind, with the state in the look and the lore.
+// It runs even for a player who never touched the screen: absence of a row in
+// `notification_prefs` is ON, so the default screen is fully lit.
+func (m *Module) renderPrefs(ctx context.Context, req menu.Request) (menu.Fragment, error) {
+	off, err := m.repo.Disabled(ctx, req.Player.UUID)
+	if err != nil {
+		return menu.Fragment{}, err
+	}
+	slots := listSlots(req.Screen0)
+	items := make([]ui.Item, 0, len(Kinds)+1)
+	for i, kind := range Kinds {
+		if i >= len(slots) {
+			break
+		}
+		items = append(items, switchRow(slots[i], kind, !off[kind.ID]))
+	}
+	items = append(items, ui.Item{
+		Slot:     49,
+		Key:      "notifications.all",
+		Material: "NETHER_STAR",
+		Name:     "&a&lLigar tudo",
+		Lore: []string{
+			"&7Volta ao padrão: todos os",
+			"&7avisos ligados.",
+			"",
+			"&eClique para ligar tudo.",
+		},
+		Amount: 1,
+	})
+	return menu.Fragment{Items: items}, nil
+}
+
+// switchRow carries the state in the color and the name, and repeats it in the
+// lore: the scenario (and the player) can read "ligado"/"desligado" without
+// decoding a dye.
+func switchRow(slot int, kind Kind, enabled bool) ui.Item {
+	row := ui.Item{
+		Slot:     slot,
+		Key:      ItemKeyPrefix + kind.ID,
+		Material: "LIME_DYE",
+		Name:     "&a&l" + kind.Label,
+		Lore: []string{
+			"&7Status: &aligado",
+			"",
+			"&eClique para silenciar.",
+			"&8O aviso some da tela; a",
+			"&8caixa de entrada continua.",
+		},
+		Amount: 1,
+	}
+	if !enabled {
+		row.Material = "GRAY_DYE"
+		row.Name = "&c&l" + kind.Label
+		row.Lore = []string{
+			"&7Status: &cdesligado",
+			"",
+			"&eClique para ligar de novo.",
+			"&8Nada é apagado: a caixa de",
+			"&8entrada guarda tudo.",
+		}
+	}
+	return row
+}
+
+/* ----------------------------------------------------------------- actions */
+
+// toggle flips one kind and redraws the screen in place.
+func (m *Module) toggle(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	kind, ok := kindOf(action.Ref)
+	if !ok {
+		return ui.Result{OK: false, Message: "&cEsse tipo de aviso não existe."}, nil, nil
+	}
+	off, err := m.repo.Disabled(ctx, req.Player.UUID)
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	enabled := !off[kind.ID]
+	if err := m.repo.Set(ctx, req.Player.UUID, kind.ID, !enabled); err != nil {
+		return ui.Result{}, nil, err
+	}
+	rendered, err := req.Render(ctx, req.Screen)
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	message := fmt.Sprintf("&7Avisos de &f%s&7 silenciados.", kind.Label)
+	if !enabled {
+		message = fmt.Sprintf("&aAvisos de &f%s&a ligados de novo.", kind.Label)
+	}
+	return ui.Result{OK: true, Message: message, Open: &rendered}, nil, nil
+}
+
+// all restores the default: every kind on. It deletes the exceptions instead of
+// writing ten rows of true, so "Ligar tudo" is the same state a new player has.
+func (m *Module) all(ctx context.Context, req menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
+	if err := m.repo.Reset(ctx, req.Player.UUID); err != nil {
+		return ui.Result{}, nil, err
+	}
+	rendered, err := req.Render(ctx, req.Screen)
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	return ui.Result{OK: true, Message: "&aTodos os avisos estão ligados.",
+		Open: &rendered}, nil, nil
+}
+
+// askAll and askPlayer are the admin buttons: they ask for one line of text in
+// chat. The answer is a SECOND request, so permission is re-checked there.
+func (*Module) askAll(_ context.Context, _ menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
+	return ui.Result{
+		OK:    true,
+		Close: true,
+		Prompt: &ui.Prompt{
+			ID:   PromptNoticeAll,
+			Text: "&eDigite no chat o aviso para todos (ou 'cancelar'):",
+		},
+	}, nil, nil
+}
+
+func (*Module) askPlayer(_ context.Context, _ menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
+	return ui.Result{
+		OK:    true,
+		Close: true,
+		Prompt: &ui.Prompt{
+			ID:   PromptNoticePlayer,
+			Text: "&eDigite no chat 'Jogador: mensagem' (ou 'cancelar'):",
+		},
+	}, nil, nil
+}
+
+// answerAll stores the notice for everyone.
+func (m *Module) answerAll(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	if !req.Admin {
+		return denied("&cSó o admin manda avisos."), nil, nil
+	}
+	text := strings.TrimSpace(action.Text)
+	if text == "" || strings.EqualFold(text, "cancelar") {
+		return ui.Result{OK: true, Message: "&7Nada foi enviado."}, nil, nil
+	}
+	if err := m.repo.AddNotice(ctx, text, "", "", req.Player.UUID, req.Player.Name); err != nil {
+		return ui.Result{}, nil, err
+	}
+	return ui.Result{OK: true, Message: "&aAviso enviado para todos."}, nil, nil
+}
+
+// answerPlayer stores the notice for one player. The line is "Nome: mensagem";
+// the name is resolved against the wallets, and an unknown name is a sentence,
+// not a silently orphaned row.
+func (m *Module) answerPlayer(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	if !req.Admin {
+		return denied("&cSó o admin manda avisos."), nil, nil
+	}
+	line := strings.TrimSpace(action.Text)
+	if line == "" || strings.EqualFold(line, "cancelar") {
+		return ui.Result{OK: true, Message: "&7Nada foi enviado."}, nil, nil
+	}
+	name, text, found := strings.Cut(line, ":")
+	if !found || strings.TrimSpace(name) == "" || strings.TrimSpace(text) == "" {
+		return denied("&cUse 'Jogador: mensagem'."), nil, nil
+	}
+	uuid, displayName, ok, err := m.repo.PlayerByName(ctx, strings.TrimSpace(name))
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	if !ok {
+		return denied("&cNão encontrei esse jogador."), nil, nil
+	}
+	if err := m.repo.AddNotice(ctx, strings.TrimSpace(text), uuid, displayName,
+		req.Player.UUID, req.Player.Name); err != nil {
+		return ui.Result{}, nil, err
+	}
+	return ui.Result{OK: true, Message: fmt.Sprintf("&aAviso enviado para &f%s&a.", displayName)}, nil, nil
+}
+
+func (m *Module) Actions() map[string]menu.ActionHandler {
+	return map[string]menu.ActionHandler{
+		ActionToggle:       m.toggle,
+		ActionAll:          m.all,
+		ActionNoticeAll:    m.askAll,
+		ActionNoticePlayer: m.askPlayer,
+	}
+}
+
+func (m *Module) Prompts() map[string]menu.ActionHandler {
+	return map[string]menu.ActionHandler{
+		PromptNoticeAll:    m.answerAll,
+		PromptNoticePlayer: m.answerPlayer,
+	}
+}
+
+// ResolveKey turns the derived rows into actions: a kind row toggles itself, the
+// "Ligar tudo" row resets, and the fixed admin buttons are plain action types.
+func (*Module) ResolveKey(_ context.Context, key string, _ menu.Request) (ui.Action, bool) {
+	if key == "notifications.all" {
+		return ui.Action{Type: ActionAll}, true
+	}
+	if kind, ok := strings.CutPrefix(key, ItemKeyPrefix); ok {
+		if _, known := kindOf(kind); !known {
+			return ui.Action{Type: "message", Text: "&7Esse tipo de aviso não existe."}, true
+		}
+		return ui.Action{Type: ActionToggle, Ref: kind}, true
+	}
+	return ui.Action{}, false
+}
+
+/* -------------------------------------------------------------------- feed */
+
+// Feed answers one batch of online players. It is a READ: nothing is written,
+// no watermark moves, and the same request twice returns the same events.
+func (m *Module) Feed(ctx context.Context, requests []FeedRequest) (Answer, error) {
+	now := m.now()
+	answer := Answer{Now: now, Feeds: make([]Feed, 0, len(requests))}
+	if !m.enabled(ctx) {
+		for _, request := range requests {
+			answer.Feeds = append(answer.Feeds, Feed{
+				UUID: request.UUID, Unread: 0, Events: []FeedEvent{},
+			})
+		}
+		return answer, nil
+	}
+	for _, request := range requests {
+		feed, err := m.one(ctx, request, now)
+		if err != nil {
+			return Answer{}, err
+		}
+		answer.Feeds = append(answer.Feeds, feed)
+	}
+	return answer, nil
+}
+
+// one resolves a single player: the derived news (via the inbox), the notices
+// and the invites, minus the kinds the player silenced.
+func (m *Module) one(ctx context.Context, request FeedRequest, now time.Time) (Feed, error) {
+	since := request.Since
+	if since.IsZero() {
+		since = now.Add(-DefaultLookback)
+	}
+	off, err := m.repo.Disabled(ctx, request.UUID)
+	if err != nil {
+		return Feed{}, err
+	}
+	events := make([]FeedEvent, 0, 12)
+	derived, err := m.inbox.EventsSince(ctx, request.UUID, since)
+	if err != nil {
+		return Feed{}, err
+	}
+	for _, event := range derived {
+		events = append(events, FeedEvent{
+			ID: event.ID, Kind: event.Kind, At: event.At,
+			Title: event.Title, Detail: event.Detail, Material: event.Material,
+		})
+	}
+	// Notices and derived news both come from the inbox query now: `notices` is
+	// another arm of the same UNION, so the badge, the chest and the feed agree
+	// by construction. Only the guild invites live here, because they are keyed
+	// by NAME and are not part of the player's money history.
+	if request.Name != "" {
+		invites, err := m.repo.Invites(ctx, request.Name, since, now, capEvents)
+		if err != nil {
+			return Feed{}, err
+		}
+		events = append(events, invites...)
+	}
+
+	filtered := events[:0]
+	for _, event := range events {
+		if off[event.Kind] {
+			continue
+		}
+		filtered = append(filtered, event)
+	}
+	sort.SliceStable(filtered, func(i, j int) bool {
+		return filtered[i].At.After(filtered[j].At)
+	})
+	if len(filtered) > capEvents {
+		filtered = filtered[:capEvents]
+	}
+	if filtered == nil {
+		filtered = []FeedEvent{}
+	}
+
+	unread, err := m.inbox.Unread(ctx, request.UUID)
+	if err != nil {
+		return Feed{}, err
+	}
+	return Feed{UUID: request.UUID, Unread: unread, Events: filtered}, nil
+}
+
+// enabled consults the switchboard. A nil source means always on, exactly like
+// the kernel's flags.
+func (m *Module) enabled(ctx context.Context) bool {
+	if m.flags == nil {
+		return true
+	}
+	on, err := m.flags.EnabledModule(ctx, Name)
+	if err != nil {
+		return true
+	}
+	return on
+}
+
+/* ------------------------------------------------------------------ helpers */
+
+// listSlots is the screen's list band; the same contract the shop and the
+// switchboard use.
+func listSlots(screen ui.Screen) []int {
+	if len(screen.ListSlots) > 0 {
+		return screen.ListSlots
+	}
+	return ui.DefaultListSlots(screen.Size)
+}
+
+func denied(message string) ui.Result {
+	return ui.Result{OK: false, Message: message}
+}
