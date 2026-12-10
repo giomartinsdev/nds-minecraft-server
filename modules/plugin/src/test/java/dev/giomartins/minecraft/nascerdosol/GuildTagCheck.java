@@ -39,6 +39,13 @@ public final class GuildTagCheck {
         eq("", GuildTagCache.tagFor(null, bia), "null map -> empty");
         eq("", GuildTagCache.tagFor(Map.of(), bia), "empty map -> empty");
 
+        // 4. O formato do TAB: o banco guarda a tag CRUA, e a exibição leva os
+        //    colchetes e o espaço que separa do nome; quem não tem tag não
+        //    deixa buraco (`%ndsguilds_tag%%player%`).
+        eq("[LOB] ", GuildTagExpansion.text("LOB"), "tag is bracketed");
+        eq("", GuildTagExpansion.text(""), "no tag -> no space");
+        eq("", GuildTagExpansion.text(null), "null tag -> no space");
+
         System.out.println("GuildTagCheck: OK");
     }
 

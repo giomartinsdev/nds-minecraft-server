@@ -49,6 +49,23 @@ public final class GuildTagExpansion extends PlaceholderExpansion {
         if (player == null || !params.equalsIgnoreCase("tag")) {
             return null;
         }
-        return cache.tagOf(player.getUniqueId());
+        return text(cache.tagOf(player.getUniqueId()));
+    }
+
+    /**
+     * A tag como o TAB precisa dela: {@code [TAG] }, com o espaço que separa do
+     * nome, e VAZIA quando o jogador não escolheu nenhuma.
+     *
+     * <p>O banco guarda a tag CRUA ({@code LOB}); o colchete é a forma de
+     * exibição em todo o resto do plugin e das telas. O formato do TAB é
+     * {@code %ndsguilds_tag%%player%}: sem o espaço aqui, a linha viraria
+     * {@code [LOB]Alex}, e sem os colchetes a tag sairia solta no meio do nome.
+     * Devolver vazio (nunca {@code null}) evita o placeholder cru na lista.
+     */
+    static String text(String tag) {
+        if (tag == null || tag.isEmpty()) {
+            return "";
+        }
+        return "[" + tag + "] ";
     }
 }

@@ -131,6 +131,25 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
+	// O chat da guilda é um evento do feed como os outros, mas o plugin o
+	// desenha no CHAT: o título traz a tag e o autor, o detalhe traz a linha.
+	sc.Step(`^o feed de notificações de "([^"]*)" tem a mensagem da guilda "([^"]*)" de "([^"]*)"$`,
+		func(player, text, author string) error {
+			events, err := w.notificationEvents(player)
+			if err != nil {
+				return err
+			}
+			for _, event := range events {
+				if event.Kind == "guild_chat" &&
+					strings.Contains(event.Detail, text) &&
+					strings.Contains(event.Title, author) {
+					return nil
+				}
+			}
+			return fmt.Errorf("feed de %q não tem a mensagem %q de %q: %+v",
+				player, text, author, events)
+		})
+
 	sc.Step(`^o lore do evento de guilda menciona "([^"]*)"$`, func(needle string) error {
 		events, err := w.notificationEvents("Alex")
 		if err != nil {

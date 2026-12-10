@@ -29,11 +29,12 @@ const ItemKeyPrefix = "inbox.item."
 // ActionReadAll is the click on "Marcar como lidas" (seed row `inbox.read`).
 const ActionReadAll = "inbox_read_all"
 
-// badgeSlot is where the seed's home inbox button lives; the badge replaces
-// that exact row (MergeBySlot), so the icon editor's catalog entry and the
-// stored `open inbox` action keep working through it. It must track the seed's
-// `main.inbox` slot on the home (33, the last of the four bottom buttons).
-const badgeSlot = 33
+// badgeSlot is where the seed's home notifications button lives; the badge
+// replaces that exact row (MergeBySlot), so the icon editor's catalog entry and
+// the stored `open notifications` action keep working through it. The inbox has
+// no door of its own any more: it is one row INSIDE the notifications screen,
+// and this badge is what tells the player there is something new there.
+const badgeSlot = 25
 
 // Module plugs the inbox into the screen kernel.
 type Module struct {
@@ -109,9 +110,9 @@ func (m *Module) renderBadge(ctx context.Context, req menu.Request) (menu.Fragme
 	}
 	return menu.Fragment{Items: []ui.Item{{
 		Slot:     badgeSlot,
-		Key:      "main.inbox",
+		Key:      "main.notifications",
 		Material: "BELL",
-		Name:     "&e&lCaixa de entrada",
+		Name:     "&e&lNotificações",
 		Lore: []string{
 			"&7Você tem novidades!",
 			fmt.Sprintf("&7%s desde a sua última visita.", ui.AddThousands(count)),
