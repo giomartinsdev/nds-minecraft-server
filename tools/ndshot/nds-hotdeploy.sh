@@ -154,14 +154,17 @@ note "$JAR  $SHA_LOCAL  ($(wc -c < "$LOCAL_JAR" | tr -d ' ') bytes)"
 if [ "$TARGET" = dev ]; then
   NS=applications-dev
   DEPLOY=minecraft-nds-dev
-  remote() { kube -n "$NS" exec "deploy/$DEPLOY" -- "$@"; }
+  # O pod tem initContainers; sem `-c` o kubectl imprime "Defaulted container"
+  # e escolhe o primeiro — que por sorte é o jogo. Explícito é o certo.
+  CONT=minecraft
+  remote() { kube -n "$NS" exec -c "$CONT" "deploy/$DEPLOY" -- "$@"; }
   backup() { remote cp -p "/data/plugins/$JAR" "/data/plugins/$JAR.bak-$STAMP"; }
   # Troca atômica: `cat > arquivo` truncaria o jar que a JVM ainda tem aberto.
   # Escrever num temporário e `mv -f` mantém o inode antigo vivo até o classloader
   # velho morrer, que é o que o reload espera. `tee` em vez de `sh -c 'cat >'`
   # porque não há redirecionamento para o argv atravessar o ssh.
   upload() {
-    kube -n "$NS" exec -i "deploy/$DEPLOY" -- tee "/data/plugins/$JAR.new-$STAMP" < "$LOCAL_JAR" >/dev/null
+    kube -n "$NS" exec -i -c "$CONT" "deploy/$DEPLOY" -- tee "/data/plugins/$JAR.new-$STAMP" < "$LOCAL_JAR" >/dev/null
     remote mv -f "/data/plugins/$JAR.new-$STAMP" "/data/plugins/$JAR"
   }
   restore() {
