@@ -17,8 +17,9 @@ import org.bukkit.entity.Player;
  * <p>Quem chama usa reflection (dois jars, dois classloaders): o contrato são os
  * nomes {@code heartsPortrait(Player)}, {@code heartsApply(Player, String)},
  * {@code openCollection(Player)}, {@code openAdmin(Player)},
- * {@code giveHeart(Player, String)}, {@code takeHeart(Player, String)} e
- * {@code takeAllHearts(Player)}.
+ * {@code giveHeart(Player, String)}, {@code takeHeart(Player, String)},
+ * {@code takeAllHearts(Player)} e {@code reloadFromDisk()} — este último é o
+ * que o {@code /ndsa coracoes recarregar} usa para aplicar YAML sem restart.
  */
 public final class HeartsApi {
 
@@ -100,5 +101,20 @@ public final class HeartsApi {
      */
     public int takeAllHearts(Player player) {
         return plugin.revokeAllHearts(player);
+    }
+
+    /**
+     * Relê o {@code config.yml} deste jar sem reiniciar o servidor.
+     *
+     * <p>É o caminho de "ajustar número/texto de coração" do dono: a mecânica
+     * continua no jar, mas catálogo, vida, passivos, preços e receitas passam a
+     * valer na hora. Chamado por reflection pelo NascerDoSol
+     * ({@code /ndsa coracoes recarregar}) — o NDSHearts não tem comando próprio.
+     *
+     * <p>Não normaliza posse nem reagenda varreduras: ver
+     * {@link NdsHeartsPlugin#reloadFromDisk()}.
+     */
+    public void reloadFromDisk() {
+        plugin.reloadFromDisk();
     }
 }

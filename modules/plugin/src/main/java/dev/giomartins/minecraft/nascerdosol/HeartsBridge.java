@@ -237,6 +237,30 @@ final class HeartsBridge {
         }
     }
 
+    /**
+     * Relê o {@code config.yml} do NDSHearts sem reiniciar o servidor.
+     *
+     * <p>Reflection como o resto da ponte: o método vive no {@link
+     * dev.giomartins.minecraft.ndshearts.HeartsApi} do outro jar, e o contrato é
+     * o nome {@code reloadFromDisk()}. Um jar antigo sem o método devolve
+     * {@code false} em vez de derrubar o comando.
+     *
+     * @return {@code true} se o jar respondeu e recarregou
+     */
+    boolean reload() {
+        Object api = api();
+        if (api == null) {
+            return false;
+        }
+        try {
+            api.getClass().getMethod("reloadFromDisk").invoke(api);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            plugin.getLogger().warning("hearts bridge: reloadFromDisk falhou: " + e);
+            return false;
+        }
+    }
+
     /** O jar do NDSHearts, ou {@code null} quando ele não está instalado. */
     boolean available() {
         return api() != null;
