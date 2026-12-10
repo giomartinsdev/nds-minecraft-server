@@ -36,6 +36,9 @@
 #   tools/ndshot/nds-hotdeploy.sh --dev   ndshearts --loop 20
 #   tools/ndshot/nds-hotdeploy.sh --panel ndsprofessions --sim-eu-sei
 #   tools/ndshot/nds-hotdeploy.sh --list
+#
+#   Sem kubeconfig local, use o mesmo switch do minecraft-restore.sh:
+#   KUBECTL="ssh ubuntu@<host> sudo -n k3s kubectl" ... --dev <plugin>
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -107,6 +110,39 @@ BUKKIT_NAME="$(plugin_bukkit_name "$PLUGIN")"
 READY="$(plugin_ready_line "$PLUGIN")"
 mkdir -p "$LOG_DIR"
 
+# ------------------------------------------------------- acesso ao cluster
+#
+# `kubectl` por padrão; no dev remoto o binário é `sudo k3s kubectl` e o host
+# não tem kubeconfig de usuário:
+#
+#   KUBECTL="ssh ubuntu@<host> sudo -n k3s kubectl" tools/ndshot/nds-hotdeploy.sh --dev ...
+#
+# Array + `printf %q` porque o ssh não passa argv: ele JUNTA os argumentos com
+# espaço e o shell remoto re-separa. Um `sh -c '...'` sem quoting chegaria
+# destruído (o redirecionamento rodaria no host, não no pod). O wrapper `kube`
+# abaixo é o mesmo de `deploy/bootstrap/minecraft-restore.sh`, que existe
+# exatamente por causa desse acidente.
+read -r -a KUBECTL <<< "${KUBECTL:-kubectl}"
+kube() {
+  if [ "${KUBECTL[0]:-}" != "ssh" ]; then
+    "${KUBECTL[@]}" "$@"
+    return
+  fi
+  local -a ssh_opts=()
+  local i=1
+  while [ "$i" -lt "${#KUBECTL[@]}" ] && [ "${KUBECTL[$i]:0:1}" = "-" ]; do
+    ssh_opts+=("${KUBECTL[$i]}")
+    i=$((i + 1))
+  done
+  local host="${KUBECTL[$i]}"
+  i=$((i + 1))
+  local cmd="" a
+  for a in "${KUBECTL[@]:$i}" "$@"; do
+    cmd+="$(printf '%q' "$a") "
+  done
+  ssh ${ssh_opts[@]+"${ssh_opts[@]}"} "$host" "$cmd"
+}
+
 # ------------------------------------------------------------------ build
 echo "== build $MODULE =="
 (cd "$ROOT/modules/$MODULE" && mvn -B -ntp -q package -DskipTests)
@@ -118,14 +154,24 @@ note "$JAR  $SHA_LOCAL  ($(wc -c < "$LOCAL_JAR" | tr -d ' ') bytes)"
 if [ "$TARGET" = dev ]; then
   NS=applications-dev
   DEPLOY=minecraft-nds-dev
-  remote() { kubectl -n "$NS" exec "deploy/$DEPLOY" -- "$@"; }
+  remote() { kube -n "$NS" exec "deploy/$DEPLOY" -- "$@"; }
   backup() { remote cp -p "/data/plugins/$JAR" "/data/plugins/$JAR.bak-$STAMP"; }
-  restore() { remote cp -p "/data/plugins/$JAR.bak-$STAMP" "/data/plugins/$JAR"; }
-  upload() { kubectl -n "$NS" exec -i "deploy/$DEPLOY" -- sh -c "cat > /data/plugins/$JAR" < "$LOCAL_JAR"; }
+  # Troca atômica: `cat > arquivo` truncaria o jar que a JVM ainda tem aberto.
+  # Escrever num temporário e `mv -f` mantém o inode antigo vivo até o classloader
+  # velho morrer, que é o que o reload espera. `tee` em vez de `sh -c 'cat >'`
+  # porque não há redirecionamento para o argv atravessar o ssh.
+  upload() {
+    kube -n "$NS" exec -i "deploy/$DEPLOY" -- tee "/data/plugins/$JAR.new-$STAMP" < "$LOCAL_JAR" >/dev/null
+    remote mv -f "/data/plugins/$JAR.new-$STAMP" "/data/plugins/$JAR"
+  }
+  restore() {
+    remote cp -p "/data/plugins/$JAR.bak-$STAMP" "/data/plugins/$JAR.restore-$STAMP"
+    remote mv -f "/data/plugins/$JAR.restore-$STAMP" "/data/plugins/$JAR"
+  }
   remote_sha() { remote sha256sum "/data/plugins/$JAR" | awk '{print $1}'; }
   # O rcon-cli lê a senha do server.properties DENTRO do pod; ela nunca chega aqui.
   console() {
-    remote sh -c 'pw=$(sed -n "s/^rcon.password=//p" /data/server.properties); rcon-cli --host 127.0.0.1 --port 25575 --password "$pw" "$1"' sh "$1"
+    remote sh -c 'pw=$(sed -n "s/^rcon.password=//p" /data/server.properties 2>/dev/null); [ -n "$pw" ] || { echo "rcon.password vazio em /data/server.properties" >&2; exit 3; }; exec rcon-cli --host 127.0.0.1 --port 25575 --password "$pw" "$1"' sh "$1"
   }
   log_snapshot() { remote cat /data/logs/latest.log > "$LOG_DIR/latest.log"; }
 else
@@ -193,7 +239,7 @@ fi
 
 reload_once() { console "plugman reload $BUKKIT_NAME"; }
 
-log_lines() { wc -l < "$LOG_DIR/latest.log" 2>/dev/null | tr -d ' ' || echo 0; }
+log_lines() { [ -f "$LOG_DIR/latest.log" ] && wc -l < "$LOG_DIR/latest.log" | tr -d ' ' || echo 0; }
 log_since() { awk -v n="$1" 'NR>n' "$LOG_DIR/latest.log" 2>/dev/null || true; }
 
 # Só as linhas DEPOIS do comando provam que o reload funcionou: o arquivo já
