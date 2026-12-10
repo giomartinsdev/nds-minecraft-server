@@ -551,3 +551,28 @@ func (r *Repo) AllTagChoices(ctx context.Context) (map[string]string, error) {
 	}
 	return out, rows.Err()
 }
+
+// ActiveTags lists the tags of the ACTIVE guilds, sorted for a TAB line.
+//
+// It is the public address book of `/guild <tag>`: the same tags the guild
+// rankings already show. Inactive guilds stay out — they vanished from the
+// lists by choice, and a suggestion is a list.
+func (r *Repo) ActiveTags(ctx context.Context) ([]string, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT DISTINCT tag FROM guilds
+		WHERE active AND tag <> ''
+		ORDER BY tag`)
+	if err != nil {
+		return nil, fmt.Errorf("list active guild tags: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var tag string
+		if err := rows.Scan(&tag); err != nil {
+			return nil, err
+		}
+		out = append(out, tag)
+	}
+	return out, rows.Err()
+}

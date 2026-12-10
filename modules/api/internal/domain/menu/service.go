@@ -998,6 +998,14 @@ func ParseScreenID(id string) (base, slug string) {
 	if rest, ok := strings.CutPrefix(id, "guild_members:"); ok {
 		return "guild_members", rest
 	}
+	// A lista de membros VISTA PELO ADMIN. Prefixo próprio porque o "Voltar"
+	// dela tem que voltar para o painel do admin, e não para a tela do jogador
+	// — o id da guilda viaja no slug nos dois casos. Vem antes de `admin_guild:`
+	// (que exige os dois-pontos depois de "guild") por clareza, não por
+	// ambiguidade.
+	if rest, ok := strings.CutPrefix(id, "admin_guild_members:"); ok {
+		return "admin_guild_members", rest
+	}
 	// The admin guild panel. `admin_guilds:` is the list's page; `admin_guild:`
 	// is one guild. The longer prefix is checked first so the list is not
 	// swallowed by the singular.
@@ -1084,5 +1092,5 @@ func ParseScreenID(id string) (base, slug string) {
 func IsAdminScreen(base string) bool {
 	return base == "admin" || base == "admin_polls" || base == "admin_modules" ||
 		base == "admin_icons" || base == "admin_guilds" || base == "admin_guild" ||
-		base == "admin_notices" || base == "ndsa"
+		base == "admin_guild_members" || base == "admin_notices" || base == "ndsa"
 }

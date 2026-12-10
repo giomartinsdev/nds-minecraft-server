@@ -49,7 +49,7 @@ java -cp "target/test-classes:target/classes:$(cat /tmp/cp.txt)" \
 
 ### As notificações ao vivo
 
-O servidor não tem canal de push: o plugin pergunta. A cada dois segundos ele
+O servidor não tem canal de push: o plugin pergunta. A cada três segundos ele
 manda o elenco **online** inteiro em uma requisição (`POST /v1/notifications`,
 um lote como o da carteira) e recebe o que aconteceu desde o último aviso que
 mostrou. O cursor — "até aqui eu já avisei" — vive na memória do

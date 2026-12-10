@@ -434,11 +434,15 @@ a new seller never needs a new screen.
 - **First join** — `POST /v1/players/joined` credits exactly 100 NDSCoins once
   per player. The primary key of `welcome_bonuses` is the rule: a replayed event
   or a second replica inserts nothing and pays nothing.
-- **Daily missions** — five missions are drawn from a pool of twenty by a hash of
-  the server's date, so every replica shows the same five without storing the
-  choice. Progress is `now - baseline`, where the baseline is the player's
+- **Daily missions** — five missions are drawn from a pool of twenty-three by a
+  hash of the server's date, so every replica shows the same five without storing
+  the choice. Progress is `now - baseline`, where the baseline is the player's
   lifetime statistic when they first opened the screen that day. The claim is
-  manual and idempotent (`mission_claims` primary key).
+  manual and idempotent (`mission_claims` primary key). The rotation has **no
+  PvP**: killing players was replaced by fishing (`pool` in
+  `internal/domain/ndscoin/model.go`), and rewards were cut to ~40%. The cut is
+  dated (`rewardCutover`), so a day that already started keeps its frozen table —
+  a nerf never reaches backwards into a day in progress.
 - **Sales** — a tax leaves circulation on every sale. The rate is 5% by default
   and the admin can change it in game (the `ndsa` central writes
   `server_settings.shop.tax_percent`); the buyer pays the listing total, the

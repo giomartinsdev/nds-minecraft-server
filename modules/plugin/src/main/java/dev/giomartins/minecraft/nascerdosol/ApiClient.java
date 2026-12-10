@@ -273,7 +273,7 @@ public final class ApiClient {
      * the plugin showed.
      *
      * <p>POST and a batch because the cursor is per player and travels in the
-     * body. A request per player would be one round trip every two seconds for
+     * body. A request per player would be one round trip every few seconds for
      * each person online; one body carries the whole roster.
      */
     CompletableFuture<Dto.Notifications> notifications(Dto.NotificationRequest body) {
@@ -448,6 +448,7 @@ public final class ApiClient {
         add(q, "st_deaths", s.deaths());
         add(q, "st_distance_cm", s.distanceCm());
         add(q, "st_players_killed", s.playersKilled());
+        add(q, "st_fish_caught", s.fishCaught());
         addText(q, "st_top_mob", s.topMob(), s.topMobCount());
         addText(q, "st_top_block", s.topBlock(), s.topBlockCount());
         return q.toString();

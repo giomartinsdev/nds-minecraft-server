@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"github.com/cucumber/godog"
+
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/ndscoin"
 )
 
-// notification_steps covers the live feed the plugin drains every couple of
+// notification_steps covers the live feed the plugin drains every few
 // seconds: the same derived events the inbox already knows, filtered by the
 // player's per-kind switches, plus the admin notices and guild invites.
 //
@@ -36,6 +38,43 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 				return err
 			}
 			return w.guilds.Invite(context.Background(), g.ID, player, "Caio")
+		})
+
+	// Opening the NDSCoin screen is what records the day's baseline. The feed
+	// never does it: a poll is a read, and a player who never opened the screen
+	// has nothing to measure from.
+	sc.Step(`^as missões de "([^"]*)" começam a contar agora$`, func(player string) error {
+		return w.openWithStats("ndscoin", player, stats{})
+	})
+
+	// The plugin sends the mission portrait with every poll. This Given makes
+	// the NEXT feed request carry numbers that reach one mission's target
+	// without claiming it — exactly the instant the completion notice exists
+	// for.
+	sc.Step(`^o feed de "([^"]*)" carrega a missão (\d+) cumprida$`,
+		func(player string, n int) error {
+			mission, ok := missionAt(n)
+			if !ok {
+				return fmt.Errorf("there is no mission %d", n)
+			}
+			progress := stats{}
+			switch mission.Metric {
+			case ndscoin.MetricMobs:
+				progress.mobsKilled = int(mission.Target)
+			case ndscoin.MetricBlocks:
+				progress.blocksMined = int(mission.Target)
+			case ndscoin.MetricDistance:
+				progress.distanceCm = int(mission.Target)
+			case ndscoin.MetricPlay:
+				progress.playSeconds = int(mission.Target)
+			case ndscoin.MetricPlayers:
+				progress.playersKilled = int(mission.Target)
+			case ndscoin.MetricFish:
+				progress.fishCaught = int(mission.Target)
+			}
+			w.notifStats[player] = progress
+			w.lastMission = mission
+			return nil
 		})
 
 	/* ------------------------------------------------------------- actions */
@@ -195,12 +234,23 @@ func (w *world) notificationEvents(player string) ([]notificationEvent, error) {
 	if at, ok := w.notifSince[player]; ok {
 		since = at
 	}
+	entry := map[string]any{
+		"uuid":  uuidOf(player),
+		"name":  player,
+		"since": since.UTC().Format(time.RFC3339Nano),
+	}
+	if portrait, ok := w.notifStats[player]; ok {
+		entry["mission"] = map[string]int{
+			"play_seconds":   portrait.playSeconds,
+			"mobs_killed":    portrait.mobsKilled,
+			"blocks_mined":   portrait.blocksMined,
+			"distance_cm":    portrait.distanceCm,
+			"players_killed": portrait.playersKilled,
+			"fish_caught":    portrait.fishCaught,
+		}
+	}
 	payload := map[string]any{
-		"players": []map[string]string{{
-			"uuid":  uuidOf(player),
-			"name":  player,
-			"since": since.UTC().Format(time.RFC3339Nano),
-		}},
+		"players": []map[string]any{entry},
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {

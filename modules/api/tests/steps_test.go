@@ -282,11 +282,18 @@ type world struct {
 	// The tag map behind `%ndsguilds_tag%`, read from the only guild route
 	// that is not a screen in `/nds`.
 	guildTags map[string]string
+	// guildTagList is the address book `/guild <tag>` completes from, on the
+	// same response as the map.
+	guildTagList []string
 
 	// notifSince is the cursor the plugin would hold for each player: the
 	// instant of the last live notice shown. It lives in the scenario, not in
 	// the database — the feed is a pure read.
 	notifSince map[string]time.Time
+
+	// notifStats is the live mission portrait the plugin sends with a poll. A
+	// player absent from the map sends none, exactly like an older plugin.
+	notifStats map[string]stats
 
 	// lastStorageID / lastShelfID remember the row a withdrawal took out, so a
 	// scenario can restore the SAME id twice — the only way to prove the
@@ -478,7 +485,9 @@ func (w *world) reset() error {
 	w.withdrawalStorageID = ""
 	w.currentPriceRow = ""
 	w.guildTags = nil
+	w.guildTagList = nil
 	w.notifSince = map[string]time.Time{}
+	w.notifStats = map[string]stats{}
 	w.result = ui.Result{}
 	dayOffset = 0
 	return nil
@@ -502,7 +511,8 @@ func composeForTests(
 	pollModule := poll.NewModule(polls, time.Now)
 	mail := inbox.NewModule(inbox.NewRepo(pool), time.Now)
 	clans := guilds.NewModule(guildRepo)
-	notify := notifications.NewModule(notifications.NewRepo(pool), mail, switches, clock)
+	coin := ndscoin.NewModule(ndscoin.NewRepo(pool), clock)
+	notify := notifications.NewModule(notifications.NewRepo(pool), mail, coin, switches, clock)
 	modules := []menu.Module{
 		pollModule,
 		shopModule,
@@ -517,7 +527,7 @@ func composeForTests(
 		hearts.NewModule(),
 		heartrank.NewModule(heartrank.NewRepo(pool)),
 		pix.NewModule(pix.NewRepo(pool)),
-		ndscoin.NewModule(ndscoin.NewRepo(pool), clock),
+		coin,
 		switches,
 		voice.NewModule(),
 		icon.NewModule(iconsRepo),
