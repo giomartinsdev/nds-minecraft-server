@@ -1458,6 +1458,20 @@ SET action = '{"type":"open","screen":"notifications"}'::jsonb
 WHERE screen_id = 'inbox' AND key = 'inbox.back'
   AND action IS DISTINCT FROM '{"type":"open","screen":"notifications"}'::jsonb;
 
+-- O preenchimento genérico de vidro roda bem ANTES deste bloco. Num banco
+-- NOVO as telas `notifications` e `admin_notices` só nascem depois dele (o
+-- INSERT de `screens` das telas v2 fica abaixo do vidro), então não há vidro
+-- para conflitar. Num banco JÁ SEMEADO elas existiam, o vidro ocupou os slots
+-- livres primeiro e o `ON CONFLICT DO NOTHING` abaixo descartou a linha de
+-- verdade em silêncio — foi assim que a caixa de entrada (slot 8) e o
+-- Voltar/Fechar das notificações sumiram em produção enquanto a suíte, que
+-- semeia do zero, passava. Vidro não carrega estado: apagar os slots que este
+-- bloco ocupa é só devolver a vaga.
+DELETE FROM screen_items
+WHERE key LIKE '%.glass.%'
+  AND ((screen_id = 'notifications' AND slot IN (4, 8, 45, 53))
+    OR (screen_id = 'admin_notices' AND slot IN (4, 20, 22, 45, 53)));
+
 -- A moldura das preferências. Os interruptores e o "Ligar tudo" são
 -- desenhados pelo renderer (o estado é por jogador); aqui só a porta da caixa
 -- de entrada e as saídas.

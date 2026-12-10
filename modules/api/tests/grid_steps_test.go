@@ -133,6 +133,29 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
+	// As telas `notifications` e `admin_notices` nascem DEPOIS do preenchimento
+	// genérico de vidro: num banco novo nunca há vidro embaixo delas, mas num
+	// banco semeado por uma geração anterior há — o vidro ocupou os slots ainda
+	// livres e o `ON CONFLICT DO NOTHING` das linhas fixas as descartou. Este
+	// passo planta exatamente isso: a grade inteira de vidro, sem linha real.
+	sc.Step(`^um banco antigo só com o vidro das notificações$`, func() error {
+		ctx := context.Background()
+		for _, screen := range []string{"notifications", "admin_notices"} {
+			if _, err := pool.Exec(ctx,
+				`DELETE FROM screen_items WHERE screen_id = $1`, screen); err != nil {
+				return fmt.Errorf("clear %s: %w", screen, err)
+			}
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+				SELECT $1::text, s, $1::text || '.glass.' || s, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
+				       '{"type":"noop"}'::jsonb
+				FROM generate_series(0, 53) AS s`, screen); err != nil {
+				return fmt.Errorf("plant the glass of %s: %w", screen, err)
+			}
+		}
+		return nil
+	})
+
 	sc.Step(`^o slot (\d+) não tem "([^"]*)"$`, func(slot int, name string) error {
 		it, ok := w.item(slot)
 		if !ok {
