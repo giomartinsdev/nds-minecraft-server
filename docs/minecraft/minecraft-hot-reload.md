@@ -74,7 +74,9 @@ faz, no disable:
     `config.yml` também são apagados, não só reinscritos;
 - **não** roda operação destrutiva de boot: `normalizeHearts()` (selar/devolver
   excedente do teto) continua sendo só de restart. Baixar `pvp.max-hearts` em
-  produção pede restart, de propósito.
+  produção pede restart, de propósito. A separação é uma system property
+  (`nds.hearts.booted`) que sobrevive ao classloader: o primeiro `onEnable` da
+  JVM normaliza, qualquer `/plugman reload` depois só recarrega estado.
 
 O que o reload **não** conserta: estado estático novo. Evite `static` mutável
 nos jars; se precisar, limpe no disable. Cada reload deixa um pouco de classe

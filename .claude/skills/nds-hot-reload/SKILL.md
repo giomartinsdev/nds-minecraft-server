@@ -51,7 +51,9 @@ sidebar, voz), é 2b.
 ```
 
 `normalizeHearts()` (selar excedente do teto) e reagendamento de varreduras
-**não** rodam no reload, de propósito. Mexeu em `pvp.max-hearts`? É restart.
+**não** rodam no reload, de propósito — nem no `/ndsa coracoes recarregar`, nem
+no `/plugman reload` (uma system property marca "já bootou nesta JVM"). Mexeu
+em `pvp.max-hearts`? É restart.
 
 ## Camada 2b — jar sem restart
 
