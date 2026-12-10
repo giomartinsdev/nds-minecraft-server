@@ -83,6 +83,10 @@ docs/_build/
 .pybuilder/
 target/
 
+# Backups e logs locais do hot reload (tools/ndshot): jar anterior, jars
+# baixados para cmp e latest.log. Nunca são fonte de verdade.
+.nds-hotdeploy/
+
 # Jupyter Notebook
 .ipynb_checkpoints
 

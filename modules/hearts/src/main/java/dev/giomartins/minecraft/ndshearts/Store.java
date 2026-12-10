@@ -516,6 +516,35 @@ final class Store {
         }
     }
 
+    /**
+     * Flush + fim dos dois executores.
+     *
+     * <p>## Por que shutdown, e não só flush
+     *
+     * {@code writer} e {@code loader} são threads PRÓPRIAS (para não pagar HTTP
+     * na thread do jogo). Um {@code /plugman reload} desliga o plugin mas não
+     * mata thread: sem shutdown, cada reload deixaria duas threads vivas
+     * segurando o {@code Store} e, por consequência, o classloader inteiro. É o
+     * vazamento clássico de reload — invisível em 1, óbvio em 50.
+     */
+    void close() {
+        flush();
+        writer.shutdown();
+        loader.shutdown();
+        try {
+            if (!writer.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                writer.shutdownNow();
+            }
+            if (!loader.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                loader.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            writer.shutdownNow();
+            loader.shutdownNow();
+        }
+    }
+
     // ------------------------------------------------------------------ escrita
 
     private void writeOwnerAsync(String kind, UUID owner) {

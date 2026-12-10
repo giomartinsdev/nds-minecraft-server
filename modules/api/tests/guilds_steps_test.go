@@ -1,13 +1,18 @@
 package tests
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"strings"
 
 	"github.com/cucumber/godog"
 
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/guilds"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
 
 // registerGuildsSteps prepares the guild fixtures straight in the repository.
@@ -36,6 +41,16 @@ func registerGuildsSteps(sc *godog.ScenarioContext, w *world) {
 		return w.guilds.AddAdminTag(context.Background(), uuidOf(player), tag)
 	})
 
+	sc.Step(`^o jogador "([^"]*)" manda "([^"]*)" para a guilda "([^"]*)"$`,
+		func(player, text, tag string) error {
+			return w.guildSay(player, text, tag)
+		})
+
+	sc.Step(`^o jogador "([^"]*)" manda uma mensagem de (\d+) letras para a guilda "([^"]*)"$`,
+		func(player string, size int, tag string) error {
+			return w.guildSay(player, strings.Repeat("a", size), tag)
+		})
+
 	sc.Step(`^o menu aberto começa com "([^"]*)"$`, func(prefix string) error {
 		if !strings.HasPrefix(w.render.Screen, prefix) {
 			return fmt.Errorf("open menu %q does not start with %q", w.render.Screen, prefix)
@@ -57,4 +72,42 @@ func (w *world) guildNamed(name string) (guilds.Guild, error) {
 		}
 	}
 	return guilds.Guild{}, fmt.Errorf("no guild named %q", name)
+}
+
+// guildSay posts to the direct chat door used by `/guild <tag> <mensagem>`.
+// It is NOT a click: the command runs with no screen open, and the player
+// expects the line to leave the moment they press enter.
+func (w *world) guildSay(player, text, tag string) error {
+	raw, err := json.Marshal(map[string]any{
+		"tag":    tag,
+		"text":   text,
+		"admin":  isAdmin(player),
+		"player": map[string]string{"uuid": uuidOf(player), "name": player},
+	})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequest(http.MethodPost, w.server.URL+"/v1/guilds/say", bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-Api-Key", apiKey)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	w.status = resp.StatusCode
+	w.body, err = io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+	w.result = ui.Result{}
+	if resp.StatusCode == http.StatusOK {
+		if err := json.Unmarshal(w.body, &w.result); err != nil {
+			return fmt.Errorf("decode guild say: %w (body: %s)", err, w.body)
+		}
+	}
+	return nil
 }

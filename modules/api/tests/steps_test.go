@@ -530,6 +530,8 @@ func composeForTests(
 	cqrs.Observe(bus, "journal", journal.NewRecorder(pool).Record)
 	cqrs.Query(bus, kernel.Render)
 	cqrs.Command(bus, kernel.Click)
+	// O chat direto do `/guild <tag> <mensagem>`, fora do menu.
+	cqrs.Command(bus, clans.Say)
 	// One module instance, used for both commands: `Restore` and `Refund` are
 	// handlers on the same object, and a second `NewModule` would work but makes
 	// the wiring look like two modules exist.
