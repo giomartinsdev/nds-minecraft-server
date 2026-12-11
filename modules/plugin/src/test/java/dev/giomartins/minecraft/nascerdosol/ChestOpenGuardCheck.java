@@ -22,15 +22,34 @@ import java.util.UUID;
  * the player needs an admin. That is exactly what happened to Noub_047 on
  * 2026-12-09: v130 -> v131 at 16:26:55, then a v130 save at 16:27:05 refused.
  *
- * <p>So the check pins the guard that makes a second open a no-op while the
- * first is in flight, and that is scoped per CONTAINER: a stuck chest fetch must
- * never block the selling bench, nor another player's chest.
+ * <p>So the check pins both halves of the guard: the one that makes a second
+ * open a no-op while the first is in flight, and the one that refuses a second
+ * open while the first WINDOW is still open — the same race with the implicit
+ * close-save of the first inventory in between (Babel_t, 2026-12-11). Both are
+ * scoped per CONTAINER: a stuck chest must never block the selling bench, nor
+ * another player's chest.
  */
 public final class ChestOpenGuardCheck {
 
     public static void main(String[] args) {
         UUID noub = UUID.fromString("00000000-0000-0000-0009-01f290d81a27");
         UUID bia = UUID.fromString("22222222-2222-2222-2222-222222222222");
+
+        // The container that is STILL OPEN blocks its own reopen. This is the
+        // case Babel_t hit on 2026-12-11: the chest via the menu and the same
+        // chest via the backpack, both holders at v150, the second save refused.
+        if (!ChestService.blocksSecondOpen(ChestService.Kind.STORAGE, ChestService.Kind.STORAGE)) {
+            fail("an open chest must block a second chest");
+        }
+        if (!ChestService.blocksSecondOpen(ChestService.Kind.SHELF, ChestService.Kind.SHELF)) {
+            fail("an open bench must block a second bench");
+        }
+        if (ChestService.blocksSecondOpen(ChestService.Kind.STORAGE, ChestService.Kind.SHELF)) {
+            fail("an open chest must not block the selling bench");
+        }
+        if (ChestService.blocksSecondOpen(null, ChestService.Kind.STORAGE)) {
+            fail("nothing open must allow the chest");
+        }
 
         ChestService.Opens opens = new ChestService.Opens();
 
@@ -75,6 +94,7 @@ public final class ChestOpenGuardCheck {
         if (!opens.begin(noub, ChestService.Kind.STORAGE)) {
             fail("a double release must not block the next open");
         }
+        System.out.println("ChestOpenGuardCheck ok");
     }
 
     private static void fail(String message) {

@@ -196,12 +196,37 @@ kubectl -n applications exec -it deploy/postgres -- psql -U minecraft -d minecra
 
 Vale no próximo clique de qualquer jogador, sem restart e sem jar novo.
 
-## Container travado ("fale com um admin")
+## Container travado
 
 Quando o save do baú falha ou é recusado (409), o plugin grava o snapshot em
 `plugins/NascerDoSol/pending_storage/<uuid>[-shelf].json` e trava **aquele**
-container até o replay passar. O jogador lê "Fale com um admin". Os dois verbos
-que fecham o laço:
+container até o replay passar.
+
+O caminho do jogador é o comando, sem admin:
+
+```text
+/nds refresh_chest    # baú virtual
+/nds refresh_shelf    # prateleira de venda
+```
+
+Ele **replaya primeiro** — é o que preserva as alterações — e só descarta quando
+a API prova que o snapshot é de uma sessão antiga (409 com conteúdo diferente)
+ou quando o arquivo não parseia. Falha de rede não descarta nada: o journal e o
+lock continuam, e o jogador pode tentar de novo.
+
+### Por que dá para confiar no comando
+
+Duas janelas do mesmo container eram a causa dos conflitos (baú pelo menu e pela
+mochila, por exemplo): as duas carregavam a mesma versão e a segunda gravação era
+recusada. O plugin passou a **recusar a segunda abertura** enquanto o container
+já está aberto (`O seu baú já está aberto. Feche-o antes de abrir de novo.`), com
+o mesmo escopo do lock: baú e prateleira são containers diferentes, e um jogador
+nunca bloqueia outro. Sem corrida, o snapshot só pode ser o estado mais novo (o
+save falhou na rede) ou um save que já chegou (a resposta é que se perdeu) — os
+dois casos que o replay resolve.
+
+O caminho de staff continua existindo para o que sobrar (journal ilegível,
+lock sem arquivo, snapshot de antes do guard):
 
 ```bash
 kubectl -n applications-dev exec deploy/minecraft -c minecraft -- \
@@ -213,9 +238,8 @@ kubectl -n applications-dev exec deploy/minecraft -c minecraft -- \
 ```
 
 `destravar` descarta o snapshot: as alterações daquela sessão se perdem e o
-container volta ao último save bom. É a saída certa quando o conflito é
-permanente; se não for, preferir deixar o replay acontecer (reabrir o container
-ou reiniciar o servidor já tenta).
+container volta ao último save bom. Prefira `/nds refresh_chest`: ele tenta
+aplicar antes de descartar.
 
 O lock é por `(jogador, container)`: baú travado **não** trava a prateleira.
 O lock também é em memória — um restart limpa o `locked` e o journal é
