@@ -184,7 +184,7 @@ spec:
         # ConfigMap abaixo, com a API de DEV. É este passo que impede o teste de
         # escrever no banco dos jogadores.
         - name: nascerdosol
-          image: registry.giomartins.dev:5000/nascerdosol@sha256:119e398270baebce521a7391936e9b0bbd3130d376bc31a265bad62cb404ccba
+          image: registry.giomartins.dev:5000/nascerdosol@sha256:dc909dc276023f6d9efc3a7b53645d51715db72e06fadae569dbfc436967e6cb
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
