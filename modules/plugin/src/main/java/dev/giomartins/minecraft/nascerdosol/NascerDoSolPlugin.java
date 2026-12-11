@@ -469,12 +469,29 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             return true;
         }
 
-        // /nds is the player door and takes no argument. It used to read args[0]
-        // as a subcommand and silently fall through to "open my menu" for
-        // anything else, so `/nds @p` looked like it did something and did not.
-        // A command that ignores what it was given is worse than one that says no.
+        // /nds is the player door. It takes ONE argument: the two container
+        // refreshes. Everything else used to fall through to "open my menu" and
+        // look like it did something; a command that ignores what it was given
+        // is worse than one that says no.
         if (args.length > 0) {
-            sender.sendMessage(Component.text("Uso: /nds"));
+            String sub = args[0].toLowerCase(java.util.Locale.ROOT);
+            ChestService.Kind kind = switch (sub) {
+                case "refresh_chest", "refreshchest" -> ChestService.Kind.STORAGE;
+                case "refresh_shelf", "refreshshelf" -> ChestService.Kind.SHELF;
+                default -> null;
+            };
+            if (kind == null) {
+                sender.sendMessage(Component.text("Uso: /nds ou /nds refresh_chest"));
+                return true;
+            }
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(Component.text(
+                        "Só um jogador recarrega o " + kind.label + "."));
+                return true;
+            }
+            // The way out of a stuck container without an admin: replay the
+            // pending save, or say honestly that it was from an older session.
+            player.sendMessage(Renderer.text(chest.refresh(player, kind)));
             return true;
         }
         if (!(sender instanceof Player player)) {

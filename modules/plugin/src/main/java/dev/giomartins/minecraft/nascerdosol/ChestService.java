@@ -120,9 +120,9 @@ final class ChestService implements Listener {
      */
     enum Kind {
         /** The virtual chest: {@code /v1/storage}. */
-        STORAGE("/v1/storage", "/v1/storage/sync", "&d&lBaú virtual", "", "baú"),
+        STORAGE("/v1/storage", "/v1/storage/sync", "&d&lBaú virtual", "", "baú", "refresh_chest"),
         /** The selling bench: {@code /v1/shelf}. */
-        SHELF("/v1/shelf", "/v1/shelf/sync", "&6&lPrateleira de venda", "-shelf", "prateleira");
+        SHELF("/v1/shelf", "/v1/shelf/sync", "&6&lPrateleira de venda", "-shelf", "prateleira", "refresh_shelf");
 
         final String getPath;
         final String syncPath;
@@ -131,13 +131,20 @@ final class ChestService implements Listener {
         final String journalSuffix;
         /** The word the messages use. */
         final String label;
+        /**
+         * The player command that un-sticks this container. Every "something is
+         * pending" message names it, so the player never has to find an admin.
+         */
+        final String refreshCommand;
 
-        Kind(String getPath, String syncPath, String title, String journalSuffix, String label) {
+        Kind(String getPath, String syncPath, String title, String journalSuffix, String label,
+             String refreshCommand) {
             this.getPath = getPath;
             this.syncPath = syncPath;
             this.title = title;
             this.journalSuffix = journalSuffix;
             this.label = label;
+            this.refreshCommand = refreshCommand;
         }
     }
 
@@ -209,6 +216,21 @@ final class ChestService implements Listener {
             player.sendMessage(Renderer.text("&eSeu " + kind.label + " está salvando agora. Tente de novo em instantes."));
             return;
         }
+        // A container that is ALREADY open is one holder at one version. Opening
+        // the same container again would fetch the same version and, through the
+        // implicit close of the first inventory, race two saves: the losing one
+        // is a 409 by construction. The player closes first; that close save
+        // advances the version, and the next open fetches what it produced.
+        //
+        // This is the other half of the in-flight guard below: `opening` stops
+        // the double-tap while the fetch runs, this stops the second window
+        // while the first one is being used.
+        Holder alreadyOpen = openHolderOf(player);
+        if (blocksSecondOpen(alreadyOpen == null ? null : alreadyOpen.kind, kind)) {
+            player.sendMessage(Renderer.text("&eO seu " + kind.label + " já está aberto. "
+                    + "Feche-o antes de abrir de novo."));
+            return;
+        }
         // The lock and its journal are two halves of one fact. A lock whose
         // journal is gone protects nothing — the save that lands deletes the
         // journal — so asking `blocks` also drops it. Without that, a save that
@@ -221,7 +243,7 @@ final class ChestService implements Listener {
         boolean wasLocked = locks.held(id, kind);
         if (locks.blocks(id, kind, journalExists(id, kind))) {
             player.sendMessage(Renderer.text("&cSeu " + kind.label + " tem uma alteração que ainda não foi salva. "
-                    + "Fale com um admin."));
+                    + "Use &f/nds " + kind.refreshCommand + "&c."));
             return;
         }
         if (wasLocked) {
@@ -779,8 +801,68 @@ final class ChestService implements Listener {
         return Files.exists(journalDir.resolve(id + kind.journalSuffix + ".json"));
     }
 
+    /**
+     * `/nds refresh_chest` (and `refresh_shelf`): the player's own way out of a
+     * stuck container, without an admin.
+     *
+     * <p>## Why this is safe to be self-service
+     *
+     * <p>A second open of the same container is refused ({@link #open}), so a
+     * journal can no longer be a competing window. It is either the newest state
+     * (the save failed on the network) or an already-applied save whose answer
+     * was lost. The command therefore REPLAYS first — that is what preserves the
+     * player's moves. Only when the API proves the snapshot is from an older
+     * session (409 with different content, the residue of a conflict from before
+     * the guard) does it fall back to discarding it, and it says so out loud.
+     *
+     * <p>A transient network failure never discards: the journal and the lock
+     * stay, and the player can try again.
+     *
+     * <p>Returns the sentence to show right away; the asynchronous paths send
+     * their own when they finish.
+     */
+    String refresh(Player player, Kind kind) {
+        UUID id = player.getUniqueId();
+        if (saving.contains(id)) {
+            return "&eSeu " + kind.label + " está salvando agora. Tente de novo em instantes.";
+        }
+        Holder open = openHolderOf(player);
+        if (blocksSecondOpen(open == null ? null : open.kind, kind)) {
+            return "&eFeche o seu " + kind.label + " primeiro e use &f/nds "
+                    + kind.refreshCommand + "&e de novo.";
+        }
+        if (!opening.begin(id, kind)) {
+            return "&eO seu " + kind.label + " está abrindo agora. Aguarde um instante.";
+        }
+        // No journal means there is nothing to replay: the last save IS the
+        // state. An in-memory lock can outlive its file (the save failed and the
+        // disk refused the journal), and this is the player's way to drop it.
+        if (!journalExists(id, kind)) {
+            boolean wasLocked = locks.held(id, kind);
+            locks.release(id, kind);
+            if (wasLocked) {
+                plugin.getLogger().warning(kind.label + " lock of " + player.getName()
+                        + " released by /nds " + kind.refreshCommand + " with no journal; only the last save remains");
+            }
+            fetch(player, kind);
+            return "&eRecarregando o seu " + kind.label + " do último save...";
+        }
+        replayPending(player, kind, () -> fetch(player, kind), true);
+        return "&eConferindo a alteração pendente do seu " + kind.label + " com o servidor...";
+    }
+
     /** Replays a pending journal before opening. {@code next} runs only on success. */
     private void replayPending(Player player, Kind kind, Runnable next) {
+        replayPending(player, kind, next, false);
+    }
+
+    /**
+     * @param recover when true, a snapshot that can NEVER be applied (unreadable,
+     *                or a 409 whose stored content is different) is discarded
+     *                instead of locking the container for an admin — the
+     *                `/nds refresh_*` path. A transient error still keeps it.
+     */
+    private void replayPending(Player player, Kind kind, Runnable next, boolean recover) {
         UUID id = player.getUniqueId();
         Path file = journalDir.resolve(id + kind.journalSuffix + ".json");
         if (!Files.exists(file)) {
@@ -792,10 +874,22 @@ final class ChestService implements Listener {
             pending = GSON.fromJson(Files.readString(file), Dto.NativeSync.class);
         } catch (IOException | RuntimeException e) {
             plugin.getLogger().severe("unreadable " + kind.label + " journal for " + player.getName() + ": " + e);
+            if (recover) {
+                // Nothing to recover: the bytes cannot be applied. Say it and
+                // reload the last save instead of pointing at an admin.
+                clearJournal(id, kind);
+                locks.release(id, kind);
+                if (player.isOnline()) {
+                    player.sendMessage(Renderer.text("&eA alteração pendente do seu " + kind.label
+                            + " não pôde ser lida. Recarreguei o último save."));
+                }
+                next.run();
+                return;
+            }
             locks.hold(id, kind);
             opening.end(id, kind);
             player.sendMessage(Renderer.text("&cSeu " + kind.label + " tem uma alteração que não pôde ser lida. "
-                    + "Fale com um admin."));
+                    + "Use &f/nds " + kind.refreshCommand + "&c."));
             return;
         }
         api.syncNativeContainer(kind, pending).whenComplete((result, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
@@ -808,18 +902,18 @@ final class ChestService implements Listener {
             int status = error instanceof java.util.concurrent.CompletionException ce
                     && ce.getCause() instanceof ApiException ae ? ae.status() : 0;
             if (status == 409) {
-                adoptIfAlreadyApplied(player, kind, id, pending, next);
+                adoptIfAlreadyApplied(player, kind, id, pending, next, recover);
                 return;
             }
             // Not a version conflict: we cannot tell what the API holds, so keep
-            // the journal, lock the chest, and let an admin see it.
+            // the journal, lock the chest, and let the player retry.
             locks.hold(id, kind);
             opening.end(id, kind);
             plugin.getLogger().severe(kind.label + " journal replay refused for " + player.getName()
                     + " (status " + status + "); stays locked");
             if (player.isOnline()) {
                 player.sendMessage(Renderer.text("&cSeu " + kind.label + " tem uma alteração pendente que não pôde "
-                        + "ser salva. Fale com um admin."));
+                        + "ser salva. Use &f/nds " + kind.refreshCommand + "&c para tentar de novo."));
             }
         }));
     }
@@ -831,10 +925,12 @@ final class ChestService implements Listener {
      * stay locked forever. Comparing the rows tells the two cases apart: when
      * the stored content is exactly our pending content, there is nothing to
      * protect, so the journal is discarded and the lock released with no admin
-     * and no restart. When it differs, the snapshot really is stale and the old
-     * behaviour (lock + admin) is kept.
+     * and no restart. When it differs, the snapshot really is stale: `recover`
+     * (the `/nds refresh_*` path) trades it for the last save, the normal open
+     * still locks for an admin.
      */
-    private void adoptIfAlreadyApplied(Player player, Kind kind, UUID id, Dto.NativeSync pending, Runnable next) {
+    private void adoptIfAlreadyApplied(Player player, Kind kind, UUID id, Dto.NativeSync pending,
+                                       Runnable next, boolean recover) {
         api.nativeContainer(kind, MenuSession.dtoOf(player)).whenComplete((chest, error) ->
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     if (error == null && chest != null && sameContent(pending.slots(), chest.slots())) {
@@ -850,13 +946,42 @@ final class ChestService implements Listener {
                         next.run();
                         return;
                     }
+                    if (error != null || chest == null) {
+                        // Cannot tell what the API holds: never discard on a guess.
+                        locks.hold(id, kind);
+                        opening.end(id, kind);
+                        plugin.getLogger().warning(kind.label + " journal of " + player.getName()
+                                + " could not be verified ("
+                                + (error == null ? "empty answer" : unwrap(error).getMessage())
+                                + "); stays locked");
+                        if (player.isOnline()) {
+                            player.sendMessage(Renderer.text("&cNão consegui conferir o seu " + kind.label
+                                    + " agora. Use &f/nds " + kind.refreshCommand + "&c de novo."));
+                        }
+                        return;
+                    }
+                    if (recover) {
+                        clearJournal(id, kind);
+                        locks.release(id, kind);
+                        plugin.getLogger().warning(kind.label + " stale journal of " + player.getName()
+                                + " discarded by /nds " + kind.refreshCommand
+                                + " (status 409, stored content differs)");
+                        if (player.isOnline()) {
+                            player.sendMessage(Renderer.text("&eA alteração pendente do seu " + kind.label
+                                    + " era de uma sessão antiga e não podia ser aplicada. "
+                                    + "Recarreguei o último save."));
+                        }
+                        next.run();
+                        return;
+                    }
                     locks.hold(id, kind);
                     opening.end(id, kind);
                     plugin.getLogger().severe(kind.label + " journal replay refused for " + player.getName()
                             + " (status 409, stored content differs); stays locked");
                     if (player.isOnline()) {
                         player.sendMessage(Renderer.text("&cSeu " + kind.label
-                                + " tem uma alteração pendente que não pôde ser salva. Fale com um admin."));
+                                + " tem uma alteração pendente que não pôde ser salva. Use &f/nds "
+                                + kind.refreshCommand + "&c."));
                     }
                 }));
     }
@@ -1127,6 +1252,19 @@ final class ChestService implements Listener {
     /** Recognizes one of the native chest inventories; {@code null} for anything else. */
     static Holder holder(Inventory inventory) {
         return holderOf(inventory);
+    }
+
+    /**
+     * The rule behind "one window per container": a container that is already
+     * open cannot be opened again.
+     *
+     * <p>Pure on purpose — it is the part of the guard that can be checked
+     * without a server ({@code ChestOpenGuardCheck}). The caller reads the open
+     * holder and asks; the chest and the bench are different containers, so one
+     * being open never blocks the other.
+     */
+    static boolean blocksSecondOpen(Kind open, Kind asked) {
+        return open != null && open == asked;
     }
 
     /**
