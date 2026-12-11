@@ -161,6 +161,9 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
     ('shop_price', '&e&lDefinir preço', 54, 'shop_price', '{}'::jsonb),
     -- The purchase keypad. Same digits-in-the-screen-id trick as the price one.
     ('shop_buy', '&e&lComprar', 54, 'shop_buy', '{}'::jsonb),
+    -- The price keypad of a HEART advert. The confirm creates the listing (the
+    -- possession never leaves the seller), so it is a template of its own.
+    ('hearts_price', '&d&lAnunciar coração', 54, 'hearts_price', '{}'::jsonb),
     -- The trail of ONE profession, drawn from the plugin's catalog: the slug
     -- (`professions_trail:<id>`) says which, so one template serves all fifteen.
     ('professions_trail', '&b&lTrilha &8› &b&lProfissões', 54, 'professions_trail',

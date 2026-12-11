@@ -16,10 +16,11 @@ import org.bukkit.entity.Player;
  *
  * <p>Quem chama usa reflection (dois jars, dois classloaders): o contrato são os
  * nomes {@code heartsPortrait(Player)}, {@code heartsApply(Player, String)},
- * {@code openCollection(Player)}, {@code openAdmin(Player)},
- * {@code giveHeart(Player, String)}, {@code takeHeart(Player, String)},
- * {@code takeAllHearts(Player)} e {@code reloadFromDisk()} — este último é o
- * que o {@code /ndsa coracoes recarregar} usa para aplicar YAML sem restart.
+ * {@code sellHeart(Player, String, String)}, {@code openCollection(Player)},
+ * {@code openAdmin(Player)}, {@code giveHeart(Player, String)},
+ * {@code takeHeart(Player, String)}, {@code takeAllHearts(Player)} e
+ * {@code reloadFromDisk()} — este último é o que o {@code /ndsa coracoes
+ * recarregar} usa para aplicar YAML sem restart.
  */
 public final class HeartsApi {
 
@@ -47,6 +48,20 @@ public final class HeartsApi {
      */
     public List<String> heartsApply(Player actor, String args) {
         return plugin.heartsApply(actor, args);
+    }
+
+    /**
+     * Vende a POSSE de um coração: o comprador vira dono e o vendedor perde.
+     *
+     * <p>É a única operação do mercado que precisa de resposta BOOLEANA: a API
+     * já cobrou o comprador, e uma falha aqui tem de virar estorno do
+     * {@code sale_id}. Por isso não é verbo de texto.
+     *
+     * @return {@code false} quando a posse não estava mais com o vendedor, o
+     *         coração já gastou as trocas ou o comprador está no teto
+     */
+    public boolean sellHeart(Player buyer, String kind, String sellerUUID) {
+        return plugin.sellHeart(buyer, kind, sellerUUID);
     }
 
     /** Abre a coleção (tela de leitura) do jogador. */

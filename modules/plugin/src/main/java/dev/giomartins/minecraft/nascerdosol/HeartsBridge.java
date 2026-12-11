@@ -129,6 +129,32 @@ final class HeartsBridge {
         }
     }
 
+    /**
+     * Vende a POSSE de um coração, aplicando a linha {@code hearts vender}.
+     *
+     * <p>Diferente de {@link #apply}, o retorno é BOOLEANO: a API já cobrou o
+     * comprador, então uma recusa aqui tem de virar estorno do {@code sale_id}.
+     * O contrato de reflection é {@code sellHeart(Player, String, String)} no
+     * {@code HeartsApi} do outro jar.
+     *
+     * @return {@code false} quando o jar recusou ou não respondeu
+     */
+    boolean sell(Player buyer, String kind, String sellerUUID) {
+        Object api = api();
+        if (api == null) {
+            return false;
+        }
+        try {
+            Method method = api.getClass()
+                    .getMethod("sellHeart", Player.class, String.class, String.class);
+            Object result = method.invoke(api, buyer, kind, sellerUUID);
+            return result instanceof Boolean ok && ok;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            plugin.getLogger().warning("hearts bridge: sellHeart falhou: " + e);
+            return false;
+        }
+    }
+
     /** Uma tela que pode desenhar (ou abrir) um coração. */
     static boolean relevant(String screen) {
         if (screen == null) {
@@ -140,6 +166,9 @@ final class HeartsBridge {
         return base.equals(SCREEN)
                 || base.equals("hearts_admin")
                 || base.startsWith("hearts_transfer")
+                // O teclado de preço do coração lê o catálogo, a posse e o
+                // contador de trocas do retrato: sem ele a tela abriria vazia.
+                || base.equals("hearts_price")
                 // O Pix usa o MESMO elenco online: sem o retrato a lista de
                 // destinatários (e a página seguinte) viria vazia. A porta do
                 // Pix mora na NDSCoin, então o clique DE DENTRO dela também

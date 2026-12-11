@@ -42,9 +42,10 @@ import org.bukkit.potion.PotionEffectType;
  * <p>## O ciclo
  *
  * <pre>
- * craft (ou matar N mobs) -> o vale/o coração é seu (Postgres, um dono por kind)
+ * craft (ou matar N mobs) -> o coração é seu (Postgres, um dono por kind)
  *   -> +2 HP por coração e efeitos passivos, para sempre
- *   -> doar, ou vender o vale na loja -> a posse muda de dono
+ *   -> doar, ou anunciar a POSSE na loja -> a posse muda de dono
+ *      (até {@link Store#MAX_TRADES} trocas; depois, só abrir mão)
  *   -> matar outro jogador -> NÃO rouba nada
  *   -> morrer para mob/lava/queda -> pode devolver 1 ao pool (nunca o último)
  * </pre>
@@ -510,7 +511,15 @@ public final class NdsHeartsPlugin extends JavaPlugin {
                     + " já está no teto de " + rules.maxHearts + " corações."));
             return false;
         }
-        store.assign(h.kind(), to.getUniqueId());
+        Store.Trade trade = store.trade(h.kind(), from.getUniqueId(), to.getUniqueId());
+        if (trade == Store.Trade.NOT_OWNER) {
+            return false;
+        }
+        if (trade == Store.Trade.RETIRED) {
+            from.sendMessage(Catalog.MM.deserialize("<red>Esse coração já trocou de dono <white>"
+                    + Store.MAX_TRADES + "<red> vezes. Agora só resta abrir mão dele."));
+            return false;
+        }
         heartAcquired(h.kind());
         reconcileSeals(from.getUniqueId());
         reconcileSeals(to.getUniqueId());
@@ -519,6 +528,67 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         celebrate(to, List.of(h));
         announce("<white>" + from.getName() + " <gray>deu " + h.name()
                 + " <gray>para <white>" + to.getName() + "<gray>.");
+        return true;
+    }
+
+    /**
+     * Vende a POSSE de um coração no mercado.
+     *
+     * <p>Quem clica é o COMPRADOR: o dinheiro já saiu da carteira dele na API, e
+     * esta é a única ponta que pode falhar. Devolver {@code false} é o sinal para
+     * o menu estornar a venda ({@code sale_id}); por isso a recusa NUNCA é
+     * silenciosa, e o vendedor pode estar offline (a posse não precisa dele).
+     *
+     * @return {@code true} se a posse passou para o comprador
+     */
+    public boolean sellHeart(Player buyer, String kind, String sellerUUID) {
+        Heart h = catalog.get(kind == null ? "" : kind.toLowerCase(Locale.ROOT));
+        if (h == null) {
+            buyer.sendMessage(Catalog.MM.deserialize("<red>Esse coração não existe."));
+            return false;
+        }
+        UUID seller;
+        try {
+            seller = UUID.fromString(sellerUUID);
+        } catch (RuntimeException e) {
+            buyer.sendMessage(Catalog.MM.deserialize("<red>O anúncio não diz quem vende."));
+            return false;
+        }
+        if (seller.equals(buyer.getUniqueId())) {
+            buyer.sendMessage(Catalog.MM.deserialize("<red>Você não pode comprar o seu próprio coração."));
+            return false;
+        }
+        if (atCap(buyer.getUniqueId())) {
+            buyer.sendMessage(Catalog.MM.deserialize("<red>Você já está no teto de "
+                    + rules.maxHearts + " corações."));
+            return false;
+        }
+        Store.Trade trade = store.trade(h.kind(), seller, buyer.getUniqueId());
+        if (trade == Store.Trade.NOT_OWNER) {
+            buyer.sendMessage(Catalog.MM.deserialize(
+                    "<red>Esse coração não está mais com o vendedor."));
+            return false;
+        }
+        if (trade == Store.Trade.RETIRED) {
+            buyer.sendMessage(Catalog.MM.deserialize("<red>Esse coração já trocou de dono <white>"
+                    + Store.MAX_TRADES + "<red> vezes e não pode mais ser vendido."));
+            return false;
+        }
+        heartAcquired(h.kind());
+        // O vendedor perdeu a posse (e o bônus) mesmo que esteja offline: o
+        // applyState dele acontece no próximo join, lendo a tabela.
+        Player onlineSeller = Bukkit.getPlayer(seller);
+        if (onlineSeller != null) {
+            reconcileSeals(seller);
+            applyState(onlineSeller);
+        }
+        reconcileSeals(buyer.getUniqueId());
+        applyState(buyer);
+        celebrate(buyer, List.of(h));
+        announce("<white>" + buyer.getName() + " <gray>comprou " + h.name()
+                + " <gray>de <white>" + nameOf(Bukkit.getOfflinePlayer(seller)) + "<gray>.");
+        buyer.sendMessage(Catalog.MM.deserialize(
+                "<green>O coração " + h.name() + "<green> agora é seu."));
         return true;
     }
 
@@ -553,11 +623,21 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         out.put("cap", rules == null ? 0 : rules.maxHearts);
         long until = sealUntil(viewer.getUniqueId());
         out.put("seal_until", until > 0 ? formatDay(until) : "");
-        // Handshake com a API: o botão "Vender na loja" só é desenhado quando
-        // este jar sabe aplicar `hearts retirar`. Um jar antigo (ou um deploy
-        // antes do restart) esconde o botão em vez de emitir uma linha que
-        // ninguém aplica.
-        out.put("withdraw", true);
+        // Contador de TROCAS de dono por coração que o jogador possui. A API
+        // desenha "Trocas: n/5" e recusa a sexta antes de emitir a linha; o
+        // limite de verdade é aplicado aqui, no `store.trade`.
+        Map<String, Integer> transfers = new LinkedHashMap<>();
+        for (String kind : store.ownedBy(viewer.getUniqueId())) {
+            transfers.put(kind, store.transfers(kind));
+        }
+        out.put("transfers", transfers);
+        out.put("trade_max", Store.MAX_TRADES);
+        // Handshake com a API: o botão "Vender na loja" e o "Abrir mão" só
+        // aparecem quando este jar sabe aplicar `hearts vender` / `hearts
+        // abrirmao`. Um jar antigo esconde os botões em vez de emitir uma linha
+        // que ninguém aplica.
+        out.put("trade", true);
+        out.put("release", true);
 
         List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
         online.sort(Comparator.comparing(Player::getName, String.CASE_INSENSITIVE_ORDER));
@@ -740,6 +820,20 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         if (verb.equals("doar")) {
             return transferVerb(actor, parts);
         }
+        if (verb.equals("vender")) {
+            // O caminho normal intercepta esta linha no menu e chama
+            // `sellHeart` para poder estornar. Este ramo existe para um menu
+            // antigo (ou um `/` manual) não ver "verbo desconhecido".
+            if (parts.length < 3) {
+                out.add("&7Uso: hearts vender <kind> <uuid do vendedor>");
+                return out;
+            }
+            sellHeart(actor, parts[1], parts[2]);
+            return out;
+        }
+        if (verb.equals("abrirmao")) {
+            return releaseVerb(actor, parts);
+        }
         if (verb.equals("retirar")) {
             return withdrawVerb(actor, parts);
         }
@@ -750,6 +844,35 @@ public final class NdsHeartsPlugin extends JavaPlugin {
             return sealVerb(actor, parts, verb.equals("ativar"));
         }
         out.add("&7Verbo de corações desconhecido: " + verb);
+        return out;
+    }
+
+    /**
+     * {@code hearts abrirmao <kind>} — devolve o coração ao mundo.
+     *
+     * <p>É a saída depois do limite de trocas, e sempre foi a saída voluntária:
+     * a posse some, o coração volta a poder ser conquistado, e o jogador não
+     * recebe item nem NDSC. Sem inventário envolvido: não há nada para recusar.
+     */
+    private List<String> releaseVerb(Player actor, String[] parts) {
+        List<String> out = new ArrayList<>();
+        if (parts.length < 2) {
+            out.add("&7Uso: hearts abrirmao <kind>");
+            return out;
+        }
+        Heart h = catalog.get(parts[1].toLowerCase(Locale.ROOT));
+        if (h == null) {
+            out.add("&cEsse coração não existe.");
+            return out;
+        }
+        if (store.release(h.kind()) == null) {
+            out.add("&7Você não tem mais esse coração.");
+            return out;
+        }
+        reconcileSeals(actor.getUniqueId());
+        applyState(actor);
+        out.add("&7Você abriu mão de " + plain(h.name())
+                + "&7. Ele voltou ao mundo.");
         return out;
     }
 

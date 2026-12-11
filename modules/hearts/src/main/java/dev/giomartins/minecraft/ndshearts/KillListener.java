@@ -23,9 +23,10 @@ import org.bukkit.event.entity.PlayerDeathEvent;
  * <p>## PvP — NÃO transfere nada
  *
  * Matar outro jogador não rouba coração nenhum. A posse só muda por conquista,
- * por craft/uso do vale e por doação (a coleção tem a tela de dar). Quem quiser
- * negociar um coração põe o vale na loja como qualquer item — o comprador usa o
- * vale e vira dono.
+ * por craft/uso do vale, por doação (a coleção tem a tela de dar) e pelo anúncio
+ * na loja. No anúncio o coração NÃO vira item: o dono continua com a posse até a
+ * compra, e quem compra vira dono direto. O vale de craft continua existindo
+ * como item de uso, mas não é o caminho de venda da coleção.
  *
  * <p>## Morte SEM assassino — risco proporcional
  *

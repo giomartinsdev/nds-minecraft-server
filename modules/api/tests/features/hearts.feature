@@ -92,26 +92,41 @@ Funcionalidade: Corações desenhados pela API
     Então a resposta é ok
     E a resposta devolve o comando "hearts doar zombie Bia"
 
-  Cenário: o coração pode virar vale para vender na loja
+  Cenário: o coração pode ser anunciado na loja sem virar item
     Quando o jogador "Alex" abre a doação do coração "zombie"
-    Então o menu aberto tem a chave "hearts.withdraw.zombie"
-    E o item chamado "Vender na loja" usa o material "NETHER_STAR"
-    E o lore do item "Vender na loja" menciona "NDSC"
+    Então o menu aberto tem a chave "hearts.sell.zombie"
+    E o item chamado "Vender na loja" usa o material "EMERALD"
+    E o lore do item "Vender na loja" menciona "POSSE"
+    E o lore do item "Vender na loja" não menciona "vale"
+    E o lore do item "Coração de Zumbi" menciona "Trocas de dono: 1/5"
 
-  Cenário: vender devolve a linha que entrega o vale ao dono
+  Cenário: vender abre o teclado de preço
     Quando o jogador "Alex" abre a doação do coração "zombie"
-    E o jogador "Alex" clica na chave "hearts.withdraw.zombie" com o retrato de corações
+    E o jogador "Alex" clica na chave "hearts.sell.zombie" com o retrato de corações
     Então a resposta é ok
-    E a resposta devolve o comando "hearts retirar zombie"
+    E o menu aberto é "hearts_price:zombie"
 
-  Cenário: vender um coração que já não é seu não produz comando
+  Cenário: vender um coração que já não é seu não abre o teclado
     Quando o jogador "Alex" abre a doação do coração "skeleton"
-    E o jogador "Alex" clica na chave "hearts.withdraw.skeleton" com o retrato de corações
+    E o jogador "Alex" clica na chave "hearts.sell.skeleton" com o retrato de corações
     Então a resposta menciona "não tem mais"
 
   Cenário: sem o handshake do plugin a venda não aparece
     Quando o jogador "Alex" abre a doação do coração "zombie" sem a venda
-    Então o menu aberto não tem a chave "hearts.withdraw.zombie"
+    Então o menu aberto não tem a chave "hearts.sell.zombie"
+
+  Cenário: depois de cinco trocas o coração só pode ser devolvido ao mundo
+    Quando o jogador "Alex" abre a doação de um coração sem trocas restantes
+    Então o menu aberto tem a chave "hearts.release.zombie"
+    E o menu aberto não tem a chave "hearts.sell.zombie"
+    E o menu aberto não tem a chave "hearts.donate.zombie.Bia"
+    E o lore do item "Coração de Zumbi" menciona "limite"
+
+  Cenário: abrir mão devolve o coração ao mundo
+    Quando o jogador "Alex" abre a doação de um coração sem trocas restantes
+    E o jogador "Alex" clica na chave "hearts.release.zombie" com o retrato de corações
+    Então a resposta é ok
+    E a resposta devolve o comando "hearts abrirmao zombie"
 
   Cenário: doar um coração que já não é seu é recusado sem comando
     Quando o jogador "Alex" abre a doação do coração "skeleton"
