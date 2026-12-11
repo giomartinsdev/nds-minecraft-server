@@ -1064,6 +1064,19 @@ func ParseScreenID(id string) (base, slug string) {
 	if rest, ok := strings.CutPrefix(id, "guild:"); ok {
 		return "guild", rest
 	}
+	// Os seletores de CABEÇA e a confirmação de expulsão: o slug é o id da
+	// guilda (o da confirmação ainda carrega o alvo e a origem, separados por
+	// `|`). Entraram aqui porque este mapa é a lista explícita do que pode
+	// viajar depois dos dois-pontos.
+	if rest, ok := strings.CutPrefix(id, "guild_invite_pick:"); ok {
+		return "guild_invite_pick", rest
+	}
+	if rest, ok := strings.CutPrefix(id, "guild_coleader_pick:"); ok {
+		return "guild_coleader_pick", rest
+	}
+	if rest, ok := strings.CutPrefix(id, "guild_kick_confirm:"); ok {
+		return "guild_kick_confirm", rest
+	}
 	// One guild's members. The suffix is the guild id, so one template serves
 	// every guild.
 	if rest, ok := strings.CutPrefix(id, "guild_members:"); ok {
@@ -1108,6 +1121,10 @@ func ParseScreenID(id string) (base, slug string) {
 	// The purchase keypad. Same idea: `<listing id>:<digits typed so far>`.
 	if rest, ok := strings.CutPrefix(id, "shop_buy:"); ok {
 		return "shop_buy", rest
+	}
+	// O seletor de cabeça do dar/tirar XP: o slug é o verbo (give/take).
+	if rest, ok := strings.CutPrefix(id, "admin_professions_pick:"); ok {
+		return "admin_professions_pick", rest
 	}
 	// One profession's trail. The suffix is the profession id, which is data:
 	// one template draws all ten, so a new profession needs no new screen.
@@ -1163,5 +1180,6 @@ func ParseScreenID(id string) (base, slug string) {
 func IsAdminScreen(base string) bool {
 	return base == "admin" || base == "admin_polls" || base == "admin_modules" ||
 		base == "admin_icons" || base == "admin_guilds" || base == "admin_guild" ||
-		base == "admin_guild_members" || base == "admin_notices" || base == "ndsa"
+		base == "admin_guild_members" || base == "admin_notices" || base == "ndsa" ||
+		base == "notice_pick" || base == "admin_professions_pick"
 }

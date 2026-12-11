@@ -52,10 +52,14 @@ Funcionalidade: Guildas (clãs) do Nascer do Sol
 
   Cenario: convidar e aceitar coloca o jogador na guilda
     Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E estão online os jogadores "Bia"
     Quando o jogador "Alex" abre o menu "guilds"
     E o jogador "Alex" clica no item "Lobos"
     E o jogador "Alex" clica no item "Convidar"
-    E o jogador "Alex" digita "Bia" na pergunta "guild_invite"
+    Então o menu aberto começa com "guild_invite_pick:"
+    E o menu aberto tem o item "Bia"
+    E o item "Bia" tem a cabeça de "Bia"
+    Quando o jogador "Alex" clica no item "Bia"
     Então a resposta é ok
     Quando o jogador "Bia" abre o menu "guilds"
     E o jogador "Bia" clica no item "Convites"
@@ -72,9 +76,44 @@ Funcionalidade: Guildas (clãs) do Nascer do Sol
     E o jogador "Alex" clica no item "Lobos"
     E o jogador "Alex" clica no item "Membros"
     E o jogador "Alex" clica no item "Bia"
-    E o jogador "Alex" digita "Bia" na pergunta "guild_kick"
+    Então o menu aberto começa com "guild_kick_confirm:"
+    E o menu aberto tem o item "Cancelar"
+    Quando o jogador "Alex" clica no item "Expulsar"
     Então a resposta é ok
     E o menu aberto não tem o item "Bia"
+
+  Cenario: cancelar a expulsão deixa o membro na guilda
+    # A confirmação é um clique na CABEÇA; o "Cancelar" volta sem tocar em nada.
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é membro da guilda "Lobos"
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Lobos"
+    E o jogador "Alex" clica no item "Membros"
+    E o jogador "Alex" clica no item "Bia"
+    E o jogador "Alex" clica no item "Cancelar"
+    Então a resposta é ok
+    E o menu aberto começa com "guild_members:"
+    E o menu aberto tem o item "Bia"
+
+  Cenario: o seletor de convite não oferece quem já está na guilda nem o próprio dono
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é membro da guilda "Lobos"
+    E estão online os jogadores "Alex, Bia, Caio"
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Lobos"
+    E o jogador "Alex" clica no item "Convidar"
+    Então o menu aberto começa com "guild_invite_pick:"
+    E o menu aberto tem o item "Caio"
+    E o menu aberto não tem o item "Bia"
+    E o menu aberto não tem o item "Alex"
+
+  Cenario: sem ninguém online o seletor de convite avisa
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Lobos"
+    E o jogador "Alex" clica no item "Convidar"
+    Então o menu aberto começa com "guild_invite_pick:"
+    E o menu aberto tem o item "Ninguém para convidar"
 
   Cenario: membro comum não expulsa ninguém
     Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
@@ -88,17 +127,22 @@ Funcionalidade: Guildas (clãs) do Nascer do Sol
   Cenario: o dono promove um membro a co-líder e ele passa a convidar
     Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
     E "Bia" é membro da guilda "Lobos"
+    E estão online os jogadores "Caio"
     Quando o jogador "Alex" abre o menu "guilds"
     E o jogador "Alex" clica no item "Lobos"
     E o jogador "Alex" clica no item "Co-líder"
-    E o jogador "Alex" digita "Bia" na pergunta "guild_coleader"
+    Então o menu aberto começa com "guild_coleader_pick:"
+    E o menu aberto tem o item "Bia"
+    Quando o jogador "Alex" clica no item "Bia"
     Então a resposta é ok
     E a mensagem menciona "co-líder"
     Quando o jogador "Bia" abre o menu "guilds"
     E o jogador "Bia" clica no item "Lobos"
     Então o menu aberto tem o item "Convidar"
     Quando o jogador "Bia" clica no item "Convidar"
-    E o jogador "Bia" digita "Caio" na pergunta "guild_invite"
+    Então o menu aberto começa com "guild_invite_pick:"
+    E o menu aberto tem o item "Caio"
+    Quando o jogador "Bia" clica no item "Caio"
     Então a resposta é ok
     Quando o jogador "Caio" abre o menu "guilds"
     E o jogador "Caio" clica no item "Convites"
@@ -125,7 +169,8 @@ Funcionalidade: Guildas (clãs) do Nascer do Sol
     E o jogador "Bia" clica no item "Lobos"
     E o jogador "Bia" clica no item "Membros"
     E o jogador "Bia" clica no item "Caio"
-    E o jogador "Bia" digita "Caio" na pergunta "guild_kick"
+    Então o menu aberto começa com "guild_kick_confirm:"
+    Quando o jogador "Bia" clica no item "Expulsar"
     Então a resposta é ok
     E o menu aberto não tem o item "Caio"
 
@@ -148,7 +193,8 @@ Funcionalidade: Guildas (clãs) do Nascer do Sol
     Quando o jogador "Alex" abre o menu "guilds"
     E o jogador "Alex" clica no item "Lobos"
     E o jogador "Alex" clica no item "Co-líder"
-    E o jogador "Alex" digita "Bia" na pergunta "guild_coleader"
+    Então o menu aberto começa com "guild_coleader_pick:"
+    Quando o jogador "Alex" clica no item "Bia"
     Então a resposta é ok
     E a mensagem menciona "membro"
     Quando o jogador "Bia" abre o menu "guilds"
@@ -314,6 +360,22 @@ Funcionalidade: Guildas (clãs) do Nascer do Sol
     E o jogador "PedroDkk" digita "INATIVAR" na pergunta "guild_deactivate"
     Então a resposta é ok
     E o menu aberto tem o item "Reativar guilda"
+
+  Cenario: o admin expulsa membro e volta para a lista do admin
+    # A MESMA lista de membros serve o jogador e o staff; a confirmação guarda
+    # a ORIGEM no slug para o "Voltar" (e o fim da expulsão) parar no painel do
+    # admin, não na tela do jogador.
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é membro da guilda "Lobos"
+    Quando o jogador "PedroDkk" abre o menu "admin_guilds"
+    E o jogador "PedroDkk" clica no item "Lobos"
+    E o jogador "PedroDkk" clica no item "Membros"
+    E o jogador "PedroDkk" clica no item "Bia"
+    Então o menu aberto começa com "guild_kick_confirm:"
+    Quando o jogador "PedroDkk" clica no item "Expulsar"
+    Então a resposta é ok
+    E o menu aberto começa com "admin_guild_members:"
+    E o menu aberto não tem o item "Bia"
 
   Cenario: o Voltar dos membros do admin volta para o painel do admin
     # A lista de membros é a MESMA tela nos dois mundos; o prefixo

@@ -478,6 +478,7 @@ func (w *world) reset() error {
 	w.lastMission = ndscoin.Mission{}
 	w.voice = nil
 	w.held = nil
+	w.hearts = ui.Hearts{}
 	w.saleID = ""
 	w.purchaseID = ""
 	w.lastStorageID = ""
@@ -700,6 +701,12 @@ func (w *world) answer(screen, player, prompt, text string) error {
 }
 
 func (w *world) postClick(payload map[string]any) error {
+	// O elenco online viaja NO CLIQUE, como o plugin manda ao abrir uma tela que
+	// desenha cabeças. O `hearts` explícito de um clique (o `clickHearts` do
+	// Pix) tem prioridade: um retrato vazio é um caso que o teste quer provar.
+	if _, explicit := payload["hearts"]; !explicit && len(w.hearts.Roster) > 0 {
+		payload["hearts"] = w.hearts
+	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return err
