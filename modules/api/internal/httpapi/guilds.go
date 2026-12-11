@@ -16,7 +16,10 @@ import (
 // Everything else — create, invite, chat, ranking, moderation — is a screen in
 // `/nds`; a chest cannot draw a TAB line, so this map travels by route.
 type GuildTagsSource interface {
-	TagMap(ctx context.Context) (map[string]string, error)
+	// TagMap answers the uuid → displayed tag map. With `colored` the tag
+	// travels prefixed by its `&` color code; without it, the raw tag of every
+	// plugin before the palette existed.
+	TagMap(ctx context.Context, colored bool) (map[string]string, error)
 	// ActiveTags is the tag list `/guild <tag>` completes from. It is a second
 	// read on the same route so the plugin keeps ONE guild poll: the TAB map
 	// and the chat address book arrive together.
@@ -35,7 +38,7 @@ func (h *Handlers) GuildTags(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusServiceUnavailable, "guildas desligadas")
 		return
 	}
-	tags, err := h.Guilds.TagMap(r.Context())
+	tags, err := h.Guilds.TagMap(r.Context(), r.URL.Query().Get("colors") == "1")
 	if err != nil {
 		h.mapError(w, err)
 		return

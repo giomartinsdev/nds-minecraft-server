@@ -1056,10 +1056,18 @@ CREATE TABLE IF NOT EXISTS guild_members (
     guild_id    TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
     player_uuid TEXT NOT NULL,
     player_name TEXT NOT NULL,
-    role        TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('owner', 'member')),
+    role        TEXT NOT NULL DEFAULT 'member'
+                CHECK (role IN ('owner', 'co_leader', 'member')),
     joined_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (guild_id, player_uuid)
 );
+
+-- Migração para bancos criados antes do co-líder: o CHECK antigo só aceitava
+-- 'owner' e 'member', e sem trocar a constraint o UPDATE para 'co_leader'
+-- falharia num banco já semeado. DROP IF EXISTS + ADD é idempotente.
+ALTER TABLE guild_members DROP CONSTRAINT IF EXISTS guild_members_role_check;
+ALTER TABLE guild_members ADD CONSTRAINT guild_members_role_check
+    CHECK (role IN ('owner', 'co_leader', 'member'));
 
 CREATE INDEX IF NOT EXISTS guild_members_player ON guild_members (player_uuid);
 
@@ -1095,8 +1103,14 @@ CREATE TABLE IF NOT EXISTS guild_tags (
 
 CREATE TABLE IF NOT EXISTS guild_tag_choices (
     player_uuid TEXT PRIMARY KEY,
-    tag         TEXT NOT NULL DEFAULT ''
+    tag         TEXT NOT NULL DEFAULT '',
+    -- A COR da tag é um NOME da paleta ("red"), nunca um código do Minecraft:
+    -- o banco não fala a formatação do jogo. Vazio = padrão (branco).
+    color       TEXT NOT NULL DEFAULT ''
 );
+
+-- Migração para bancos criados antes das cores de tag.
+ALTER TABLE guild_tag_choices ADD COLUMN IF NOT EXISTS color TEXT NOT NULL DEFAULT '';
 
 -- O nome digitado na primeira pergunta da criação espera a tag na segunda. O
 -- plugin manda só o id do prompt, então este rascunho é o estado entre as duas

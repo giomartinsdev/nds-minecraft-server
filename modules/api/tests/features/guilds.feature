@@ -85,6 +85,83 @@ Funcionalidade: Guildas (clãs) do Nascer do Sol
     E o jogador "Bia" clica no item "Alex"
     Então a resposta não é ok
 
+  Cenario: o dono promove um membro a co-líder e ele passa a convidar
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é membro da guilda "Lobos"
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Lobos"
+    E o jogador "Alex" clica no item "Co-líder"
+    E o jogador "Alex" digita "Bia" na pergunta "guild_coleader"
+    Então a resposta é ok
+    E a mensagem menciona "co-líder"
+    Quando o jogador "Bia" abre o menu "guilds"
+    E o jogador "Bia" clica no item "Lobos"
+    Então o menu aberto tem o item "Convidar"
+    Quando o jogador "Bia" clica no item "Convidar"
+    E o jogador "Bia" digita "Caio" na pergunta "guild_invite"
+    Então a resposta é ok
+    Quando o jogador "Caio" abre o menu "guilds"
+    E o jogador "Caio" clica no item "Convites"
+    E o jogador "Caio" clica no item "Lobos"
+    E o jogador "Caio" clica no item "Membros"
+    Então o menu aberto tem o item "Caio"
+
+  Cenario: o co-líder convida, mas não renomeia, retaga nem inativa
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é co-líder da guilda "Lobos"
+    Quando o jogador "Bia" abre o menu "guilds"
+    E o jogador "Bia" clica no item "Lobos"
+    Então o menu aberto tem o item "Convidar"
+    E o menu aberto não tem o item "Renomear"
+    E o menu aberto não tem o item "Trocar tag"
+    E o menu aberto não tem o item "Inativar guilda"
+    E o menu aberto não tem o item "Co-líder"
+
+  Cenario: o co-líder expulsa um membro comum
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é co-líder da guilda "Lobos"
+    E "Caio" é membro da guilda "Lobos"
+    Quando o jogador "Bia" abre o menu "guilds"
+    E o jogador "Bia" clica no item "Lobos"
+    E o jogador "Bia" clica no item "Membros"
+    E o jogador "Bia" clica no item "Caio"
+    E o jogador "Bia" digita "Caio" na pergunta "guild_kick"
+    Então a resposta é ok
+    E o menu aberto não tem o item "Caio"
+
+  Cenario: o co-líder não expulsa outro co-líder nem o dono
+    # A hierarquia existe para o co-líder não esvaziar a guilda um clique por vez.
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é co-líder da guilda "Lobos"
+    E "Caio" é co-líder da guilda "Lobos"
+    Quando o jogador "Bia" abre o menu "guilds"
+    E o jogador "Bia" clica no item "Lobos"
+    E o jogador "Bia" clica no item "Membros"
+    E o jogador "Bia" clica no item "Caio"
+    Então a resposta não é ok
+    Quando o jogador "Bia" clica no item "Alex"
+    Então a resposta não é ok
+
+  Cenario: o dono rebaixa o co-líder
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Bia" é co-líder da guilda "Lobos"
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Lobos"
+    E o jogador "Alex" clica no item "Co-líder"
+    E o jogador "Alex" digita "Bia" na pergunta "guild_coleader"
+    Então a resposta é ok
+    E a mensagem menciona "membro"
+    Quando o jogador "Bia" abre o menu "guilds"
+    E o jogador "Bia" clica no item "Lobos"
+    Então o menu aberto não tem o item "Convidar"
+
+  Cenario: membro comum não escolhe co-líder
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Caio" é membro da guilda "Lobos"
+    Quando o jogador "Caio" abre o menu "guilds"
+    E o jogador "Caio" clica no item "Lobos"
+    Então o menu aberto não tem o item "Co-líder"
+
   Cenario: o Voltar dos membros volta para a MESMA guilda
     # O "Voltar" do seed abre `guild` sem id, e uma guilda sem slug é um baú
     # vazio. O id tem que vir da tela de membros que o jogador está vendo.

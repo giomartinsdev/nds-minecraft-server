@@ -33,8 +33,8 @@ type Guild struct {
 	CreatedAt time.Time
 }
 
-// Member is one player inside a guild. `Role` is "owner" or "member"; the owner
-// is also a member row, so the list has no special case.
+// Member is one player inside a guild. `Role` is RoleOwner, RoleCoLeader or
+// RoleMember; the owner is also a member row, so the list has no special case.
 type Member struct {
 	GuildID    string
 	PlayerUUID string
@@ -87,8 +87,38 @@ type MemberRank struct {
 	Total      int64
 }
 
-// canManage answers the only permission question of a guild: the owner manages
-// their own guild, and an admin manages every guild.
+// Roles. The owner is a member row like everybody else (`owner_uuid` is the
+// shortcut the guild carries); the co-leader is the owner's delegate.
+const (
+	RoleOwner    = "owner"
+	RoleCoLeader = "co_leader"
+	RoleMember   = "member"
+)
+
+// canManage answers the top permission question of a guild: renaming, retagging,
+// deactivating and choosing co-leaders belong to the owner (and to the admin —
+// the panel audits every guild).
 func canManage(admin bool, g Guild, playerUUID string) bool {
 	return admin || g.OwnerUUID == playerUUID
+}
+
+// canInvite is the co-leader's one power: the owner and the co-leader bring
+// people in. It is deliberately separate from canManage — a co-leader invites,
+// but does not rename, retag or deactivate.
+func canInvite(role string) bool {
+	return role == RoleOwner || role == RoleCoLeader
+}
+
+// canKick is the hierarchy of the kick: the owner removes anybody but
+// themselves; a co-leader removes plain members, never another co-leader and
+// never the owner. A co-leader who could remove their peers would be able to
+// empty the guild one click at a time.
+func canKick(viewer, target string) bool {
+	switch viewer {
+	case RoleOwner:
+		return target != RoleOwner
+	case RoleCoLeader:
+		return target == RoleMember
+	}
+	return false
 }

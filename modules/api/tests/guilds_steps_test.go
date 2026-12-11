@@ -33,6 +33,14 @@ func registerGuildsSteps(sc *godog.ScenarioContext, w *world) {
 		return w.guilds.AddMember(context.Background(), g.ID, uuidOf(player), player, "member")
 	})
 
+	sc.Step(`^"([^"]*)" é co-líder da guilda "([^"]*)"$`, func(player, guildName string) error {
+		g, err := w.guildNamed(guildName)
+		if err != nil {
+			return err
+		}
+		return w.guilds.AddMember(context.Background(), g.ID, uuidOf(player), player, "co_leader")
+	})
+
 	sc.Step(`^"([^"]*)" registrou (\d+) mortes no placar$`, func(player string, deaths int) error {
 		return w.putStatsRow(player, 0, deaths, 0, 0, 0, 0, 0)
 	})

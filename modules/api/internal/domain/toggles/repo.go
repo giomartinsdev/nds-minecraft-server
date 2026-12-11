@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -88,4 +89,47 @@ func (r *Repo) Set(ctx context.Context, module string, enabled bool) error {
 // isNoRows matches pgx's ErrNoRows the same way the shop repo does.
 func isNoRows(err error) bool {
 	return errors.Is(err, pgx.ErrNoRows)
+}
+
+// maintenanceKey is the server_settings row of the emergency stop. It is a
+// setting and not a module flag because the stop is not a module: it answers
+// for every screen at once, and the stored module switches are left untouched.
+const maintenanceKey = "maintenance"
+
+// Maintenance reports the emergency stop. No row means running — a fresh
+// database must never boot into maintenance.
+func (r *Repo) Maintenance(ctx context.Context) (bool, error) {
+	var value string
+	err := r.db.QueryRow(ctx,
+		`SELECT value FROM server_settings WHERE key = $1`, maintenanceKey).Scan(&value)
+	if err != nil && !isNoRows(err) {
+		return false, fmt.Errorf("maintenance flag: %w", err)
+	}
+	if err != nil {
+		return false, nil
+	}
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "on", "1", "true":
+		return true, nil
+	}
+	return false, nil
+}
+
+// SetMaintenance writes the emergency stop. Same "last write wins" of a
+// switch: two admins clicking at once converge on the last click.
+func (r *Repo) SetMaintenance(ctx context.Context, stopped bool) error {
+	value := "off"
+	if stopped {
+		value = "on"
+	}
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO server_settings (key, value)
+		VALUES ($1, $2)
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value,
+		                              updated_at = now()`,
+		maintenanceKey, value)
+	if err != nil {
+		return fmt.Errorf("set maintenance flag: %w", err)
+	}
+	return nil
 }

@@ -533,7 +533,7 @@ func composeForTests(
 		icon.NewModule(iconsRepo),
 	}
 	kernel := menu.New(menu.Deps{Store: screens, Log: testLog, Icons: iconsRepo,
-		Flags: switches, Modules: modules, Hidden: hiddenKeys()})
+		Flags: switches, Stopped: switches, Modules: modules, Hidden: hiddenKeys()})
 	bus := cqrs.NewBus(testLog)
 	// The journal observes every event in the tests too: a scenario that proves
 	// an event was persisted must go through the same wiring the server uses.

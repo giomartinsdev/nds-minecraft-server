@@ -15,7 +15,11 @@ import (
 // behind `%ndsguilds_tag%`. Everything else is a screen in `/nds`.
 func registerGuildTagsSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^o plugin busca as tags de guilda$`, func() error {
-		return w.getGuildTags()
+		return w.getGuildTags(false)
+	})
+
+	sc.Step(`^o plugin busca as tags de guilda coloridas$`, func() error {
+		return w.getGuildTags(true)
 	})
 
 	sc.Step(`^as tags de guilda trazem "([^"]*)" com "([^"]*)"$`, func(name, tag string) error {
@@ -60,11 +64,20 @@ func registerGuildTagsSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^"([^"]*)" escolheu a tag "([^"]*)"$`, func(name, tag string) error {
 		return w.guilds.SetTagChoice(context.Background(), uuidOf(name), tag)
 	})
+
+	sc.Step(`^"([^"]*)" pintou a tag de "([^"]*)"$`, func(name, color string) error {
+		return w.guilds.SetTagColor(context.Background(), uuidOf(name), color)
+	})
 }
 
-// getGuildTags reads the map the plugin caches for `%ndsguilds_tag%`.
-func (w *world) getGuildTags() error {
-	req, err := http.NewRequest(http.MethodGet, w.server.URL+"/v1/guilds/tags", nil)
+// getGuildTags reads the map the plugin caches for `%ndsguilds_tag%`. `colored`
+// asks for the palette version, the same `colors=1` the current plugin sends.
+func (w *world) getGuildTags(colored bool) error {
+	url := w.server.URL + "/v1/guilds/tags"
+	if colored {
+		url += "?colors=1"
+	}
+	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		return err
 	}

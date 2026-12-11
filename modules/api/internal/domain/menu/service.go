@@ -104,6 +104,15 @@ type Flags interface {
 	EnabledModule(ctx context.Context, module string) (bool, error)
 }
 
+// KillSwitch is the emergency stop of the whole NDS: while it answers stopped,
+// every screen a player asks for is replaced by the maintenance board and every
+// click is refused. The admin is exempt on purpose — the panel is the way back,
+// and locking the admin out with the players would turn a maintenance stop into
+// an outage that only a SQL console could undo.
+type KillSwitch interface {
+	MenusStopped(ctx context.Context) (bool, error)
+}
+
 // Module is one domain plugged into the screen kernel.
 type Module interface {
 	// Name identifies the module in logs.
@@ -145,6 +154,10 @@ type Service struct {
 	// render and per click, so a flip in the admin panel applies on the very
 	// next screen.
 	flags Flags
+	// stopped is optional: nil means the NDS never stops. The emergency stop
+	// sits ABOVE the module flags — it answers for every screen at once, and
+	// the stored module state is untouched while it is on.
+	stopped KillSwitch
 	// hidden are the seed rows a DISABLED module removes from a screen, per
 	// screen base id. It exists because some features' buttons are seed rows
 	// whose ACTION lives in `screen_items` (hearts is one: the menu plugin
@@ -193,6 +206,8 @@ type Deps struct {
 	// Flags is the module on/off source (the admin panel's toggles). Optional:
 	// nil keeps every module always on.
 	Flags Flags
+	// Stopped is the emergency stop. Optional: nil means the NDS never stops.
+	Stopped KillSwitch
 	// Hidden lists, per screen BASE id, the seed keys a module owns and hides
 	// while that module is off. Optional and purely additive: nothing is
 	// deleted, and an entry under a module that is never turned off behaves as
@@ -209,6 +224,7 @@ func New(deps Deps) *Service {
 		now:       deps.Now,
 		icons:     deps.Icons,
 		flags:     deps.Flags,
+		stopped:   deps.Stopped,
 		renderers: make(map[string]rendererEntry),
 		actions:   make(map[string]actionEntry),
 		prompts:   make(map[string]actionEntry),
@@ -256,6 +272,47 @@ func (s *Service) moduleEnabled(ctx context.Context, module string) bool {
 		return true
 	}
 	return on
+}
+
+// menusStopped asks the kill switch. A nil source means never stopped; a
+// failing read fails OPEN, the same rule as the module flags: a broken query
+// must never lock the players out of the menus.
+func (s *Service) menusStopped(ctx context.Context) bool {
+	if s.stopped == nil {
+		return false
+	}
+	stopped, err := s.stopped.MenusStopped(ctx)
+	if err != nil {
+		s.log.Warn("kill switch", "error", err)
+		return false
+	}
+	return stopped
+}
+
+// maintenanceScreen is what every player sees while the NDS is stopped. It is
+// a board of its own and not a notice inside the requested screen: the point of
+// the stop is that no screen data goes out at all. ESC closes it like any chest,
+// and nothing in it is clickable — a click is refused with a sentence.
+func maintenanceScreen(screen string) ui.Render {
+	return ui.Render{
+		Screen: screen,
+		Title:  "&c&lNDS em manutenção",
+		Size:   27,
+		Items: []ui.Item{{
+			Slot:     13,
+			Key:      "maintenance.notice",
+			Material: "BARRIER",
+			Name:     "&c&lVoltamos em instantes",
+			Lore: []string{
+				"&7O NDS está sendo atualizado.",
+				"&7Nada do que você fez foi perdido.",
+				"",
+				"&8Feche este menu e tente de novo",
+				"&8daqui a pouco.",
+			},
+			Amount: 1,
+		}},
+	}
 }
 
 // noticeSlot is the middle of the screen's list band — where the modules put
@@ -325,6 +382,11 @@ func (s *Service) renderScreen(ctx context.Context, query RenderQuery) (ui.Rende
 	base, slug := ParseScreenID(query.Screen)
 	if IsAdminScreen(base) && !query.Admin {
 		return ui.Render{}, errs.ErrForbidden
+	}
+	// The emergency stop comes before any data read: while it is on, the player
+	// gets the maintenance board and the database is not consulted at all.
+	if !query.Admin && s.menusStopped(ctx) {
+		return maintenanceScreen(query.Screen), nil
 	}
 
 	// The roster is filled BEFORE the query is used anywhere: the request a
@@ -690,6 +752,15 @@ func (s *Service) Click(ctx context.Context, command ClickCommand) (cqrs.Outcome
 		return cqrs.Outcome{Result: ui.Result{
 			OK:      false,
 			Message: "&cVocê não tem permissão para isso.",
+		}}, nil
+	}
+
+	// A click from a menu that was open BEFORE the stop (or a prompt typed into
+	// chat) gets one honest sentence instead of acting on stopped state.
+	if !command.Admin && s.menusStopped(ctx) {
+		return cqrs.Outcome{Result: ui.Result{
+			OK:      false,
+			Message: "&cO NDS está em manutenção. Volte em instantes.",
 		}}, nil
 	}
 
