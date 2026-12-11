@@ -53,3 +53,48 @@ Funcionalidade: A tag de guilda no TAB
     E o jogador "Alex" digita "INATIVAR" na pergunta "guild_deactivate"
     E o plugin busca as tags de guilda
     Então o autocompletar de "/guild" não traz "LOB"
+
+  # A cor da tag: o jogador pinta a tag que escolheu no perfil. A cor viaja no
+  # mapa do TAB só quando o plugin PEDE (`colors=1`) — um plugin antigo continua
+  # recebendo a tag crua, em vez de desenhar "&c" na lista.
+  Cenario: a cor escolhida pinta a tag no mapa do TAB
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Alex" escolheu a tag "LOB"
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Tags"
+    E o jogador "Alex" clica no item "Cor da tag"
+    Então o menu aberto é "tag_colors"
+    E o menu aberto tem o item "Vermelho"
+    Quando o jogador "Alex" clica no item "Vermelho"
+    Então a resposta é ok
+    Quando o plugin busca as tags de guilda coloridas
+    Então as tags de guilda trazem "Alex" com "&cLOB"
+
+  Cenario: o plugin antigo continua recebendo a tag crua
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Alex" escolheu a tag "LOB"
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Tags"
+    E o jogador "Alex" clica no item "Cor da tag"
+    E o jogador "Alex" clica no item "Vermelho"
+    Quando o plugin busca as tags de guilda
+    Então as tags de guilda trazem "Alex" com "LOB"
+
+  Cenario: sem tag escolhida o botão de cor explica em vez de pintar
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Tags"
+    E o jogador "Alex" clica no item "Cor da tag"
+    Então o menu aberto tem o item "Nenhuma tag escolhida"
+
+  Cenario: trocar de tag mantém a cor escolhida
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E "Alex" escolheu a tag "LOB"
+    E "Alex" pintou a tag de "red"
+    E "Alex" recebeu a tag de admin "VIP"
+    Quando o jogador "Alex" abre o menu "guilds"
+    E o jogador "Alex" clica no item "Tags"
+    E o jogador "Alex" clica no item "[VIP]"
+    Então a resposta é ok
+    Quando o plugin busca as tags de guilda coloridas
+    Então as tags de guilda trazem "Alex" com "&cVIP"

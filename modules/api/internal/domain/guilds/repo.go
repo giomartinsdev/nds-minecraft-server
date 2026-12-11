@@ -146,7 +146,8 @@ func (r *Repo) Members(ctx context.Context, guildID string) ([]Member, error) {
 		SELECT guild_id, player_uuid, player_name, role, joined_at
 		FROM guild_members
 		WHERE guild_id = $1
-		ORDER BY CASE role WHEN 'owner' THEN 0 ELSE 1 END, lower(player_name)`, guildID)
+		ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'co_leader' THEN 1 ELSE 2 END,
+		         lower(player_name)`, guildID)
 	if err != nil {
 		return nil, fmt.Errorf("list guild members: %w", err)
 	}
@@ -200,6 +201,35 @@ func (r *Repo) IsMember(ctx context.Context, guildID, playerUUID string) (bool, 
 		SELECT EXISTS (SELECT 1 FROM guild_members WHERE guild_id = $1 AND player_uuid = $2)`,
 		guildID, playerUUID).Scan(&exists)
 	return exists, err
+}
+
+// RoleOf is the member role of one player, or "" when they are not a member.
+// The empty answer is not an error: every permission check has to work for
+// somebody who is not in the guild (the screen is open to admins too).
+func (r *Repo) RoleOf(ctx context.Context, guildID, playerUUID string) (string, error) {
+	var role string
+	err := r.db.QueryRow(ctx, `
+		SELECT role FROM guild_members WHERE guild_id = $1 AND player_uuid = $2`,
+		guildID, playerUUID).Scan(&role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("guild role: %w", err)
+	}
+	return role, nil
+}
+
+// SetRole promotes or demotes one member. The owner row is refused by the
+// SERVICE (model.canKick answers "who may touch whom"); the repo just writes.
+func (r *Repo) SetRole(ctx context.Context, guildID, playerUUID, role string) error {
+	_, err := r.db.Exec(ctx, `
+		UPDATE guild_members SET role = $3
+		WHERE guild_id = $1 AND player_uuid = $2`, guildID, playerUUID, role)
+	if err != nil {
+		return fmt.Errorf("set guild role: %w", err)
+	}
+	return nil
 }
 
 // AddMember joins a player. The role is never overwritten: the owner who
@@ -430,18 +460,22 @@ func (r *Repo) AddAdminTag(ctx context.Context, playerUUID, tag string) error {
 	return nil
 }
 
-// TagChoice is the tag the player chose to show, or "".
-func (r *Repo) TagChoice(ctx context.Context, playerUUID string) (string, error) {
-	var tag string
+// TagChoice is the tag the player chose to show and the PALETTE NAME of its
+// color (empty = default white). No row means no tag chosen.
+func (r *Repo) TagChoice(ctx context.Context, playerUUID string) (string, string, error) {
+	var tag, color string
 	err := r.db.QueryRow(ctx, `
-		SELECT tag FROM guild_tag_choices WHERE player_uuid = $1`, playerUUID).Scan(&tag)
+		SELECT tag, color FROM guild_tag_choices WHERE player_uuid = $1`,
+		playerUUID).Scan(&tag, &color)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
+		return "", "", nil
 	}
-	return tag, err
+	return tag, color, err
 }
 
-// SetTagChoice stores the chosen tag; an empty tag clears the choice.
+// SetTagChoice stores the chosen tag; an empty tag clears the choice. The
+// COLOR is deliberately kept: changing which guild you show should not throw
+// away the color you picked, so the tag comes back dressed the same way.
 func (r *Repo) SetTagChoice(ctx context.Context, playerUUID, tag string) error {
 	if tag == "" {
 		_, err := r.db.Exec(ctx, `DELETE FROM guild_tag_choices WHERE player_uuid = $1`, playerUUID)
@@ -452,6 +486,19 @@ func (r *Repo) SetTagChoice(ctx context.Context, playerUUID, tag string) error {
 		ON CONFLICT (player_uuid) DO UPDATE SET tag = EXCLUDED.tag`, playerUUID, tag)
 	if err != nil {
 		return fmt.Errorf("choose tag: %w", err)
+	}
+	return nil
+}
+
+// SetTagColor stores the palette name of the chosen tag's color. The caller has
+// already validated the name against the palette and the choice against the
+// tags the player may show; the repo just writes.
+func (r *Repo) SetTagColor(ctx context.Context, playerUUID, color string) error {
+	_, err := r.db.Exec(ctx, `
+		UPDATE guild_tag_choices SET color = $2 WHERE player_uuid = $1`,
+		playerUUID, color)
+	if err != nil {
+		return fmt.Errorf("choose tag color: %w", err)
 	}
 	return nil
 }
@@ -532,22 +579,31 @@ func (r *Repo) RankMembers(ctx context.Context, guildID, axis string) ([]MemberR
 	return out, rows.Err()
 }
 
-// AllTagChoices is the uuid → displayed tag map. Every row here is a tag the
+// ChosenTag is one player's displayed tag and the palette name of its color.
+// The color is a NAME ("red"), not a code: the database does not speak the
+// game's formatting.
+type ChosenTag struct {
+	Tag   string
+	Color string
+}
+
+// AllTagChoices is the uuid → chosen tag map. Every row here is a tag the
 // player CHOSE to show, so this is the public slice and nothing else.
-func (r *Repo) AllTagChoices(ctx context.Context) (map[string]string, error) {
+func (r *Repo) AllTagChoices(ctx context.Context) (map[string]ChosenTag, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT player_uuid, tag FROM guild_tag_choices WHERE tag <> ''`)
+		SELECT player_uuid, tag, color FROM guild_tag_choices WHERE tag <> ''`)
 	if err != nil {
 		return nil, fmt.Errorf("list tag choices: %w", err)
 	}
 	defer rows.Close()
-	out := map[string]string{}
+	out := map[string]ChosenTag{}
 	for rows.Next() {
-		var uuid, tag string
-		if err := rows.Scan(&uuid, &tag); err != nil {
+		var uuid string
+		var choice ChosenTag
+		if err := rows.Scan(&uuid, &choice.Tag, &choice.Color); err != nil {
 			return nil, err
 		}
-		out[uuid] = tag
+		out[uuid] = choice
 	}
 	return out, rows.Err()
 }

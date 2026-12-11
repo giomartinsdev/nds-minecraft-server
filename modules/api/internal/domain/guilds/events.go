@@ -60,6 +60,20 @@ type GuildMemberLeft struct {
 func (GuildMemberLeft) Name() string            { return "guild.member_left" }
 func (e GuildMemberLeft) OccurredAt() time.Time { return e.At }
 
+// GuildRoleChanged is published when the owner promotes a member to co-leader
+// or demotes them back. The audit journal keeps the before/after; this event is
+// the same fact in the event stream, so moderation reads one timeline.
+type GuildRoleChanged struct {
+	GuildID    string
+	PlayerUUID string
+	PlayerName string
+	Role       string
+	At         time.Time
+}
+
+func (GuildRoleChanged) Name() string            { return "guild.role_changed" }
+func (e GuildRoleChanged) OccurredAt() time.Time { return e.At }
+
 // GuildMessageSent is published for every line of the guild chat. The body is
 // part of the audit trail: the admin panel is where moderation reads it.
 type GuildMessageSent struct {
@@ -92,3 +106,16 @@ type TagChosen struct {
 
 func (TagChosen) Name() string            { return "guild.tag_chosen" }
 func (e TagChosen) OccurredAt() time.Time { return e.At }
+
+// TagColorChosen is published when the player paints the tag they display. It
+// carries the palette NAME ("red"), the same value the route hands to the
+// plugin, so the journal does not have to translate a code back.
+type TagColorChosen struct {
+	PlayerUUID string
+	Tag        string
+	Color      string
+	At         time.Time
+}
+
+func (TagColorChosen) Name() string            { return "guild.tag_color_chosen" }
+func (e TagColorChosen) OccurredAt() time.Time { return e.At }
