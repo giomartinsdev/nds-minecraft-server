@@ -77,6 +77,17 @@ Feature: O coração é anunciado e vendido como posse, sem virar item
     And a mensagem menciona "abrir mão"
     And o jogador "Alex" tem 0 anúncios
 
+  Scenario: um coração aposentado que voltou ao pool não volta à loja
+    Given o plugin grava que o coração "zombie" é do jogador "Alex" com 5 trocas
+    And o plugin tenta tirar o coração "zombie" do jogador "Alex"
+    And o plugin grava que o coração "zombie" é do jogador "Alex"
+    When o jogador "Alex" abre o teclado de preço do coração "zombie"
+    And o jogador "Alex" digita o preço "25" no teclado do coração
+    And o jogador "Alex" confirma o preço do coração
+    Then a resposta não é ok
+    And a mensagem menciona "abrir mão"
+    And o jogador "Alex" tem 0 anúncios
+
   Scenario: um coração que saiu do vendedor tira o anúncio da loja
     Given o jogador "Alex" anunciou o coração "zombie" por 25 NDSCoins
     And o plugin grava que o coração "zombie" é do jogador "Caio"

@@ -280,7 +280,9 @@ func (*Module) renderTransfer(_ context.Context, req menu.Request) (menu.Fragmen
 		header = append(header,
 			"",
 			"&cEle já trocou de dono o limite.",
-			"&cAgora só resta abrir mão.")
+			"&cAgora só resta abrir mão.",
+			"&7O limite não zera, nem se ele",
+			"&7voltar ao pool e for craftado.")
 	} else {
 		header = append(header,
 			"",
@@ -695,10 +697,12 @@ func atTradeLimit(hearts ui.Hearts, kind string) bool {
 }
 
 // tradeLimitMessage is the sentence for a heart that cannot change hands any
-// more. It names the exit so the player is not stuck on a grey button.
+// more. It names the exit so the player is not stuck on a grey button — and says
+// the limit is PERMANENT: releasing the heart back to the world does not reset it,
+// which is what stops a craftable heart from laundering the counter.
 func tradeLimitMessage(max int) string {
 	return fmt.Sprintf("&cEsse coração já trocou de dono &f%d&c vezes: "+
-		"agora só resta abrir mão dele.", max)
+		"agora só resta abrir mão dele. &7O limite não zera.", max)
 }
 
 func catalogOf(catalog []ui.Heart, kind string) (ui.Heart, bool) {

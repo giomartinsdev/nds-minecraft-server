@@ -74,11 +74,25 @@ final class HttpBackend {
     /** Uma linha de `nds_hearts_owners`: o dono e quantas trocas a posse já teve. */
     record OwnerRow(UUID owner, int transfers) {}
 
-    Map<String, OwnerRow> loadOwners() {
+    /**
+     * O retrato da posse que o jar carrega no boot.
+     *
+     * <p>{@code transfers} é o contador PERMANENTE de cada coração, inclusive os
+     * que estão no pool. É separado de {@code owners} porque um coração
+     * devolvido ao mundo não tem dono, mas continua aposentado — e quem craftar
+     * de novo não pode começar do zero.
+     */
+    record Snapshot(Map<String, OwnerRow> owners, Map<String, Integer> transfers) {}
+
+    Snapshot loadOwners() {
         JsonObject body = get("/v1/nds-hearts/owners");
         if (body == null) {
             return null;
         }
+        return new Snapshot(parseOwners(body), parseTransfers(body));
+    }
+
+    private Map<String, OwnerRow> parseOwners(JsonObject body) {
         Map<String, OwnerRow> out = new LinkedHashMap<>();
         JsonArray rows = array(body, "owners");
         if (rows == null) {
@@ -95,6 +109,33 @@ final class HttpBackend {
                         new OwnerRow(UUID.fromString(o.get("owner").getAsString()), transfers));
             } catch (RuntimeException e) {
                 log.warning("dono de coração inválido na API: " + row);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * O contador permanente de cada coração. Uma API antiga não manda a lista;
+     * nesse caso volta vazio e o jar só conhece o contador dos corações que
+     * estão com dono (o que ainda é o caso de todo coração aposentado hoje).
+     */
+    private Map<String, Integer> parseTransfers(JsonObject body) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        JsonArray rows = array(body, "transfers");
+        if (rows == null) {
+            log.warning("a API não devolveu o contador permanente de trocas;"
+                    + " corações no pool podem parecer novos até o próximo deploy");
+            return out;
+        }
+        for (JsonElement row : rows) {
+            if (!row.isJsonObject()) {
+                continue;
+            }
+            JsonObject o = row.getAsJsonObject();
+            try {
+                out.put(o.get("kind").getAsString(), o.get("transfers").getAsInt());
+            } catch (RuntimeException e) {
+                log.warning("contador de trocas inválido na API: " + row);
             }
         }
         return out;

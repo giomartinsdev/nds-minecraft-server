@@ -30,10 +30,12 @@ import (
 // MaxTransfers is how many times a heart may change hands before it can only be
 // released back to the world.
 //
-// The limit is a rule of the mechanic: after five owners a heart becomes
-// untradeable (`abrir mão` is the only exit). It lives here because this package
-// owns the durable counter — the jar refuses the sixth transfer, and the shop
-// refuses to list a heart that already spent its trades.
+// The limit is a rule of the mechanic: after five trades a heart becomes
+// untradeable for good. It lives here because this package owns the durable
+// counter — the jar refuses the sixth transfer, and the shop refuses to list a
+// heart that already spent its trades. The counter is NOT reset when the heart
+// goes back to the pool: otherwise a craftable heart could be released and
+// crafted again to trade forever.
 const MaxTransfers = 5
 
 // Owner is one heart and who holds it. `Owner` is a uuid in text form because
@@ -42,9 +44,16 @@ type Owner struct {
 	Kind       string    `json:"kind"`
 	Owner      string    `json:"owner"`
 	AcquiredAt time.Time `json:"acquired_at"`
-	// Transfers is how many times this heart already changed hands. It is part of
-	// the row so a plugin restart does not reset the count.
+	// Transfers is how many times this heart already changed hands. It lives in
+	// its own table, so it survives the possession going back to the pool.
 	Transfers int `json:"transfers"`
+}
+
+// Transfer is the permanent trade counter of one heart. It is listed apart from
+// the owners because a heart released to the world has a count but no owner.
+type Transfer struct {
+	Kind      string `json:"kind"`
+	Transfers int    `json:"transfers"`
 }
 
 // Progress is how far one player is towards conquering one heart.
@@ -76,9 +85,10 @@ func NewRepo(pool *pgxpool.Pool) *Repo {
 // loading it whole on boot is cheap by construction.
 func (r *Repo) Owners(ctx context.Context) ([]Owner, error) {
 	rows, err := r.pool.Query(ctx, `
-		select kind, owner::text, acquired_at, transfers
-		from nds_hearts_owners
-		order by kind`)
+		select o.kind, o.owner::text, o.acquired_at, coalesce(t.transfers, o.transfers)
+		from nds_hearts_owners o
+		left join nds_hearts_transfers t on t.kind = o.kind
+		order by o.kind`)
 	if err != nil {
 		return nil, fmt.Errorf("list heart owners: %w", err)
 	}
@@ -95,15 +105,41 @@ func (r *Repo) Owners(ctx context.Context) ([]Owner, error) {
 	return out, rows.Err()
 }
 
+// Transfers lists the permanent trade counter of EVERY heart, including the ones
+// back in the pool. The jar loads this on boot: a heart that was released at the
+// limit and is crafted again must not look new.
+func (r *Repo) Transfers(ctx context.Context) ([]Transfer, error) {
+	rows, err := r.pool.Query(ctx, `
+		select kind, transfers
+		from nds_hearts_transfers
+		where transfers > 0
+		order by kind`)
+	if err != nil {
+		return nil, fmt.Errorf("list heart transfers: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]Transfer, 0)
+	for rows.Next() {
+		var t Transfer
+		if err := rows.Scan(&t.Kind, &t.Transfers); err != nil {
+			return nil, fmt.Errorf("scan heart transfers: %w", err)
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
 // OwnerOf answers who holds one heart and how many trades it already went
 // through. The shop reads it before selling a listing, so a heart that left the
 // seller's hands while the advert was up cannot be sold to someone else.
 func (r *Repo) OwnerOf(ctx context.Context, kind string) (Owner, bool, error) {
 	var o Owner
 	err := r.pool.QueryRow(ctx, `
-		select kind, owner::text, acquired_at, transfers
-		from nds_hearts_owners
-		where kind = $1`, kind).Scan(&o.Kind, &o.Owner, &o.AcquiredAt, &o.Transfers)
+		select o.kind, o.owner::text, o.acquired_at, coalesce(t.transfers, o.transfers)
+		from nds_hearts_owners o
+		left join nds_hearts_transfers t on t.kind = o.kind
+		where o.kind = $1`, kind).Scan(&o.Kind, &o.Owner, &o.AcquiredAt, &o.Transfers)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Owner{}, false, nil
 	}
@@ -117,9 +153,12 @@ func (r *Repo) OwnerOf(ctx context.Context, kind string) (Owner, bool, error) {
 // admin transfer; the plugin's `grant` (which refuses to take from someone) is
 // decided in the jar before it calls here.
 //
-// `transfers` is written by the jar, which owns the counter: a donation or a
-// sale increments it, `abrir mão` deletes the row, and a fresh acquisition
-// starts at zero. The API only mirrors what the jar decided.
+// `transfers` is written by the jar, which owns the counter: a donation or a sale
+// increments it. The counter itself lives in `nds_hearts_transfers` and is NEVER
+// lowered here — a heart released at the limit that is crafted again arrives with
+// 0 from an old jar, and that must not launder it back into the market. The
+// column in `nds_hearts_owners` is kept as a compatibility mirror for the jar's
+// direct-JDBC mode and for the schema backfill.
 func (r *Repo) PutOwner(ctx context.Context, kind, owner string, transfers int) error {
 	if transfers < 0 {
 		transfers = 0
@@ -127,15 +166,31 @@ func (r *Repo) PutOwner(ctx context.Context, kind, owner string, transfers int) 
 	if transfers > MaxTransfers {
 		transfers = MaxTransfers
 	}
-	_, err := r.pool.Exec(ctx, `
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin put heart owner %q: %w", kind, err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, `
 		insert into nds_hearts_owners (kind, owner, transfers)
 		values ($1, $2::uuid, $3)
 		on conflict (kind) do update
 		  set owner = excluded.owner,
 		      transfers = excluded.transfers,
-		      acquired_at = now()`, kind, owner, transfers)
-	if err != nil {
+		      acquired_at = now()`, kind, owner, transfers); err != nil {
 		return fmt.Errorf("put heart owner %q: %w", kind, err)
+	}
+	if _, err := tx.Exec(ctx, `
+		insert into nds_hearts_transfers (kind, transfers)
+		values ($1, $2)
+		on conflict (kind) do update
+		  set transfers = greatest(nds_hearts_transfers.transfers, excluded.transfers)`,
+		kind, transfers); err != nil {
+		return fmt.Errorf("put heart transfers %q: %w", kind, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit put heart owner %q: %w", kind, err)
 	}
 	return nil
 }
