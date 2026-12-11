@@ -208,7 +208,7 @@ final class CollectionGui implements Listener {
         lore.add(Component.text("a outro jogador.", NamedTextColor.YELLOW));
         lore.add(Component.empty());
         lore.add(Component.text("Matar jogador não rouba coração.", NamedTextColor.DARK_GRAY));
-        lore.add(Component.text("Venda o vale na loja ou doe pela coleção.", NamedTextColor.DARK_GRAY));
+        lore.add(Component.text("Venda a posse na loja pelo menu do servidor.", NamedTextColor.DARK_GRAY));
 
         ItemStack item = new ItemStack(Material.HEART_OF_THE_SEA);
         ItemMeta meta = item.getItemMeta();

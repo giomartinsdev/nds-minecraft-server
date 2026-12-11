@@ -39,6 +39,8 @@ public final class StoreCheck {
 
         grantNeverTakesFromAnotherOwner();
         releaseReturnsThePreviousOwner();
+        tradeStopsAtTheLimit();
+        tradeRefusesAStranger();
 
         System.out.println("StoreCheck OK");
     }
@@ -69,6 +71,49 @@ public final class StoreCheck {
         ok(owner.equals(store.release("x")), "release devolve o dono");
         ok(store.release("x") == null, "release de coração livre é null");
         ok(store.ownerOf("x") == null, "coração voltou ao pool");
+    }
+
+    /** A regra do mercado: depois de MAX_TRADES trocas, só abrir mão. */
+    private static void tradeStopsAtTheLimit() {
+        Store store = new Store(Logger.getLogger("StoreCheck"));
+        if (store.configured()) {
+            return;
+        }
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        ok(store.grant("y", first), "grant y");
+        ok(store.transfers("y") == 0, "coração novo começa com 0 trocas");
+        UUID from = first;
+        UUID to = second;
+        for (int i = 1; i <= Store.MAX_TRADES; i++) {
+            ok(store.trade("y", from, to) == Store.Trade.OK, "troca " + i);
+            ok(store.transfers("y") == i, "contador depois da troca " + i);
+            UUID swapped = from;
+            from = to;
+            to = swapped;
+        }
+        ok(store.trade("y", from, to) == Store.Trade.RETIRED, "a sexta troca é recusada");
+        ok(store.transfers("y") == Store.MAX_TRADES, "o limite não estoura");
+        ok(store.ownerOf("y").equals(from), "a recusa não muda o dono");
+        ok(store.release("y").equals(from), "release devolve o dono atual");
+        ok(store.transfers("y") == 0, "release zera o contador");
+        ok(store.grant("y", first), "o coração volta ao pool conquistável");
+        ok(store.transfers("y") == 0, "quem conquista de novo começa em 0");
+    }
+
+    /** Só o dono troca: um pedido de outra pessoa não move a posse. */
+    private static void tradeRefusesAStranger() {
+        Store store = new Store(Logger.getLogger("StoreCheck"));
+        if (store.configured()) {
+            return;
+        }
+        UUID owner = UUID.randomUUID();
+        UUID stranger = UUID.randomUUID();
+        ok(store.grant("z", owner), "grant z");
+        ok(store.trade("z", stranger, UUID.randomUUID()) == Store.Trade.NOT_OWNER,
+                "quem não é dono não troca");
+        ok(store.ownerOf("z").equals(owner), "o dono de z não mudou");
+        ok(store.transfers("z") == 0, "pedido recusado não gasta troca");
     }
 
     private static void ok(boolean condition, String what) {
