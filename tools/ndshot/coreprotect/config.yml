@@ -1,0 +1,43 @@
+# CoreProtect — auditoria de blocos do Nascer do Sol.
+#
+# Este arquivo é a única cópia versionada da config. No painel ele vive em
+# /plugins/CoreProtect/config.yml, escrito por tools/ndshot/nds-coreprotect-install.sh.
+# Editar direto no painel funciona, mas o próximo `git`/deploy sobrescreve —
+# traga a mudança para cá.
+#
+# Só estão listadas as chaves que diferem do default. O CoreProtect completa o
+# resto com os defaults e os comentários no primeiro boot (Config.addMissingOptions).
+#
+# ## Por que SQLite e não DuckDB (o default do CoreProtect 25)
+#
+# O painel dá 7168 MB ao container e o egg passa -Xmx7G: o heap máximo é
+# EXATAMENTE o limite do cgroup (7 GiB = 7516192768 bytes, conferido no
+# /spark health). Não sobra memória nativa para o buffer manager do DuckDB
+# (512 MB por default) sem empurrar o RSS para cima do limite. SQLite usa
+# poucos MB nativos; o custo é arquivo maior e lookup mais lento, aceitável
+# para 20–30 jogadores. Ver docs/minecraft/minecraft-auditoria.md.
+database-type: sqlite
+
+# Mensagens de /co em português ("pt" cobre Portugal e Brasil).
+language: pt
+
+# Sem telemetria para o autor do plugin: o log de blocos é dado de jogador.
+error-reporting: false
+
+# ## O que fica de fora (ruído natural, não é ação de jogador)
+#
+# Água/lava corrente, folha caindo, trepadeira, cogumelo, sculk e árvore
+# crescendo dominariam o banco. Quem quebra/coloca o bloco em si continua
+# logado (block-place / block-break).
+water-flow: false
+lava-flow: false
+liquid-tracking: false
+leaf-decay: false
+vine-growth: false
+mushroom-growth: false
+sculk-spread: false
+tree-growth: false
+
+# Hopper→hopper é ruído de fazenda. A transação do JOGADOR com o baú/hopper
+# continua em container-transactions, que é o que interessa numa investigação.
+hopper-transactions: false
