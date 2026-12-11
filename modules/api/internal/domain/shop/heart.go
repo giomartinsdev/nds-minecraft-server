@@ -116,7 +116,7 @@ func HeartRefusal(err error) (string, bool) {
 		return "&cEsse coração não está mais com você.", true
 	case errors.Is(err, ErrHeartRetired):
 		return fmt.Sprintf("&cEsse coração já trocou de dono &f%d&c vezes: "+
-			"agora só resta abrir mão dele.", heartstore.MaxTransfers), true
+			"agora só resta abrir mão dele. &7O limite não zera.", heartstore.MaxTransfers), true
 	case errors.Is(err, ErrAlreadyListed):
 		return "&cEsse coração já está anunciado na loja.", true
 	}
@@ -288,7 +288,7 @@ func (m *Module) heartPrice(ctx context.Context, req menu.Request, action ui.Act
 	}
 	if max := req.Hearts.TradeMax; max > 0 && req.Hearts.Transfers[kind] >= max {
 		return refused(fmt.Sprintf("&cEsse coração já trocou de dono &f%d&c vezes: "+
-			"agora só resta abrir mão dele.", max)), nil, nil
+			"agora só resta abrir mão dele. &7O limite não zera.", max)), nil, nil
 	}
 	listing, err := m.ListHeart(ctx, HeartForSale{
 		Kind:       kind,

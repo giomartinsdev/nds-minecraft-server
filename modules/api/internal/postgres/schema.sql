@@ -1036,12 +1036,33 @@ CREATE TABLE IF NOT EXISTS nds_hearts_owners (
 -- Quantas vezes a POSSE deste coração já trocou de dono.
 --
 -- O contador é do coração, não do jogador: o que se limita é a vida útil dele no
--- mercado (5 trocas). `0` numa conquista nova; sobe 1 em cada doação/venda; o
--- jar recusa a sexta e só deixa o dono "abrir mão" (devolver ao mundo).
+-- mercado (5 trocas). Começa em 0 num coração novo; sobe 1 em cada doação/venda;
+-- o jar recusa a sexta e só deixa o dono "abrir mão" (devolver ao mundo).
 --
--- Mora aqui porque o plugin pode reiniciar no meio da contagem e a memória dele
--- não sobrevive — a linha é a única cópia durável.
+-- Esta coluna é um espelho de compatibilidade (modo JDBC direto do jar e
+-- backfill). A cópia DURÁVEL e permanente é `nds_hearts_transfers`, logo abaixo.
 ALTER TABLE nds_hearts_owners ADD COLUMN IF NOT EXISTS transfers INTEGER NOT NULL DEFAULT 0;
+
+-- O contador PERMANENTE de trocas de dono.
+--
+-- Fica fora de `nds_hearts_owners` porque a posse pode voltar ao pool (abrir mão,
+-- morte, selo vencido) e o contador NÃO pode voltar com ela. Sem separar os dois,
+-- um coração craftável teria a volta mais óbvia do mundo: deixe os ingredientes
+-- prontos, bata o limite, abra mão e recraft — trocando para sempre.
+--
+-- Quem volta ao pool continua aposentado. Só some da tabela por decisão de
+-- staff (`DELETE` manual); a API nunca zera no release, na morte nem no selo.
+CREATE TABLE IF NOT EXISTS nds_hearts_transfers (
+  kind      text primary key,
+  transfers integer not null default 0
+);
+
+-- Backfill dos contadores que já moravam na linha da posse. O GREATEST protege
+-- a cópia durável de uma escrita atrasada com contador menor.
+INSERT INTO nds_hearts_transfers (kind, transfers)
+SELECT kind, transfers FROM nds_hearts_owners
+ON CONFLICT (kind) DO UPDATE
+  SET transfers = GREATEST(nds_hearts_transfers.transfers, EXCLUDED.transfers);
 
 CREATE TABLE IF NOT EXISTS nds_hearts_progress (
   uuid     uuid not null,
