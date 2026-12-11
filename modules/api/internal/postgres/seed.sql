@@ -175,6 +175,10 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
     ('guilds', '&e&lGuildas &8› &fMenu', 54, 'guilds', '{}'::jsonb),
     ('guild', '&e&lGuilda &8› &e&lGuildas', 54, 'guild', '{}'::jsonb),
     ('guild_members', '&f&lMembros &8› &e&lGuilda', 54, 'guild_members', '{}'::jsonb),
+    -- Os seletores de CABEÇA que substituíram o "digite o nome no chat".
+    ('guild_invite_pick', '&a&lConvidar &8› &e&lGuilda', 54, 'guild_invite_pick', '{}'::jsonb),
+    ('guild_coleader_pick', '&b&lCo-líder &8› &e&lGuilda', 54, 'guild_coleader_pick', '{}'::jsonb),
+    ('guild_kick_confirm', '&c&lExpulsar &8› &f&lMembros', 54, 'guild_kick_confirm', '{}'::jsonb),
     ('guild_invites', '&e&lConvites &8› &e&lGuildas', 54, 'guild_invites', '{}'::jsonb),
     ('tags', '&b&lTags &8› &f&lMeu perfil', 54, 'tags', '{}'::jsonb),
     ('tag_colors', '&b&lCor da tag &8› &b&lTags', 54, 'tag_colors', '{}'::jsonb),
@@ -970,6 +974,7 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 DELETE FROM screen_items
 WHERE screen_id IN ('guilds', 'guild', 'guild_members', 'guild_invites', 'tags',
                     'tag_colors',
+                    'guild_invite_pick', 'guild_coleader_pick', 'guild_kick_confirm',
                     'admin_guilds', 'admin_guild', 'admin_guild_members',
                     'rank_guilds',
                     'rank_guild_playtime', 'rank_guild_mobs', 'rank_guild_blocks',
@@ -1003,6 +1008,26 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '["&7Volta para a guilda."]'::jsonb, 1,
      '{"type":"open","screen":"guild"}'::jsonb),
     ('guild_members', 53, 'guild_members.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    -- Os seletores carregam a guilda no slug; o "Voltar" real é montado pelo
+    -- ResolveKey do módulo, que tem o slug à mão (o seed não guarda id).
+    ('guild_invite_pick', 45, 'guild_invite_pick.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta para a guilda."]'::jsonb, 1,
+     '{"type":"open","screen":"guild"}'::jsonb),
+    ('guild_invite_pick', 53, 'guild_invite_pick.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('guild_coleader_pick', 45, 'guild_coleader_pick.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta para a guilda."]'::jsonb, 1,
+     '{"type":"open","screen":"guild"}'::jsonb),
+    ('guild_coleader_pick', 53, 'guild_coleader_pick.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('guild_kick_confirm', 45, 'guild_kick_confirm.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta sem expulsar."]'::jsonb, 1,
+     '{"type":"open","screen":"guild_members"}'::jsonb),
+    ('guild_kick_confirm', 53, 'guild_kick_confirm.close', 'BLACK_BANNER', '&cFechar',
      '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
 
     ('guild_invites', 45, 'guild_invites.back', 'BLACK_BANNER', '&cVoltar',
@@ -1224,7 +1249,13 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
      '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb),
     -- Os avisos do admin: uma tela estática, porque os dois botões não mudam.
     ('admin_notices', '&c&lAvisos &8› &c&lCentral', 54, 'static', '{}'::jsonb),
+    -- O seletor de CABEÇA do "Avisar jogador": o nome digitado saiu do caminho
+    -- principal e ficou no botão "Digitar nome" (alvo offline não tem cabeça).
+    ('notice_pick', '&a&lAvisar jogador &8› &c&lAvisos', 54, 'notice_pick', '{}'::jsonb),
     ('admin_professions', '&c&lProfissões &8› &c&lAdmin', 54, 'admin_professions',
+     '{}'::jsonb),
+    -- O seletor de CABEÇA do dar/tirar XP: o verbo viaja no slug (`give`/`take`).
+    ('admin_professions_pick', '&b&lDar XP &8› &c&lProfissões', 54, 'admin_professions_pick',
      '{}'::jsonb),
     -- A coleção v2: o catálogo vem do NDSHearts no payload; o seed garante a
     -- moldura (Voltar/Como usar/Fechar). Doar abre `hearts_transfer:<kind>`.
@@ -1305,6 +1336,11 @@ WHERE screen_id = 'ndsa' AND key = 'ndsa.guilds' AND slot <> 32;
 -- as duas linhas, ou com a versão antiga em CHEST que o DO NOTHING não troca.
 DELETE FROM screen_items
 WHERE screen_id = 'nds_shop' AND key IN ('nds_shop.mine', 'shop.mine');
+
+-- O seletor de cabeça do dar/tirar XP nasce depois do vidro genérico: num banco
+-- já semeado o vidro ocuparia 20/45/53 e o `DO NOTHING` descartaria a moldura
+-- de verdade. Vidro não carrega estado; o DELETE por tela devolve as vagas.
+DELETE FROM screen_items WHERE screen_id = 'admin_professions_pick';
 
 INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     -- Cabeçalho e módulos da porta do jogador.
@@ -1467,6 +1503,18 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '{"type":"open","screen":"ndsa"}'::jsonb),
     ('admin_professions', 53, 'admin_professions.close', 'BLACK_BANNER', '&cFechar',
      '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    -- A moldura do seletor de XP: o "Digitar nome" é o caminho de quem está
+    -- offline; o resto da tela são as cabeças que o renderer desenha.
+    ('admin_professions_pick', 49, 'admin_professions_pick.typed', 'NAME_TAG', '&e&lDigitar nome',
+     '["&7Para dar ou tirar XP de quem","&7está offline, digite o nome","&7no chat.","","&eClique para escrever."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('admin_professions_pick', 45, 'admin_professions_pick.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao painel de profissões."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_professions"}'::jsonb),
+    ('admin_professions_pick', 53, 'admin_professions_pick.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
      '{"type":"close"}'::jsonb)
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
@@ -1497,7 +1545,26 @@ WHERE key LIKE '%.glass.%'
 -- A moldura das preferências. Os interruptores e o "Ligar tudo" são
 -- desenhados pelo renderer (o estado é por jogador); aqui só a porta da caixa
 -- de entrada e as saídas.
+--
+-- O seletor de cabeça nasce depois do vidro genérico: num banco já semeado o
+-- vidro ocupa 20/45/53 e o `DO NOTHING` descartaria a linha de verdade. Vidro
+-- não carrega estado, então o DELETE por tela devolve as vagas.
+DELETE FROM screen_items WHERE screen_id = 'notice_pick';
+-- O botão "Avisar jogador" mudou de texto (agora abre a lista de cabeças). Num
+-- banco já semeado a linha velha ficaria para sempre por causa do DO NOTHING.
+DELETE FROM screen_items
+WHERE screen_id = 'admin_notices' AND key = 'notice.player';
+
 INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('notice_pick', 49, 'notice_pick.typed', 'NAME_TAG', '&e&lDigitar nome',
+     '["&7Para avisar alguém que está","&7offline, digite o nome no chat.","","&eClique para escrever."]'::jsonb, 1,
+     '{"type":"notice_player_typed"}'::jsonb),
+    ('notice_pick', 45, 'notice_pick.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta aos avisos."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_notices"}'::jsonb),
+    ('notice_pick', 53, 'notice_pick.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
     ('notifications', 4, 'notifications.info', 'BELL', '&e&lNotificações',
      '["&7Escolha o que aparece na sua","&7tela enquanto você joga.","","&8Tudo começa ligado.","&8Desligar não apaga a caixa."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
@@ -1521,7 +1588,7 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '["&7Manda o mesmo recado para","&7todos os jogadores.","","&eClique para escrever."]'::jsonb, 1,
      '{"type":"notice_all"}'::jsonb),
     ('admin_notices', 22, 'notice.player', 'PLAYER_HEAD', '&a&lAvisar jogador',
-     '["&7Manda um recado para uma","&7pessoa só.","","&eClique para escrever."]'::jsonb, 1,
+     '["&7Manda um recado para uma","&7pessoa só, escolhendo a","&7cabeça de quem está online.","","&eClique para escolher."]'::jsonb, 1,
      '{"type":"notice_player"}'::jsonb),
     ('admin_notices', 45, 'admin_notices.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta à central do admin."]'::jsonb, 1,

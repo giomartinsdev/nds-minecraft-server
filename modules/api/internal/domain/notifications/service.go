@@ -46,7 +46,8 @@ func (*Module) Name() string { return Name }
 
 func (m *Module) Renderers() map[string]menu.Renderer {
 	return map[string]menu.Renderer{
-		Screen: m.renderPrefs,
+		Screen:     m.renderPrefs,
+		PickScreen: m.renderPick,
 	}
 }
 
@@ -56,6 +57,79 @@ func (*Module) Placeholders(context.Context, menu.Request) (map[string]string, e
 }
 
 /* ------------------------------------------------------------------ screen */
+
+// renderPick is the "Avisar jogador" screen: the online roster as HEADS. The
+// typed name stays reachable on the fixed button, because the target may be
+// offline and has no face to click.
+func (m *Module) renderPick(_ context.Context, req menu.Request) (menu.Fragment, error) {
+	slots := listSlots(req.Screen0)
+	if !req.Admin {
+		return menu.Fragment{Items: []ui.Item{noticeItem(slots,
+			"&c&lSó para admins",
+			"&7Avisar alguém é coisa de staff.",
+			"&7A caixa de entrada é de cada um.")}}, nil
+	}
+	items := make([]ui.Item, 0, len(slots))
+	seen := make(map[string]bool, len(req.Hearts.Roster))
+	for _, player := range req.Hearts.Roster {
+		if len(items) >= len(slots) {
+			break
+		}
+		if player.Name == "" {
+			continue
+		}
+		if player.UUID != "" && player.UUID == req.Player.UUID {
+			continue
+		}
+		if strings.EqualFold(player.Name, req.Player.Name) {
+			continue
+		}
+		if player.UUID != "" {
+			if seen[player.UUID] {
+				continue
+			}
+			seen[player.UUID] = true
+		}
+		items = append(items, ui.Item{
+			Slot:     slots[len(items)],
+			Key:      PickKeyPrefix + player.UUID + "|" + player.Name,
+			Material: "PLAYER_HEAD",
+			Name:     "&f&l" + player.Name,
+			Lore: []string{
+				"&7Mandar um aviso só",
+				"&7para esta pessoa.",
+				"",
+				"&eClique para escolher.",
+			},
+			Amount: 1,
+			Head:   &ui.Head{Name: player.Name, UUID: player.UUID},
+		})
+	}
+	if len(items) == 0 {
+		items = append(items, noticeItem(slots,
+			"&c&lNinguém online",
+			"&7Não há outro jogador online",
+			"&7agora. Dá para digitar o nome",
+			"&7no botão &fDigitar nome&7."))
+	}
+	return menu.Fragment{Items: items}, nil
+}
+
+// noticeItem is one honest sentence in the middle of the list band.
+func noticeItem(slots []int, name string, lore ...string) ui.Item {
+	slot := 22
+	if len(slots) > 0 {
+		slot = slots[len(slots)/2]
+	}
+	return ui.Item{
+		Slot:     slot,
+		Key:      "notice_pick.notice",
+		Material: "PAPER",
+		Name:     name,
+		Lore:     lore,
+		Amount:   1,
+	}
+}
 
 // renderPrefs draws one row per kind, with the state in the look and the lore.
 // It runs even for a player who never touched the screen: absence of a row in
@@ -162,8 +236,11 @@ func (m *Module) all(ctx context.Context, req menu.Request, _ ui.Action) (ui.Res
 		Open: &rendered}, nil, nil
 }
 
-// askAll and askPlayer are the admin buttons: they ask for one line of text in
-// chat. The answer is a SECOND request, so permission is re-checked there.
+// askAll and askPlayer are the admin buttons: askAll takes one line of text in
+// chat (the audience is everyone). askPlayer opens the head picker — choosing a
+// person is a click, exactly like the Pix. The typed "Jogador: mensagem" flow
+// stays on the picker for whoever is offline. The answer is a SECOND request,
+// so permission is re-checked there.
 func (*Module) askAll(_ context.Context, _ menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
 	return ui.Result{
 		OK:    true,
@@ -175,7 +252,17 @@ func (*Module) askAll(_ context.Context, _ menu.Request, _ ui.Action) (ui.Result
 	}, nil, nil
 }
 
-func (*Module) askPlayer(_ context.Context, _ menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
+// askPlayer opens the picker of online heads.
+func (m *Module) askPlayer(ctx context.Context, req menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
+	rendered, err := req.Render(ctx, PickScreen)
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	return ui.Result{OK: true, Open: &rendered}, nil, nil
+}
+
+// askTyped keeps the offline path: the admin types "Jogador: mensagem".
+func (*Module) askTyped(_ context.Context, _ menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
 	return ui.Result{
 		OK:    true,
 		Close: true,
@@ -184,6 +271,45 @@ func (*Module) askPlayer(_ context.Context, _ menu.Request, _ ui.Action) (ui.Res
 			Text: "&eDigite no chat 'Jogador: mensagem' (ou 'cancelar'):",
 		},
 	}, nil, nil
+}
+
+// askPicked is the click on a head: the target is already chosen, so the prompt
+// asks only for the message. The id carries the target because the API stores
+// no state between the question and the answer.
+func (*Module) askPicked(_ context.Context, _ menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	uuid, name, ok := splitPickTarget(action.Ref)
+	if !ok {
+		return denied("&cJogador inválido."), nil, nil
+	}
+	return ui.Result{
+		OK:    true,
+		Close: true,
+		Prompt: &ui.Prompt{
+			ID:   PromptNoticeTo + ":" + uuid + "|" + name,
+			Text: fmt.Sprintf("&eDigite no chat a mensagem para &f%s&e (ou 'cancelar'):", name),
+		},
+	}, nil, nil
+}
+
+// answerPicked stores the notice for the head the admin clicked. The identity
+// came from the plugin's roster, so no name lookup is needed.
+func (m *Module) answerPicked(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	if !req.Admin {
+		return denied("&cSó o admin manda avisos."), nil, nil
+	}
+	uuid, name, ok := splitPickTarget(action.Ref)
+	if !ok || name == "" {
+		return denied("&cJogador inválido."), nil, nil
+	}
+	text := strings.TrimSpace(action.Text)
+	if text == "" || strings.EqualFold(text, "cancelar") {
+		return ui.Result{OK: true, Message: "&7Nada foi enviado."}, nil, nil
+	}
+	if err := m.repo.AddNotice(ctx, text, uuid, name,
+		req.Player.UUID, req.Player.Name); err != nil {
+		return ui.Result{}, nil, err
+	}
+	return ui.Result{OK: true, Message: fmt.Sprintf("&aAviso enviado para &f%s&a.", name)}, nil, nil
 }
 
 // answerAll stores the notice for everyone.
@@ -236,6 +362,8 @@ func (m *Module) Actions() map[string]menu.ActionHandler {
 		ActionAll:          m.all,
 		ActionNoticeAll:    m.askAll,
 		ActionNoticePlayer: m.askPlayer,
+		ActionNoticePicked: m.askPicked,
+		ActionNoticeTyped:  m.askTyped,
 	}
 }
 
@@ -243,6 +371,7 @@ func (m *Module) Prompts() map[string]menu.ActionHandler {
 	return map[string]menu.ActionHandler{
 		PromptNoticeAll:    m.answerAll,
 		PromptNoticePlayer: m.answerPlayer,
+		PromptNoticeTo:     m.answerPicked,
 	}
 }
 
@@ -251,6 +380,12 @@ func (m *Module) Prompts() map[string]menu.ActionHandler {
 func (*Module) ResolveKey(_ context.Context, key string, _ menu.Request) (ui.Action, bool) {
 	if key == "notifications.all" {
 		return ui.Action{Type: ActionAll}, true
+	}
+	if ref, ok := strings.CutPrefix(key, PickKeyPrefix); ok {
+		return ui.Action{Type: ActionNoticePicked, Ref: ref}, true
+	}
+	if key == ActionNoticeTyped {
+		return ui.Action{Type: ActionNoticeTyped}, true
 	}
 	if kind, ok := strings.CutPrefix(key, ItemKeyPrefix); ok {
 		if _, known := kindOf(kind); !known {
@@ -404,4 +539,15 @@ func listSlots(screen ui.Screen) []int {
 
 func denied(message string) ui.Result {
 	return ui.Result{OK: false, Message: message}
+}
+
+// splitPickTarget splits "<uuid>|<name>" from a picker row (or from the prompt
+// id that carries the chosen target). An offline-mode player may have no uuid;
+// the name is then the only identity the notice stores.
+func splitPickTarget(ref string) (uuid, name string, ok bool) {
+	uuid, name, ok = strings.Cut(ref, "|")
+	if !ok || (uuid == "" && name == "") {
+		return "", "", false
+	}
+	return uuid, name, true
 }
