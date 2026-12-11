@@ -27,12 +27,24 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// MaxTransfers is how many times a heart may change hands before it can only be
+// released back to the world.
+//
+// The limit is a rule of the mechanic: after five owners a heart becomes
+// untradeable (`abrir mão` is the only exit). It lives here because this package
+// owns the durable counter — the jar refuses the sixth transfer, and the shop
+// refuses to list a heart that already spent its trades.
+const MaxTransfers = 5
+
 // Owner is one heart and who holds it. `Owner` is a uuid in text form because
 // the plugin speaks strings and the JSON never needs the binary form.
 type Owner struct {
 	Kind       string    `json:"kind"`
 	Owner      string    `json:"owner"`
 	AcquiredAt time.Time `json:"acquired_at"`
+	// Transfers is how many times this heart already changed hands. It is part of
+	// the row so a plugin restart does not reset the count.
+	Transfers int `json:"transfers"`
 }
 
 // Progress is how far one player is towards conquering one heart.
@@ -64,7 +76,7 @@ func NewRepo(pool *pgxpool.Pool) *Repo {
 // loading it whole on boot is cheap by construction.
 func (r *Repo) Owners(ctx context.Context) ([]Owner, error) {
 	rows, err := r.pool.Query(ctx, `
-		select kind, owner::text, acquired_at
+		select kind, owner::text, acquired_at, transfers
 		from nds_hearts_owners
 		order by kind`)
 	if err != nil {
@@ -75,7 +87,7 @@ func (r *Repo) Owners(ctx context.Context) ([]Owner, error) {
 	out := make([]Owner, 0)
 	for rows.Next() {
 		var o Owner
-		if err := rows.Scan(&o.Kind, &o.Owner, &o.AcquiredAt); err != nil {
+		if err := rows.Scan(&o.Kind, &o.Owner, &o.AcquiredAt, &o.Transfers); err != nil {
 			return nil, fmt.Errorf("scan heart owner: %w", err)
 		}
 		out = append(out, o)
@@ -83,15 +95,45 @@ func (r *Repo) Owners(ctx context.Context) ([]Owner, error) {
 	return out, rows.Err()
 }
 
+// OwnerOf answers who holds one heart and how many trades it already went
+// through. The shop reads it before selling a listing, so a heart that left the
+// seller's hands while the advert was up cannot be sold to someone else.
+func (r *Repo) OwnerOf(ctx context.Context, kind string) (Owner, bool, error) {
+	var o Owner
+	err := r.pool.QueryRow(ctx, `
+		select kind, owner::text, acquired_at, transfers
+		from nds_hearts_owners
+		where kind = $1`, kind).Scan(&o.Kind, &o.Owner, &o.AcquiredAt, &o.Transfers)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Owner{}, false, nil
+	}
+	if err != nil {
+		return Owner{}, false, fmt.Errorf("read heart owner %q: %w", kind, err)
+	}
+	return o, true, nil
+}
+
 // PutOwner assigns the heart, taking it from whoever had it. The upsert is the
 // admin transfer; the plugin's `grant` (which refuses to take from someone) is
 // decided in the jar before it calls here.
-func (r *Repo) PutOwner(ctx context.Context, kind, owner string) error {
+//
+// `transfers` is written by the jar, which owns the counter: a donation or a
+// sale increments it, `abrir mão` deletes the row, and a fresh acquisition
+// starts at zero. The API only mirrors what the jar decided.
+func (r *Repo) PutOwner(ctx context.Context, kind, owner string, transfers int) error {
+	if transfers < 0 {
+		transfers = 0
+	}
+	if transfers > MaxTransfers {
+		transfers = MaxTransfers
+	}
 	_, err := r.pool.Exec(ctx, `
-		insert into nds_hearts_owners (kind, owner)
-		values ($1, $2::uuid)
+		insert into nds_hearts_owners (kind, owner, transfers)
+		values ($1, $2::uuid, $3)
 		on conflict (kind) do update
-		  set owner = excluded.owner, acquired_at = now()`, kind, owner)
+		  set owner = excluded.owner,
+		      transfers = excluded.transfers,
+		      acquired_at = now()`, kind, owner, transfers)
 	if err != nil {
 		return fmt.Errorf("put heart owner %q: %w", kind, err)
 	}

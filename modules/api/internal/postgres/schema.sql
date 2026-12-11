@@ -369,6 +369,28 @@ CREATE INDEX IF NOT EXISTS sales_seller ON sales (seller_uuid);
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS price_mode TEXT NOT NULL DEFAULT 'unit';
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS tax BIGINT NOT NULL DEFAULT 0;
 
+-- ---------------------------------------------------------------------------
+-- Anúncio de CORAÇÃO: a posse viaja, o item não existe.
+--
+-- Um coração não vira vale nem estrela do Nether: o vendedor anuncia a POSSE e
+-- o comprador vira dono no instante da compra (o jar aplica a troca). Por isso
+-- a linha da loja não tem `item_data` — `heart_kind` é o que ela representa.
+--
+-- ## O índice único é a regra de negócio
+--
+-- Um coração é único no mundo inteiro, então no máximo UM anúncio vivo por
+-- `heart_kind`. Sem o índice, duas abas abertas criariam dois anúncios da mesma
+-- posse e o segundo comprador pagaria por um coração que não existe mais.
+-- `removed_at IS NULL` libera o vendedor de anunciar de novo depois de cancelar.
+ALTER TABLE shop_listings ADD COLUMN IF NOT EXISTS heart_kind TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS shop_listings_live_heart
+    ON shop_listings (heart_kind)
+    WHERE heart_kind IS NOT NULL AND removed_at IS NULL;
+
+-- A venda guarda o kind: o estorno de um coração não devolve item à custódia
+-- (não há item), apenas o dinheiro — e precisa saber que era um coração.
+ALTER TABLE sales ADD COLUMN IF NOT EXISTS heart_kind TEXT;
+
 -- As colunas do subsídio (`seller_profession`, `discount`, `bonus`) deixaram de
 -- ser CRIADAS aqui: o preço agora é exatamente o que o comprador paga e o que o
 -- vendedor recebe. Um banco antigo ainda as tem, com o default, e nada as lê —
@@ -1010,6 +1032,16 @@ CREATE TABLE IF NOT EXISTS nds_hearts_owners (
   owner       uuid not null,
   acquired_at timestamptz not null default now()
 );
+
+-- Quantas vezes a POSSE deste coração já trocou de dono.
+--
+-- O contador é do coração, não do jogador: o que se limita é a vida útil dele no
+-- mercado (5 trocas). `0` numa conquista nova; sobe 1 em cada doação/venda; o
+-- jar recusa a sexta e só deixa o dono "abrir mão" (devolver ao mundo).
+--
+-- Mora aqui porque o plugin pode reiniciar no meio da contagem e a memória dele
+-- não sobrevive — a linha é a única cópia durável.
+ALTER TABLE nds_hearts_owners ADD COLUMN IF NOT EXISTS transfers INTEGER NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS nds_hearts_progress (
   uuid     uuid not null,

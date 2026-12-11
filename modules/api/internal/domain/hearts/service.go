@@ -52,20 +52,24 @@ const (
 	lockedPrefix   = "hearts.locked."
 	activatePrefix = "hearts.activate."
 	donatePrefix   = "hearts.donate."
-	withdrawPrefix = "hearts.withdraw."
+	sellPrefix     = "hearts.sell."
+	releasePrefix  = "hearts.release."
 	playerPrefix   = "hearts.admin.player."
 	togglePrefix   = "hearts.admin.toggle."
 	clearKey       = "hearts.admin.clear"
 	// refreshKey is the "click" that only reopens the CURRENT screen. The plugin
 	// uses it after applying a change: the portrait carried by the original
 	// click describes the world from BEFORE the change.
-	refreshKey           = "hearts.refresh"
-	transferBase         = "hearts_transfer"
-	adminBase            = "hearts_admin"
-	collectionID         = "hearts"
-	clearSlot            = 49
-	headerSlot           = 4
-	transferWithdrawSlot = 49
+	refreshKey   = "hearts.refresh"
+	transferBase = "hearts_transfer"
+	adminBase    = "hearts_admin"
+	collectionID = "hearts"
+	clearSlot    = 49
+	headerSlot   = 4
+	// transferSellSlot is the "sell on the market" button of the transfer
+	// screen, and transferReleaseSlot the "abrir mão" button below it.
+	transferSellSlot    = 49
+	transferReleaseSlot = 50
 )
 
 // SeedFlag is the DEFAULT of a new database, applied right after the schema.
@@ -154,24 +158,41 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 		return ui.Action{Type: "command",
 			Text: "hearts ativar " + kind}, true
 	}
-	// Vender = tirar o coração da coleção como VALE. A posse volta ao pool e
-	// o jogador recebe o item `HeartItems` (NETHER_STAR com PDC), que a loja
-	// anuncia como qualquer item. O comprador usa o vale e vira dono.
-	if kind, ok := strings.CutPrefix(key, withdrawPrefix); ok {
-		if !req.Hearts.Withdraw {
+	// Vender = anunciar a POSSE na loja. O coração NÃO vira item nem vale: ele
+	// continua com o dono até alguém comprar, e a compra emite a linha
+	// `hearts vender` que o jar aplica. O preço é digitado no teclado da loja.
+	if kind, ok := strings.CutPrefix(key, sellPrefix); ok {
+		if !req.Hearts.Trade {
 			return ui.Action{Type: "message",
-				Text: "&7A venda por vale chega no próximo reinicio do servidor."}, true
+				Text: "&7A venda na loja chega no próximo reinício do servidor."}, true
 		}
 		if !owned(req.Hearts.Owned, kind) {
 			return ui.Action{Type: "message", Text: "&7Você não tem mais esse coração."}, true
 		}
-		return ui.Action{Type: "command",
-			Text: "hearts retirar " + kind}, true
+		if atTradeLimit(req.Hearts, kind) {
+			return ui.Action{Type: "message", Text: tradeLimitMessage(req.Hearts.TradeMax)}, true
+		}
+		return ui.Action{Type: "open", Screen: "hearts_price:" + kind}, true
+	}
+	// Abrir mão = devolver o coração ao mundo. É a ÚNICA saída depois que ele
+	// trocou de dono o máximo de vezes; não rende item nem NDSC.
+	if kind, ok := strings.CutPrefix(key, releasePrefix); ok {
+		if !req.Hearts.Release {
+			return ui.Action{Type: "message",
+				Text: "&7Abrir mão chega no próximo reinício do servidor."}, true
+		}
+		if !owned(req.Hearts.Owned, kind) {
+			return ui.Action{Type: "message", Text: "&7Você não tem mais esse coração."}, true
+		}
+		return ui.Action{Type: "command", Text: "hearts abrirmao " + kind}, true
 	}
 	if rest, ok := strings.CutPrefix(key, donatePrefix); ok {
 		kind, name, found := strings.Cut(rest, ".")
 		if !found || !owned(req.Hearts.Owned, kind) {
 			return ui.Action{Type: "message", Text: "&7Você não tem mais esse coração."}, true
+		}
+		if atTradeLimit(req.Hearts, kind) {
+			return ui.Action{Type: "message", Text: tradeLimitMessage(req.Hearts.TradeMax)}, true
 		}
 		if !inRoster(req.Hearts.Roster, name) {
 			return ui.Action{Type: "message", Text: "&7Esse jogador não está online."}, true
@@ -224,7 +245,8 @@ func (*Module) renderCollection(_ context.Context, req menu.Request) (menu.Fragm
 		heart := req.Hearts.Catalog[start+i]
 		items = append(items, collectionItem(slot, heart,
 			owned(req.Hearts.Owned, heart.Kind),
-			owned(req.Hearts.Sealed, heart.Kind)))
+			owned(req.Hearts.Sealed, heart.Kind),
+			req.Hearts.Transfers[heart.Kind], req.Hearts.TradeMax))
 	}
 	items = append(items, ui.Pager(page, pages, collectionID)...)
 	return menu.Fragment{Items: items}, nil
@@ -232,6 +254,10 @@ func (*Module) renderCollection(_ context.Context, req menu.Request) (menu.Fragm
 
 // renderTransfer is "give this heart to whom?": the online roster, minus the
 // viewer. A heart is unique in the world, so donating MOVES it.
+//
+// The same screen carries the two other exits: sell the possession on the market
+// (the listing is created by the shop module) and "abrir mão" (give it back to
+// the world). Once the heart spent its trades, those are all that is left.
 func (*Module) renderTransfer(_ context.Context, req menu.Request) (menu.Fragment, error) {
 	slots := listSlots(req.Screen0)
 	kind, page := splitPage(req.Slug)
@@ -241,42 +267,82 @@ func (*Module) renderTransfer(_ context.Context, req menu.Request) (menu.Fragmen
 			"&7Ele pode ter sido doado",
 			"&7enquanto a tela estava aberta.")}}, nil
 	}
+	retired := atTradeLimit(req.Hearts, kind)
+	header := []string{
+		"&7O coração é único: ele muda",
+		"&7de dono, não é copiado.",
+	}
+	if max := req.Hearts.TradeMax; max > 0 {
+		header = append(header, "",
+			fmt.Sprintf("&7Trocas de dono: &f%d&7/&f%d", req.Hearts.Transfers[kind], max))
+	}
+	if retired {
+		header = append(header,
+			"",
+			"&cEle já trocou de dono o limite.",
+			"&cAgora só resta abrir mão.")
+	} else {
+		header = append(header,
+			"",
+			"&7Escolha abaixo para quem doar,",
+			"&7venda a posse ou abra mão.")
+	}
 	items := []ui.Item{{
 		Slot:     headerSlot,
 		Key:      "hearts.transfer.info",
 		Material: iconOf(heart),
 		Model:    modelOf(heart),
-		Name:     "&d&lDoar " + heart.Name,
-		Lore: []string{
-			"&7Escolha quem recebe.",
-			"",
-			"&7O coração é único: ele muda",
-			"&7de dono, não é copiado.",
-		},
-		Amount: 1,
+		Name:     "&d&l" + heart.Name,
+		Lore:     header,
+		Amount:   1,
 	}}
-	// O botão de venda só existe quando o jar sabe aplicar `hearts retirar`
-	// (handshake `withdraw`). Sem ele, o clique emitiria uma linha que o
-	// plugin em execução não conhece e o jogador veria "verbo desconhecido".
-	if req.Hearts.Withdraw {
+	// O botão de venda só existe quando o jar sabe aplicar `hearts vender`
+	// (handshake `trade`). Sem ele, o clique emitiria uma linha que o plugin
+	// em execução não conhece e o jogador veria "verbo desconhecido".
+	if req.Hearts.Trade && !retired {
 		items = append(items, ui.Item{
-			// Vender não precisa de outra tela: o coração vira um VALE no
-			// inventário e o preço é o da loja, onde o jogador anuncia.
-			Slot:     transferWithdrawSlot,
-			Key:      withdrawPrefix + heart.Kind,
-			Material: "NETHER_STAR",
-			Name:     "&e&lVender na loja",
+			Slot:     transferSellSlot,
+			Key:      sellPrefix + heart.Kind,
+			Material: "EMERALD",
+			Name:     "&a&lVender na loja",
 			Lore: []string{
-				"&7Transforma o coração num vale.",
-				"&7Anuncie o vale na loja pelo",
-				"&7preço que você quiser e receba",
-				"&7em NDSC quando vender.",
+				"&7Anuncia a POSSE na loja.",
+				"&7O coração continua com você",
+				"&7até alguém comprar.",
 				"",
-				"&cSe o vale for perdido,",
-				"&co coração também se perde.",
+				"&7Você digita o preço.",
+				"&7O comprador recebe a posse,",
+				"&7não um item.",
 			},
 			Amount: 1,
 		})
+	}
+	// Abrir mão é a saída para sempre: depois do limite, é a única. O jar
+	// devolve o coração ao pool; ninguém recebe item nem NDSC.
+	if req.Hearts.Release {
+		items = append(items, ui.Item{
+			Slot:     transferReleaseSlot,
+			Key:      releasePrefix + heart.Kind,
+			Material: "GRAY_DYE",
+			Name:     "&7&lAbrir mão",
+			Lore: []string{
+				"&7Devolve o coração ao mundo.",
+				"&7Ele volta a poder ser",
+				"&7conquistado por qualquer um.",
+				"",
+				"&cSem item e sem NDSC.",
+			},
+			Amount: 1,
+		})
+	}
+	if retired {
+		// No donation list: the heart cannot change hands any more, and a roster
+		// full of names that answer "this heart cannot be given" is noise.
+		items = append(items, notice(slots, "Sem trocas restantes",
+			"&7Esse coração já trocou de dono",
+			"&7o limite de vezes.",
+			"&8Use \"Abrir mão\" se quiser soltá-lo."))
+		return menu.Fragment{Items: items}, nil
 	}
 	// The roster can be larger than the band on a full server, and the viewer is
 	// not a destination: filter first, then page what is left.
@@ -436,7 +502,7 @@ func collectionHeader(req menu.Request) ui.Item {
 	lore = append(lore,
 		"",
 		"&7O coração é POSSE: quem tem, tem.",
-		"&7Clique num coração ativo para doá-lo.",
+		"&7Clique num ativo para doar ou vender.",
 	)
 	return ui.Item{
 		Slot:     headerSlot,
@@ -451,7 +517,7 @@ func collectionHeader(req menu.Request) ui.Item {
 	}
 }
 
-func collectionItem(slot int, heart ui.Heart, mine, sealed bool) ui.Item {
+func collectionItem(slot int, heart ui.Heart, mine, sealed bool, transfers, tradeMax int) ui.Item {
 	if !mine {
 		lore := []string{
 			"&8Você ainda não tem este coração.",
@@ -491,8 +557,18 @@ func collectionItem(slot int, heart ui.Heart, mine, sealed bool) ui.Item {
 		}
 	}
 	lore := []string{fmt.Sprintf("&7+%d HP", heart.Hearts*2)}
+	if tradeMax > 0 {
+		lore = append(lore, fmt.Sprintf("&7Trocas de dono: &f%d&7/&f%d", transfers, tradeMax))
+		if transfers >= tradeMax {
+			lore = append(lore, "&cNo limite: agora só abrir mão.")
+		}
+	}
 	lore = appendEffectLore(lore, heart, false)
-	lore = append(lore, "", "&eClique para doar a outro jogador.")
+	if tradeMax > 0 && transfers >= tradeMax {
+		lore = append(lore, "", "&eClique para ver as opções do coração.")
+	} else {
+		lore = append(lore, "", "&eClique para doar ou vender a posse.")
+	}
 	return ui.Item{
 		Slot:     slot,
 		Key:      heartPrefix + heart.Kind,
@@ -611,6 +687,20 @@ func owned(kinds []string, kind string) bool {
 	return false
 }
 
+// atTradeLimit says whether the heart already changed owners as many times as
+// the jar allows. An old jar sends trade_max = 0 and the API must not enforce a
+// limit it cannot see (the jar still refuses the transfer).
+func atTradeLimit(hearts ui.Hearts, kind string) bool {
+	return hearts.TradeMax > 0 && hearts.Transfers[kind] >= hearts.TradeMax
+}
+
+// tradeLimitMessage is the sentence for a heart that cannot change hands any
+// more. It names the exit so the player is not stuck on a grey button.
+func tradeLimitMessage(max int) string {
+	return fmt.Sprintf("&cEsse coração já trocou de dono &f%d&c vezes: "+
+		"agora só resta abrir mão dele.", max)
+}
+
 func catalogOf(catalog []ui.Heart, kind string) (ui.Heart, bool) {
 	for _, heart := range catalog {
 		if heart.Kind == kind {
@@ -627,45 +717,8 @@ func iconOf(heart ui.Heart) string {
 	return "HEART_OF_THE_SEA"
 }
 
-// heartModels maps the jar's kind id to the sprite the resource pack ships.
-//
-// The list is explicit and NOT derived from the kind: the artist named some
-// files after the mob and others after the lore (`iron` is `golem_de_ferro`,
-// `anchor` is `retorno`), and a guessed name would draw the missing-texture
-// cube. A heart that is not here keeps its vanilla material.
-var heartModels = map[string]string{
-	"creeper":    "icons/coracao_creeper",
-	"iron":       "icons/coracao_golem_de_ferro",
-	"wither":     "icons/coracao_wither",
-	"dragon":     "icons/coracao_ender_dragon",
-	"guardian":   "icons/coracao_guardian",
-	"warden":     "icons/coracao_warden",
-	"fire":       "icons/coracao_fogo",
-	"strider":    "icons/coracao_strider",
-	"rabbit":     "icons/coracao_coelho",
-	"spider":     "icons/coracao_aranha",
-	"zombie":     "icons/coracao_zumbi",
-	"skeleton":   "icons/coracao_esqueleto",
-	"enderman":   "icons/coracao_enderman",
-	"ghast":      "icons/coracao_ghast",
-	"turtle":     "icons/coracao_tartaruga",
-	"slime":      "icons/coracao_slime",
-	"endermite":  "icons/coracao_endermite",
-	"allay":      "icons/coracao_allay",
-	"squid":      "icons/coracao_lula",
-	"witch":      "icons/coracao_bruxa",
-	"fox":        "icons/coracao_raposa",
-	"traveler":   "icons/coracao_viajante",
-	"anchor":     "icons/coracao_retorno",
-	"gardener":   "icons/coracao_jardineiro",
-	"librarian":  "icons/coracao_bibliotecario",
-	"engineer":   "icons/coracao_engenheiro",
-	"prospector": "icons/coracao_garimpeiro",
-	"harpooner":  "icons/coracao_arpao",
-}
-
 func modelOf(heart ui.Heart) string {
-	return heartModels[heart.Kind]
+	return ui.HeartModel(heart.Kind)
 }
 
 // splitPage reads the `:<n>` a list slug may carry. A slug with no numeric

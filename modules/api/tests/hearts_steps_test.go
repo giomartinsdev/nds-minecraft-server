@@ -5,11 +5,26 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strings"
 
 	"github.com/cucumber/godog"
 
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shop"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
+
+// heartPriceSlug reads `<kind>:<digits>` out of the price keypad screen id.
+func heartPriceSlug(screen string) (kind, digits string, ok bool) {
+	rest, found := strings.CutPrefix(screen, shop.HeartPriceKeyPrefix)
+	if !found {
+		return "", "", false
+	}
+	kind, digits, _ = strings.Cut(rest, ":")
+	if kind == "" {
+		return "", "", false
+	}
+	return kind, digits, true
+}
 
 // The hearts come from the PLUGIN, never from the database: ownership, the
 // catalog and the effects live in the NDSHearts jar, which is the only side that
@@ -46,16 +61,21 @@ type portraitOf struct {
 	sealUntil string
 	bonus     int
 	roster    []ui.HeartOwner
-	// withdraw is the jar's handshake: it says the plugin knows `hearts
-	// retirar`, which is what makes the "Vender na loja" button exist.
-	withdraw bool
+	// transfers is the jar's counter of owner changes per owned heart, tradeMax
+	// the limit it enforces, and trade/release the handshakes that say the jar
+	// knows `hearts vender` / `hearts abrirmao`.
+	transfers map[string]int
+	tradeMax  int
+	trade     bool
+	release   bool
 }
 
 func (p portraitOf) payload() ui.Hearts {
 	out := ui.Hearts{
 		Owned: p.owned, BonusHP: p.bonus, Roster: p.roster,
 		Active: p.active, Sealed: p.sealed, Cap: p.cap, SealUntil: p.sealUntil,
-		Withdraw: p.withdraw,
+		Transfers: p.transfers, TradeMax: p.tradeMax,
+		Trade: p.trade, Release: p.release,
 	}
 	for _, entry := range p.catalog {
 		out.Catalog = append(out.Catalog, ui.Heart{
@@ -92,10 +112,13 @@ func catalogOfHearts() []heartOf {
 // other players: Bia owns one, PedroDkk owns none.
 func portraitOfAlex() portraitOf {
 	return portraitOf{
-		catalog:  catalogOfHearts(),
-		owned:    []string{"zombie", "blaze"},
-		bonus:    4,
-		withdraw: true,
+		catalog:   catalogOfHearts(),
+		owned:     []string{"zombie", "blaze"},
+		bonus:     4,
+		transfers: map[string]int{"zombie": 1, "blaze": 0},
+		tradeMax:  5,
+		trade:     true,
+		release:   true,
 		roster: []ui.HeartOwner{
 			{UUID: uuidAlex, Name: "Alex", Owned: []string{"zombie", "blaze"}, BonusHP: 4},
 			{UUID: uuidBia, Name: "Bia", Owned: []string{"skeleton"}, BonusHP: 2},
@@ -270,12 +293,141 @@ func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^o jogador "([^"]*)" abre a doação do coração "([^"]*)" sem a venda$`,
 		func(player, kind string) error {
-			// Jar antigo: o handshake `withdraw` não veio, então a tela não
-			// pode desenhar uma linha que o plugin não sabe aplicar.
+			// Jar antigo: o handshake `trade` não veio, então a tela não pode
+			// desenhar uma linha que o plugin não sabe aplicar.
 			portrait := portraitOfAlex()
-			portrait.withdraw = false
+			portrait.trade = false
 			return w.openHearts("hearts_transfer:"+kind, player, portrait)
 		})
+
+	sc.Step(`^o jogador "([^"]*)" abre a doação de um coração sem trocas restantes$`,
+		func(player string) error {
+			portrait := portraitOfAlex()
+			portrait.transfers = map[string]int{"zombie": 5}
+			return w.openHearts("hearts_transfer:zombie", player, portrait)
+		})
+
+	sc.Step(`^o jogador "([^"]*)" abre o teclado de preço do coração "([^"]*)"$`,
+		func(player, kind string) error {
+			return w.openHearts("hearts_price:"+kind, player, portraitOfAlex())
+		})
+
+	// The digits are typed one key at a time, exactly like the plugin sends
+	// them: the half-typed price travels in the screen id and in the next key,
+	// never in stored state.
+	sc.Step(`^o jogador "([^"]*)" digita o preço "([^"]*)" no teclado do coração$`,
+		func(player, price string) error {
+			kind, digits, ok := heartPriceSlug(w.render.Screen)
+			if !ok {
+				return fmt.Errorf("menu %q is not a heart price keypad", w.render.Screen)
+			}
+			for _, digit := range price {
+				key := fmt.Sprintf("%s%s:%s:%c", shop.HeartPriceKeyPrefix, kind, digits, digit)
+				if err := w.clickHearts(w.render.Screen, player, key, nil); err != nil {
+					return err
+				}
+				if !w.result.OK {
+					return fmt.Errorf("typing %q on %q was refused: %s",
+						string(digit), w.render.Screen, w.body)
+				}
+				digits += string(digit)
+			}
+			return nil
+		})
+
+	sc.Step(`^o jogador "([^"]*)" confirma o preço do coração$`, func(player string) error {
+		kind, digits, ok := heartPriceSlug(w.render.Screen)
+		if !ok {
+			return fmt.Errorf("menu %q is not a heart price keypad", w.render.Screen)
+		}
+		return w.clickHearts(w.render.Screen, player,
+			shop.HeartPriceKeyPrefix+kind+":"+digits+":ok", nil)
+	})
+
+	// The whole advert through the real screens: open the keypad, type the
+	// price and confirm. The listing is the SIDE EFFECT of the confirmation,
+	// exactly like it is for a player.
+	sc.Step(`^o jogador "([^"]*)" anunciou o coração "([^"]*)" por (\d+) NDSCoins$`,
+		func(player, kind string, price int) error {
+			if err := w.openHearts("hearts_price:"+kind, player, portraitOfAlex()); err != nil {
+				return err
+			}
+			digits := ""
+			for _, digit := range fmt.Sprintf("%d", price) {
+				key := fmt.Sprintf("%s%s:%s:%c", shop.HeartPriceKeyPrefix, kind, digits, digit)
+				if err := w.clickHearts(w.render.Screen, player, key, nil); err != nil {
+					return err
+				}
+				if !w.result.OK {
+					return fmt.Errorf("typing %q on the heart keypad was refused: %s",
+						string(digit), w.body)
+				}
+				digits += string(digit)
+			}
+			if err := w.clickHearts(w.render.Screen, player,
+				shop.HeartPriceKeyPrefix+kind+":"+digits+":ok", nil); err != nil {
+				return err
+			}
+			if !w.result.OK {
+				return fmt.Errorf("advertising heart %q was refused: %s", kind, w.body)
+			}
+			return nil
+		})
+
+	// Buying from the MARKET, not from the seller's shelf: the market draws a
+	// heart as a single row with the listing key, so the click is the purchase.
+	sc.Step(`^o jogador "([^"]*)" comprou o coração "([^"]*)" na loja$`,
+		func(buyer, kind string) error {
+			var id string
+			err := pool.QueryRow(context.Background(),
+				`SELECT id FROM shop_listings
+				 WHERE heart_kind = $1 AND removed_at IS NULL`, kind).Scan(&id)
+			if err != nil {
+				return fmt.Errorf("no live advert of heart %q: %w", kind, err)
+			}
+			if err := w.open("shop", buyer); err != nil {
+				return err
+			}
+			if w.status != 200 {
+				return fmt.Errorf("open market: status %d (%s)", w.status, w.body)
+			}
+			return w.click("shop", buyer, nil, shop.ListingPrefix+id)
+		})
+
+	sc.Step(`^o anúncio do coração "([^"]*)" está na loja por (\d+) NDSCoins$`,
+		func(kind string, price int) error {
+			var got int64
+			err := pool.QueryRow(context.Background(),
+				`SELECT unit_price FROM shop_listings
+				 WHERE heart_kind = $1 AND removed_at IS NULL`, kind).Scan(&got)
+			if err != nil {
+				return fmt.Errorf("no live advert of heart %q: %w", kind, err)
+			}
+			if got != int64(price) {
+				return fmt.Errorf("heart %q is on sale for %d NDSCoins, expected %d",
+					kind, got, price)
+			}
+			return nil
+		})
+
+	sc.Step(`^a resposta manda vender o coração "([^"]*)" de "([^"]*)"$`,
+		func(kind, seller string) error {
+			want := fmt.Sprintf("hearts vender %s %s", kind, uuidOf(seller))
+			if w.result.Command != want {
+				return fmt.Errorf("command %q, expected %q (body: %s)",
+					w.result.Command, want, w.body)
+			}
+			return nil
+		})
+
+	// A heart sale is a POSSESSION transfer: anything in the deliverable field
+	// would mean the market turned it into an item again.
+	sc.Step(`^a resposta não entrega item$`, func() error {
+		if w.result.Item != nil {
+			return fmt.Errorf("answer delivers an item: %+v (body: %s)", *w.result.Item, w.body)
+		}
+		return nil
+	})
 
 	sc.Step(`^o jogador "([^"]*)" abre a grade de corações$`, func(player string) error {
 		return w.openHearts("hearts_admin", player, portraitOfAlex())
