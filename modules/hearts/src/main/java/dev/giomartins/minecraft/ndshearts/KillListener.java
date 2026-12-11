@@ -96,6 +96,14 @@ final class KillListener implements Listener {
         if (e.getEntity().getKiller() != null) {
             return;
         }
+        // HE9: "sem assassino" não é o mesmo que "sozinho". Empurrar na lava,
+        // acender TNT e sair, derrubar no void: nada disso tem killer, e tudo
+        // isso é o time adversário. Só rola a perda se a vítima estava só.
+        if (plugin.combat != null && !plugin.combat.aloneAtDeath(e.getEntity())) {
+            plugin.getLogger().fine(e.getEntity().getName()
+                    + " morreu com jogador por perto: morte não conta como natural");
+            return;
+        }
         plugin.naturalDeath(e.getEntity());
     }
 }
