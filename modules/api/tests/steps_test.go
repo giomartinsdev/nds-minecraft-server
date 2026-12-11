@@ -123,6 +123,9 @@ func TestPortal(t *testing.T)     { runFeature(t, "portal.feature") }
 func TestEnquetes(t *testing.T)   { runFeature(t, "enquetes.feature") }
 func TestHearts(t *testing.T)     { runFeature(t, "hearts.feature") }
 func TestHeartStore(t *testing.T) { runFeature(t, "heart_store.feature") }
+func TestHeartMarket(t *testing.T) {
+	runFeature(t, "heart_market.feature")
+}
 func TestPoll(t *testing.T)       { runFeature(t, "poll.feature") }
 func TestAdmin(t *testing.T)      { runFeature(t, "admin.feature") }
 func TestIcons(t *testing.T)      { runFeature(t, "icons.feature") }
@@ -505,7 +508,7 @@ func composeForTests(
 	guildRepo *guilds.Repo,
 ) (*cqrs.Bus, *inbox.Module, *guilds.Module, *notifications.Module) {
 	switches := toggles.NewModule(toggles.NewRepo(pool))
-	shopModule := shop.NewModule(market, clock)
+	shopModule := shop.NewModule(market, clock).SetHearts(heartstore.NewRepo(pool))
 	storageModule := storage.NewModule(chest)
 	shelfModule := shelf.NewModule(bench)
 	iconsRepo := icon.NewRepo(pool)

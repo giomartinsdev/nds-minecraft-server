@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartstore"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/errs"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/pgxdb"
 )
@@ -34,6 +35,13 @@ var (
 	// multiplication wraps to a NEGATIVE total, and a negative total makes
 	// "balance >= total" true for every wallet.
 	ErrTotalTooLarge = errors.New("sale total overflows int64")
+	// ErrHeartUnavailable means the heart advertised is no longer the seller's.
+	// A heart can be donated or released while the advert is still up; selling it
+	// then would charge the buyer for something the seller cannot hand over.
+	ErrHeartUnavailable = errors.New("heart is no longer with the seller")
+	// ErrHeartRetired means the heart already changed owners the maximum number
+	// of times. From that point on it can only be released back to the world.
+	ErrHeartRetired = errors.New("heart reached the transfer limit")
 )
 
 // DB is what a repository needs: queries plus the ability to open a real
@@ -105,7 +113,7 @@ func (r *Repo) Fortune(ctx context.Context) ([]Wallet, error) {
 /* --------------------------------------------------------------- listings */
 
 const listingColumns = `id, seller_uuid, seller_name, material, item_name, item_data, qty,
-                        unit_price, price_mode`
+                        unit_price, price_mode, coalesce(heart_kind, '')`
 
 func scanListing(row pgx.Row) (Listing, error) {
 	var (
@@ -113,7 +121,7 @@ func scanListing(row pgx.Row) (Listing, error) {
 		mode string
 	)
 	err := row.Scan(&l.ID, &l.SellerID, &l.Seller, &l.Material, &l.ItemName,
-		&l.ItemData, &l.Qty, &l.UnitPrice, &mode)
+		&l.ItemData, &l.Qty, &l.UnitPrice, &mode, &l.HeartKind)
 	l.PriceMode = modeOf(mode)
 	return l, err
 }
@@ -121,6 +129,11 @@ func scanListing(row pgx.Row) (Listing, error) {
 // CreateListing stores one item in custody. There is no money involved: the
 // item leaves the seller's hand (the plugin does that) and the row is the
 // custody record. The `item_data` is opaque.
+//
+// A heart listing goes through the same insert: `heart_kind` is set, `qty` is 1
+// and `item_data` carries the sprite (the "payload" the menu draws). The unique
+// partial index on `heart_kind` is what guarantees a heart is never advertised
+// twice at the same time.
 func (r *Repo) CreateListing(ctx context.Context, listing Listing) (Listing, error) {
 	if listing.ID == "" {
 		listing.ID = "list_" + pgxdb.ShortID()
@@ -131,16 +144,42 @@ func (r *Repo) CreateListing(ctx context.Context, listing Listing) (Listing, err
 	stored, err := scanListing(r.db.QueryRow(ctx, `
 		INSERT INTO shop_listings
 			(id, seller_uuid, seller_name, material, item_name, item_data, qty, unit_price,
-			 price_mode)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			 price_mode, heart_kind)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING `+listingColumns,
 		listing.ID, listing.SellerID, listing.Seller, listing.Material,
 		listing.ItemName, listing.ItemData, listing.Qty, listing.UnitPrice,
-		string(listing.PriceMode)))
+		string(listing.PriceMode), nullableText(listing.HeartKind)))
 	if err != nil {
 		return Listing{}, fmt.Errorf("create listing: %w", err)
 	}
 	return stored, nil
+}
+
+// nullableText stores the empty string as NULL: the partial unique index only
+// applies to rows that really are heart listings.
+func nullableText(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// HeartListingOf returns the seller's live advert of one heart, when there is
+// one. It is the guard that keeps one heart from being advertised twice (the
+// database would refuse it anyway) and that stops a heart on sale from being
+// donated at the same time.
+func (r *Repo) HeartListingOf(ctx context.Context, sellerUUID, kind string) (Listing, bool, error) {
+	listing, err := scanListing(r.db.QueryRow(ctx,
+		`SELECT `+listingColumns+` FROM shop_listings
+		 WHERE seller_uuid = $1 AND heart_kind = $2 AND removed_at IS NULL`, sellerUUID, kind))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Listing{}, false, nil
+	}
+	if err != nil {
+		return Listing{}, false, fmt.Errorf("read heart listing %q: %w", kind, err)
+	}
+	return listing, true, nil
 }
 
 // Listing reads one listing by id.
@@ -238,6 +277,7 @@ func (r *Repo) MarketGroups(ctx context.Context, mode SortMode) ([]Group, error)
 	rows, err := r.db.Query(ctx, `
 		SELECT (array_agg(id ORDER BY created_at DESC, id DESC))[1],
 		       material, item_name, item_data,
+		       coalesce(max(heart_kind), ''),
 		       count(*), sum(qty),
 		       min(unit_price) AS min_price
 		FROM shop_listings
@@ -256,7 +296,7 @@ func (r *Repo) MarketGroups(ctx context.Context, mode SortMode) ([]Group, error)
 			units int64
 		)
 		if err := rows.Scan(&g.ListingID, &g.Material, &g.ItemName, &g.ItemData,
-			&g.Offers, &units, &g.MinPrice); err != nil {
+			&g.HeartKind, &g.Offers, &units, &g.MinPrice); err != nil {
 			return nil, fmt.Errorf("read market group: %w", err)
 		}
 		g.Units = int(units)
@@ -578,6 +618,10 @@ func (r *Repo) Purchase(ctx context.Context, listingID string, buyer Wallet, qty
 	if qty <= 0 {
 		return Sale{}, Listing{}, ErrNotEnoughUnits
 	}
+	if listing.IsHeart() {
+		// A heart has exactly one owner and no stock: the sale is the transfer.
+		qty = 1
+	}
 	if qty > listing.Qty {
 		return Sale{}, Listing{}, ErrNotEnoughUnits
 	}
@@ -595,6 +639,29 @@ func (r *Repo) Purchase(ctx context.Context, listingID string, buyer Wallet, qty
 	// defense and it also covers a row written by an older version.
 	if listing.UnitPrice > 0 && int64(qty) > math.MaxInt64/listing.UnitPrice {
 		return Sale{}, Listing{}, ErrTotalTooLarge
+	}
+
+	// A heart is a POSSESSION, not stock: before charging, confirm the seller
+	// still holds it and that it has not already changed hands the maximum number
+	// of times. Both live in the mirror, inside this same transaction, so a heart
+	// donated one second ago cannot be sold.
+	if listing.IsHeart() {
+		var (
+			owner     string
+			transfers int
+		)
+		err := tx.QueryRow(ctx, `
+			SELECT owner::text, transfers FROM nds_hearts_owners
+			WHERE kind = $1`, listing.HeartKind).Scan(&owner, &transfers)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && owner != listing.SellerID) {
+			return Sale{}, Listing{}, ErrHeartUnavailable
+		}
+		if err != nil {
+			return Sale{}, Listing{}, fmt.Errorf("read heart owner %q: %w", listing.HeartKind, err)
+		}
+		if transfers >= heartstore.MaxTransfers {
+			return Sale{}, Listing{}, ErrHeartRetired
+		}
 	}
 
 	total := listing.PriceFor(qty)
@@ -649,6 +716,7 @@ func (r *Repo) Purchase(ctx context.Context, listingID string, buyer Wallet, qty
 		PriceMode: listing.PriceMode,
 		Total:     total,
 		Tax:       tax,
+		HeartKind: listing.HeartKind,
 	}
 
 	remaining := listing.Qty - qty
@@ -667,11 +735,11 @@ func (r *Repo) Purchase(ctx context.Context, listingID string, buyer Wallet, qty
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO sales (id, listing_id, seller_uuid, seller_name, buyer_uuid, buyer_name,
 		                   material, item_name, item_data, qty, unit_price, total, tax,
-		                   price_mode)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+		                   price_mode, heart_kind)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
 		sale.ID, sale.ListingID, sale.SellerID, sale.Seller, sale.BuyerID, sale.Buyer,
 		sale.Material, sale.ItemName, sale.ItemData, sale.Qty, sale.UnitPrice, sale.Total,
-		sale.Tax, string(sale.PriceMode)); err != nil {
+		sale.Tax, string(sale.PriceMode), nullableText(sale.HeartKind)); err != nil {
 		return Sale{}, Listing{}, fmt.Errorf("record sale: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -715,12 +783,13 @@ func (r *Repo) RefundSale(ctx context.Context, saleID string) (Sale, bool, error
 	err = tx.QueryRow(ctx, `
 		SELECT id, listing_id, seller_uuid, seller_name, buyer_uuid, buyer_name,
 		       material, item_name, item_data, qty, unit_price, total, tax,
-		       price_mode,
+		       price_mode, coalesce(heart_kind, ''),
 		       refunded_at IS NOT NULL
 		FROM sales WHERE id = $1 FOR UPDATE`, saleID).
 		Scan(&sale.ID, &sale.ListingID, &sale.SellerID, &sale.Seller, &sale.BuyerID,
 			&sale.Buyer, &sale.Material, &sale.ItemName, &sale.ItemData,
-			&sale.Qty, &sale.UnitPrice, &sale.Total, &sale.Tax, &mode, &refunded)
+			&sale.Qty, &sale.UnitPrice, &sale.Total, &sale.Tax, &mode,
+			&sale.HeartKind, &refunded)
 	sale.PriceMode = modeOf(mode)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Sale{}, false, errs.ErrNotFound
@@ -752,8 +821,27 @@ func (r *Repo) RefundSale(ctx context.Context, saleID string) (Sale, bool, error
 	// derived from the sale, so a retried refund cannot create a second listing
 	// even if the `refunded_at` guard were ever bypassed.
 	//
+	// A HEART sale is different: the possession never left the seller, so the
+	// refund restores no payload. The advert is put back only when the seller
+	// still holds the heart (the transfer is exactly what failed), and only when
+	// the heart is not already advertised again.
 	restored := "list_refund_" + sale.ID
-	if _, err := tx.Exec(ctx, `
+	if sale.IsHeart() {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO shop_listings
+				(id, seller_uuid, seller_name, material, item_name, item_data, qty,
+				 unit_price, price_mode, heart_kind)
+			SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
+			WHERE EXISTS (
+				SELECT 1 FROM nds_hearts_owners
+				WHERE kind = $10 AND owner::text = $2)
+			ON CONFLICT DO NOTHING`,
+			restored, sale.SellerID, sale.Seller, sale.Material, sale.ItemName,
+			sale.ItemData, sale.Qty, sale.UnitPrice, string(sale.PriceMode),
+			sale.HeartKind); err != nil {
+			return Sale{}, false, fmt.Errorf("restore heart listing of sale %q: %w", sale.ID, err)
+		}
+	} else if _, err := tx.Exec(ctx, `
 		INSERT INTO shop_listings
 			(id, seller_uuid, seller_name, material, item_name, item_data, qty, unit_price,
 			 price_mode)

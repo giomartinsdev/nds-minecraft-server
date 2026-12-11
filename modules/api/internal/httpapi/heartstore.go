@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartstore"
 )
 
 // The NDSHearts persistence routes are a DUMB MIRROR of the plugin's state.
@@ -96,6 +98,9 @@ func (h *Handlers) PutHeartOwner(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Owner string `json:"owner"`
+		// Transfers is the counter the jar keeps. Omitted by an old jar, which
+		// means "zero" — the same value a fresh acquisition has.
+		Transfers int `json:"transfers"`
 	}
 	if !decodeHeartBody(w, r, &body) {
 		return
@@ -105,7 +110,11 @@ func (h *Handlers) PutHeartOwner(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "uuid do dono inválido")
 		return
 	}
-	if err := h.Hearts.PutOwner(r.Context(), kind, owner); err != nil {
+	if body.Transfers < 0 || body.Transfers > heartstore.MaxTransfers {
+		writeErr(w, http.StatusBadRequest, "contador de trocas fora do limite")
+		return
+	}
+	if err := h.Hearts.PutOwner(r.Context(), kind, owner, body.Transfers); err != nil {
 		h.mapError(w, err)
 		return
 	}
