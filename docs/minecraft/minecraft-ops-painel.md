@@ -110,7 +110,12 @@ assim que o `tar` terminar — o pipe não precisa baixar o resto.
 | `/plugins/NascerDoSol/playtime.json` | tempo de jogo | placar de horas zera |
 | `/plugins/NascerDoSol/hidearmor.json` | quem esconde a armadura | cada um roda `/hidearmor` de novo |
 | `/plugins/NascerDoSol/pending_storage/` | journal de baú | save pendente daquele instante se perde |
+| `/plugins/CoreProtect/database.db` | histórico de blocos, baús, mortes e chat | investigação antiga e rollback ficam só no backup |
+| `/plugins/CoreProtect/config.yml` | config do log de blocos | volta ao default no próximo boot |
 | `/plugins/*/` em geral | config e dados de cada plugin | trate como dado de jogador |
+
+O CoreProtect é plugin novo (não entra no hot reload). Instalação, permissão,
+retenção e receitas de investigação: [`minecraft-auditoria.md`](minecraft-auditoria.md).
 
 ## Pós-incidente 2026-12-10
 
