@@ -177,6 +177,7 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
     ('guild_members', '&f&lMembros &8› &e&lGuilda', 54, 'guild_members', '{}'::jsonb),
     ('guild_invites', '&e&lConvites &8› &e&lGuildas', 54, 'guild_invites', '{}'::jsonb),
     ('tags', '&b&lTags &8› &f&lMeu perfil', 54, 'tags', '{}'::jsonb),
+    ('tag_colors', '&b&lCor da tag &8› &b&lTags', 54, 'tag_colors', '{}'::jsonb),
     ('admin_guilds', '&c&lGuildas &8› &c&lCentral', 54, 'admin_guilds', '{}'::jsonb),
     ('admin_guild', '&c&lGuilda &8› &c&lGuildas', 54, 'admin_guild', '{}'::jsonb),
     -- A lista de membros vista pelo staff: MESMO renderer da tela do jogador, e
@@ -968,6 +969,7 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- layout chegue a um banco já semeado — o INSERT sozinho não move linha.
 DELETE FROM screen_items
 WHERE screen_id IN ('guilds', 'guild', 'guild_members', 'guild_invites', 'tags',
+                    'tag_colors',
                     'admin_guilds', 'admin_guild', 'admin_guild_members',
                     'rank_guilds',
                     'rank_guild_playtime', 'rank_guild_mobs', 'rank_guild_blocks',
@@ -1013,6 +1015,12 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '["&7Volta ao seu perfil."]'::jsonb, 1,
      '{"type":"open","screen":"profile"}'::jsonb),
     ('tags', 53, 'tags.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('tag_colors', 45, 'tag_colors.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta para as suas tags."]'::jsonb, 1,
+     '{"type":"open","screen":"tags"}'::jsonb),
+    ('tag_colors', 53, 'tag_colors.close', 'BLACK_BANNER', '&cFechar',
      '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
 
     ('admin_guilds', 45, 'admin_guilds.back', 'BLACK_BANNER', '&cVoltar',

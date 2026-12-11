@@ -26,6 +26,14 @@ const ItemKeyPrefix = "toggles.item."
 // ActionToggle flips one module. The module name travels in the Ref.
 const ActionToggle = "module_toggle"
 
+// ActionStop is the emergency stop of the whole NDS. It has no Ref: there is
+// only one thing to stop.
+const ActionStop = "maintenance_toggle"
+
+// masterItemKey is the first row of the switchboard. It is checked BEFORE the
+// ItemKeyPrefix, or the generic branch would read "master" as a module name.
+const masterItemKey = "toggles.master"
+
 // ModuleNames is the closed list of what the switchboard shows. Order is the
 // screen's order: the toggleable features first, then the infrastructure that
 // stays on (listed for visibility, not clickable).
@@ -37,22 +45,22 @@ type ModuleNames struct {
 // Labels is the friendly face of each module id. The ids are the modules'
 // Name() values — the same strings the kernel asks the flags for.
 var Labels = map[string]string{
-	"poll":        "Enquetes",
-	"shop":        "Loja",
-	"storage":     "Baú virtual",
-	"shelf":       "Prateleira de venda",
-	"voice":       "Voz",
-	"statistics":  "Perfil e placar",
-	"ledger":      "Extrato",
-	"inbox":       "Caixa de entrada",
-	"professions": "Profissões",
-	"hearts":      "Corações",
-	"pix":         "Pix",
-	"ndscoin":     "NDSCoin",
-	"guilds":      "Guildas",
+	"poll":          "Enquetes",
+	"shop":          "Loja",
+	"storage":       "Baú virtual",
+	"shelf":         "Prateleira de venda",
+	"voice":         "Voz",
+	"statistics":    "Perfil e placar",
+	"ledger":        "Extrato",
+	"inbox":         "Caixa de entrada",
+	"professions":   "Profissões",
+	"hearts":        "Corações",
+	"pix":           "Pix",
+	"ndscoin":       "NDSCoin",
+	"guilds":        "Guildas",
 	"notifications": "Notificações",
-	"icon":        "Ícones",
-	"toggles":     "Módulos",
+	"icon":          "Ícones",
+	"toggles":       "Módulos",
 }
 
 // knownModules is the switchboard's census: everything the compose() registers.
@@ -95,11 +103,21 @@ func (m *Module) EnabledModule(ctx context.Context, module string) (bool, error)
 	return m.repo.Enabled(ctx, module)
 }
 
+// MenusStopped implements menu.KillSwitch: the master row of this switchboard
+// is the same state the kernel reads before rendering any screen.
+func (m *Module) MenusStopped(ctx context.Context) (bool, error) {
+	return m.repo.Maintenance(ctx)
+}
+
 // renderModules draws one row per module, ON first then OFF, alphabetical.
 // A module with no stored flag counts as ON: a fresh database starts fully
-// powered.
+// powered. The FIRST row of the band is the emergency stop of the whole NDS.
 func (m *Module) renderModules(ctx context.Context, req menu.Request) (menu.Fragment, error) {
 	flags, err := m.repo.All(ctx)
+	if err != nil {
+		return menu.Fragment{}, err
+	}
+	stopped, err := m.repo.Maintenance(ctx)
 	if err != nil {
 		return menu.Fragment{}, err
 	}
@@ -118,6 +136,10 @@ func (m *Module) renderModules(ctx context.Context, req menu.Request) (menu.Frag
 	slots := listSlots(req.Screen0)
 	items := []ui.Item{}
 	row := 0
+	if len(slots) > 0 {
+		items = append(items, masterRow(slots[0], stopped))
+		row = 1
+	}
 	for _, module := range append(on, off...) {
 		if row >= len(slots) {
 			break
@@ -142,6 +164,38 @@ func (m *Module) renderModules(ctx context.Context, req menu.Request) (menu.Frag
 		row++
 	}
 	return menu.Fragment{Items: items}, nil
+}
+
+// masterRow is the emergency stop above the switchboard: one click stops the
+// whole NDS for the players, another brings it back. It is the FIRST row of the
+// band, so nobody has to hunt for it in a hurry.
+func masterRow(slot int, stopped bool) ui.Item {
+	row := ui.Item{
+		Slot:     slot,
+		Key:      masterItemKey,
+		Material: "LEVER",
+		Name:     "&a&lNDS no ar",
+		Lore: []string{
+			"&7Status: &atudo funcionando",
+			"",
+			"&eClique para PARAR o NDS",
+			"&8Os jogadores veem uma tela de",
+			"&8manutenção; este painel continua.",
+		},
+		Amount: 1,
+	}
+	if stopped {
+		row.Material = "REDSTONE_BLOCK"
+		row.Name = "&c&lNDS PARADO"
+		row.Lore = []string{
+			"&7Status: &cmanutenção",
+			"",
+			"&eClique para religar o NDS.",
+			"&8Nada foi apagado: as telas",
+			"&8voltam na próxima abertura.",
+		}
+	}
+	return row
 }
 
 // switchRow is one line of the switchboard. The look carries the state: lime
@@ -203,12 +257,41 @@ func (m *Module) toggle(ctx context.Context, req menu.Request, action ui.Action)
 func (m *Module) Actions() map[string]menu.ActionHandler {
 	return map[string]menu.ActionHandler{
 		ActionToggle: m.toggle,
+		ActionStop:   m.toggleMaintenance,
 	}
+}
+
+// toggleMaintenance flips the emergency stop and re-renders the switchboard in
+// place. Only an admin reaches here: the whole screen family is admin-only, and
+// the handler says it again because the action id travels in a click body.
+func (m *Module) toggleMaintenance(ctx context.Context, req menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
+	if !req.Admin {
+		return ui.Result{OK: false, Message: "&cSó o admin para ou religa o NDS."}, nil, nil
+	}
+	stopped, err := m.repo.Maintenance(ctx)
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	if err := m.repo.SetMaintenance(ctx, !stopped); err != nil {
+		return ui.Result{}, nil, err
+	}
+	rendered, err := req.Render(ctx, req.Screen)
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	message := "&cNDS parado: os jogadores veem a manutenção até você religar."
+	if stopped {
+		message = "&aNDS de volta ao ar."
+	}
+	return ui.Result{OK: true, Message: message, Open: &rendered}, nil, nil
 }
 
 // ResolveKey turns a switch row click into the toggle action, and answers the
 // fixed rows with a sentence.
 func (*Module) ResolveKey(_ context.Context, key string, _ menu.Request) (ui.Action, bool) {
+	if key == masterItemKey {
+		return ui.Action{Type: ActionStop}, true
+	}
 	if module, ok := strings.CutPrefix(key, ItemKeyPrefix+"fixed."); ok {
 		_ = module
 		return ui.Action{Type: "message", Text: "&7Esse módulo é parte do sistema."}, true

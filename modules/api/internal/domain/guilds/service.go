@@ -31,6 +31,10 @@ const (
 	rankRowPrefix = "guild_rank."
 	// tagRowPrefix + tag is one selectable display tag.
 	tagRowPrefix = "tags.pick."
+	// tagColorRowPrefix + palette name is one color of the tag palette.
+	tagColorRowPrefix = "tags.color."
+	// tagColorButton opens the palette for the tag in use.
+	tagColorButton = "tags.color"
 
 	// Prompt IDs. The creation flow needs two chat lines; the name typed in the
 	// first is kept in a draft row because the plugin only sends the prompt id.
@@ -39,6 +43,7 @@ const (
 	PromptInvite     = "guild_invite"
 	PromptSay        = "guild_say"
 	PromptKick       = "guild_kick"
+	PromptCoLeader   = "guild_coleader"
 	PromptDeactivate = "guild_deactivate"
 	PromptRename     = "guild_rename"
 	PromptRetag      = "guild_retag"
@@ -99,6 +104,7 @@ func (m *Module) Renderers() map[string]menu.Renderer {
 		// "Voltar" saber de onde veio (painel do admin × tela do jogador).
 		"admin_guild_members": m.renderMembers,
 		"tags":                m.renderTags,
+		"tag_colors":          m.renderTagColors,
 	}
 	for _, axis := range rankAxes {
 		renderers["rank_guild_"+axis] = m.renderRankGuild(axis)
@@ -211,15 +217,23 @@ func (m *Module) renderGuild(ctx context.Context, req menu.Request) (menu.Fragme
 			"&7Esta guilda não está mais", "&7disponível para você.")}}, nil
 	}
 
-	manager := canManage(req.Admin, g, req.Player.UUID)
+	owner := canManage(req.Admin, g, req.Player.UUID)
+	role, err := m.viewerRole(ctx, req, g)
+	if err != nil {
+		return menu.Fragment{}, err
+	}
 	items := []ui.Item{m.guildCard(ctx, g, true)}
 
-	if manager {
+	// Convidar é o poder do co-líder; renomear, retagar, inativar e escolher
+	// co-líder continuam sendo do dono.
+	if canInvite(role) {
+		items = append(items, ui.Item{Slot: 46, Key: "guild.invite", Material: "WRITABLE_BOOK",
+			Name:   "&a&lConvidar",
+			Lore:   []string{"&7Digite no chat o nome de", "&7quem você quer convidar.", "", "&eClique para convidar."},
+			Amount: 1})
+	}
+	if owner {
 		items = append(items,
-			ui.Item{Slot: 46, Key: "guild.invite", Material: "WRITABLE_BOOK",
-				Name:   "&a&lConvidar",
-				Lore:   []string{"&7Digite no chat o nome de", "&7quem você quer convidar.", "", "&eClique para convidar."},
-				Amount: 1},
 			ui.Item{Slot: 49, Key: "guild.rename", Material: "NAME_TAG",
 				Name:   "&e&lRenomear",
 				Lore:   []string{"&7Troca o nome da guilda.", "", "&eClique para trocar."},
@@ -227,6 +241,11 @@ func (m *Module) renderGuild(ctx context.Context, req menu.Request) (menu.Fragme
 			ui.Item{Slot: 50, Key: "guild.retag", Material: "PAPER",
 				Name:   "&e&lTrocar tag",
 				Lore:   []string{"&7Troca a tag exibida.", "", "&eClique para trocar."},
+				Amount: 1},
+			ui.Item{Slot: 52, Key: "guild.coleader", Material: "GOLDEN_HELMET",
+				Name: "&b&lCo-líder",
+				Lore: []string{"&7O co-líder convida gente", "&7e expulsa membros comuns.", "",
+					"&eClique para promover ou rebaixar."},
 				Amount: 1},
 		)
 	}
@@ -243,7 +262,7 @@ func (m *Module) renderGuild(ctx context.Context, req menu.Request) (menu.Fragme
 				"&emembros, na hora."),
 			Amount: 1},
 	)
-	if manager {
+	if owner {
 		if g.Active {
 			items = append(items, ui.Item{Slot: 51, Key: "guild.deactivate", Material: "RED_DYE",
 				Name:   "&c&lInativar guilda",
@@ -267,6 +286,9 @@ func (m *Module) guildCard(ctx context.Context, g Guild, withChat bool) ui.Item 
 		"&7Tag: &f[" + g.Tag + "]",
 		"&7Dono: &f" + g.OwnerName,
 		fmt.Sprintf("&7Membros: &f%d", g.Members),
+	}
+	if names, err := m.coLeaderNames(ctx, g.ID); err == nil && len(names) > 0 {
+		lore = append(lore, "&7Co-líderes: &f"+strings.Join(names, ", "))
 	}
 	if !g.Active {
 		lore = append(lore, "&cInativa — fora das listas e do placar.")
@@ -317,12 +339,15 @@ func (m *Module) renderMembers(ctx context.Context, req menu.Request) (menu.Frag
 	if err != nil {
 		return menu.Fragment{}, err
 	}
-	manager := canManage(req.Admin, g, req.Player.UUID)
+	viewer, err := m.viewerRole(ctx, req, g)
+	if err != nil {
+		return menu.Fragment{}, err
+	}
 	start, end, _, slots := ui.PageBand(req.Screen0.ListSlots, req.Screen0.Size, len(members), 1)
 	items := make([]ui.Item, 0, end-start)
 	for i, member := range members[start:end] {
 		lore := []string{"&7" + roleLabel(member.Role)}
-		if manager && member.Role != "owner" {
+		if canKick(viewer, member.Role) {
 			lore = append(lore, "", "&eClique para expulsar.")
 		}
 		items = append(items, ui.Item{
@@ -455,7 +480,7 @@ func (m *Module) renderTags(ctx context.Context, req menu.Request) (menu.Fragmen
 		seen[tag] = true
 		tags = append(tags, tag)
 	}
-	current, err := m.repo.TagChoice(ctx, req.Player.UUID)
+	current, color, err := m.repo.TagChoice(ctx, req.Player.UUID)
 	if err != nil {
 		return menu.Fragment{}, err
 	}
@@ -466,7 +491,7 @@ func (m *Module) renderTags(ctx context.Context, req menu.Request) (menu.Fragmen
 	}
 	items := make([]ui.Item, 0, len(tags)+2)
 	for i, tag := range tags {
-		lore := []string{"&7Mostrar &f[" + tag + "] &7no seu perfil."}
+		lore := []string{"&7Mostrar " + tagLabel(tag, color) + " &7no seu perfil."}
 		if current == tag {
 			lore = append(lore, "", "&a✔ em uso")
 		} else {
@@ -476,12 +501,28 @@ func (m *Module) renderTags(ctx context.Context, req menu.Request) (menu.Fragmen
 			Slot:     slots[i],
 			Key:      tagRowPrefix + tag,
 			Material: "NAME_TAG",
-			Name:     "[" + tag + "]",
+			Name:     tagLabel(tag, color),
 			Lore:     lore,
 			Amount:   1,
 			Glow:     current == tag,
 		})
 	}
+	colorLore := []string{
+		"&7Cor da tag que você mostra:",
+		"&f" + tagColor(color).Label,
+		"",
+		"&eClique para escolher.",
+	}
+	if current == "" {
+		colorLore = []string{
+			"&7Escolha uma tag primeiro",
+			"&7e depois pinte ela.",
+		}
+	}
+	items = append(items, ui.Item{
+		Slot: 47, Key: tagColorButton, Material: "RED_DYE",
+		Name: "&e&lCor da tag", Lore: colorLore, Amount: 1,
+	})
 	clearLore := []string{"&7Não mostrar nenhuma tag.", "", "&eClique para limpar."}
 	if current == "" {
 		clearLore = []string{"&7Não mostrar nenhuma tag.", "", "&a✔ em uso"}
@@ -497,6 +538,49 @@ func (m *Module) renderTags(ctx context.Context, req menu.Request) (menu.Fragmen
 	return menu.Fragment{Items: items}, nil
 }
 
+// renderTagColors is the palette behind the "Cor da tag" button. It paints the
+// tag currently in use: a color is a look of a tag, not a second choice of tag.
+func (m *Module) renderTagColors(ctx context.Context, req menu.Request) (menu.Fragment, error) {
+	tag, color, err := m.repo.TagChoice(ctx, req.Player.UUID)
+	if err != nil {
+		return menu.Fragment{}, err
+	}
+	if tag == "" {
+		return menu.Fragment{Items: []ui.Item{notice(req, "Nenhuma tag escolhida",
+			"&7Volte e escolha uma tag", "&7antes de pintar.")}}, nil
+	}
+	current := tagColor(color)
+	slots := ui.ListSlots(req.Screen0.Size, len(tagPalette))
+	items := make([]ui.Item, 0, len(tagPalette))
+	for i, choice := range tagPalette {
+		if i >= len(slots) {
+			break
+		}
+		lore := []string{
+			"&7Pintar " + tagLabel(tag, choice.Name) + " &7em &f" + strings.ToLower(choice.Label) + "&7.",
+			"",
+			"&eClique para usar.",
+		}
+		if current.Name == choice.Name {
+			lore = []string{
+				"&7A sua tag " + tagLabel(tag, choice.Name) + " &7está assim.",
+				"",
+				"&a✔ em uso",
+			}
+		}
+		items = append(items, ui.Item{
+			Slot:     slots[i],
+			Key:      tagColorRowPrefix + choice.Name,
+			Material: choice.Dye,
+			Name:     "&" + choice.Code + "&l" + choice.Label,
+			Lore:     lore,
+			Amount:   1,
+			Glow:     current.Name == choice.Name,
+		})
+	}
+	return menu.Fragment{Items: items}, nil
+}
+
 /* ----------------------------------------------------------------- actions */
 
 func (m *Module) Actions() map[string]menu.ActionHandler {
@@ -505,12 +589,14 @@ func (m *Module) Actions() map[string]menu.ActionHandler {
 		"guild_invite_ask":     m.askInvite,
 		"guild_accept":         m.acceptInvite,
 		"guild_kick_ask":       m.askKick,
+		"guild_coleader_ask":   m.askCoLeader,
 		"guild_chat_ask":       m.askSay,
 		"guild_deactivate_ask": m.askDeactivate,
 		"guild_reactivate":     m.reactivate,
 		"guild_rename_ask":     m.askRename,
 		"guild_retag_ask":      m.askRetag,
 		"tags_choose":          m.chooseTag,
+		"tags_color":           m.chooseTagColor,
 	}
 }
 
@@ -521,6 +607,7 @@ func (m *Module) Prompts() map[string]menu.ActionHandler {
 		PromptInvite:     m.inviteFromText,
 		PromptSay:        m.sayFromText,
 		PromptKick:       m.kickFromText,
+		PromptCoLeader:   m.coLeaderFromText,
 		PromptDeactivate: m.deactivateFromText,
 		PromptRename:     m.renameFromText,
 		PromptRetag:      m.retagFromText,
@@ -607,8 +694,12 @@ func (m *Module) askInvite(ctx context.Context, req menu.Request, _ ui.Action) (
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
-	if !canManage(req.Admin, g, req.Player.UUID) {
-		return denied("&cSó o dono da guilda faz isso."), nil, nil
+	role, err := m.viewerRole(ctx, req, g)
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	if !canInvite(role) {
+		return denied("&cSó o dono ou um co-líder convida."), nil, nil
 	}
 	if !g.Active {
 		return denied("&cEsta guilda está inativa."), nil, nil
@@ -628,8 +719,12 @@ func (m *Module) inviteFromText(ctx context.Context, req menu.Request, action ui
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
-	if !canManage(req.Admin, g, req.Player.UUID) {
-		return denied("&cSó o dono da guilda faz isso."), nil, nil
+	role, err := m.viewerRole(ctx, req, g)
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	if !canInvite(role) {
+		return denied("&cSó o dono ou um co-líder convida."), nil, nil
 	}
 	if !g.Active {
 		return denied("&cEsta guilda está inativa."), nil, nil
@@ -684,8 +779,9 @@ func (m *Module) askKick(ctx context.Context, req menu.Request, action ui.Action
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
-	if !canManage(req.Admin, g, req.Player.UUID) {
-		return denied("&cSó o dono da guilda faz isso."), nil, nil
+	viewer, err := m.viewerRole(ctx, req, g)
+	if err != nil {
+		return ui.Result{}, nil, err
 	}
 	target, err := m.repo.MemberByUUID(ctx, g.ID, action.Ref)
 	if errors.Is(err, errs.ErrNotFound) {
@@ -694,8 +790,8 @@ func (m *Module) askKick(ctx context.Context, req menu.Request, action ui.Action
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
-	if target.Role == "owner" {
-		return denied("&cO dono não pode ser expulso."), nil, nil
+	if !canKick(viewer, target.Role) {
+		return denied("&cVocê não pode expulsar esse membro."), nil, nil
 	}
 	return ask(PromptKick, fmt.Sprintf(
 		"&cExpulsar &f%s&c? Digite o nome dele no chat para confirmar (ou qualquer outra coisa para cancelar).",
@@ -710,8 +806,9 @@ func (m *Module) kickFromText(ctx context.Context, req menu.Request, action ui.A
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
-	if !canManage(req.Admin, g, req.Player.UUID) {
-		return denied("&cSó o dono da guilda faz isso."), nil, nil
+	viewer, err := m.viewerRole(ctx, req, g)
+	if err != nil {
+		return ui.Result{}, nil, err
 	}
 	target, err := m.repo.MemberByName(ctx, g.ID, cleanText(action.Text))
 	if errors.Is(err, errs.ErrNotFound) {
@@ -720,8 +817,8 @@ func (m *Module) kickFromText(ctx context.Context, req menu.Request, action ui.A
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
-	if target.Role == "owner" {
-		return denied("&cO dono não pode ser expulso."), nil, nil
+	if !canKick(viewer, target.Role) {
+		return denied("&cVocê não pode expulsar esse membro."), nil, nil
 	}
 	if err := m.repo.RemoveMember(ctx, g.ID, target.PlayerUUID); err != nil {
 		return ui.Result{}, nil, err
@@ -740,6 +837,67 @@ func (m *Module) kickFromText(ctx context.Context, req menu.Request, action ui.A
 	}
 	return ui.Result{OK: true, Message: fmt.Sprintf("&c%s foi expulso da guilda.", target.PlayerName),
 		Sound: ui.SoundReset, Open: &rendered}, events, nil
+}
+
+// askCoLeader / coLeaderFromText are the owner's one text control for the
+// hierarchy: the typed name is promoted when it is a plain member and demoted
+// when it is already a co-leader, so one prompt covers both directions.
+func (m *Module) askCoLeader(ctx context.Context, req menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
+	g, err := m.repo.Get(ctx, req.Slug)
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	if !canManage(req.Admin, g, req.Player.UUID) {
+		return denied("&cSó o dono da guilda escolhe co-líderes."), nil, nil
+	}
+	if !g.Active {
+		return denied("&cEsta guilda está inativa."), nil, nil
+	}
+	return ask(PromptCoLeader,
+		"&eDigite no chat o nome de quem vira co-líder — ou o nome de um co-líder para rebaixar (ou 'cancelar'):",
+		""), nil, nil
+}
+
+func (m *Module) coLeaderFromText(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	name := cleanText(action.Text)
+	if name == "" || strings.EqualFold(name, "cancelar") {
+		return ui.Result{OK: true, Message: "&7Ninguém mudou de cargo."}, nil, nil
+	}
+	g, err := m.repo.Get(ctx, req.Slug)
+	if errors.Is(err, errs.ErrNotFound) {
+		return denied("&cEssa guilda não existe mais."), nil, nil
+	}
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	if !canManage(req.Admin, g, req.Player.UUID) {
+		return denied("&cSó o dono da guilda escolhe co-líderes."), nil, nil
+	}
+	target, err := m.repo.MemberByName(ctx, g.ID, name)
+	if errors.Is(err, errs.ErrNotFound) {
+		return ui.Result{OK: true, Message: "&7Cancelado. Ninguém mudou de cargo."}, nil, nil
+	}
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	if target.Role == RoleOwner {
+		return denied("&cO dono já é o topo da guilda."), nil, nil
+	}
+
+	next, message := RoleCoLeader, fmt.Sprintf("&a%s agora é co-líder.", target.PlayerName)
+	if target.Role == RoleCoLeader {
+		next, message = RoleMember, fmt.Sprintf("&e%s voltou a ser membro.", target.PlayerName)
+	}
+	if err := m.repo.SetRole(ctx, g.ID, target.PlayerUUID, next); err != nil {
+		return ui.Result{}, nil, err
+	}
+	events := []cqrs.Event{GuildRoleChanged{GuildID: g.ID, PlayerUUID: target.PlayerUUID,
+		PlayerName: target.PlayerName, Role: next, At: m.now()}}
+	rendered, err := req.Render(ctx, "guild:"+g.ID)
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	return ui.Result{OK: true, Message: message, Sound: ui.SoundVote, Open: &rendered}, events, nil
 }
 
 func (m *Module) askSay(ctx context.Context, req menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
@@ -1038,6 +1196,44 @@ func (m *Module) chooseTag(ctx context.Context, req menu.Request, action ui.Acti
 	return ui.Result{OK: true, Message: message, Sound: ui.SoundApply, Open: &rendered}, events, nil
 }
 
+// chooseTagColor paints the tag in use. The color is validated against the
+// palette and stored as its NAME, and the tag itself must still be one the
+// player may show — a palette screen left open after leaving the guild cannot
+// color somebody else's tag.
+func (m *Module) chooseTagColor(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	name := strings.ToLower(strings.TrimSpace(action.Ref))
+	if !tagColorExists(name) {
+		return denied("&cEssa cor não existe."), nil, nil
+	}
+	tag, _, err := m.repo.TagChoice(ctx, req.Player.UUID)
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	if tag == "" {
+		return denied("&cEscolha uma tag antes de pintar."), nil, nil
+	}
+	available, err := m.availableTags(ctx, req.Player.UUID)
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	if !available[tag] {
+		return denied("&cEssa tag não está mais disponível."), nil, nil
+	}
+	if err := m.repo.SetTagColor(ctx, req.Player.UUID, name); err != nil {
+		return ui.Result{}, nil, err
+	}
+	events := []cqrs.Event{TagColorChosen{PlayerUUID: req.Player.UUID, Tag: tag,
+		Color: name, At: m.now()}}
+	rendered, err := req.Render(ctx, "tag_colors")
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	color := tagColor(name)
+	message := fmt.Sprintf("&aTag %s&a agora está &f%s&a.",
+		tagLabel(tag, name), strings.ToLower(color.Label))
+	return ui.Result{OK: true, Message: message, Sound: ui.SoundApply, Open: &rendered}, events, nil
+}
+
 func (m *Module) availableTags(ctx context.Context, playerUUID string) (map[string]bool, error) {
 	guilds, err := m.repo.ListForPlayer(ctx, playerUUID)
 	if err != nil {
@@ -1075,6 +1271,9 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 	if id, ok := strings.CutPrefix(key, tagRowPrefix); ok {
 		return ui.Action{Type: "tags_choose", Ref: id}, true
 	}
+	if name, ok := strings.CutPrefix(key, tagColorRowPrefix); ok {
+		return ui.Action{Type: "tags_color", Ref: name}, true
+	}
 	if rest, ok := strings.CutPrefix(key, rankRowPrefix); ok {
 		if strings.HasPrefix(rest, "people.") {
 			return ui.Action{Type: "open", Screen: "rank_" + strings.TrimPrefix(rest, "people.")}, true
@@ -1093,6 +1292,10 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 		return ui.Action{Type: "open", Screen: "guild_invites"}, true
 	case "guild.invite":
 		return ui.Action{Type: "guild_invite_ask"}, true
+	case tagColorButton:
+		return ui.Action{Type: "open", Screen: "tag_colors"}, true
+	case "guild.coleader":
+		return ui.Action{Type: "guild_coleader_ask"}, true
 	case "guild.members":
 		// A tela de membros carrega a ORIGEM no prefixo: o admin volta para o
 		// painel dele, o jogador volta para a tela da guilda. Sem isso o
@@ -1156,13 +1359,13 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 // The menu itself does not need it; the placeholder stays here so the same
 // module owns the value.
 func (m *Module) Placeholders(ctx context.Context, req menu.Request) (map[string]string, error) {
-	tag, err := m.repo.TagChoice(ctx, req.Player.UUID)
+	tag, color, err := m.repo.TagChoice(ctx, req.Player.UUID)
 	if err != nil {
 		return nil, err
 	}
 	value := ""
 	if tag != "" {
-		value = "[" + tag + "] "
+		value = tagLabel(tag, color) + " "
 	}
 	return map[string]string{"{guild_tag}": value}, nil
 }
@@ -1174,10 +1377,46 @@ func cleanText(text string) string {
 }
 
 func roleLabel(role string) string {
-	if role == "owner" {
+	switch role {
+	case RoleOwner:
 		return "Dono da guilda"
+	case RoleCoLeader:
+		return "Co-líder"
 	}
 	return "Membro"
+}
+
+// viewerRole is the role the click ACTS with. The admin acts as the owner (the
+// panel audits every guild) and the stored owner row wins over a stale
+// `owner_uuid`, so a founder whose row changed still manages their guild.
+func (m *Module) viewerRole(ctx context.Context, req menu.Request, g Guild) (string, error) {
+	if canManage(req.Admin, g, req.Player.UUID) {
+		return RoleOwner, nil
+	}
+	role, err := m.repo.RoleOf(ctx, g.ID, req.Player.UUID)
+	if err != nil {
+		return "", err
+	}
+	if role == RoleOwner {
+		return RoleOwner, nil
+	}
+	return role, nil
+}
+
+// coLeaderNames is the card line the players look for: who shares the command
+// with the owner. One query per render; the card already reads the chat.
+func (m *Module) coLeaderNames(ctx context.Context, guildID string) ([]string, error) {
+	members, err := m.repo.Members(ctx, guildID)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, 2)
+	for _, member := range members {
+		if member.Role == RoleCoLeader {
+			names = append(names, member.PlayerName)
+		}
+	}
+	return names, nil
 }
 
 // pageIsNumber reports whether a slug is a page (all digits) and not a guild

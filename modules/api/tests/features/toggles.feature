@@ -142,3 +142,41 @@ Feature: Módulos ligados e desligados pelo painel
     When o jogador "Alex" abre o menu "nds"
     Then o menu aberto não tem a chave "main.hearts"
 
+
+  # A PARADA do NDS inteiro: um botão acima dos módulos. Os jogadores veem uma
+  # tela de manutenção em QUALQUER porta; o admin continua entrando porque o
+  # painel é o caminho de volta — trancar o admin junto seria um outage que só
+  # um console SQL desfaria.
+  Scenario: o admin para o NDS e o jogador vê a manutenção
+    When o jogador "PedroDkk" abre o menu "admin_modules"
+    Then o menu aberto tem a chave "toggles.master"
+    And o lore do item "NDS no ar" menciona "parar"
+    When o jogador "PedroDkk" clica no item "NDS no ar"
+    Then a resposta é ok
+    And a mensagem menciona "parado"
+    # Nenhuma tela de jogador sai: as duas portas mostram a manutenção.
+    When o jogador "Alex" abre o menu "nds"
+    Then o menu aberto tem o item "Voltamos em instantes"
+    And o menu aberto não tem o item "Guildas"
+    When o jogador "Alex" abre o menu "guilds"
+    Then o menu aberto tem o item "Voltamos em instantes"
+    # Um clique de menu aberto ANTES da parada não age.
+    When o jogador "Alex" tenta clicar na chave "main.guilds" do menu "nds"
+    Then a resposta não é ok
+    And a mensagem menciona "manutenção"
+    # O admin entra e vê o interruptor dizendo que o NDS está parado.
+    When o jogador "PedroDkk" abre o menu "admin_modules"
+    Then a resposta é 200
+    And o menu aberto tem o item "NDS PARADO"
+
+  Scenario: o admin religa o NDS e as telas voltam na próxima abertura
+    When o jogador "PedroDkk" abre o menu "admin_modules"
+    And o jogador "PedroDkk" clica no item "NDS no ar"
+    Then a resposta é ok
+    When o jogador "PedroDkk" abre o menu "admin_modules"
+    And o jogador "PedroDkk" clica no item "NDS PARADO"
+    Then a resposta é ok
+    And a mensagem menciona "de volta ao ar"
+    When o jogador "Alex" abre o menu "nds"
+    Then o menu aberto tem o item "Guildas"
+    And o menu aberto não tem o item "Voltamos em instantes"
