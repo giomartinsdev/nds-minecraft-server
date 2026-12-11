@@ -651,8 +651,10 @@ func (r *Repo) Purchase(ctx context.Context, listingID string, buyer Wallet, qty
 			transfers int
 		)
 		err := tx.QueryRow(ctx, `
-			SELECT owner::text, transfers FROM nds_hearts_owners
-			WHERE kind = $1`, listing.HeartKind).Scan(&owner, &transfers)
+			SELECT o.owner::text, coalesce(t.transfers, o.transfers)
+			FROM nds_hearts_owners o
+			LEFT JOIN nds_hearts_transfers t ON t.kind = o.kind
+			WHERE o.kind = $1`, listing.HeartKind).Scan(&owner, &transfers)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && owner != listing.SellerID) {
 			return Sale{}, Listing{}, ErrHeartUnavailable
 		}

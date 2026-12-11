@@ -397,7 +397,8 @@ func (w *world) reset() error {
 		          dev_bootstrap,
 		          guild_messages, guild_invites, guild_members, guild_tags,
 		          guild_tag_choices, guild_creations, guilds,
-		          nds_hearts_owners, nds_hearts_progress, nds_hearts_cooldowns,
+		          nds_hearts_owners, nds_hearts_transfers, nds_hearts_progress,
+		          nds_hearts_cooldowns,
 		          screen_items, screens CASCADE`); err != nil {
 		return fmt.Errorf("clean database: %w", err)
 	}

@@ -1274,8 +1274,8 @@ func (m *Module) purchase(ctx context.Context, req menu.Request, listing Listing
 		// the only exit is releasing it, so the market line cannot stay.
 		_, _ = m.repo.RemoveListing(ctx, listing.ID, listing.SellerID)
 		return refused(fmt.Sprintf("&cEsse coração já trocou de dono &f%d&c vezes "+
-			"e não pode mais ser vendido. O anúncio saiu da loja: o dono só pode abrir mão dele.",
-			heartstore.MaxTransfers)), nil, nil
+			"e não pode mais ser vendido. O anúncio saiu da loja: o dono só pode abrir mão dele. "+
+			"&7O limite não zera.", heartstore.MaxTransfers)), nil, nil
 	case errors.Is(err, ErrInsufficientFunds):
 		// The total is computed BEFORE the transaction: the failed purchase
 		// returns an empty Sale, and reading its Total would tell the player

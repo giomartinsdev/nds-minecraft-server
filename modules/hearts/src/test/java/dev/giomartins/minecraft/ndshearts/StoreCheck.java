@@ -96,9 +96,13 @@ public final class StoreCheck {
         ok(store.transfers("y") == Store.MAX_TRADES, "o limite não estoura");
         ok(store.ownerOf("y").equals(from), "a recusa não muda o dono");
         ok(store.release("y").equals(from), "release devolve o dono atual");
-        ok(store.transfers("y") == 0, "release zera o contador");
+        ok(store.transfers("y") == Store.MAX_TRADES, "release NÃO zera o contador");
         ok(store.grant("y", first), "o coração volta ao pool conquistável");
-        ok(store.transfers("y") == 0, "quem conquista de novo começa em 0");
+        ok(store.transfers("y") == Store.MAX_TRADES, "quem conquista de novo herda o limite");
+        // O ciclo que a tabela separada impede: bater o limite, abrir mão,
+        // recraftar e tentar trocar outra vez.
+        ok(store.trade("y", first, second) == Store.Trade.RETIRED,
+                "coração aposentado continua aposentado depois do pool");
     }
 
     /** Só o dono troca: um pedido de outra pessoa não move a posse. */

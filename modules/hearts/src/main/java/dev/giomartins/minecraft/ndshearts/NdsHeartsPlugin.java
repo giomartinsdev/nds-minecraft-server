@@ -517,7 +517,8 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         }
         if (trade == Store.Trade.RETIRED) {
             from.sendMessage(Catalog.MM.deserialize("<red>Esse coração já trocou de dono <white>"
-                    + Store.MAX_TRADES + "<red> vezes. Agora só resta abrir mão dele."));
+                    + Store.MAX_TRADES + "<red> vezes. Agora só resta abrir mão dele."
+                    + " <gray>O limite não zera."));
             return false;
         }
         heartAcquired(h.kind());
@@ -571,7 +572,8 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         }
         if (trade == Store.Trade.RETIRED) {
             buyer.sendMessage(Catalog.MM.deserialize("<red>Esse coração já trocou de dono <white>"
-                    + Store.MAX_TRADES + "<red> vezes e não pode mais ser vendido."));
+                    + Store.MAX_TRADES + "<red> vezes e não pode mais ser vendido."
+                    + " <gray>O limite não zera."));
             return false;
         }
         heartAcquired(h.kind());
@@ -873,6 +875,10 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         applyState(actor);
         out.add("&7Você abriu mão de " + plain(h.name())
                 + "&7. Ele voltou ao mundo.");
+        if (store.transfers(h.kind()) >= Store.MAX_TRADES) {
+            out.add("&8Ele já bateu o limite de trocas: quem o conquistar de novo"
+                    + " recebe um coração aposentado — o contador não zera.");
+        }
         return out;
     }
 
