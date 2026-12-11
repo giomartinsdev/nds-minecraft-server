@@ -75,11 +75,24 @@ const (
 	AdminTake = KeyPrefix + "admin.take"
 	AdminCap  = KeyPrefix + "admin.cap"
 	AdminInfo = KeyPrefix + "admin.info"
+	// Choosing a person is a click on a FACE, like the Pix: the two verbs open
+	// a picker of online heads and then ask only the amount. The typed
+	// "jogador quantidade" stays on the picker's "Digitar nome" button, because
+	// the target may be offline and has no head to click.
+	AdminPickScreen      = "admin_professions_pick"
+	AdminPickKeyPrefix   = AdminPickScreen + ".item."
+	AdminPickTypedKey    = AdminPickScreen + ".typed"
+	ActionAdminPicked    = "admin_professions_picked"
+	ActionAdminTypedGive = "admin_professions_typed_give"
+	ActionAdminTypedTake = "admin_professions_typed_take"
 	// The prompt ids: the screen asks in chat because a click cannot carry a
 	// player name and an amount at once.
 	PromptAdminGive = "admin_professions_give"
 	PromptAdminTake = "admin_professions_take"
 	PromptAdminCap  = "admin_professions_cap"
+	// PromptAdminAmount asks only HOW MUCH for an already chosen head: the id
+	// carries "<verb>|<name>" after the colon.
+	PromptAdminAmount = "admin_professions_amount"
 	// maxLevel mirrors NDSProfessions.MAX_LEVEL. It is only used to REJECT an
 	// impossible cap in chat; the jar remains the authority that clamps.
 	maxLevel = 30
@@ -105,19 +118,72 @@ func (m *Module) Renderers() map[string]menu.Renderer {
 		"professions_trail":   m.renderTrail,
 		"professions_compare": m.renderCompare,
 		"admin_professions":   m.renderAdmin,
+		// O seletor de cabeça do dar/tirar XP.
+		AdminPickScreen: m.renderAdminPick,
 	}
 }
 
-func (*Module) Actions() map[string]menu.ActionHandler {
+func (m *Module) Actions() map[string]menu.ActionHandler {
 	handler := func(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
 		return askAdmin(ctx, req, action)
 	}
 	return map[string]menu.ActionHandler{
-		ActionChange: askChange,
-		AdminGive:    handler,
-		AdminTake:    handler,
-		AdminCap:     handler,
+		ActionChange:         askChange,
+		AdminGive:            m.openAdminPick,
+		AdminTake:            m.openAdminPick,
+		AdminCap:             handler,
+		ActionAdminPicked:    askAdminAmount,
+		ActionAdminTypedGive: askTypedAdmin,
+		ActionAdminTypedTake: askTypedAdmin,
 	}
+}
+
+// openAdminPick opens the head picker with the verb in the slug: the same
+// template serves dar and tirar, exactly like one `guild` screen serves every
+// guild.
+func (*Module) openAdminPick(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	if !req.Admin {
+		return ui.Result{OK: true, Message: "&cSó para admins."}, nil, nil
+	}
+	verb := "give"
+	if action.Type == AdminTake {
+		verb = "take"
+	}
+	rendered, err := req.Render(ctx, AdminPickScreen+":"+verb)
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	return ui.Result{OK: true, Open: &rendered}, nil, nil
+}
+
+// askTypedAdmin keeps the offline path: the admin types "jogador quantidade".
+func askTypedAdmin(_ context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	if !req.Admin {
+		return ui.Result{OK: true, Message: "&cSó para admins."}, nil, nil
+	}
+	if action.Type == ActionAdminTypedTake {
+		return adminPrompt(PromptAdminTake, "",
+			"&7De quem e quanto? Digite &fjogador quantidade&7. Ex.: &fAlex 250")
+	}
+	return adminPrompt(PromptAdminGive, "",
+		"&7Quem recebe e quanto? Digite &fjogador quantidade&7. Ex.: &fAlex 500")
+}
+
+// askAdminAmount asks only HOW MUCH: the head click already chose who.
+func askAdminAmount(_ context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	if !req.Admin {
+		return ui.Result{OK: true, Message: "&cSó para admins."}, nil, nil
+	}
+	verb, name, ok := splitAdminTarget(action.Ref)
+	if !ok {
+		return ui.Result{OK: true, Message: "&cJogador inválido."}, nil, nil
+	}
+	label := "dar"
+	if verb == "take" {
+		label = "tirar"
+	}
+	return adminPrompt(PromptAdminAmount+":"+verb+"|"+name, "", fmt.Sprintf(
+		"&7Quanto de carisma para &f%s&7? Digite só o número para %s.", name, label))
 }
 
 // askChange asks in chat. The question carries the target id in the prompt id
@@ -145,19 +211,114 @@ func askChange(_ context.Context, req menu.Request, action ui.Action) (ui.Result
 
 func (*Module) Prompts() map[string]menu.ActionHandler {
 	return map[string]menu.ActionHandler{
-		PromptConfirm:   confirmChange,
-		PromptAdminGive: answerAdmin,
-		PromptAdminTake: answerAdmin,
-		PromptAdminCap:  answerAdmin,
+		PromptConfirm:     confirmChange,
+		PromptAdminGive:   answerAdmin,
+		PromptAdminTake:   answerAdmin,
+		PromptAdminCap:    answerAdmin,
+		PromptAdminAmount: answerAdminAmount,
 	}
+}
+
+// answerAdminAmount is the answer for an ALREADY chosen head: only the number.
+func answerAdminAmount(_ context.Context, _ menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	verb, name, ok := splitAdminTarget(action.Ref)
+	if !ok {
+		return ui.Result{OK: true, Message: "&cJogador inválido."}, nil, nil
+	}
+	amount, err := strconv.Atoi(strings.TrimSpace(action.Text))
+	if err != nil || amount <= 0 {
+		return ui.Result{OK: true,
+			Message: "&cA quantidade precisa ser um número maior que zero."}, nil, nil
+	}
+	command := "darxp"
+	if verb == "take" {
+		command = "tirarxp"
+	}
+	return ui.Result{OK: true,
+		Command: fmt.Sprintf("prof admin %s %s %d", command, name, amount)}, nil, nil
+}
+
+// splitAdminTarget splits "<verb>|<name>" from the picker row. The name is what
+// the `prof admin` line carries to the jar.
+func splitAdminTarget(ref string) (verb, name string, ok bool) {
+	verb, name, ok = strings.Cut(ref, "|")
+	if !ok || name == "" {
+		return "", "", false
+	}
+	if verb != "take" {
+		verb = "give"
+	}
+	return verb, name, true
 }
 
 /* --------------------------------------------------------------- renderers */
 
+// renderAdminPick is the dar/tirar XP screen: the online roster as HEADS. The
+// verb travels in the slug, so one template serves both directions. The typed
+// "jogador quantidade" stays on the fixed button, for whoever is offline.
+func (m *Module) renderAdminPick(_ context.Context, req menu.Request) (menu.Fragment, error) {
+	slots := listSlots(req.Screen0)
+	if !req.Admin {
+		return menu.Fragment{Items: []ui.Item{notice(slots, "Só para admins",
+			"&7Dar e tirar XP é coisa de staff.")}}, nil
+	}
+	verb := "give"
+	if req.Slug == "take" {
+		verb = "take"
+	}
+	word := "Dar"
+	if verb == "take" {
+		word = "Tirar"
+	}
+	items := make([]ui.Item, 0, len(slots))
+	seen := make(map[string]bool, len(req.Hearts.Roster))
+	for _, player := range req.Hearts.Roster {
+		if len(items) >= len(slots) {
+			break
+		}
+		if player.Name == "" {
+			continue
+		}
+		if player.UUID != "" && player.UUID == req.Player.UUID {
+			continue
+		}
+		if strings.EqualFold(player.Name, req.Player.Name) {
+			continue
+		}
+		if player.UUID != "" {
+			if seen[player.UUID] {
+				continue
+			}
+			seen[player.UUID] = true
+		}
+		items = append(items, ui.Item{
+			Slot:     slots[len(items)],
+			Key:      AdminPickKeyPrefix + player.Name,
+			Material: "PLAYER_HEAD",
+			Name:     "&f&l" + player.Name,
+			Lore: []string{
+				"&7" + word + " carisma para",
+				"&7esta pessoa.",
+				"",
+				"&eClique para escolher.",
+			},
+			Amount: 1,
+			Head:   &ui.Head{Name: player.Name, UUID: player.UUID},
+		})
+	}
+	if len(items) == 0 {
+		items = append(items, notice(slots, "Ninguém online",
+			"&7Não há outro jogador online",
+			"&7agora. Dá para digitar o nome",
+			"&7no botão &fDigitar nome&7."))
+	}
+	return menu.Fragment{Items: items}, nil
+}
+
 // renderAdmin is the staff panel for the profession system: the cap in force
-// today and the three verbs. Each button asks in chat what a click cannot
-// carry (a player name and an amount), and the ANSWER becomes a `prof admin`
-// line applied by the professions jar — the API never writes XP.
+// today and the three verbs. Dar/Tirar open the head picker; the cap asks in
+// chat, because a click cannot carry a number. The ANSWER becomes a
+// `prof admin` line applied by the professions jar — the API never writes XP.
 func (m *Module) renderAdmin(_ context.Context, req menu.Request) (menu.Fragment, error) {
 	slots := listSlots(req.Screen0)
 	if !req.Admin {
@@ -187,10 +348,10 @@ func (m *Module) renderAdmin(_ context.Context, req menu.Request) (menu.Fragment
 			Name:     "&a&lDar XP",
 			Lore: []string{
 				"&7Soma carisma à profissão",
-				"&7de um jogador (online ou não).",
+				"&7de uma pessoa: escolha a",
+				"&7cabeça de quem está online.",
 				"",
-				"&7No chat: &fjogador quantidade",
-				"&8Ex.: Alex 500",
+				"&7Offline? Use &fDigitar nome&7.",
 			},
 			Amount: 1,
 		},
@@ -201,10 +362,10 @@ func (m *Module) renderAdmin(_ context.Context, req menu.Request) (menu.Fragment
 			Name:     "&c&lTirar XP",
 			Lore: []string{
 				"&7Tira carisma e desce o nível",
-				"&7se for preciso.",
+				"&7se for preciso: escolha a",
+				"&7cabeça de quem está online.",
 				"",
-				"&7No chat: &fjogador quantidade",
-				"&8Ex.: Alex 250",
+				"&7Offline? Use &fDigitar nome&7.",
 			},
 			Amount: 1,
 		},
@@ -234,12 +395,6 @@ func askAdmin(_ context.Context, req menu.Request, action ui.Action) (ui.Result,
 		return ui.Result{OK: true, Message: "&cSó para admins."}, nil, nil
 	}
 	switch action.Type {
-	case AdminGive:
-		return adminPrompt(PromptAdminGive, "",
-			"&7Quem recebe e quanto? Digite &fjogador quantidade&7. Ex.: &fAlex 500")
-	case AdminTake:
-		return adminPrompt(PromptAdminTake, "",
-			"&7De quem e quanto? Digite &fjogador quantidade&7. Ex.: &fAlex 250")
 	case AdminCap:
 		// The field opens with the cap in force, as the NUMBER the answer
 		// expects (not "Nível 20"): taking the item without editing keeps it,
@@ -828,6 +983,19 @@ func (*Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui.A
 		return ui.Action{Type: "open", Screen: "professions"}, true
 	case AdminGive, AdminTake, AdminCap:
 		return ui.Action{Type: key}, true
+	}
+	if name, ok := strings.CutPrefix(key, AdminPickKeyPrefix); ok {
+		verb := "give"
+		if req.Slug == "take" {
+			verb = "take"
+		}
+		return ui.Action{Type: ActionAdminPicked, Ref: verb + "|" + name}, true
+	}
+	if key == AdminPickTypedKey {
+		if req.Slug == "take" {
+			return ui.Action{Type: ActionAdminTypedTake}, true
+		}
+		return ui.Action{Type: ActionAdminTypedGive}, true
 	}
 	if id, ok := strings.CutPrefix(key, PickKeyPrefix); ok {
 		return ui.Action{Type: "command", Text: "prof escolher " + id}, true

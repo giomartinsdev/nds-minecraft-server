@@ -65,6 +65,21 @@ func registerGuildsSteps(sc *godog.ScenarioContext, w *world) {
 		}
 		return nil
 	})
+
+	// O elenco online que o plugin manda no clique. Sem isto, um seletor de
+	// cabeça não teria ninguém para desenhar — o GET não carrega o retrato.
+	sc.Step(`^estão online os jogadores "([^"]*)"$`, func(list string) error {
+		roster := make([]ui.HeartOwner, 0, 4)
+		for _, name := range strings.Split(list, ",") {
+			name = strings.TrimSpace(name)
+			if name == "" {
+				continue
+			}
+			roster = append(roster, ui.HeartOwner{UUID: uuidOf(name), Name: name})
+		}
+		w.hearts = ui.Hearts{Roster: roster}
+		return nil
+	})
 }
 
 // guildNamed is the fixture lookup. The SQL needs the id, and the scenario only

@@ -163,21 +163,6 @@ func (r *Repo) Members(ctx context.Context, guildID string) ([]Member, error) {
 	return out, rows.Err()
 }
 
-// MemberByName finds one member by the display name (case-insensitive). The kick
-// prompt carries a typed name, and this is how that name becomes a row.
-func (r *Repo) MemberByName(ctx context.Context, guildID, name string) (Member, error) {
-	var m Member
-	err := r.db.QueryRow(ctx, `
-		SELECT guild_id, player_uuid, player_name, role, joined_at
-		FROM guild_members
-		WHERE guild_id = $1 AND lower(player_name) = lower($2)`, guildID, name).
-		Scan(&m.GuildID, &m.PlayerUUID, &m.PlayerName, &m.Role, &m.JoinedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Member{}, errs.ErrNotFound
-	}
-	return m, err
-}
-
 // MemberByUUID finds one member by identity. The member row of the screen is a
 // head, so its key carries the uuid and the click resolves it here.
 func (r *Repo) MemberByUUID(ctx context.Context, guildID, playerUUID string) (Member, error) {

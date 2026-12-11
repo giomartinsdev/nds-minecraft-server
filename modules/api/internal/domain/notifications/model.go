@@ -44,10 +44,28 @@ const (
 	ActionNoticePlayer = "notice_player"
 )
 
+// PickScreen is the head picker the "Avisar jogador" button opens: choosing a
+// person is a click on a face, not a name typed in chat.
+const PickScreen = "notice_pick"
+
+// PickKeyPrefix + "<uuid>|<name>" is one online player in the picker.
+const PickKeyPrefix = "notice_pick.item."
+
+// ActionNoticePicked turns the clicked head into the message prompt (the target
+// travels in the Ref). ActionNoticeTyped keeps the old "Jogador: mensagem" flow
+// reachable — someone offline has no head to click.
+const (
+	ActionNoticePicked = "notice_player_picked"
+	ActionNoticeTyped  = "notice_player_typed"
+)
+
 // PromptNoticeAll / PromptNoticePlayer are the chat answers of the admin flow.
+// PromptNoticeTo is the message for an ALREADY chosen head: its id carries
+// "<uuid>|<name>" after the colon.
 const (
 	PromptNoticeAll    = "notice_all"
 	PromptNoticePlayer = "notice_player"
+	PromptNoticeTo     = "notice_player_to"
 )
 
 // Screen is the player's preferences screen; AdminScreen is the door on `/ndsa`.

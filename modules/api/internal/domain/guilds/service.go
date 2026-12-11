@@ -36,14 +36,30 @@ const (
 	// tagColorButton opens the palette for the tag in use.
 	tagColorButton = "tags.color"
 
+	// Head pickers replaced the "type the name in chat" flows. Every screen here
+	// draws the online roster (or the member list) as heads, so choosing a
+	// person is a click — the same gesture as the Pix.
+	//
+	// invitePickKey + "<uuid>|<name>" is one online player to invite.
+	invitePickKey = "guild_invite_pick.item."
+	// coLeaderPickKey + member uuid is one member to promote/demote.
+	coLeaderPickKey = "guild_coleader_pick.item."
+	// The screen bases. The guild id travels in the slug, like `guild`.
+	invitePickBase   = "guild_invite_pick"
+	coLeaderPickBase = "guild_coleader_pick"
+	kickConfirmBase  = "guild_kick_confirm"
+	// Action types.
+	actionInvitePicked = "guild_invite_to"
+	actionCoLeader     = "guild_coleader_toggle"
+	actionKickDo       = "guild_kick_do"
+	actionKickAbort    = "guild_kick_abort"
+
 	// Prompt IDs. The creation flow needs two chat lines; the name typed in the
 	// first is kept in a draft row because the plugin only sends the prompt id.
+	// Invite, kick and co-leader no longer ask in chat: they are head pickers.
 	PromptName       = "guild_name"
 	PromptTag        = "guild_tag"
-	PromptInvite     = "guild_invite"
 	PromptSay        = "guild_say"
-	PromptKick       = "guild_kick"
-	PromptCoLeader   = "guild_coleader"
 	PromptDeactivate = "guild_deactivate"
 	PromptRename     = "guild_rename"
 	PromptRetag      = "guild_retag"
@@ -105,6 +121,10 @@ func (m *Module) Renderers() map[string]menu.Renderer {
 		"admin_guild_members": m.renderMembers,
 		"tags":                m.renderTags,
 		"tag_colors":          m.renderTagColors,
+		// Escolher uma pessoa é uma lista de CABEÇAS, não um nome digitado.
+		invitePickBase:   m.renderInvitePick,
+		coLeaderPickBase: m.renderCoLeaderPick,
+		kickConfirmBase:  m.renderKickConfirm,
 	}
 	for _, axis := range rankAxes {
 		renderers["rank_guild_"+axis] = m.renderRankGuild(axis)
@@ -229,7 +249,7 @@ func (m *Module) renderGuild(ctx context.Context, req menu.Request) (menu.Fragme
 	if canInvite(role) {
 		items = append(items, ui.Item{Slot: 46, Key: "guild.invite", Material: "WRITABLE_BOOK",
 			Name:   "&a&lConvidar",
-			Lore:   []string{"&7Digite no chat o nome de", "&7quem você quer convidar.", "", "&eClique para convidar."},
+			Lore:   []string{"&7Escolha quem está online", "&7para entrar na guilda.", "", "&eClique para convidar."},
 			Amount: 1})
 	}
 	if owner {
@@ -361,6 +381,178 @@ func (m *Module) renderMembers(ctx context.Context, req menu.Request) (menu.Frag
 		})
 	}
 	return menu.Fragment{Items: items}, nil
+}
+
+// renderInvitePick is the "convidar" screen: the online roster minus the viewer
+// and minus whoever is already in the guild, as HEADS. A member cannot be
+// invited again, and the viewer does not invite themselves.
+func (m *Module) renderInvitePick(ctx context.Context, req menu.Request) (menu.Fragment, error) {
+	g, err := m.repo.Get(ctx, req.Slug)
+	if errors.Is(err, errs.ErrNotFound) {
+		return menu.Fragment{}, nil
+	}
+	if err != nil {
+		return menu.Fragment{}, err
+	}
+	role, err := m.viewerRole(ctx, req, g)
+	if err != nil {
+		return menu.Fragment{}, err
+	}
+	if !g.Active || !canInvite(role) {
+		return menu.Fragment{Items: []ui.Item{notice(req, "Sem permissão",
+			"&7Só o dono ou um co-líder", "&7convida nesta guilda.")}}, nil
+	}
+	members, err := m.repo.Members(ctx, g.ID)
+	if err != nil {
+		return menu.Fragment{}, err
+	}
+	inGuild := make(map[string]bool, len(members))
+	for _, member := range members {
+		inGuild[member.PlayerUUID] = true
+	}
+	slots := band(req)
+	seen := make(map[string]bool, len(req.Hearts.Roster))
+	items := []ui.Item{}
+	for _, player := range req.Hearts.Roster {
+		if len(items) >= len(slots) {
+			break
+		}
+		if player.Name == "" {
+			continue
+		}
+		if player.UUID != "" && (player.UUID == req.Player.UUID || inGuild[player.UUID]) {
+			continue
+		}
+		if strings.EqualFold(player.Name, req.Player.Name) || inGuild[player.Name] {
+			continue
+		}
+		if player.UUID != "" {
+			if seen[player.UUID] {
+				continue
+			}
+			seen[player.UUID] = true
+		}
+		items = append(items, ui.Item{
+			Slot:     slots[len(items)],
+			Key:      invitePickKey + player.UUID + "|" + player.Name,
+			Material: "PLAYER_HEAD",
+			Name:     "&f" + player.Name,
+			Lore: []string{
+				"&7Convidar para &f[" + g.Tag + "]&7.",
+				"",
+				"&eClique para convidar.",
+			},
+			Amount: 1,
+			Head:   &ui.Head{Name: player.Name, UUID: player.UUID},
+		})
+	}
+	if len(items) == 0 {
+		items = append(items, notice(req, "Ninguém para convidar",
+			"&7Não há outro jogador online", "&7fora da guilda agora."))
+	}
+	return menu.Fragment{Items: items}, nil
+}
+
+// renderCoLeaderPick is the hierarchy screen: the members (minus the owner) as
+// heads. One click promotes a plain member and demotes a co-leader, so the same
+// list answers "quem é co-líder?" and "quem vira co-líder?".
+func (m *Module) renderCoLeaderPick(ctx context.Context, req menu.Request) (menu.Fragment, error) {
+	g, err := m.repo.Get(ctx, req.Slug)
+	if errors.Is(err, errs.ErrNotFound) {
+		return menu.Fragment{}, nil
+	}
+	if err != nil {
+		return menu.Fragment{}, err
+	}
+	if !canManage(req.Admin, g, req.Player.UUID) {
+		return menu.Fragment{Items: []ui.Item{notice(req, "Só o dono",
+			"&7Só o dono da guilda", "&7escolhe co-líderes.")}}, nil
+	}
+	if !g.Active {
+		return menu.Fragment{Items: []ui.Item{notice(req, "Guilda inativa",
+			"&7Reative a guilda para", "&7mexer nos cargos.")}}, nil
+	}
+	members, err := m.repo.Members(ctx, g.ID)
+	if err != nil {
+		return menu.Fragment{}, err
+	}
+	slots := band(req)
+	items := []ui.Item{}
+	for _, member := range members {
+		if len(items) >= len(slots) {
+			break
+		}
+		if member.Role == RoleOwner {
+			continue
+		}
+		lore := []string{"&7" + roleLabel(member.Role)}
+		if member.Role == RoleCoLeader {
+			lore = append(lore, "", "&eClique para rebaixar a membro.")
+		} else {
+			lore = append(lore, "", "&eClique para virar co-líder.")
+		}
+		items = append(items, ui.Item{
+			Slot:     slots[len(items)],
+			Key:      coLeaderPickKey + member.PlayerUUID,
+			Material: "PLAYER_HEAD",
+			Name:     "&f&l" + member.PlayerName,
+			Lore:     lore,
+			Amount:   1,
+			Head:     &ui.Head{Name: member.PlayerName, UUID: member.PlayerUUID},
+		})
+	}
+	if len(items) == 0 {
+		items = append(items, notice(req, "Ninguém para promover",
+			"&7A guilda só tem o dono."))
+	}
+	return menu.Fragment{Items: items}, nil
+}
+
+// renderKickConfirm is the expel confirmation: the target's head and two
+// buttons. The confirmation is a click, never a typed name.
+func (m *Module) renderKickConfirm(ctx context.Context, req menu.Request) (menu.Fragment, error) {
+	guildID, targetUUID, _ := splitConfirmSlug(req.Slug)
+	g, err := m.repo.Get(ctx, guildID)
+	if errors.Is(err, errs.ErrNotFound) {
+		return menu.Fragment{}, nil
+	}
+	if err != nil {
+		return menu.Fragment{}, err
+	}
+	viewer, err := m.viewerRole(ctx, req, g)
+	if err != nil {
+		return menu.Fragment{}, err
+	}
+	target, err := m.repo.MemberByUUID(ctx, g.ID, targetUUID)
+	if errors.Is(err, errs.ErrNotFound) {
+		return menu.Fragment{Items: []ui.Item{notice(req, "Jogador saiu",
+			"&7Ele não está mais na guilda.")}}, nil
+	}
+	if err != nil {
+		return menu.Fragment{}, err
+	}
+	if !canKick(viewer, target.Role) {
+		return menu.Fragment{Items: []ui.Item{notice(req, "Sem permissão",
+			"&7Você não pode expulsar", "&7esse membro.")}}, nil
+	}
+	return menu.Fragment{Items: []ui.Item{
+		{
+			Slot: 13, Key: kickConfirmBase + ".target", Material: "PLAYER_HEAD",
+			Name:   "&f&l" + target.PlayerName,
+			Lore:   []string{"&7" + roleLabel(target.Role), "", "&7Expulsar mesmo?"},
+			Amount: 1, Head: &ui.Head{Name: target.PlayerName, UUID: target.PlayerUUID},
+		},
+		{
+			Slot: 20, Key: kickConfirmBase + ".do", Material: "RED_DYE",
+			Name:   "&c&lExpulsar",
+			Lore:   []string{"&7Tira " + target.PlayerName + " da guilda.", "", "&cClique para confirmar."},
+			Amount: 1,
+		},
+		{
+			Slot: 24, Key: kickConfirmBase + ".cancel", Material: "BARRIER",
+			Name: "&a&lCancelar", Lore: []string{"&7Volta sem expulsar."}, Amount: 1,
+		},
+	}}, nil
 }
 
 func (m *Module) renderInvites(ctx context.Context, req menu.Request) (menu.Fragment, error) {
@@ -597,6 +789,10 @@ func (m *Module) Actions() map[string]menu.ActionHandler {
 		"guild_retag_ask":      m.askRetag,
 		"tags_choose":          m.chooseTag,
 		"tags_color":           m.chooseTagColor,
+		actionInvitePicked:     m.invitePicked,
+		actionCoLeader:         m.coLeaderToggled,
+		actionKickDo:           m.kickConfirmed,
+		actionKickAbort:        m.kickAborted,
 	}
 }
 
@@ -604,10 +800,7 @@ func (m *Module) Prompts() map[string]menu.ActionHandler {
 	return map[string]menu.ActionHandler{
 		PromptName:       m.createFromName,
 		PromptTag:        m.createFromTag,
-		PromptInvite:     m.inviteFromText,
 		PromptSay:        m.sayFromText,
-		PromptKick:       m.kickFromText,
-		PromptCoLeader:   m.coLeaderFromText,
 		PromptDeactivate: m.deactivateFromText,
 		PromptRename:     m.renameFromText,
 		PromptRetag:      m.retagFromText,
@@ -688,9 +881,15 @@ func (m *Module) createFromTag(ctx context.Context, req menu.Request, action ui.
 	}, events, nil
 }
 
-// askInvite and askSay are the two "type in chat" controls of the guild card.
+// askInvite opens the head picker: the inviter chooses an ONLINE player with a
+// click. The online roster is what the plugin can offer without a typed name;
+// the kernel remembers the roster each player last sent, so the picker also
+// works on a guild screen (which does not carry the portrait in its GET).
 func (m *Module) askInvite(ctx context.Context, req menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
 	g, err := m.repo.Get(ctx, req.Slug)
+	if errors.Is(err, errs.ErrNotFound) {
+		return denied("&cEssa guilda não existe mais."), nil, nil
+	}
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
@@ -704,13 +903,19 @@ func (m *Module) askInvite(ctx context.Context, req menu.Request, _ ui.Action) (
 	if !g.Active {
 		return denied("&cEsta guilda está inativa."), nil, nil
 	}
-	return ask(PromptInvite, "&eDigite no chat o nome de quem você quer convidar (ou 'cancelar'):", ""), nil, nil
+	rendered, err := req.Render(ctx, invitePickBase+":"+g.ID)
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	return ui.Result{OK: true, Open: &rendered}, nil, nil
 }
 
-func (m *Module) inviteFromText(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
-	name := cleanText(action.Text)
-	if name == "" || strings.EqualFold(name, "cancelar") {
-		return ui.Result{OK: true, Message: "&7Nada foi convidado."}, nil, nil
+// invitePicked invites the head the inviter clicked. The name is what the
+// invitation stores: the person may still be offline when they read it.
+func (m *Module) invitePicked(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	targetUUID, targetName, ok := splitPickTarget(action.Ref)
+	if !ok {
+		return denied("&cJogador inválido."), nil, nil
 	}
 	g, err := m.repo.Get(ctx, req.Slug)
 	if errors.Is(err, errs.ErrNotFound) {
@@ -729,19 +934,22 @@ func (m *Module) inviteFromText(ctx context.Context, req menu.Request, action ui
 	if !g.Active {
 		return denied("&cEsta guilda está inativa."), nil, nil
 	}
-	if strings.EqualFold(name, req.Player.Name) {
+	if targetUUID != "" && targetUUID == req.Player.UUID {
 		return denied("&cVocê já está na guilda."), nil, nil
 	}
-	if err := m.repo.Invite(ctx, g.ID, name, req.Player.Name); err != nil {
+	if strings.EqualFold(targetName, req.Player.Name) {
+		return denied("&cVocê já está na guilda."), nil, nil
+	}
+	if err := m.repo.Invite(ctx, g.ID, targetName, req.Player.Name); err != nil {
 		return ui.Result{}, nil, err
 	}
-	events := []cqrs.Event{GuildInvited{GuildID: g.ID, InvitedName: name,
+	events := []cqrs.Event{GuildInvited{GuildID: g.ID, InvitedName: targetName,
 		InvitedBy: req.Player.Name, At: m.now()}}
 	rendered, err := req.Render(ctx, "guild:"+g.ID)
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
-	return ui.Result{OK: true, Message: fmt.Sprintf("&aConvite enviado para &f%s&a.", name),
+	return ui.Result{OK: true, Message: fmt.Sprintf("&aConvite enviado para &f%s&a.", targetName),
 		Sound: ui.SoundCreate, Open: &rendered}, events, nil
 }
 
@@ -793,13 +1001,26 @@ func (m *Module) askKick(ctx context.Context, req menu.Request, action ui.Action
 	if !canKick(viewer, target.Role) {
 		return denied("&cVocê não pode expulsar esse membro."), nil, nil
 	}
-	return ask(PromptKick, fmt.Sprintf(
-		"&cExpulsar &f%s&c? Digite o nome dele no chat para confirmar (ou qualquer outra coisa para cancelar).",
-		target.PlayerName), target.PlayerName), nil, nil
+	// A confirmação é um clique com a CABEÇA do alvo, não um nome digitado. A
+	// origem viaja no slug para o "Voltar" devolver o admin ao painel dele.
+	origin := "player"
+	if req.Base == "admin_guild_members" {
+		origin = "admin"
+	}
+	rendered, err := req.Render(ctx, kickConfirmBase+":"+g.ID+"|"+target.PlayerUUID+"|"+origin)
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	return ui.Result{OK: true, Open: &rendered}, nil, nil
 }
 
-func (m *Module) kickFromText(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
-	g, err := m.repo.Get(ctx, req.Slug)
+// kickConfirmed expels the member whose head the viewer confirmed.
+func (m *Module) kickConfirmed(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	guildID, targetUUID, origin := splitConfirmSlug(req.Slug)
+	if action.Ref != "" {
+		targetUUID = action.Ref
+	}
+	g, err := m.repo.Get(ctx, guildID)
 	if errors.Is(err, errs.ErrNotFound) {
 		return denied("&cEssa guilda não existe mais."), nil, nil
 	}
@@ -810,9 +1031,9 @@ func (m *Module) kickFromText(ctx context.Context, req menu.Request, action ui.A
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
-	target, err := m.repo.MemberByName(ctx, g.ID, cleanText(action.Text))
+	target, err := m.repo.MemberByUUID(ctx, g.ID, targetUUID)
 	if errors.Is(err, errs.ErrNotFound) {
-		return ui.Result{OK: true, Message: "&7Cancelado. Ninguém foi expulso."}, nil, nil
+		return denied("&cEsse jogador não está mais na guilda."), nil, nil
 	}
 	if err != nil {
 		return ui.Result{}, nil, err
@@ -825,13 +1046,7 @@ func (m *Module) kickFromText(ctx context.Context, req menu.Request, action ui.A
 	}
 	events := []cqrs.Event{GuildMemberLeft{GuildID: g.ID, PlayerUUID: target.PlayerUUID,
 		PlayerName: target.PlayerName, At: m.now()}}
-	// A lista redesenhada continua na tela de ONDE veio: expulsar pelo painel
-	// do admin não pode jogar o admin na tela do jogador.
-	back := "guild_members:" + g.ID
-	if req.Base == "admin_guild_members" {
-		back = "admin_guild_members:" + g.ID
-	}
-	rendered, err := req.Render(ctx, back)
+	rendered, err := req.Render(ctx, membersScreen(g.ID, origin))
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
@@ -839,30 +1054,19 @@ func (m *Module) kickFromText(ctx context.Context, req menu.Request, action ui.A
 		Sound: ui.SoundReset, Open: &rendered}, events, nil
 }
 
-// askCoLeader / coLeaderFromText are the owner's one text control for the
-// hierarchy: the typed name is promoted when it is a plain member and demoted
-// when it is already a co-leader, so one prompt covers both directions.
-func (m *Module) askCoLeader(ctx context.Context, req menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
-	g, err := m.repo.Get(ctx, req.Slug)
+// kickAborted closes the confirmation without touching the member.
+func (m *Module) kickAborted(ctx context.Context, req menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
+	guildID, _, origin := splitConfirmSlug(req.Slug)
+	rendered, err := req.Render(ctx, membersScreen(guildID, origin))
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
-	if !canManage(req.Admin, g, req.Player.UUID) {
-		return denied("&cSó o dono da guilda escolhe co-líderes."), nil, nil
-	}
-	if !g.Active {
-		return denied("&cEsta guilda está inativa."), nil, nil
-	}
-	return ask(PromptCoLeader,
-		"&eDigite no chat o nome de quem vira co-líder — ou o nome de um co-líder para rebaixar (ou 'cancelar'):",
-		""), nil, nil
+	return ui.Result{OK: true, Message: "&7Cancelado. Ninguém foi expulso.", Open: &rendered}, nil, nil
 }
 
-func (m *Module) coLeaderFromText(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
-	name := cleanText(action.Text)
-	if name == "" || strings.EqualFold(name, "cancelar") {
-		return ui.Result{OK: true, Message: "&7Ninguém mudou de cargo."}, nil, nil
-	}
+// askCoLeader opens the member picker: one click promotes a plain member and
+// demotes a co-leader, so a single head list covers both directions.
+func (m *Module) askCoLeader(ctx context.Context, req menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
 	g, err := m.repo.Get(ctx, req.Slug)
 	if errors.Is(err, errs.ErrNotFound) {
 		return denied("&cEssa guilda não existe mais."), nil, nil
@@ -873,9 +1077,34 @@ func (m *Module) coLeaderFromText(ctx context.Context, req menu.Request, action 
 	if !canManage(req.Admin, g, req.Player.UUID) {
 		return denied("&cSó o dono da guilda escolhe co-líderes."), nil, nil
 	}
-	target, err := m.repo.MemberByName(ctx, g.ID, name)
+	if !g.Active {
+		return denied("&cEsta guilda está inativa."), nil, nil
+	}
+	rendered, err := req.Render(ctx, coLeaderPickBase+":"+g.ID)
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	return ui.Result{OK: true, Open: &rendered}, nil, nil
+}
+
+// coLeaderToggled promotes or demotes the member whose head the owner clicked.
+func (m *Module) coLeaderToggled(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	g, err := m.repo.Get(ctx, req.Slug)
 	if errors.Is(err, errs.ErrNotFound) {
-		return ui.Result{OK: true, Message: "&7Cancelado. Ninguém mudou de cargo."}, nil, nil
+		return denied("&cEssa guilda não existe mais."), nil, nil
+	}
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	if !canManage(req.Admin, g, req.Player.UUID) {
+		return denied("&cSó o dono da guilda escolhe co-líderes."), nil, nil
+	}
+	if !g.Active {
+		return denied("&cEsta guilda está inativa."), nil, nil
+	}
+	target, err := m.repo.MemberByUUID(ctx, g.ID, action.Ref)
+	if errors.Is(err, errs.ErrNotFound) {
+		return denied("&cEsse jogador não está mais na guilda."), nil, nil
 	}
 	if err != nil {
 		return ui.Result{}, nil, err
@@ -883,7 +1112,6 @@ func (m *Module) coLeaderFromText(ctx context.Context, req menu.Request, action 
 	if target.Role == RoleOwner {
 		return denied("&cO dono já é o topo da guilda."), nil, nil
 	}
-
 	next, message := RoleCoLeader, fmt.Sprintf("&a%s agora é co-líder.", target.PlayerName)
 	if target.Role == RoleCoLeader {
 		next, message = RoleMember, fmt.Sprintf("&e%s voltou a ser membro.", target.PlayerName)
@@ -893,7 +1121,7 @@ func (m *Module) coLeaderFromText(ctx context.Context, req menu.Request, action 
 	}
 	events := []cqrs.Event{GuildRoleChanged{GuildID: g.ID, PlayerUUID: target.PlayerUUID,
 		PlayerName: target.PlayerName, Role: next, At: m.now()}}
-	rendered, err := req.Render(ctx, "guild:"+g.ID)
+	rendered, err := req.Render(ctx, coLeaderPickBase+":"+g.ID)
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
@@ -1274,6 +1502,12 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 	if name, ok := strings.CutPrefix(key, tagColorRowPrefix); ok {
 		return ui.Action{Type: "tags_color", Ref: name}, true
 	}
+	if rest, ok := strings.CutPrefix(key, invitePickKey); ok {
+		return ui.Action{Type: actionInvitePicked, Ref: rest}, true
+	}
+	if uuid, ok := strings.CutPrefix(key, coLeaderPickKey); ok {
+		return ui.Action{Type: actionCoLeader, Ref: uuid}, true
+	}
 	if rest, ok := strings.CutPrefix(key, rankRowPrefix); ok {
 		if strings.HasPrefix(rest, "people.") {
 			return ui.Action{Type: "open", Screen: "rank_" + strings.TrimPrefix(rest, "people.")}, true
@@ -1292,6 +1526,16 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 		return ui.Action{Type: "open", Screen: "guild_invites"}, true
 	case "guild.invite":
 		return ui.Action{Type: "guild_invite_ask"}, true
+	case invitePickBase + ".back":
+		// O "Voltar" do seletor: a guilda dona do seletor vive no slug.
+		return ui.Action{Type: "open", Screen: "guild:" + req.Slug}, true
+	case coLeaderPickBase + ".back":
+		return ui.Action{Type: "open", Screen: "guild:" + req.Slug}, true
+	case kickConfirmBase + ".do":
+		_, targetUUID, _ := splitConfirmSlug(req.Slug)
+		return ui.Action{Type: actionKickDo, Ref: targetUUID}, true
+	case kickConfirmBase + ".cancel", kickConfirmBase + ".back":
+		return ui.Action{Type: actionKickAbort}, true
 	case tagColorButton:
 		return ui.Action{Type: "open", Screen: "tag_colors"}, true
 	case "guild.coleader":
@@ -1427,4 +1671,34 @@ func pageIsNumber(slug string) bool {
 	}
 	_, err := strconv.Atoi(slug)
 	return err == nil
+}
+
+// splitPickTarget splits "<uuid>|<name>" from a picker row. An offline-mode
+// player may have no uuid; the name is then the only identity, and it is what
+// the invitation stores anyway.
+func splitPickTarget(ref string) (uuid, name string, ok bool) {
+	uuid, name, ok = strings.Cut(ref, "|")
+	if !ok || (uuid == "" && name == "") {
+		return "", "", false
+	}
+	return uuid, name, true
+}
+
+// splitConfirmSlug splits "<guild id>|<target uuid>|<origin>" from the kick
+// confirmation. The origin decides where "Voltar" returns to.
+func splitConfirmSlug(slug string) (guildID, targetUUID, origin string) {
+	parts := strings.SplitN(slug, "|", 3)
+	for len(parts) < 3 {
+		parts = append(parts, "")
+	}
+	return parts[0], parts[1], parts[2]
+}
+
+// membersScreen is the member list a kick (or its cancel) returns to: the
+// admin's own list when the flow started there, the player's list otherwise.
+func membersScreen(guildID, origin string) string {
+	if origin == "admin" {
+		return "admin_guild_members:" + guildID
+	}
+	return "guild_members:" + guildID
 }

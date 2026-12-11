@@ -260,25 +260,57 @@ Feature: Profissões no menu
     And o menu aberto tem a chave "profession.admin.take"
     And o menu aberto tem a chave "profession.admin.cap"
 
-  Scenario: dar XP pede jogador e quantidade no chat
+  Scenario: dar XP escolhe a cabeça e depois pergunta só a quantidade
+    # Escolher a pessoa é um clique de CABEÇA (como no Pix). O chat fica só
+    # com o número, que é o único dado que um clique não carrega.
+    Given estão online os jogadores "TaldoJovis"
     When o admin "PedroDkk" abre o painel de profissões com cap 20
     And o admin "PedroDkk" clica no item "Dar XP" com a profissão
+    Then o menu aberto começa com "admin_professions_pick:give"
+    And o menu aberto tem o item "TaldoJovis"
+    And o item "TaldoJovis" tem a cabeça de "TaldoJovis"
+    When o admin "PedroDkk" clica no item "TaldoJovis" com a profissão
+    Then a resposta pede um texto no chat
+    When o admin "PedroDkk" responde o texto "500"
+    Then a resposta executa o comando "prof admin darxp TaldoJovis 500"
+
+  Scenario: tirar XP usa o mesmo seletor, com o verbo no slug
+    Given estão online os jogadores "TaldoJovis"
+    When o admin "PedroDkk" abre o painel de profissões com cap 20
+    And o admin "PedroDkk" clica no item "Tirar XP" com a profissão
+    Then o menu aberto começa com "admin_professions_pick:take"
+    When o admin "PedroDkk" clica no item "TaldoJovis" com a profissão
+    Then a resposta pede um texto no chat
+    When o admin "PedroDkk" responde o texto "250"
+    Then a resposta executa o comando "prof admin tirarxp TaldoJovis 250"
+
+  Scenario: quantidade fora do número não vira comando
+    Given estão online os jogadores "TaldoJovis"
+    When o admin "PedroDkk" abre o painel de profissões com cap 20
+    And o admin "PedroDkk" clica no item "Dar XP" com a profissão
+    And o admin "PedroDkk" clica no item "TaldoJovis" com a profissão
+    When o admin "PedroDkk" responde o texto "muito"
+    Then a resposta não executa nenhum comando
+    And a mensagem menciona "quantidade"
+
+  Scenario: quem está offline continua pelo botão Digitar nome
+    # A cabeça só existe para quem está online; o alvo offline segue pelo
+    # formato antigo "jogador quantidade".
+    When o admin "PedroDkk" abre o painel de profissões com cap 20
+    And o admin "PedroDkk" clica no item "Dar XP" com a profissão
+    Then o menu aberto começa com "admin_professions_pick:give"
+    And o menu aberto tem o item "Ninguém online"
+    When o admin "PedroDkk" clica no item "Digitar nome" com a profissão
     Then a resposta pede um texto no chat
     When o admin "PedroDkk" responde o texto "TaldoJovis 500"
     Then a resposta executa o comando "prof admin darxp TaldoJovis 500"
 
-  Scenario: tirar XP usa o mesmo formato
-    When o admin "PedroDkk" abre o painel de profissões com cap 20
-    And o admin "PedroDkk" clica no item "Tirar XP" com a profissão
-    When o admin "PedroDkk" responde o texto "TaldoJovis 250"
-    Then a resposta executa o comando "prof admin tirarxp TaldoJovis 250"
-
-  Scenario: um texto fora do formato não vira comando
+  Scenario: o seletor de XP não oferece o próprio admin
+    Given estão online os jogadores "PedroDkk, TaldoJovis"
     When o admin "PedroDkk" abre o painel de profissões com cap 20
     And o admin "PedroDkk" clica no item "Dar XP" com a profissão
-    When o admin "PedroDkk" responde o texto "TaldoJovis"
-    Then a resposta não executa nenhum comando
-    And a mensagem menciona "jogador quantidade"
+    Then o menu aberto tem o item "TaldoJovis"
+    And o menu aberto não tem o item "PedroDkk"
 
   # O campo já vem com o limite em vigor: pegar o item sem editar mantém o
   # cap (não desliga nada), e editar é o caso raro.

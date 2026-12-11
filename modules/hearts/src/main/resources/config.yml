@@ -107,6 +107,23 @@ death:
   # Piso: nunca perde o último coração por morte natural.
   min-hearts: 1
 
+# HE9 — anti-grief de morte
+#
+# O furo que isto fecha: PvP de espada não tira coração, então quem quer tirar
+# usa dano SEM assassino (lava, queda, TNT, void, mob). A regra abaixo exige
+# que a vítima esteja realmente sozinha para a morte contar como natural.
+guard:
+  # Raio (blocos) em que um jogador por perto impede a perda. Empurrar para a
+  # lava exige estar perto; 10 cobre o alcance de um empurrão sem punir quem
+  # passou longe por casualidade.
+  witness-radius: 10
+  # Janela (segundos) em que um dano de jogador (ou TNT acesa por jogador)
+  # ainda conta como "morte de PvP".
+  witness-seconds: 15
+  # Proteção após renascer: dano cancelado e ataque encerra a proteção.
+  # 0 desliga.
+  grace-seconds: 10
+
 # HE4 — inatividade
 inactivity:
   enabled: true
