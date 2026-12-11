@@ -20,7 +20,7 @@ website: https://github.com/giomartinsdev/nds-minecraft-server
 commands:
   nds:
     description: Abre o menu do Nascer do Sol.
-    usage: /nds
+    usage: /nds [refresh_chest]
     permission: nascerdosol.use
   hidearmor:
     description: Esconde a sua armadura dos outros jogadores (sem tirar o item).
