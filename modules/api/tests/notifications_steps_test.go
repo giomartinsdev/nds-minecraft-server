@@ -219,6 +219,17 @@ func (w *world) sendNotice(admin, button, text string) error {
 	if err := w.click(w.render.Screen, admin, nil, item.Key); err != nil {
 		return err
 	}
+	// "Avisar jogador" abre o seletor de CABEÇAS; o texto "Jogador: mensagem"
+	// continua no botão "Digitar nome", que é o caminho de quem está offline.
+	if strings.HasPrefix(w.render.Screen, "notice_pick") {
+		typed, ok := w.itemNamed("Digitar nome")
+		if !ok {
+			return fmt.Errorf("notice_pick não tem o botão %q", "Digitar nome")
+		}
+		if err := w.click(w.render.Screen, admin, nil, typed.Key); err != nil {
+			return err
+		}
+	}
 	if w.result.Prompt == nil {
 		return fmt.Errorf("click em %q não pediu texto: %s", button, w.body)
 	}

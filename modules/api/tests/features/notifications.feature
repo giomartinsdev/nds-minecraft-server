@@ -129,6 +129,37 @@ Feature: Notificações ao vivo
     Then o feed de notificações de "Bia" tem o aviso "Você ganhou um prêmio"
     And o feed de notificações de "Alex" não tem o aviso "Você ganhou um prêmio"
 
+  Scenario: o aviso para um jogador é escolhido pela cabeça
+    # Escolher uma pessoa é um clique de CABEÇA, como no Pix: o admin não
+    # precisa saber o nome de quem está online.
+    Given estão online os jogadores "Bia"
+    When o admin "PedroDkk" abre o menu "admin_notices"
+    And o admin "PedroDkk" clica no item "Avisar jogador"
+    Then o menu aberto começa com "notice_pick"
+    And o menu aberto tem o item "Bia"
+    And o item "Bia" tem a cabeça de "Bia"
+    When o admin "PedroDkk" clica no item "Bia"
+    Then a resposta pede um texto no chat
+    When o admin "PedroDkk" responde o texto "Você ganhou um prêmio"
+    Then a resposta é ok
+    And o feed de notificações de "Bia" tem o aviso "Você ganhou um prêmio"
+
+  Scenario: o seletor de aviso mostra quem está online, sem o próprio admin
+    Given estão online os jogadores "PedroDkk, Bia"
+    When o admin "PedroDkk" abre o menu "admin_notices"
+    And o admin "PedroDkk" clica no item "Avisar jogador"
+    Then o menu aberto tem o item "Bia"
+    And o menu aberto não tem o item "PedroDkk"
+
+  Scenario: sem ninguém online o seletor de aviso avisa e guarda o nome digitado
+    When o admin "PedroDkk" abre o menu "admin_notices"
+    And o admin "PedroDkk" clica no item "Avisar jogador"
+    Then o menu aberto começa com "notice_pick"
+    And o menu aberto tem o item "Ninguém online"
+    And o menu aberto tem o item "Digitar nome"
+    When o admin "PedroDkk" clica no item "Digitar nome"
+    Then a resposta pede um texto no chat
+
   Scenario: avisar um jogador que não existe falha com frase
     When o admin "PedroDkk" manda o aviso "Oi" para "Fantasma"
     Then a resposta não é ok

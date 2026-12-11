@@ -4,6 +4,10 @@ Este é o runbook de "mudar coisa no NDS sem tirar 20–30 jogadores do ar".
 Escrito depois de fechar o caminho de hot reload (2026-12-10), com o
 `NascerDoSol`, `NDSHearts` e `NDSProfessions` reload-safe.
 
+Quando a mudança **não** pode ficar no ar nem por 3 s (rollout de schema grande,
+importação, correção de dados), o caminho é parar o NDS inteiro com um clique e
+depois religar: [`minecraft-parada.md`](minecraft-parada.md).
+
 ## As três camadas
 
 | Camada | Exemplos | Como entra | Derruba? |
@@ -46,6 +50,7 @@ banco continua de pé.
 | config do TAB | `/tab reload` | grupos, header, scoreboard |
 | expansões do PlaceholderAPI | `/papi reload` | recarrega expansions de disco |
 | datapack | restart (ou `/minecraft:reload`, com cuidado — ver abaixo) | receitas/loot tables |
+| plugin **novo** (jar que ainda não existia, ex. CoreProtect) | restart (`nds-coreprotect-install.sh`) | jar + pasta de dados; não é hot reload |
 
 `api-url`/credenciais de banco do NDSHearts e o caminho do `professions.db` só
 são abertos no boot: mudar conexão é restart, não reload. Catálogo, preços e

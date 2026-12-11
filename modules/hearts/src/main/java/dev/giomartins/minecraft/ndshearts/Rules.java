@@ -39,6 +39,11 @@ final class Rules {
     final double maxChance;
     final int minHearts;
 
+    // HE9 — anti-grief de morte
+    final double guardRadius;
+    final int guardWindowSeconds;
+    final int graceSeconds;
+
     // Inatividade
     final boolean inactivityEnabled;
     final int inactivityDays;
@@ -58,6 +63,7 @@ final class Rules {
     final int sealDays;
 
     private Rules(int maxHearts, boolean naturalLoss, double baseChance, double maxChance, int minHearts,
+            double guardRadius, int guardWindowSeconds, int graceSeconds,
             boolean inactivityEnabled, int inactivityDays,
             boolean priceEnabled, double priceStep, double priceCap, boolean priceResetOnAcquire,
             boolean boardEnabled, int boardIntervalMinutes,
@@ -67,6 +73,9 @@ final class Rules {
         this.baseChance = baseChance;
         this.maxChance = maxChance;
         this.minHearts = minHearts;
+        this.guardRadius = guardRadius;
+        this.guardWindowSeconds = guardWindowSeconds;
+        this.graceSeconds = graceSeconds;
         this.inactivityEnabled = inactivityEnabled;
         this.inactivityDays = inactivityDays;
         this.priceEnabled = priceEnabled;
@@ -86,6 +95,9 @@ final class Rules {
                 clamp(c.getDouble("death.base-chance", 0.10)),
                 clamp(c.getDouble("death.max-chance", 0.60)),
                 Math.max(0, c.getInt("death.min-hearts", 1)),
+                Math.max(0, c.getDouble("guard.witness-radius", 10)),
+                Math.max(0, c.getInt("guard.witness-seconds", 15)),
+                Math.max(0, c.getInt("guard.grace-seconds", 10)),
                 c.getBoolean("inactivity.enabled", true),
                 Math.max(0, c.getInt("inactivity.days", 3)),
                 c.getBoolean("price.enabled", true),
@@ -115,6 +127,18 @@ final class Rules {
             return 0;
         }
         return Math.min(maxChance, baseChance * (owned - minHearts));
+    }
+
+    /**
+     * HE9: a morte sem assassino só conta se a vítima estava sozinha.
+     *
+     * <p>{@code hitRecently} = dano de jogador (ou de TNT acesa por jogador) nos
+     * últimos {@code guard.witness-seconds}. {@code nearest} = distância do
+     * jogador mais próximo no momento da morte, em blocos. Empurrar alguém para
+     * a lava exige estar perto; acender TNT e sair cai na janela de dano.
+     */
+    static boolean naturalAllowed(boolean hitRecently, double nearest, double radius) {
+        return !hitRecently && nearest > radius;
     }
 
     /**

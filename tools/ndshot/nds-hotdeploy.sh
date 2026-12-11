@@ -282,6 +282,14 @@ reload_once() { console "plugman reload $BUKKIT_NAME"; }
 log_lines() { [ -f "$LOG_DIR/latest.log" ] && wc -l < "$LOG_DIR/latest.log" | tr -d ' ' || echo 0; }
 log_since() { awk -v n="$1" 'NR>n' "$LOG_DIR/latest.log" 2>/dev/null || true; }
 
+# Falha DESTE plugin, não do servidor. O log é compartilhado: qualquer outro
+# plugin pode lançar exceção no mesmo intervalo — um pacote de placa do
+# CraftEngine (Bedrock) já derrubou um deploy saudável. O stack trace do nosso
+# plugin sempre traz o pacote Java; o resto é ruído de terceiro.
+plugin_failures() {
+  grep -iE "Could not load|UnknownDependency|Error occurred while enabling|\[$BUKKIT_NAME\][^:]*:.*(Exception|Error)|dev\.giomartins\.minecraft|OutOfMemory" <<<"$1" || true
+}
+
 # Só as linhas DEPOIS do comando provam que o reload funcionou: o arquivo já
 # tem um "ready" do boot, e grepar o log inteiro daria falso positivo.
 echo "== reload $BUKKIT_NAME =="
@@ -307,11 +315,12 @@ if ! wait_reload; then
   console "plugman reload $BUKKIT_NAME"
   die "$READY não apareceu; jar anterior restaurado e recarregado — confira o log"
 fi
-if grep -qiE "Exception|Could not load|UnknownDependency" <<<"$SINCE"; then
-  echo "$SINCE" | grep -iE "exception|could not load" | tail -20
+FAILS="$(plugin_failures "$SINCE")"
+if [ -n "$FAILS" ]; then
+  echo "$FAILS" | tail -20
   restore
   console "plugman reload $BUKKIT_NAME"
-  die "exceção no log depois do reload; jar anterior restaurado"
+  die "exceção de $BUKKIT_NAME depois do reload; jar anterior restaurado"
 fi
 note "reload ok: \"$READY\" aparece depois do comando"
 
@@ -330,8 +339,9 @@ if [ "$LOOPS" -gt 0 ]; then
   sleep 3
   log_snapshot
   SINCE="$(log_since "$BEFORE")"
-  if grep -qiE "Exception|Could not load|OutOfMemory" <<<"$SINCE"; then
-    echo "$SINCE" | grep -iE "exception|could not load|outofmemory" | tail -20
+  FAILS="$(plugin_failures "$SINCE")"
+  if [ -n "$FAILS" ]; then
+    echo "$FAILS" | tail -20
     die "exceção depois de $LOOPS reloads — pare e investigue (ver doc)"
   fi
   note "$LOOPS reloads sem exceção no log"
