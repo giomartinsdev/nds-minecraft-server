@@ -69,6 +69,8 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     Store store;
     CastListener cast;
     PassiveListener passives;
+    /** HE9: anti-grief de morte (respawn grace + "estava sozinho?"). */
+    CombatGuard combat;
     HeartItems items;
     Recipes recipes;
 
@@ -215,6 +217,9 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         passives = new PassiveListener(this);
         getServer().getPluginManager().registerEvents(passives, this);
         passives.start();
+        combat = new CombatGuard(this);
+        getServer().getPluginManager().registerEvents(combat, this);
+        combat.start();
         getServer().getPluginManager().registerEvents(new Lifecycle(), this);
 
         for (Player p : Bukkit.getOnlinePlayers()) {
@@ -1737,6 +1742,9 @@ public final class NdsHeartsPlugin extends JavaPlugin {
 
         @EventHandler
         public void onRespawn(PlayerRespawnEvent e) {
+            // HE9: spawn kill não tira vida nem dá hit grátis. A proteção começa
+            // já no respawn; atacar encerra (ver CombatGuard).
+            combat.grace(e.getPlayer());
             Bukkit.getScheduler().runTask(NdsHeartsPlugin.this, () -> applyState(e.getPlayer()));
         }
 
@@ -1751,6 +1759,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
             store.forget(e.getPlayer().getUniqueId());
             cast.forget(e.getPlayer());
             passives.forget(e.getPlayer());
+            combat.forget(e.getPlayer());
             // Aviso "já tem dono" é por sessão: no próximo login ele fala de novo.
             ownerNotices.removeIf(key -> key.startsWith(e.getPlayer().getUniqueId() + "|"));
         }

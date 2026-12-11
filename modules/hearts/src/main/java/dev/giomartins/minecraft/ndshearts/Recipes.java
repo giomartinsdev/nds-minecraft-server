@@ -1,7 +1,9 @@
 package dev.giomartins.minecraft.ndshearts;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -11,6 +13,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Recipe;
 import org.bukkit.inventory.RecipeChoice;
 import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.plugin.Plugin;
@@ -56,44 +59,56 @@ final class Recipes implements Listener {
     /** (Re)registra todas as receitas do catálogo, apagando o que saiu dele. */
     void register(Catalog catalog) {
         Set<String> next = new LinkedHashSet<>();
-        for (Heart h : catalog.all()) {
-            if (h.recipe() != null) {
-                next.add(h.kind());
-            }
-        }
-        for (String stale : staleKeys(registered, next)) {
-            Bukkit.removeRecipe(new NamespacedKey(plugin, stale));
-        }
-        registered.clear();
-        registered.addAll(next);
-
-        int count = 0;
+        List<Recipe> recipes = new ArrayList<>();
         for (Heart h : catalog.all()) {
             if (h.recipe() == null) {
                 continue;
             }
+            next.add(h.kind());
             NamespacedKey key = new NamespacedKey(plugin, h.kind());
-            Bukkit.removeRecipe(key);
-
             ShapedRecipe recipe = new ShapedRecipe(key, items.make(h));
             recipe.shape(h.recipe().shape().toArray(String[]::new));
             for (var entry : h.recipe().keys().entrySet()) {
                 recipe.setIngredient(entry.getKey(),
                         new RecipeChoice.MaterialChoice(entry.getValue()));
             }
-            Bukkit.addRecipe(recipe, true);
-            count++;
+            recipes.add(recipe);
         }
-        if (count > 0) {
-            plugin.getLogger().info("receitas de coração registradas: " + count);
+        // Em LOTE, sempre. Cada `removeRecipe`/`addRecipe` individual força o
+        // Paper a recarregar as advancements de TODOS os jogadores online
+        // (`RecipeManager.finalizeRecipeLoading` -> `PlayerList.reloadResources`).
+        // Com 12 receitas isso vira 12 reloads no disable e 12 no enable; em
+        // 2026-12-10, com o backup horário martelando o disco, o disable travou
+        // a thread principal por mais de 90 s e o watchdog derrubou o servidor.
+        // O lote faz 1 reload por operação — e normalmente `stale` está vazio,
+        // então o reload normal só paga o `addRecipes`.
+        Set<String> stale = staleKeys(registered, next);
+        if (!stale.isEmpty()) {
+            List<NamespacedKey> keys = new ArrayList<>(stale.size());
+            for (String kind : stale) {
+                keys.add(new NamespacedKey(plugin, kind));
+            }
+            Bukkit.removeRecipes(keys);
+        }
+        registered.clear();
+        registered.addAll(next);
+
+        if (!recipes.isEmpty()) {
+            Bukkit.addRecipes(recipes);
+            plugin.getLogger().info("receitas de coração registradas: " + recipes.size());
         }
     }
 
-    /** Tira TODAS as receitas deste plugin (disable/reload). */
+    /** Tira TODAS as receitas deste plugin (disable/reload) em uma chamada. */
     void unregisterAll() {
-        for (String kind : registered) {
-            Bukkit.removeRecipe(new NamespacedKey(plugin, kind));
+        if (registered.isEmpty()) {
+            return;
         }
+        List<NamespacedKey> keys = new ArrayList<>(registered.size());
+        for (String kind : registered) {
+            keys.add(new NamespacedKey(plugin, kind));
+        }
+        Bukkit.removeRecipes(keys);
         registered.clear();
     }
 

@@ -21,6 +21,7 @@ public final class RulesCheck {
     public static void main(String[] args) {
         defaultsAreTheApprovedDesign();
         naturalChanceGrowsAndHasFloor();
+        guardDefaults();
         capStopsAtMaxHearts();
         priceOnlyScalesMobKill();
         nextPriceHasCapAndStep();
@@ -52,6 +53,24 @@ public final class RulesCheck {
         ok(close(r.naturalChance(4), 0.30), "HE3: 4 corações = 30%");
         ok(close(r.naturalChance(5), 0.40), "HE3: 5 corações = 40%");
         ok(close(r.naturalChance(100), 0.60), "HE3: teto de 60% mesmo com muitos");
+    }
+
+    /**
+     * HE9: morte "sem assassino" só perde coração se a vítima estava sozinha.
+     * O raio padrão é 10 — empurrar para a lava exige estar perto; 11 blocos
+     * já não conta.
+     */
+    private static void guardDefaults() {
+        Rules r = Rules.of(new YamlConfiguration());
+        ok(r.guardRadius == 10, "HE9: raio de testemunha padrão = 10");
+        ok(r.guardWindowSeconds == 15, "HE9: janela de dano padrão = 15s");
+        ok(r.graceSeconds == 10, "HE9: proteção de respawn padrão = 10s");
+
+        ok(!Rules.naturalAllowed(true, 100, 10), "HE9: dano recente de jogador bloqueia");
+        ok(!Rules.naturalAllowed(false, 10, 10), "HE9: jogador a 10 blocos bloqueia");
+        ok(!Rules.naturalAllowed(false, 0, 10), "HE9: jogador colado bloqueia");
+        ok(Rules.naturalAllowed(false, 10.01, 10), "HE9: além do raio conta como natural");
+        ok(Rules.naturalAllowed(false, Double.MAX_VALUE, 10), "HE9: sozinho conta como natural");
     }
 
     private static void capStopsAtMaxHearts() {
