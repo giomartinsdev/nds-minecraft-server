@@ -61,11 +61,24 @@ public final class GuildTagExpansion extends PlaceholderExpansion {
      * {@code %ndsguilds_tag%%player%}: sem o espaço aqui, a linha viraria
      * {@code [LOB]Alex}, e sem os colchetes a tag sairia solta no meio do nome.
      * Devolver vazio (nunca {@code null}) evita o placeholder cru na lista.
+     *
+     * <p>## Cor
+     *
+     * <p>A API pode mandar a tag já pintada como {@code &cLOB}, um código de
+     * formatação do Minecraft. O TAB desenha {@code §}, então o código é
+     * traduzido aqui — {@code &} é a forma que o banco e a API falam, e o
+     * jogador nunca vê o "&" cru.
      */
     static String text(String tag) {
         if (tag == null || tag.isEmpty()) {
             return "";
         }
-        return "[" + tag + "] ";
+        String body = tag;
+        String color = "";
+        if (tag.length() >= 2 && tag.charAt(0) == '&') {
+            color = "§" + Character.toLowerCase(tag.charAt(1));
+            body = tag.substring(2);
+        }
+        return color + "[" + body + "] ";
     }
 }

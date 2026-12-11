@@ -47,7 +47,12 @@ public final class GuildTagCheck {
         eq("", GuildTagExpansion.text(""), "no tag -> no space");
         eq("", GuildTagExpansion.text(null), "null tag -> no space");
 
-        // 5. O autocompletar do /guild: só TAG, filtrada pelo que já foi
+        // 5. A cor: a API manda `&cLOB` quando o plugin pede `colors=1`, e o
+        //    TAB desenha `§`. O corpo sai sem o código e sem o "&" cru.
+        eq("§c[LOB] ", GuildTagExpansion.text("&cLOB"), "colored tag -> §, brackets kept");
+        eq("§f[VIP] ", GuildTagExpansion.text("&fVIP"), "white is a color too");
+
+        // 6. O autocompletar do /guild: só TAG, filtrada pelo que já foi
         //    digitado, sem diferenciar maiúsculas. Lista vazia é a resposta que
         //    impede o Bukkit de sugerir nomes de jogadores online.
         List<String> catalog = List.of("LOB", "COR", "LOBO");

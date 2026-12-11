@@ -34,9 +34,11 @@ sem abrir baú. A única coisa que um baú não desenha é
 a linha do TAB, e é para isso que existe o placeholder.
 
 `%ndsguilds_tag%` (PlaceholderAPI) mostra a tag que o jogador escolheu exibir no
-perfil. O `GuildTagCache` busca `GET /v1/guilds/tags` a cada minuto — é a única
-parte pública da associação: nem guilda, nem cargo, nem lista de membros, nem
-conversa. Quem não escolheu tag recebe string vazia, nunca `null` (um
+perfil. O `GuildTagCache` busca `GET /v1/guilds/tags?colors=1` a cada minuto — é
+a única parte pública da associação: nem guilda, nem cargo, nem lista de membros,
+nem conversa. O `colors=1` é explícito para que um plugin antigo, que não traduz
+o código de cor, continue recebendo a tag crua; a expansão traduz `&c` para `§c`
+antes de desenhar. Quem não escolheu tag recebe string vazia, nunca `null` (um
 placeholder nulo é desenhado cru no TAB). Sem PlaceholderAPI a expansão não é
 registrada e o resto do plugin segue igual.
 

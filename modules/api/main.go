@@ -347,6 +347,7 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 		Log:     log,
 		Icons:   iconsRepo,
 		Flags:   switches,
+		Stopped: switches,
 		Modules: modules,
 		Hidden:  hiddenKeys(),
 	})
