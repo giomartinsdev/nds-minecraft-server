@@ -43,6 +43,24 @@ import java.util.logging.Level;
  */
 final class Store {
 
+    /**
+     * Quantas vezes um coração pode trocar de dono antes de virar intocável.
+     *
+     * <p>É regra do mecanismo, não configuração: a API desenha o mesmo número no
+     * botão ("Trocas: 2/5"), então mudar aqui exige mudar o contrato com ela.
+     */
+    static final int MAX_TRADES = 5;
+
+    /** Resultado de uma troca de dono pedida pelo jogo (doação ou venda). */
+    enum Trade {
+        /** A posse passou para o novo dono. */
+        OK,
+        /** O coração não está mais com quem pediu a troca. */
+        NOT_OWNER,
+        /** O coração já gastou todas as trocas: só abrir mão. */
+        RETIRED
+    }
+
     private final java.util.logging.Logger log;
     private final String url;
     private final String user;
@@ -72,6 +90,15 @@ final class Store {
 
     /** kind -> dono. A verdade em memória, espelho de {@code nds_hearts_owners}. */
     private final Map<String, UUID> owners = new ConcurrentHashMap<>();
+    /**
+     * kind -> quantas vezes a posse já trocou de dono.
+     *
+     * <p>O limite de trocas é regra do mecanismo: depois de {@link #MAX_TRADES}
+     * o coração não é mais doado nem vendido, só devolvido ao mundo
+     * ({@link #release}). O contador vive na mesma linha da posse para um restart
+     * do plugin não zerar a conta.
+     */
+    private final Map<String, Integer> transfers = new ConcurrentHashMap<>();
     /** dono -> kinds. Índice reverso para aplicar vida sem varrer a tabela. */
     private final Map<UUID, Set<String>> byOwner = new ConcurrentHashMap<>();
     /** (jogador, kind) -> progresso. Só de quem está online; carregado no join. */
@@ -155,8 +182,13 @@ final class Store {
                 create table if not exists nds_hearts_owners (
                   kind        text primary key,
                   owner       uuid not null,
+                  transfers   integer not null default 0,
                   acquired_at timestamptz not null default now()
                 )
+                """,
+                """
+                alter table nds_hearts_owners
+                  add column if not exists transfers integer not null default 0
                 """,
                 """
                 create table if not exists nds_hearts_progress (
@@ -193,12 +225,13 @@ final class Store {
     void loadOwners() {
         owners.clear();
         byOwner.clear();
+        transfers.clear();
 
         if (http != null) {
             // Sem a tabela, "livre" é mentira: um `grant` passaria por cima do
             // dono de verdade. Tenta três vezes e, se não vier, deixa
             // `ownersLoaded` falso — aí só o admin (`assign`) escreve.
-            Map<String, UUID> loaded = null;
+            Map<String, HttpBackend.OwnerRow> loaded = null;
             for (int attempt = 1; attempt <= 3 && loaded == null; attempt++) {
                 loaded = http.loadOwners();
                 if (loaded == null && attempt < 3) {
@@ -215,7 +248,10 @@ final class Store {
                         + " conquista PvE fica bloqueada até o próximo restart");
                 return;
             }
-            loaded.forEach(this::index);
+            loaded.forEach((kind, row) -> {
+                index(kind, row.owner());
+                transfers.put(kind, row.transfers());
+            });
             ownersLoaded = true;
             return;
         }
@@ -224,10 +260,13 @@ final class Store {
             return;
         }
         try (Connection c = connect();
-                PreparedStatement ps = c.prepareStatement("select kind, owner from nds_hearts_owners");
+                PreparedStatement ps = c.prepareStatement(
+                        "select kind, owner, transfers from nds_hearts_owners");
                 ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
-                index(rs.getString(1), rs.getObject(2, UUID.class));
+                String kind = rs.getString(1);
+                index(kind, rs.getObject(2, UUID.class));
+                transfers.put(kind, rs.getInt(3));
             }
             ownersLoaded = true;
         } catch (SQLException e) {
@@ -306,6 +345,11 @@ final class Store {
         return owners.get(kind);
     }
 
+    /** Quantas vezes a posse deste coração já trocou de dono (0 = novo). */
+    int transfers(String kind) {
+        return transfers.getOrDefault(kind, 0);
+    }
+
     /** O jogador é dono deste kind? Checagem por posse, não por progresso. */
     boolean owns(String kind, UUID id) {
         return id != null && id.equals(owners.get(kind));
@@ -335,6 +379,8 @@ final class Store {
             return false;
         }
         index(kind, owner);
+        // Conquista nova: a vida útil do coração no mercado começa zerada.
+        transfers.put(kind, 0);
         writeOwnerAsync(kind, owner);
         return true;
     }
@@ -359,6 +405,39 @@ final class Store {
         index(kind, owner);
         writeOwnerAsync(kind, owner);
         return previous;
+    }
+
+    /**
+     * Passa a posse de um coração e gasta uma das trocas dele.
+     *
+     * <p>É o caminho do JOGO (doação e venda), diferente de {@link #assign}, que
+     * é ato de admin e não cobra troca: uma correção de staff não pode queimar a
+     * vida útil de um coração.
+     *
+     * @return {@link Trade#NOT_OWNER} se {@code from} já não é o dono,
+     *         {@link Trade#RETIRED} se o coração já gastou as
+     *         {@link #MAX_TRADES} trocas, {@link Trade#OK} se a posse passou
+     */
+    synchronized Trade trade(String kind, UUID from, UUID to) {
+        UUID current = owners.get(kind);
+        if (current == null || !current.equals(from)) {
+            return Trade.NOT_OWNER;
+        }
+        if (from.equals(to)) {
+            return Trade.OK;
+        }
+        int done = transfers.getOrDefault(kind, 0);
+        if (done >= MAX_TRADES) {
+            return Trade.RETIRED;
+        }
+        Set<String> set = byOwner.get(from);
+        if (set != null) {
+            set.remove(kind);
+        }
+        index(kind, to);
+        transfers.put(kind, done + 1);
+        writeOwnerAsync(kind, to);
+        return Trade.OK;
     }
 
     /**
@@ -482,6 +561,7 @@ final class Store {
         if (previous == null) {
             return null;
         }
+        transfers.remove(kind);
         Set<String> set = byOwner.get(previous);
         if (set != null) {
             set.remove(kind);
@@ -548,10 +628,11 @@ final class Store {
     // ------------------------------------------------------------------ escrita
 
     private void writeOwnerAsync(String kind, UUID owner) {
+        int count = transfers.getOrDefault(kind, 0);
         if (http != null) {
-            writer.execute(() -> http.writeOwner(kind, owner));
+            writer.execute(() -> http.writeOwner(kind, owner, count));
         } else if (configured()) {
-            writer.execute(() -> writeOwner(kind, owner));
+            writer.execute(() -> writeOwner(kind, owner, count));
         }
     }
 
@@ -634,16 +715,19 @@ final class Store {
         byOwner.computeIfAbsent(owner, k -> ConcurrentHashMap.newKeySet()).add(kind);
     }
 
-    private void writeOwner(String kind, UUID owner) {
+    private void writeOwner(String kind, UUID owner, int count) {
         try (Connection c = connect();
                 PreparedStatement ps = c.prepareStatement("""
-                        insert into nds_hearts_owners (kind, owner)
-                        values (?, ?)
+                        insert into nds_hearts_owners (kind, owner, transfers)
+                        values (?, ?, ?)
                         on conflict (kind) do update
-                          set owner = excluded.owner, acquired_at = now()
+                          set owner = excluded.owner,
+                              transfers = excluded.transfers,
+                              acquired_at = now()
                         """)) {
             ps.setString(1, kind);
             ps.setObject(2, owner);
+            ps.setInt(3, count);
             ps.executeUpdate();
         } catch (SQLException e) {
             log.log(Level.WARNING, "falha ao gravar o dono de " + kind, e);
