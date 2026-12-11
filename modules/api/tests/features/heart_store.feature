@@ -33,6 +33,13 @@ Funcionalidade: Persistência do NDSHearts pela API
     E a lista contém o coração "blaze" do jogador "Bia"
     E a lista não contém o coração "zombie"
 
+  Cenário: o contador de trocas sobrevive ao coração voltar ao pool
+    Dado o coração "zombie" é do jogador "Alex" com 5 trocas
+    Quando o plugin tenta tirar o coração "zombie" do jogador "Alex"
+    E o plugin grava que o coração "zombie" é do jogador "Bia"
+    E a API devolve os donos dos corações
+    Então a lista mostra o coração "zombie" do jogador "Bia" com 5 trocas
+
   Cenário: o progresso é um upsert por jogador e kind
     Quando o plugin grava o progresso 7 do jogador "Alex" no coração "zombie"
     E o plugin grava o progresso 9 do jogador "Alex" no coração "zombie"

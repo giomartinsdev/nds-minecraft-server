@@ -72,7 +72,9 @@ func (h *Handlers) requireHearts(w http.ResponseWriter) bool {
 	return true
 }
 
-// ListHeartOwners answers the whole ownership table. Called once on plugin boot.
+// ListHeartOwners answers the whole ownership table plus the permanent trade
+// counter of every heart, owned or not. Called once on plugin boot: the jar must
+// know that a heart back in the pool is still retired before it grants it again.
 func (h *Handlers) ListHeartOwners(w http.ResponseWriter, r *http.Request) {
 	if !h.requireHearts(w) {
 		return
@@ -82,7 +84,15 @@ func (h *Handlers) ListHeartOwners(w http.ResponseWriter, r *http.Request) {
 		h.mapError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"owners": owners})
+	transfers, err := h.Hearts.Transfers(r.Context())
+	if err != nil {
+		h.mapError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"owners":    owners,
+		"transfers": transfers,
+	})
 }
 
 // PutHeartOwner assigns a heart. Upsert: the last write wins, which is exactly

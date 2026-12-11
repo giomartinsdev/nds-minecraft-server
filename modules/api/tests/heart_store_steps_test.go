@@ -62,7 +62,15 @@ func (w *world) wantHeartStatus(want int) error {
 	return nil
 }
 
-func (w *world) heartOwners() ([]struct{ Kind, Owner string }, error) {
+// heartOwnerRow is one row of the boot snapshot the jar reads: who holds the
+// heart and how many trades that heart already went through.
+type heartOwnerRow struct {
+	Kind      string `json:"kind"`
+	Owner     string `json:"owner"`
+	Transfers int    `json:"transfers"`
+}
+
+func (w *world) heartOwners() ([]heartOwnerRow, error) {
 	// The assertion reads the CURRENT table, not whatever the previous response
 	// happened to carry: a delete answer is not an owners list, and decoding
 	// one as the other would make a real regression look green.
@@ -70,7 +78,7 @@ func (w *world) heartOwners() ([]struct{ Kind, Owner string }, error) {
 		return nil, err
 	}
 	var body struct {
-		Owners []struct{ Kind, Owner string } `json:"owners"`
+		Owners []heartOwnerRow `json:"owners"`
 	}
 	if err := json.Unmarshal(w.body, &body); err != nil {
 		return nil, fmt.Errorf("decode owners: %w (body: %s)", err, w.body)
@@ -108,6 +116,33 @@ func registerHeartStoreSteps(sc *godog.ScenarioContext, w *world) {
 		func(kind, player string, transfers int) error {
 			return w.heartDo(http.MethodPut, "/v1/nds-hearts/owners/"+kind,
 				map[string]any{"owner": uuidOf(player), "transfers": transfers}, apiKey)
+		})
+
+	sc.Step(`^o coração "([^"]*)" é do jogador "([^"]*)" com (\d+) trocas$`,
+		func(kind, player string, transfers int) error {
+			if err := w.heartDo(http.MethodPut, "/v1/nds-hearts/owners/"+kind,
+				map[string]any{"owner": uuidOf(player), "transfers": transfers}, apiKey); err != nil {
+				return err
+			}
+			return w.wantHeartStatus(http.StatusNoContent)
+		})
+
+	sc.Step(`^a lista mostra o coração "([^"]*)" do jogador "([^"]*)" com (\d+) trocas$`,
+		func(kind, player string, transfers int) error {
+			owners, err := w.heartOwners()
+			if err != nil {
+				return err
+			}
+			for _, o := range owners {
+				if o.Kind == kind && o.Owner == uuidOf(player) {
+					if o.Transfers != transfers {
+						return fmt.Errorf("heart %q of %q has %d transfers, expected %d (body: %s)",
+							kind, player, o.Transfers, transfers, w.body)
+					}
+					return nil
+				}
+			}
+			return fmt.Errorf("heart %q of %q not found (body: %s)", kind, player, w.body)
 		})
 
 	sc.Step(`^o plugin grava que o coração "([^"]*)" é do uuid "([^"]*)"$`,

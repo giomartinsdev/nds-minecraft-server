@@ -17,17 +17,21 @@ import java.util.logging.Level;
 /**
  * A posse dos corações, no Postgres.
  *
- * <p>## Duas tabelas e uma regra
+ * <p>## Três tabelas e uma regra
  *
  * <pre>
- *   nds_hearts_owners   (kind pk, owner, acquired_at)   — “este coração é de quem”
- *   nds_hearts_progress (uuid, kind, progress)          — “quanto falta para conquistar”
+ *   nds_hearts_owners    (kind pk, owner, acquired_at)  — “este coração é de quem”
+ *   nds_hearts_transfers (kind pk, transfers)           — “quantas vezes já trocou”
+ *   nds_hearts_progress  (uuid, kind, progress)         — “quanto falta para conquistar”
  * </pre>
  *
  * {@code kind} é chave primária: um coração pertence a UM jogador no mundo
  * inteiro. Não existe linha para “dois donos”, não existe item no chão, não
  * existe duplicata. Matar outro jogador é um {@code update ... where owner = vezima}
  * e a exclusividade fica no banco, não numa checagem.
+ *
+ * <p>O contador fica em tabela própria porque a posse e a vida útil têm ciclos
+ * diferentes: a posse volta ao pool, o contador não. Ver {@link #transfers}.
  *
  * <p>## Por que o cache é autoritativo e a escrita é assíncrona
  *
@@ -95,8 +99,10 @@ final class Store {
      *
      * <p>O limite de trocas é regra do mecanismo: depois de {@link #MAX_TRADES}
      * o coração não é mais doado nem vendido, só devolvido ao mundo
-     * ({@link #release}). O contador vive na mesma linha da posse para um restart
-     * do plugin não zerar a conta.
+     * ({@link #release}). O contador é do CORAÇÃO, não da posse: ele NÃO zera
+     * quando o coração volta ao pool. Sem isso, um coração craftável teria a
+     * volta mais óbvia do mundo — guardar os ingredientes, bater o limite,
+     * abrir mão e recraftar. O espelho durável é {@code nds_hearts_transfers}.
      */
     private final Map<String, Integer> transfers = new ConcurrentHashMap<>();
     /** dono -> kinds. Índice reverso para aplicar vida sem varrer a tabela. */
@@ -199,6 +205,18 @@ final class Store {
                 )
                 """,
                 """
+                create table if not exists nds_hearts_transfers (
+                  kind      text primary key,
+                  transfers integer not null default 0
+                )
+                """,
+                """
+                insert into nds_hearts_transfers (kind, transfers)
+                select kind, transfers from nds_hearts_owners
+                on conflict (kind) do update
+                  set transfers = greatest(nds_hearts_transfers.transfers, excluded.transfers)
+                """,
+                """
                 create table if not exists nds_hearts_cooldowns (
                   uuid     uuid not null,
                   ability  text not null,
@@ -231,7 +249,7 @@ final class Store {
             // Sem a tabela, "livre" é mentira: um `grant` passaria por cima do
             // dono de verdade. Tenta três vezes e, se não vier, deixa
             // `ownersLoaded` falso — aí só o admin (`assign`) escreve.
-            Map<String, HttpBackend.OwnerRow> loaded = null;
+            HttpBackend.Snapshot loaded = null;
             for (int attempt = 1; attempt <= 3 && loaded == null; attempt++) {
                 loaded = http.loadOwners();
                 if (loaded == null && attempt < 3) {
@@ -248,10 +266,13 @@ final class Store {
                         + " conquista PvE fica bloqueada até o próximo restart");
                 return;
             }
-            loaded.forEach((kind, row) -> {
+            loaded.owners().forEach((kind, row) -> {
                 index(kind, row.owner());
                 transfers.put(kind, row.transfers());
             });
+            // Contadores de corações no pool: sem eles, craftar um coração que
+            // bateu o limite o faria parecer novo.
+            loaded.transfers().forEach((kind, count) -> transfers.merge(kind, count, Math::max));
             ownersLoaded = true;
             return;
         }
@@ -259,14 +280,22 @@ final class Store {
         if (!configured()) {
             return;
         }
-        try (Connection c = connect();
-                PreparedStatement ps = c.prepareStatement(
-                        "select kind, owner, transfers from nds_hearts_owners");
-                ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                String kind = rs.getString(1);
-                index(kind, rs.getObject(2, UUID.class));
-                transfers.put(kind, rs.getInt(3));
+        try (Connection c = connect()) {
+            try (PreparedStatement ps = c.prepareStatement(
+                    "select kind, owner, transfers from nds_hearts_owners");
+                    ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String kind = rs.getString(1);
+                    index(kind, rs.getObject(2, UUID.class));
+                    transfers.put(kind, rs.getInt(3));
+                }
+            }
+            try (PreparedStatement ps = c.prepareStatement(
+                    "select kind, transfers from nds_hearts_transfers");
+                    ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    transfers.merge(rs.getString(1), rs.getInt(2), Math::max);
+                }
             }
             ownersLoaded = true;
         } catch (SQLException e) {
@@ -379,8 +408,9 @@ final class Store {
             return false;
         }
         index(kind, owner);
-        // Conquista nova: a vida útil do coração no mercado começa zerada.
-        transfers.put(kind, 0);
+        // Conquista NÃO zera o contador: se o coração já bateu o limite e voltou
+        // ao pool, quem o conquista de novo recebe um coração aposentado. É o
+        // que impede "abrir mão e recraftar" de virar troca infinita.
         writeOwnerAsync(kind, owner);
         return true;
     }
@@ -561,7 +591,8 @@ final class Store {
         if (previous == null) {
             return null;
         }
-        transfers.remove(kind);
+        // O contador FICA. O coração pode voltar a ser conquistado/craftado, mas
+        // não volta a ser negociável: 5 trocas é o fim da vida dele no mercado.
         Set<String> set = byOwner.get(previous);
         if (set != null) {
             set.remove(kind);
@@ -716,8 +747,11 @@ final class Store {
     }
 
     private void writeOwner(String kind, UUID owner, int count) {
-        try (Connection c = connect();
-                PreparedStatement ps = c.prepareStatement("""
+        try (Connection c = connect()) {
+            boolean auto = c.getAutoCommit();
+            c.setAutoCommit(false);
+            try {
+                try (PreparedStatement ps = c.prepareStatement("""
                         insert into nds_hearts_owners (kind, owner, transfers)
                         values (?, ?, ?)
                         on conflict (kind) do update
@@ -725,10 +759,30 @@ final class Store {
                               transfers = excluded.transfers,
                               acquired_at = now()
                         """)) {
-            ps.setString(1, kind);
-            ps.setObject(2, owner);
-            ps.setInt(3, count);
-            ps.executeUpdate();
+                    ps.setString(1, kind);
+                    ps.setObject(2, owner);
+                    ps.setInt(3, count);
+                    ps.executeUpdate();
+                }
+                // O contador nunca desce: um jar antigo (ou uma escrita
+                // atrasada) com 0 não pode "desaposentar" um coração.
+                try (PreparedStatement ps = c.prepareStatement("""
+                        insert into nds_hearts_transfers (kind, transfers)
+                        values (?, ?)
+                        on conflict (kind) do update
+                          set transfers = greatest(nds_hearts_transfers.transfers, excluded.transfers)
+                        """)) {
+                    ps.setString(1, kind);
+                    ps.setInt(2, count);
+                    ps.executeUpdate();
+                }
+                c.commit();
+            } catch (SQLException e) {
+                c.rollback();
+                throw e;
+            } finally {
+                c.setAutoCommit(auto);
+            }
         } catch (SQLException e) {
             log.log(Level.WARNING, "falha ao gravar o dono de " + kind, e);
         }
