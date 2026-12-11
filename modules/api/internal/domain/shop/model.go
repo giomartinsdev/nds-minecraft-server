@@ -68,7 +68,19 @@ type Listing struct {
 	// PriceMode is PriceWholesale. Read it through PriceFor, never raw.
 	UnitPrice int64
 	PriceMode PricingMode
+	// HeartKind is the heart this listing represents, empty for an item.
+	//
+	// A heart is not an item and does not become one: the seller advertises the
+	// POSSESSION, the buyer becomes the owner at the moment of the purchase (the
+	// jar applies the transfer), and there is no voucher in between. When it is
+	// set, `ItemData` carries the sprite the menu draws and `Qty` is always 1.
+	HeartKind string
 }
+
+// IsHeart says whether the listing is a heart (possession) instead of an item
+// (custody). The two flows differ in delivery and in refund, so callers ask the
+// listing, never the screen.
+func (l Listing) IsHeart() bool { return l.HeartKind != "" }
 
 // SortMode is the order of a market list. A whitelist, because it travels in the
 // screen id: the request says WHICH of these, never a SQL fragment.
@@ -109,6 +121,10 @@ type Group struct {
 	Material  string
 	ItemName  string
 	ItemData  string
+	// HeartKind is set when this group is a heart. A heart has exactly one
+	// offer, so the market can take the buyer straight to it instead of a
+	// one-row list of offers.
+	HeartKind string
 	// Offers is how many sellers announced this item.
 	Offers int
 	// Units is the sum of every offer's quantity.
@@ -179,6 +195,10 @@ type Sale struct {
 	// adjustable by the admin). It leaves circulation: it is neither credited
 	// to the seller nor stored anywhere as spendable money.
 	Tax int64
+	// HeartKind is the heart sold, empty for an item. A refund of a heart sale
+	// gives the money back but does NOT put an item in custody: the heart never
+	// left the seller.
+	HeartKind string
 }
 
 // SaleTaxPercent is the tax in force on a fresh database: 5% of every sale
@@ -212,6 +232,9 @@ func TaxOf(total, percent int64) int64 {
 
 // BuyerPaid is what really left the buyer's wallet.
 func (s Sale) BuyerPaid() int64 { return s.Total }
+
+// IsHeart says whether the sale moved a possession instead of an item.
+func (s Sale) IsHeart() bool { return s.HeartKind != "" }
 
 // SellerGot is what really entered the seller's wallet.
 func (s Sale) SellerGot() int64 { return s.Total - s.Tax }

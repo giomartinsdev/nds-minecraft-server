@@ -554,10 +554,19 @@ type Hearts struct {
 	Sealed    []string `json:"sealed"`
 	Cap       int      `json:"cap"`
 	SealUntil string   `json:"seal_until"`
-	// Withdraw is the handshake for the "sell" button: only a jar that knows
-	// `hearts retirar` sets it. A deploy can then ship the screen before the
-	// server restarts with the new jar, and the button simply is not there yet.
-	Withdraw bool `json:"withdraw"`
+	// Transfers is how many owner changes each heart the viewer owns has
+	// already gone through. The API paints "Trocas: 2/5" and refuses the sixth
+	// here, before any command is emitted; the jar enforces the same limit.
+	Transfers map[string]int `json:"transfers,omitempty"`
+	// TradeMax is the limit the jar applies (0 = the jar is old and does not
+	// know trades, so the API must not draw the market door).
+	TradeMax int `json:"trade_max,omitempty"`
+	// Trade is the handshake for selling a heart ON THE MARKET (no voucher):
+	// only a jar that knows `hearts vender` sets it.
+	Trade bool `json:"trade,omitempty"`
+	// Release is the handshake for "abrir mão" (give the heart back to the
+	// world). Separate from Trade because the two land in different jars.
+	Release bool `json:"release,omitempty"`
 }
 
 // Stats is the player profile data, read from Paper by the plugin. It is never

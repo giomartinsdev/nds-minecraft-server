@@ -302,7 +302,8 @@ func hiddenKeys() map[string][]menu.Hidden {
 
 func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inbox.Module, *guilds.Module, *notifications.Module, []string) {
 	switches := toggles.NewModule(toggles.NewRepo(pool))
-	market := shop.NewModule(shop.NewRepo(pool), time.Now)
+	market := shop.NewModule(shop.NewRepo(pool), time.Now).
+		SetHearts(heartstore.NewRepo(pool))
 	shelfRepo := shelf.NewRepo(pool, time.Now)
 	chest := storage.NewModule(storage.NewRepo(pool))
 	bench := shelf.NewModule(shelfRepo)

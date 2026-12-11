@@ -1141,6 +1141,12 @@ func ParseScreenID(id string) (base, slug string) {
 	if rest, ok := strings.CutPrefix(id, "hearts_transfer:"); ok {
 		return "hearts_transfer", rest
 	}
+	// The heart price keypad: `<kind>:<digits typed so far>`, the same trick as
+	// the shop keypads. It belongs HERE and not to the hearts prefix because the
+	// confirm CREATES a market listing.
+	if rest, ok := strings.CutPrefix(id, "hearts_price:"); ok {
+		return "hearts_price", rest
+	}
 	// The staff grid of one player: the suffix is the name the roster knows.
 	if rest, ok := strings.CutPrefix(id, "hearts_admin:"); ok {
 		return "hearts_admin", rest

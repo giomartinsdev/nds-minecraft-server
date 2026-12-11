@@ -552,6 +552,21 @@ final class MenuSession {
             return;
         }
 
+        // A heart sale has no item to deliver: the POSSESSION moves inside the
+        // hearts jar. It is the one transfer that can still fail after the API
+        // charged the buyer, so it runs BEFORE the success message and turns a
+        // refusal into a refund of the `sale_id`.
+        boolean heartSold = false;
+        if (isHeartSale(result)) {
+            if (!applyHeartSale(player, result)) {
+                if (!superseded) {
+                    player.closeInventory();
+                }
+                return;
+            }
+            heartSold = true;
+        }
+
         if (result.message() != null && !result.message().isEmpty()) {
             player.sendMessage(Renderer.text(result.message()));
         }
@@ -587,8 +602,17 @@ final class MenuSession {
         // The command runs BEFORE the next menu opens: "start voice" closes the
         // menu and the player stays on the voice screen to see "stop". Running it
         // after would draw the state BEFORE the command.
-        if (result.command() != null && !result.command().isBlank()) {
+        if (result.command() != null && !result.command().isBlank() && !heartSold) {
             dispatch(player, result.command());
+        }
+        if (heartSold) {
+            // The listing is gone and the player owns the heart (or the money
+            // came back). Redrawing the CURRENT screen with a fresh portrait is
+            // what makes the change visible without a second click.
+            String screen = pending.lastScreen(player.getUniqueId());
+            if (screen != null) {
+                Bukkit.getScheduler().runTask(plugin, () -> refreshHearts(player, screen));
+            }
         }
         if (result.open() != null) {
             draw(player, result.open());
@@ -839,6 +863,44 @@ final class MenuSession {
             return ItemCodec.decode(payload.data());
         }
         return ItemBuilder.build(payload);
+    }
+
+    /**
+     * The result is a heart purchase: the API charged the buyer and named the
+     * exact line the hearts jar applies ({@code hearts vender <kind> <seller>}).
+     *
+     * <p>It is recognised by the command + {@code sale_id}, never by the screen:
+     * the same purchase can be answered from a listing, a group or a stale menu.
+     */
+    private static boolean isHeartSale(Dto.Result result) {
+        String command = result.command();
+        return command != null
+                && command.startsWith("hearts vender ")
+                && result.saleId() != null
+                && !result.saleId().isBlank();
+    }
+
+    /**
+     * Moves the possession inside the hearts jar, refunding if it refuses.
+     *
+     * <p>The jar answers {@code false} when the heart is no longer the seller's
+     * or already spent its trades. The money must go back in that case — and the
+     * refund is idempotent, so a lost response can be retried.
+     *
+     * @return {@code true} only when the possession really moved
+     */
+    private boolean applyHeartSale(Player player, Dto.Result result) {
+        String[] parts = result.command().trim().split("\\s+");
+        boolean sold = parts.length >= 4 && hearts.sell(player, parts[2], parts[3]);
+        if (sold) {
+            return true;
+        }
+        // The jar already told the player why ("não está mais com o vendedor",
+        // "já trocou de dono o limite"). Only the money side is this method's.
+        player.sendMessage(Renderer.text(
+                "&cA compra do coração foi desfeita e o dinheiro voltou."));
+        refund(result.saleId());
+        return false;
     }
 
     /**
@@ -1157,7 +1219,11 @@ final class MenuSession {
         if (screen == null) {
             return true;
         }
-        String target = screen.startsWith("hearts_transfer") ? HeartsBridge.SCREEN : screen;
+        // Abrir mão devolve o coração: a tela de doação não tem mais objeto e
+        // abriria "esse coração não está com você". Volta para a coleção.
+        String target = screen.startsWith("hearts_transfer") || args.startsWith("abrirmao")
+                ? HeartsBridge.SCREEN
+                : screen.startsWith("hearts_price") ? HeartsBridge.SCREEN : screen;
         Bukkit.getScheduler().runTask(plugin, () -> refreshHearts(player, target));
         return true;
     }

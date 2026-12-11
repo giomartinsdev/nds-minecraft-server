@@ -104,6 +104,12 @@ func registerHeartStoreSteps(sc *godog.ScenarioContext, w *world) {
 			return w.putHeartOwner(kind, player)
 		})
 
+	sc.Step(`^o plugin grava que o coração "([^"]*)" é do jogador "([^"]*)" com (\d+) trocas$`,
+		func(kind, player string, transfers int) error {
+			return w.heartDo(http.MethodPut, "/v1/nds-hearts/owners/"+kind,
+				map[string]any{"owner": uuidOf(player), "transfers": transfers}, apiKey)
+		})
+
 	sc.Step(`^o plugin grava que o coração "([^"]*)" é do uuid "([^"]*)"$`,
 		func(kind, id string) error {
 			return w.heartDo(http.MethodPut, "/v1/nds-hearts/owners/"+kind,

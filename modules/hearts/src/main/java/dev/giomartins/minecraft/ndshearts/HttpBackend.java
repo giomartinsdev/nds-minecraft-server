@@ -71,12 +71,15 @@ final class HttpBackend {
 
     // ------------------------------------------------------------------ leitura
 
-    Map<String, UUID> loadOwners() {
+    /** Uma linha de `nds_hearts_owners`: o dono e quantas trocas a posse já teve. */
+    record OwnerRow(UUID owner, int transfers) {}
+
+    Map<String, OwnerRow> loadOwners() {
         JsonObject body = get("/v1/nds-hearts/owners");
         if (body == null) {
             return null;
         }
-        Map<String, UUID> out = new LinkedHashMap<>();
+        Map<String, OwnerRow> out = new LinkedHashMap<>();
         JsonArray rows = array(body, "owners");
         if (rows == null) {
             return out;
@@ -87,7 +90,9 @@ final class HttpBackend {
             }
             JsonObject o = row.getAsJsonObject();
             try {
-                out.put(o.get("kind").getAsString(), UUID.fromString(o.get("owner").getAsString()));
+                int transfers = o.has("transfers") ? o.get("transfers").getAsInt() : 0;
+                out.put(o.get("kind").getAsString(),
+                        new OwnerRow(UUID.fromString(o.get("owner").getAsString()), transfers));
             } catch (RuntimeException e) {
                 log.warning("dono de coração inválido na API: " + row);
             }
@@ -145,9 +150,12 @@ final class HttpBackend {
 
     // ------------------------------------------------------------------ escrita
 
-    void writeOwner(String kind, UUID owner) {
+    void writeOwner(String kind, UUID owner, int transfers) {
         JsonObject body = new JsonObject();
         body.addProperty("owner", owner.toString());
+        // O contador viaja junto: sem ele a API não consegue desenhar "Trocas:
+        // n/5" nem recusar a sexta troca antes de emitir o comando.
+        body.addProperty("transfers", transfers);
         put("/v1/nds-hearts/owners/" + encode(kind), body);
     }
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartstore"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/menu"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/cqrs"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/errs"
@@ -53,6 +54,17 @@ const (
 	// BuyKeyPrefix begins a keypad key:
 	// `shop_buy:<listing id>:<digits>:<digit|del|ok>`.
 	BuyKeyPrefix = "shop_buy:"
+
+	// HeartPriceScreen is the price keypad of a heart advertised in the
+	// market, opened as `hearts_price:<kind>:<digits>`. It lives HERE and not
+	// in the hearts module because the click CREATES a listing, and the
+	// listing belongs to the market.
+	HeartPriceScreen = "hearts_price"
+	// HeartPriceKeyPrefix begins one key of that keypad:
+	// `hearts_price:<kind>:<digits>:<digit|del|ok|back>`.
+	HeartPriceKeyPrefix = "hearts_price:"
+	// ActionHeartPrice handles one key of the heart price keypad.
+	ActionHeartPrice = "hearts_price"
 
 	// ActionItem decides between removing (own listing) and buying (somebody
 	// else's) — the two share one key, so the decision needs the database.
@@ -108,6 +120,11 @@ const (
 // Module plugs the market into the screen kernel.
 type Module struct {
 	repo *Repo
+	// hearts is the read-only mirror of the NDSHearts ownership. It is optional:
+	// a shop without it can still advertise a heart (the screen only offers the
+	// door when the portrait says the viewer owns it), it just cannot confirm
+	// against the durable table that the seller still holds it.
+	hearts *heartstore.Repo
 	// now is injectable so a test can move to the next day.
 	now func() time.Time
 }
@@ -118,6 +135,14 @@ func NewModule(repo *Repo, now func() time.Time) *Module {
 		now = time.Now
 	}
 	return &Module{repo: repo, now: now}
+}
+
+// SetHearts wires the ownership mirror used to confirm a heart is still the
+// seller's before the advert goes up. Kept out of NewModule so every existing
+// caller keeps compiling.
+func (m *Module) SetHearts(hearts *heartstore.Repo) *Module {
+	m.hearts = hearts
+	return m
 }
 
 func (*Module) Name() string { return "shop" }
@@ -132,6 +157,10 @@ func (m *Module) Renderers() map[string]menu.Renderer {
 		"shop":     m.renderShop,
 		"forbes":   m.renderForbes,
 		"shop_buy": m.renderQuantityPad,
+		// The price keypad of a heart advert. Same layout as the seller's price
+		// keypad, but the confirm creates the listing (there is no item in the
+		// hand to deposit first).
+		HeartPriceScreen: m.renderHeartPricePad,
 		// The admin central draws most rows from `screen_items`; the tax row
 		// carries a VALUE the database owns, so the module paints it over the
 		// static frame (the same decoration the inbox does on the home).
@@ -304,6 +333,29 @@ func (m *Module) renderGroup(ctx context.Context, req menu.Request, items []ui.I
 	}
 	first := offers[0]
 	title := "&6&lLoja &8› &f&l" + ui.StripColors(first.ItemName)
+	if first.IsHeart() {
+		// The heart's "offers" screen is a single purchase, not a comparison.
+		// The info row carries the model so the client draws the sprite.
+		items = append(items, ui.Item{
+			Slot:     groupInfoSlot,
+			Key:      "shop.offer.info",
+			Material: first.Material,
+			Model:    ui.HeartModel(first.HeartKind),
+			Name:     "&d&l" + ui.StripColors(first.ItemName),
+			Lore: []string{
+				"&7Um coração do servidor.",
+				"&7A posse passa para quem",
+				"&7comprar. Não é copiado.",
+			},
+			Amount: 1,
+		})
+		start, end, pages, slots := ui.PageBand(req.Screen0.ListSlots, req.Screen0.Size, len(offers), page)
+		for i, listing := range offers[start:end] {
+			items = append(items, listingItem(slots[i], listing, listing.SellerID == req.Player.UUID))
+		}
+		items = append(items, ui.PagerAt(page, pages, "shop.item."+listingID, pagerPrevSlot, pagerNextSlot)...)
+		return menu.Fragment{Title: title, Items: items}, nil
+	}
 	items = append(items, ui.Item{
 		Slot:     groupInfoSlot,
 		Key:      "shop.offer.info",
@@ -464,6 +516,26 @@ func sortBar(mode SortMode) []ui.Item {
 // number of offers and the cheapest price in the lore. The click opens every
 // offer.
 func groupItem(slot int, group Group, mode SortMode) ui.Item {
+	// A heart is unique and has one owner: the market takes the buyer straight
+	// to the purchase instead of a list of offers with a single row.
+	if group.HeartKind != "" {
+		return ui.Item{
+			Slot:     slot,
+			Key:      ListingPrefix + group.ListingID,
+			Material: group.Material,
+			Model:    ui.HeartModel(group.HeartKind),
+			Name:     "&d&l" + ui.StripColors(group.ItemName),
+			Lore: []string{
+				"&7Um coração do servidor.",
+				"&7A posse passa para quem comprar.",
+				"",
+				fmt.Sprintf("&7Preço: &f%s NDSC", ui.AddThousands(int(group.MinPrice))),
+				"",
+				"&eClique para comprar.",
+			},
+			Amount: 1,
+		}
+	}
 	offer := "oferta"
 	if group.Offers != 1 {
 		offer = "ofertas"
@@ -521,6 +593,9 @@ func benchItem(slot int, row BenchRow) ui.Item {
 // listingItem draws one listing. The lore is the whole decision the player
 // needs: what it is, how many, and the price of ONE unit.
 func listingItem(slot int, listing Listing, own bool) ui.Item {
+	if listing.IsHeart() {
+		return heartListingItem(slot, listing, own)
+	}
 	lore := []string{fmt.Sprintf("&7Quantidade: &f%d unidades", listing.Qty)}
 	if !own {
 		// In the market everybody's offers sit side by side, so the lore has to
@@ -550,6 +625,40 @@ func listingItem(slot int, listing Listing, own bool) ui.Item {
 		// with amount 192 is a client-side impossibility.
 		Amount: clampAmount(listing.Qty),
 		Glow:   own,
+	}
+}
+
+// heartListingItem draws a heart advert. There is no quantity and no payload:
+// what is for sale is the POSSESSION, and the price is the whole decision.
+func heartListingItem(slot int, listing Listing, own bool) ui.Item {
+	lore := []string{
+		"&7Um coração do servidor.",
+		"&7Ele não vira item: a posse",
+		"&7passa direto para o comprador.",
+	}
+	if !own {
+		lore = append(lore, "&7Dono atual: &f"+ui.StripColors(listing.Seller))
+	}
+	lore = append(lore, "",
+		fmt.Sprintf("&7Preço: &f%s NDSC", ui.AddThousands(int(listing.UnitPrice))))
+	if own {
+		lore = append(lore, "",
+			"&cClique para tirar da loja.",
+			"&8O coração continua com você.")
+	} else {
+		lore = append(lore, "",
+			"&eClique para comprar a posse.",
+			"&8O coração passa a ser seu.")
+	}
+	return ui.Item{
+		Slot:     slot,
+		Key:      ListingPrefix + listing.ID,
+		Material: listing.Material,
+		Model:    ui.HeartModel(listing.HeartKind),
+		Name:     "&d&l" + ui.StripColors(listing.ItemName),
+		Lore:     lore,
+		Amount:   1,
+		Glow:     own,
 	}
 }
 
@@ -689,25 +798,42 @@ func (m *Module) renderQuantityPad(ctx context.Context, req menu.Request) (menu.
 	if err != nil {
 		return menu.Fragment{}, err
 	}
-	// This screen is only reachable for a per-unit listing, but a menu opened
+	// This screen is only reachable for a per-unit item, but a menu opened
 	// before the seller switched the mode can still be on screen. Drawing "cada"
 	// for a batch price would misquote the sale, so the whole screen is replaced
-	// by the honest sentence instead.
-	if listing.PriceMode == PriceWholesale {
+	// by the honest sentence instead. A heart is the same case: it is one
+	// possession and never has a quantity to type.
+	if listing.PriceMode == PriceWholesale || listing.IsHeart() {
+		title := "&e&lO lote é vendido inteiro"
+		priceLine := fmt.Sprintf("&7Preço: &f%s NDSC", ui.AddThousands(int(listing.UnitPrice)))
+		lore := []string{
+			"&7Item: &f" + ui.StripColors(listing.ItemName),
+			fmt.Sprintf("&7Leva as &f%d&7 unidades.", listing.Qty),
+			priceLine,
+			"",
+			"&eFeche e clique no anúncio de novo.",
+		}
+		if listing.IsHeart() {
+			title = "&d&lA posse é única"
+			lore = []string{
+				"&7Coração: &f" + ui.StripColors(listing.ItemName),
+				"&7A posse é única e passa inteira:",
+				"&7não existe quantidade a escolher.",
+				fmt.Sprintf("&7Preço: &f%s NDSC pela posse",
+					ui.AddThousands(int(listing.UnitPrice))),
+				"",
+				"&eFeche e clique no anúncio de novo.",
+			}
+		}
 		return menu.Fragment{Items: []ui.Item{
 			{
 				Slot:     walletSlot,
 				Key:      "shop_buy.info",
 				Material: listing.Material,
-				Name:     "&e&lO lote é vendido inteiro",
-				Lore: []string{
-					"&7Item: &f" + ui.StripColors(listing.ItemName),
-					fmt.Sprintf("&7Leva as &f%d&7 unidades.", listing.Qty),
-					fmt.Sprintf("&7Preço: &f%s NDSC", ui.AddThousands(int(listing.UnitPrice))),
-					"",
-					"&eFeche e clique no anúncio de novo.",
-				},
-				Amount: clampAmount(listing.Qty),
+				Model:    ui.HeartModel(listing.HeartKind),
+				Name:     title,
+				Lore:     lore,
+				Amount:   clampAmount(listing.Qty),
 			},
 			{
 				Slot:           backSlot,
@@ -829,6 +955,8 @@ func (m *Module) Actions() map[string]menu.ActionHandler {
 		ActionItem:  m.openItem,
 		ActionChest: m.openBench,
 		ActionBuy:   m.buy,
+		// The heart price keypad: a digit, backspace or confirm.
+		ActionHeartPrice: m.heartPrice,
 		// The ndsa row: asks in chat for the new tax rate.
 		ActionTax: m.askTax,
 	}
@@ -853,6 +981,9 @@ func (m *Module) ResolveKey(ctx context.Context, key string, req menu.Request) (
 	}
 	if rest, ok := strings.CutPrefix(key, BuyKeyPrefix); ok {
 		return ui.Action{Type: ActionBuy, Ref: rest}, true
+	}
+	if rest, ok := strings.CutPrefix(key, HeartPriceKeyPrefix); ok {
+		return ui.Action{Type: ActionHeartPrice, Ref: rest}, true
 	}
 	if id, ok := strings.CutPrefix(key, GroupPrefix); ok {
 		// The market's item row: open every offer of that item. The sort in
@@ -976,6 +1107,12 @@ func (m *Module) openItem(ctx context.Context, req menu.Request, action ui.Actio
 	if listing.SellerID == req.Player.UUID {
 		return m.remove(ctx, req, listing)
 	}
+	// A heart has no quantity to choose and no item to deliver: the click IS the
+	// purchase, and the lore's price is the confirmation. Opening a keypad would
+	// ask how many possessions there are — the answer is always one.
+	if listing.IsHeart() {
+		return m.purchase(ctx, req, listing, 1)
+	}
 	// A wholesale listing has no quantity to choose: the click IS the purchase,
 	// and the price in the lore is the confirmation. Opening a keypad here would
 	// ask "how many of the whole batch?" — a question with one answer.
@@ -1013,6 +1150,17 @@ func (m *Module) remove(ctx context.Context, req menu.Request, listing Listing) 
 		Qty:       removed.Qty,
 		At:        m.now(),
 	}}
+	if removed.IsHeart() {
+		// The possession never left the seller, so there is no item to hand back
+		// and no id to compensate: taking the advert down is the whole operation.
+		return ui.Result{
+			OK: true,
+			Message: fmt.Sprintf("&aAnúncio removido: &f%s&a continua com você.",
+				ui.StripColors(removed.ItemName)),
+			Sound: ui.SoundTake,
+			Open:  &rendered,
+		}, events, nil
+	}
 	return ui.Result{
 		OK: true,
 		Message: fmt.Sprintf("&aAnúncio removido: &f%dx %s&a voltaram para a sua mão.",
@@ -1114,6 +1262,20 @@ func (m *Module) purchase(ctx context.Context, req menu.Request, listing Listing
 		// negative total, which every wallet can "afford". Nothing was charged.
 		return refused("&cEssa compra é grande demais para ser cobrada. " +
 			"Compre menos unidades."), nil, nil
+	case errors.Is(err, ErrHeartUnavailable):
+		// A heart can be donated or released while its advert is still up. The
+		// sale never happened and the advert is DEAD: taking it down here is what
+		// keeps the market from offering, forever, something nobody can sell.
+		// Best effort — the refusal below is the answer even if the cleanup fails.
+		_, _ = m.repo.RemoveListing(ctx, listing.ID, listing.SellerID)
+		return refused("&cEsse coração não está mais com o vendedor. O anúncio saiu da loja."), nil, nil
+	case errors.Is(err, ErrHeartRetired):
+		// Same dead advert, other cause: the heart spent its trades. From now on
+		// the only exit is releasing it, so the market line cannot stay.
+		_, _ = m.repo.RemoveListing(ctx, listing.ID, listing.SellerID)
+		return refused(fmt.Sprintf("&cEsse coração já trocou de dono &f%d&c vezes "+
+			"e não pode mais ser vendido. O anúncio saiu da loja: o dono só pode abrir mão dele.",
+			heartstore.MaxTransfers)), nil, nil
 	case errors.Is(err, ErrInsufficientFunds):
 		// The total is computed BEFORE the transaction: the failed purchase
 		// returns an empty Sale, and reading its Total would tell the player
@@ -1144,6 +1306,24 @@ func (m *Module) purchase(ctx context.Context, req menu.Request, listing Listing
 	remaining := ""
 	if updated.Qty > 0 {
 		remaining = fmt.Sprintf(" Restam &f%d&a no anúncio.", updated.Qty)
+	}
+	if sale.IsHeart() {
+		// The heart is a POSSESSION: nothing travels in the inventory. The
+		// plugin applies the transfer (`hearts vender`) and, if it cannot, the
+		// `sale_id` is what makes it refund.
+		return ui.Result{
+			OK: true,
+			Message: fmt.Sprintf("&aA posse de &f%s&a é sua, comprada de &f%s&a por &f%s NDSC&a.",
+				ui.StripColors(sale.ItemName), ui.StripColors(sale.Seller),
+				ui.AddThousands(int(sale.Total))),
+			Sound: ui.SoundBuy,
+			Announce: fmt.Sprintf(
+				"&e&l%s&r&e comprou o coração %s&r&e de &f%s&r&e por &f%s NDSC&r&e.",
+				sale.Buyer, ui.StripColors(sale.ItemName), ui.StripColors(sale.Seller),
+				ui.AddThousands(int(sale.Total))),
+			Command: fmt.Sprintf("hearts vender %s %s", sale.HeartKind, sale.SellerID),
+			SaleID:  sale.ID,
+		}, events, nil
 	}
 	return ui.Result{
 		OK: true,
