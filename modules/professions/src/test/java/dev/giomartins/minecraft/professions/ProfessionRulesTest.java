@@ -201,11 +201,29 @@ class ProfessionRulesTest {
         }
 
         @Test
-        @DisplayName("any other ingredient names no band")
+        @DisplayName("every other Vanilla ingredient names the ingrediente band")
         void otherIngredients() {
-            assertNull(Activities.brewActivityOf(Material.GUNPOWDER));
-            assertNull(Activities.brewActivityOf(Material.GLOWSTONE_DUST));
+            assertEquals("ingrediente", Activities.brewActivityOf(Material.GUNPOWDER));
+            assertEquals("ingrediente", Activities.brewActivityOf(Material.GLOWSTONE_DUST));
+            assertEquals("ingrediente", Activities.brewActivityOf(Material.FERMENTED_SPIDER_EYE));
+            assertEquals("ingrediente", Activities.brewActivityOf(Material.PHANTOM_MEMBRANE));
+            // A stick is not a brewing ingredient: the table has no row for it.
             assertNull(Activities.brewActivityOf(Material.STICK));
+        }
+
+        @Test
+        @DisplayName("one finished brew pays the potion row and the ingredient band")
+        void brewPaysPotionAndBand() {
+            // A server without a Nether still levels: the potion itself pays.
+            assertEquals(List.of("pocao", "cana"),
+                    Activities.brewActivities(Material.SUGAR));
+            assertEquals(List.of("pocao", "fungo"),
+                    Activities.brewActivities(Material.NETHER_WART));
+            assertEquals(List.of("pocao", "ingrediente"),
+                    Activities.brewActivities(Material.GLOWSTONE_DUST));
+            // Not an ingredient: no row at all.
+            assertEquals(List.of(), Activities.brewActivities(Material.STICK));
+            assertEquals(List.of(), Activities.brewActivities((Material) null));
         }
 
         @Test

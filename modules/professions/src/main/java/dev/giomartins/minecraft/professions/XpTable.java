@@ -70,10 +70,15 @@ final class XpTable {
                 a("ovelha_vaca", "por ovelha ou vaca", 10));
 
         put("florista",
-                a("flor", "por flor", 5));
+                a("flor", "por flor", 6),
+                a("mel", "por mel colhido", 6),
+                a("cogumelo", "por cogumelo", 3));
 
         put("pastor",
-                a("la", "por lã tosquiada", 2));
+                a("la", "por lã tosquiada", 6),
+                a("cria", "por animal criado", 12),
+                a("leite", "por leite ordenhado", 4),
+                a("ovo", "por ovo recolhido", 2));
 
         for (String combat : List.of("cacador", "flecheiro")) {
             put(combat,
@@ -116,7 +121,18 @@ final class XpTable {
 
         put("alquimista",
                 a("fungo", "por fungo do Nether", 50),
-                a("cana", "por cana-de-açúcar", 5));
+                // A poção é o produto do ofício: toda fornada que a mesa termina
+                // paga, mesmo sem Nether. É o caminho de nível de quem não tem
+                // blaze powder nem nether wart.
+                a("pocao", "por poção preparada", 25),
+                // A bruxa é a única fonte de ingredientes de poção no Overworld
+                // que não depende de farm: glowstone, redstone, açúcar, eye.
+                a("bruxa", "por bruxa derrotada", 15),
+                // Ingrediente de poção que NÃO é a cana nem o wart (glowstone,
+                // redstone, pólvora, melão reluzente, cenoura dourada...).
+                a("ingrediente", "por ingrediente de poção", 5),
+                // Cana é renovável por pilha: o dono pediu 2, não 5.
+                a("cana", "por cana-de-açúcar", 2));
 
         put("encantador",
                 a("mesa", "por encantamento na mesa", 10),

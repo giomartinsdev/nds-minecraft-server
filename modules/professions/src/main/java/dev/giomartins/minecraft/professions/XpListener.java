@@ -7,22 +7,28 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.type.Beehive;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.AbstractArrow;
+import org.bukkit.entity.Cow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Monster;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Sheep;
+import org.bukkit.entity.Witch;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.enchantment.EnchantItemEvent;
+import org.bukkit.event.entity.EntityBreedEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.inventory.BrewEvent;
 import org.bukkit.event.inventory.CraftItemEvent;
 import org.bukkit.event.inventory.FurnaceExtractEvent;
@@ -30,10 +36,13 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.SmithItemEvent;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerFishEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerShearEntityEvent;
 import org.bukkit.inventory.AnvilInventory;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.SmithingInventory;
 import org.bukkit.inventory.SmithingTransformRecipe;
@@ -78,6 +87,13 @@ final class XpListener implements Listener {
      * to rate-limit the player.
      */
     private final Map<UUID, Long> smithAt = new ConcurrentHashMap<>();
+    /**
+     * Last milk/honey gesture per player. Both events fire once per hand and the
+     * offhand pass is not a second bucket; the 400 ms window swallows the twin
+     * of ONE gesture without rate-limiting the trade.
+     */
+    private final Map<UUID, Long> milkAt = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> honeyAt = new ConcurrentHashMap<>();
 
     XpListener(NdsProfessionsPlugin plugin, Professions professions, PlacedBlocks placed,
             BrewOwners brews) {
@@ -116,6 +132,8 @@ final class XpListener implements Listener {
         UUID uuid = event.getPlayer().getUniqueId();
         anvilAt.remove(uuid);
         smithAt.remove(uuid);
+        milkAt.remove(uuid);
+        honeyAt.remove(uuid);
         professions.forgetNudge(uuid);
         professions.unload(uuid);
     }
@@ -147,6 +165,10 @@ final class XpListener implements Listener {
             return;
         }
         if (wasPlaced) {
+            return;
+        }
+        if (Activities.isMushroom(type)) {
+            professions.grant(player.getUniqueId(), player.getName(), "cogumelo");
             return;
         }
         String activity = Activities.blockActivity(type);
@@ -189,6 +211,14 @@ final class XpListener implements Listener {
             professions.grantFor(killer.getUniqueId(), killer.getName(),
                     "acougueiro", animal);
             return;
+        }
+
+        // The witch is the Overworld's brewing shop: glowstone, redstone, sugar,
+        // spider eye, gunpowder. Before this row the Alquimista had no source of
+        // XP that did not pass through the Nether.
+        if (victim instanceof Witch) {
+            professions.grantFor(killer.getUniqueId(), killer.getName(),
+                    "alquimista", "bruxa");
         }
 
         if (victim instanceof Monster) {
@@ -388,11 +418,98 @@ final class XpListener implements Listener {
             return;
         }
         ItemStack ingredient = event.getContents().getIngredient();
-        String activity = Activities.brewActivity(ingredient);
-        if (activity == null) {
+        // One batch, several rows: the potion itself and the ingredient band.
+        // The stand only starts with a valid ingredient, so the base row is
+        // always deserved; an item the table does not know pays nothing.
+        for (String activity : Activities.brewActivities(ingredient)) {
+            professions.grant(brewer.getUniqueId(), brewer.getName(), activity);
+        }
+    }
+
+    /* --------------------------------------------------------------- pastor */
+
+    /**
+     * Breeding pays the Pastor. {@code EntityBreedEvent} fires for every way
+     * animals multiply, so the breeder has to be a player: a dispenser feeding
+     * two cows is not someone raising livestock.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBreed(EntityBreedEvent event) {
+        if (!(event.getBreeder() instanceof Player player)) {
             return;
         }
-        professions.grant(brewer.getUniqueId(), brewer.getName(), activity);
+        professions.grant(player.getUniqueId(), player.getName(), "cria");
+    }
+
+    /**
+     * Milking pays the Pastor, once per bucket. Both hands are accepted — a
+     * bucket in the offhand milks in vanilla — but the event fires once per
+     * hand, so the second pass must not pay a second time.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMilk(PlayerInteractEntityEvent event) {
+        if (!(event.getRightClicked() instanceof Cow cow) || !cow.isAdult()) {
+            return;
+        }
+        Player player = event.getPlayer();
+        ItemStack hand = event.getHand() == EquipmentSlot.OFF_HAND
+                ? player.getInventory().getItemInOffHand()
+                : player.getInventory().getItemInMainHand();
+        if (hand.getType() != Material.MILK_BUCKET) {
+            return;
+        }
+        if (!once(player, milkAt)) {
+            return;
+        }
+        professions.grant(player.getUniqueId(), player.getName(), "leite");
+    }
+
+    /* -------------------------------------------------------------- florista */
+
+    /**
+     * Harvesting a FULL hive pays the Florista. The block stays a hive: the
+     * honey level is the vanilla cooldown that makes this a trip, not a farm.
+     * A dispenser with bottles never fires this event, so automation pays
+     * nobody — the trade is the walk to the bees.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHarvestHoney(PlayerInteractEvent event) {
+        if (event.getAction() != Action.RIGHT_CLICK_BLOCK
+                || event.getClickedBlock() == null
+                || !Activities.isHoneySource(event.getClickedBlock().getType())) {
+            return;
+        }
+        ItemStack item = event.getItem();
+        if (item == null || (item.getType() != Material.GLASS_BOTTLE
+                && item.getType() != Material.SHEARS)) {
+            return;
+        }
+        if (!(event.getClickedBlock().getBlockData() instanceof Beehive hive)
+                || hive.getHoneyLevel() < hive.getMaximumHoneyLevel()) {
+            return;
+        }
+        Player player = event.getPlayer();
+        // Both hands fire; the full hive is one harvest, so pay once.
+        if (!once(player, honeyAt)) {
+            return;
+        }
+        professions.grant(player.getUniqueId(), player.getName(), "mel");
+    }
+
+    /**
+     * An egg laid by a chicken and picked up pays the Pastor. The owner guard
+     * is the difference between a chicken coop and a dupe: an item a PLAYER
+     * dropped carries them as owner, and dropping a stack of eggs to pick it up
+     * again would be an XP farm.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPickup(EntityPickupItemEvent event) {
+        if (!(event.getEntity() instanceof Player player)
+                || event.getItem().getItemStack().getType() != Material.EGG
+                || event.getItem().getOwner() != null) {
+            return;
+        }
+        professions.grant(player.getUniqueId(), player.getName(), "ovo");
     }
 
     /* ---------------------------------------------------------- enchanting */
@@ -455,6 +572,15 @@ final class XpListener implements Listener {
         }
         Player player = event.getPlayer();
         professions.grant(player.getUniqueId(), player.getName(), "la");
+    }
+
+    /* ------------------------------------------------------------- helpers */
+
+    /** True once per 400 ms window for this player — the twin of one gesture. */
+    private static boolean once(Player player, Map<UUID, Long> at) {
+        long now = System.currentTimeMillis();
+        Long last = at.put(player.getUniqueId(), now);
+        return last == null || now - last >= 400;
     }
 
 }
