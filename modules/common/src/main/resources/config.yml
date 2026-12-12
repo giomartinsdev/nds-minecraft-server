@@ -1,0 +1,29 @@
+# NDSCommon — a única parte que mora no arquivo é a CREDENCIAL da API.
+#
+# ## O jogo mora no Postgres
+#
+# Chances de doma, multiplicador das selas, velocidade, fôlego e passivas são
+# linhas `ndscommon.*` de `server_settings`, editadas no `/ndsa` e entregues por
+# `GET /v1/ndscommon/config`. Mudar qualquer número NÃO exige deploy nem
+# restart: o plugin troca a foto a cada `sync-seconds`.
+#
+# O `config.yml` só é a fonte dos valores quando a API está desligada ou fora do
+# ar. Nesse caso os defaults do código valem; as chaves de jogo abaixo são
+# OPCIONAIS e só existem para um servidor que precise fixar um valor local.
+#
+# ## Por que a chave fica aqui
+#
+# O arquivo é gerado no servidor a partir do Secret do cluster, nunca commitado
+# com valor real. É a mesma `API_KEY` que o menu usa.
+
+api-url: "http://minecraft-api-dev.applications-dev.svc.cluster.local:8099"
+api-key: "__API_KEY__"
+
+# Tempo máximo de qualquer chamada à API. A leitura roda numa thread
+# assíncrona; este número não é o tempo que o jogador espera.
+timeout-seconds: 5
+
+# A cada quantos segundos o plugin relê as linhas do Postgres. 10s é o
+# compromisso entre "o admin vê o efeito quase na hora" e "não martela a API".
+# Mínimo aceito: 3.
+sync-seconds: 10

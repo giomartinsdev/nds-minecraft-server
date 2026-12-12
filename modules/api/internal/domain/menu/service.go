@@ -1045,6 +1045,11 @@ func ParseScreenID(id string) (base, slug string) {
 	if rest, ok := strings.CutPrefix(id, "admin_icons:"); ok {
 		return "admin_icons", rest
 	}
+	// A PAGE of the mount settings (NDSCommon): the catalogue is paginated and
+	// the number is the whole slug, like the icon editor.
+	if rest, ok := strings.CutPrefix(id, "admin_mounts:"); ok {
+		return "admin_mounts", rest
+	}
 	// A PAGE of the poll panel — the hub's "Enquetes" screen.
 	if rest, ok := strings.CutPrefix(id, "admin_polls:"); ok {
 		return "admin_polls", rest
@@ -1188,5 +1193,5 @@ func IsAdminScreen(base string) bool {
 	return base == "admin" || base == "admin_polls" || base == "admin_modules" ||
 		base == "admin_icons" || base == "admin_guilds" || base == "admin_guild" ||
 		base == "admin_guild_members" || base == "admin_notices" || base == "ndsa" ||
-		base == "notice_pick" || base == "admin_professions_pick"
+		base == "notice_pick" || base == "admin_professions_pick" || base == "admin_mounts"
 }
