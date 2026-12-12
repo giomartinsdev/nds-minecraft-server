@@ -110,6 +110,25 @@ final class Activities {
         };
     }
 
+    /**
+     * Mushrooms and the blocks of a giant one: the Florista's third band.
+     *
+     * <p>A small mushroom is a plant a player can place and break, so the
+     * listener's placed-block guard is what keeps this from being a farm; a
+     * giant mushroom block is world generation.
+     */
+    static boolean isMushroom(Material type) {
+        return type == Material.BROWN_MUSHROOM || type == Material.RED_MUSHROOM
+                || type == Material.BROWN_MUSHROOM_BLOCK
+                || type == Material.RED_MUSHROOM_BLOCK
+                || type == Material.MUSHROOM_STEM;
+    }
+
+    /** The two blocks that give honey: a bottle or shears, when full. */
+    static boolean isHoneySource(Material type) {
+        return type == Material.BEEHIVE || type == Material.BEE_NEST;
+    }
+
     /** True when the crop is ready: an ageable at max, or a melon/pumpkin. */
     static boolean isMature(Block block) {
         Material type = block.getType();
@@ -179,6 +198,36 @@ final class Activities {
     }
 
     /**
+     * Every Alquimista row one finished brew pays, in table order.
+     *
+     * <p>## Why the potion pays on its own
+     *
+     * <p>The trade had only two rows, both of them the INGREDIENT, and one of
+     * them (nether wart) only exists past a Nether trip — a server that never
+     * opened the Nether had no way to level the Alquimista at all. The brew
+     * itself is the work: three bottles, fuel and twenty seconds at the stand.
+     * So the base row ({@code pocao}) pays for the batch, and the ingredient
+     * band pays on top of it.
+     *
+     * <p>A vanilla brewing stand only starts with a valid ingredient, so a
+     * completed event always deserves the base row. An unknown item (a stick
+     * fed by a hopper, a modded ingredient) pays nothing: the bands are frozen
+     * keys, not guesses.
+     */
+    static List<String> brewActivities(ItemStack ingredient) {
+        if (ingredient == null || ingredient.getType().isAir()) {
+            return List.of();
+        }
+        return brewActivities(ingredient.getType());
+    }
+
+    /** The overload a test can call without the item registry. */
+    static List<String> brewActivities(Material type) {
+        String band = brewActivityOf(type);
+        return band == null ? List.of() : List.of("pocao", band);
+    }
+
+    /**
      * The Alquimista's band for a brewing ingredient, by TYPE.
      *
      * <p>## The swapped bands this fixes
@@ -199,6 +248,14 @@ final class Activities {
         return switch (type) {
             case NETHER_WART -> "fungo";
             case SUGAR -> "cana";
+            // Everything else the stand accepts is an ingredient of its own:
+            // glowstone, redstone, gunpowder, dragon's breath, fermented eye,
+            // rabbit's foot, glistering melon, spider eye, pufferfish, magma
+            // cream, blaze powder, golden carrot, turtle helmet, membrane.
+            case GLOWSTONE_DUST, REDSTONE, GUNPOWDER, DRAGON_BREATH,
+                    FERMENTED_SPIDER_EYE, RABBIT_FOOT, GLISTERING_MELON_SLICE,
+                    SPIDER_EYE, PUFFERFISH, MAGMA_CREAM, BLAZE_POWDER,
+                    GOLDEN_CARROT, TURTLE_HELMET, PHANTOM_MEMBRANE -> "ingrediente";
             default -> null;
         };
     }

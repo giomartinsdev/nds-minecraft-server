@@ -48,13 +48,13 @@ public record Ability(
         ANIMAL_EXTRA,
         /** 25% chance to double the drops of an animal kill. */
         ANIMAL_DOUBLE,
-        /** 15% extra flower when a flower is broken. */
+        /** 30% extra flower when a flower is broken. */
         FLOWER_EXTRA,
-        /** +50% radius for picking items off the ground (a magnet pull). */
+        /** Double the pickup reach (a magnet pull). */
         PICKUP_RANGE,
-        /** 15% extra wool when shearing. */
+        /** 25% extra wool when shearing. */
         SHEAR_EXTRA,
-        /** 25% chance to double the wool when shearing. */
+        /** 40% chance to double the wool when shearing. */
         SHEAR_DOUBLE,
         /** +25% melee damage against hostile creatures. */
         MELEE_HOSTILE_DAMAGE,
