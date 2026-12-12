@@ -71,10 +71,9 @@ O dono do animal domado fica no PDC (`ndscommon:owner`). `Tameable`
 
 ## Chaves no `/ndsa`
 
-A tela **Montarias** fica no slot 38 da central (`admin_mounts`, duas páginas de
-26 linhas). Cada linha mostra rótulo, valor atual com unidade e o default do
-código. Clique → prompt → digite o número (ou `reset` para voltar ao default).
-Valor fora da faixa é recusado com a faixa na mensagem.
+A tela **Montarias** fica no slot 38 da central (`admin_mounts`, até 28 linhas
+por página). Cada linha mostra rótulo, valor atual com unidade e o default do
+código. Clique → prompt → digite o número; valor fora da faixa é recusado.
 
 Faixas e defaults vivem em `settings.go`; o teste da API e o `Settings` do jar
 precisam concordar com eles. Grupos:
