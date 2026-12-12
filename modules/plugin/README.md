@@ -23,7 +23,7 @@ Guildas moram nas telas do `/nds`; o `/guild` é só o atalho do chat.
 | `/ndsa teste` | pede o menu, monta o inventário e loga slot a slot — diagnóstico sem jogador |
 | `/ndsa codec` | ida e volta do payload de um item encantado — o que só funciona com servidor vivo |
 | `/hidearmor` | alterna: esconde a sua armadura de todo mundo, sem tirar o item. O estado fica em `hidearmor.json` |
-| `/craude <pergunta>` | pergunta ao assistente do servidor. Cobra `craude.cost` (5) NDSCoins antes de chamar o modelo e estorna se o gateway falhar. **Só a fala do El Gato é pública**; a resposta do Craude vai em privado para quem perguntou |
+| `/craude <pergunta>` | pergunta ao assistente do servidor. Cobra `craude.cost` (2) NDSCoins antes de chamar o modelo e estorna se o gateway falhar. **Só o El Gato responde**, em uma única fala pública: ele responde à pergunta reclamando com o Craude |
 | `/guild <tag> <mensagem>` | manda uma linha para o chat da guilda dona do tag. Só membro fala (admin também); o autor vê o próprio eco e os outros membros recebem pelo feed |
 
 ### A tag de guilda no TAB
@@ -96,14 +96,13 @@ java -cp "target/test-classes:target/classes:$(cat /tmp/cp.txt)" \
     dev.giomartins.minecraft.nascerdosol.WalletSignCheck
 ```
 
-### O `/craude` tem dois públicos: o El Gato é público, o Craude é privado
+### O `/craude` tem uma voz só: o El Gato
 
-O modelo responde em duas vozes. **Só a fala do `El Gato` é pública** — a linha
-`El Gato » …` é um broadcast do servidor (Adventure, `Server.broadcast`), **não**
-o comando `say`. A resposta do `Craude` é a parte útil, é o que o jogador pagou
-(os 5 NDSCoins), e vai **em privado** só para quem perguntou. Transmitir o
-diálogo inteiro entregaria de graça a resposta paga e transformaria o chat
-global num paredão de texto de modelo.
+O modelo responde em **uma única fala**: o `El Gato` responde à pergunta da
+pessoa enquanto reclama com o `Craude`, como se o assistente lhe devesse a
+resposta. Essa linha `El Gato » …` é um broadcast do servidor (Adventure,
+`Server.broadcast`), **não** o comando `say` — não existe resposta privada, o
+autor lê a mesma linha que o resto do chat.
 
 O broadcast **não** é o comando `say` de propósito: o console do painel rejeita
 o caractere `§` (`Illegal console input character: 0xa7`), então uma linha
@@ -111,10 +110,11 @@ montada por comando seria descartada; e um comando ainda passaria pelo
 formatador de chat (SIR), que não é o que queremos para um texto cru do modelo.
 Custo, cooldown, saldo e erro também continuam privados de quem chamou.
 
-O `CraudeBroadcastCheck` fixa o split das duas vozes (com/sem rótulo, ordem
-invertida, maiúsculas), o formato das duas linhas (prefixo `El Gato »` /
-`Craude »`, uma linha só, corte de tamanho) e — o mais importante — que a
-resposta do Craude **não vaza** na linha pública:
+O `CraudeBroadcastCheck` fixa o split (rótulo presente/ausente, ordem
+invertida, maiúsculas), o formato da linha (prefixo `El Gato »`, uma linha só,
+corte de tamanho) e — o mais importante — que, se o modelo devolver uma segunda
+fala `Craude:`, ela **não vaza** na linha pública; e que uma resposta com rótulo
+trocado ou sem rótulo ainda vai ao ar, nunca silêncio:
 
 ```
 java -cp "target/test-classes:target/classes:$(cat /tmp/cp.txt)" \
