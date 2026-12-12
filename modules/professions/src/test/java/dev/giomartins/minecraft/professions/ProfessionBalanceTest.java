@@ -32,19 +32,77 @@ class ProfessionBalanceTest {
     void alchemyBandsAreNotInverted() {
         assertEquals(50, XpTable.defaultXp("alquimista", "fungo"),
                 "Nether wart is the gate to every potion and must be the expensive band");
-        assertEquals(5, XpTable.defaultXp("alquimista", "cana"),
-                "sugar cane is renewable by the stack and must pay little");
+        assertEquals(2, XpTable.defaultXp("alquimista", "cana"),
+                "sugar cane is renewable by the stack and the owner asked for 2");
     }
 
     @Test
-    @DisplayName("the table the menu shows lists both alchemy bands in that order")
+    @DisplayName("the Alquimista levels without the Nether: the potion and the witch pay")
+    void alchemyHasOverworldSources() {
+        // The two rows that make the trade playable on a server with no Nether:
+        // every finished batch pays, and the witch carries the ingredients.
+        assertEquals(25, XpTable.defaultXp("alquimista", "pocao"));
+        assertEquals(15, XpTable.defaultXp("alquimista", "bruxa"));
+        assertEquals(5, XpTable.defaultXp("alquimista", "ingrediente"));
+        assertTrue(XpTable.defaultXp("alquimista", "pocao") > 0,
+                "a brew that needs no Nether must still pay");
+    }
+
+    @Test
+    @DisplayName("the table the menu shows lists the alchemy rows in order")
     void alchemyRatesListed() {
         List<XpTable.Activity> rates = XpTable.activities("alquimista");
-        assertEquals(2, rates.size());
-        assertEquals("fungo", rates.get(0).key());
-        assertEquals(50, rates.get(0).xp());
-        assertEquals("cana", rates.get(1).key());
-        assertEquals(5, rates.get(1).xp());
+        assertEquals(List.of("fungo", "pocao", "bruxa", "ingrediente", "cana"),
+                rates.stream().map(XpTable.Activity::key).toList());
+        assertEquals(List.of(50, 25, 15, 5, 2),
+                rates.stream().map(XpTable.Activity::xp).toList());
+    }
+
+    @Test
+    @DisplayName("the Pastor pays shearing, breeding, milk and eggs")
+    void pastorRows() {
+        assertEquals(6, XpTable.defaultXp("pastor", "la"));
+        assertEquals(12, XpTable.defaultXp("pastor", "cria"));
+        assertEquals(4, XpTable.defaultXp("pastor", "leite"));
+        assertEquals(2, XpTable.defaultXp("pastor", "ovo"));
+        // The old table paid 2 for the only row; shearing alone is not a trade.
+        assertEquals(4, XpTable.activities("pastor").size());
+    }
+
+    @Test
+    @DisplayName("the Florista pays flowers, honey and mushrooms")
+    void floristaRows() {
+        assertEquals(6, XpTable.defaultXp("florista", "flor"));
+        assertEquals(6, XpTable.defaultXp("florista", "mel"));
+        assertEquals(3, XpTable.defaultXp("florista", "cogumelo"));
+        assertTrue(Activities.isMushroom(Material.RED_MUSHROOM));
+        assertTrue(Activities.isMushroom(Material.BROWN_MUSHROOM_BLOCK));
+        assertTrue(Activities.isHoneySource(Material.BEEHIVE));
+        assertTrue(Activities.isHoneySource(Material.BEE_NEST));
+        assertFalse(Activities.isHoneySource(Material.CHEST));
+    }
+
+    @Test
+    @DisplayName("the Pastor and Florista abilities deliver what the card prints")
+    void pastureAndFlowerAbilitiesMatchTheCard() {
+        assertEquals(0.25, AbilityEngine.SHEAR_EXTRA_CHANCE, 1e-9);
+        assertEquals(0.40, AbilityEngine.SHEAR_DOUBLE_CHANCE, 1e-9);
+        assertEquals(0.30, AbilityEngine.FLOWER_EXTRA_CHANCE, 1e-9);
+        // Double the vanilla pickup reach (~1.7 blocks).
+        assertTrue(AbilityEngine.PICKUP_RADIUS >= 3.3,
+                "the magnet must be twice the normal reach, got "
+                        + AbilityEngine.PICKUP_RADIUS);
+
+        // The numbers above are what the card shows; a silent edit here would
+        // make the description lie.
+        String card = Catalog.mainProfession("pastor").trail().get(0).description();
+        assertTrue(card.startsWith("25%"), card);
+        String doubleCard = Catalog.mainProfession("pastor").trail().get(1).description();
+        assertTrue(doubleCard.startsWith("40%"), doubleCard);
+        String flowerCard = Catalog.mainProfession("florista").trail().get(0).description();
+        assertTrue(flowerCard.startsWith("30%"), flowerCard);
+        String magnetCard = Catalog.mainProfession("florista").trail().get(1).description();
+        assertTrue(magnetCard.contains("dobro"), magnetCard);
     }
 
     @Test

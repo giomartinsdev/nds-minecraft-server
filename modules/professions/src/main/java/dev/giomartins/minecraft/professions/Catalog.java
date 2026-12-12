@@ -119,20 +119,20 @@ public final class Catalog {
                 Material.POPPY,
                 List.of(
                         ability("buque", 10, "Buquê",
-                                "15% de chance de flor extra ao coletar.",
+                                "30% de chance de flor extra ao coletar.",
                                 Material.DANDELION, Ability.Effect.FLOWER_EXTRA),
                         ability("ima_floral", 15, "Ímã Floral",
-                                "50% mais alcance para coletar itens no chão.",
+                                "O dobro de alcance para coletar itens no chão.",
                                 Material.ALLIUM, Ability.Effect.PICKUP_RANGE)));
 
         main("pastor", "Pastor", "Criação e recursos de animais vivos: lã, leite e ovos.",
                 Material.SHEARS,
                 List.of(
                         ability("la_extra", 10, "Lã Extra",
-                                "15% de chance de lã extra ao tosquiar ovelhas.",
+                                "25% de chance de lã extra ao tosquiar ovelhas.",
                                 Material.WHITE_WOOL, Ability.Effect.SHEAR_EXTRA),
                         ability("tosa_dupla", 15, "Tosa Dupla",
-                                "25% de chance de dobrar a lã tosquiada.",
+                                "40% de chance de dobrar a lã tosquiada.",
                                 Material.SHEEP_SPAWN_EGG, Ability.Effect.SHEAR_DOUBLE)));
 
         main("cacador", "Caçador", "Combate e caça de criaturas hostis.",

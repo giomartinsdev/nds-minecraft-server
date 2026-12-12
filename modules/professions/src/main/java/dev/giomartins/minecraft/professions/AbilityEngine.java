@@ -113,9 +113,15 @@ final class AbilityEngine implements Listener {
     static final double FISH_RARE_CHANCE = 0.05;
     private static final double ANIMAL_EXTRA_CHANCE = 0.15;
     private static final double ANIMAL_DOUBLE_CHANCE = 0.25;
-    private static final double FLOWER_EXTRA_CHANCE = 0.15;
-    private static final double SHEAR_EXTRA_CHANCE = 0.15;
-    private static final double SHEAR_DOUBLE_CHANCE = 0.25;
+    /**
+     * The Florista's two numbers, pinned by the balance test because the
+     * catalog card prints them: 30% extra flower and a magnet at twice the
+     * normal pickup reach.
+     */
+    static final double FLOWER_EXTRA_CHANCE = 0.30;
+    /** The Pastor's two numbers, for the same reason: 25% and 40%. */
+    static final double SHEAR_EXTRA_CHANCE = 0.25;
+    static final double SHEAR_DOUBLE_CHANCE = 0.40;
     private static final double MELEE_DAMAGE_BONUS = 0.25;
     private static final double RANGED_DAMAGE_BONUS = 0.25;
     private static final double LOOT_CHANCE = 0.25;
@@ -143,8 +149,8 @@ final class AbilityEngine implements Listener {
     private static final int TREE_CAP = 200;
     private static final int VEIN_CAP = 64;
 
-    /** The pickup magnet's radius; ~50% above the vanilla pickup box. */
-    private static final double PICKUP_RADIUS = 2.5;
+    /** The pickup magnet's radius; twice the vanilla pickup box (~1.7 blocks). */
+    static final double PICKUP_RADIUS = 3.5;
 
     /** Blocks this engine broke itself, per thread, for the current burst. */
     private static final ThreadLocal<Set<Location>> GUARD =
@@ -1122,10 +1128,10 @@ final class AbilityEngine implements Listener {
     /* ------------------------------------------------------------- magnet */
 
     /**
-     * The Florista's 50% pickup range. Vanilla has no attribute for the pickup
-     * box, so nearby item entities are gently pulled toward the player. The pull
-     * is a velocity, not a teleport: the item still has to reach the player, and
-     * the normal pickup rules still decide who may take it.
+     * The Florista's doubled pickup reach. Vanilla has no attribute for the
+     * pickup box, so nearby item entities are gently pulled toward the player.
+     * The pull is a velocity, not a teleport: the item still has to reach the
+     * player, and the normal pickup rules still decide who may take it.
      */
     private void pullItems() {
         for (Player player : Bukkit.getOnlinePlayers()) {
