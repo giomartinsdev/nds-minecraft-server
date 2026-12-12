@@ -128,6 +128,10 @@ hidearmor:
 # `/craude <pergunta>`; o plugin cobra `cost` NDSCoins ANTES de chamar o modelo
 # e devolve a moeda se o gateway falhar.
 #
+# A resposta é UMA fala do El Gato respondendo à pergunta enquanto reclama com
+# o Craude. Não existe resposta privada: a linha do El Gato é pública, como
+# qualquer mensagem do chat.
+#
 # `api-key`: a chave do 9router. NUNCA commite o valor real; o config.yml do
 # servidor é gerado a partir do Secret do cluster.
 #
@@ -139,6 +143,6 @@ craude:
   api-key: "troque-me"
   model: "combo-deepseek"
   max-tokens: 600
-  cost: 5
+  cost: 2
   cooldown-seconds: 12
   timeout-seconds: 75

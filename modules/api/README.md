@@ -266,6 +266,8 @@ hiding the past.
 | `shop` | market list (`shop`) or one shelf (`shop:<uuid>`): listings, wallet, chest, daily | 
 | `forbes` | one row per wallet, richest first |
 | `rank_*` | one scoreboard axis, in `config->'list_slots'`, paginated. The rows come from the `player_stats` cache, except `rank_professions`, which comes from the professions plugin on the click |
+| `rank_guilds` | the guild hub (static) |
+| `rank_guild_*` | the same ten axes summed per guild; `rank_guild_professions:<guild id>` is the per-person view of one guild |
 
 An unknown renderer does **not** take the menu down: whatever the database holds is
 drawn and the log says what was left out. A typo in one screen cannot erase the
@@ -330,12 +332,17 @@ offline. The API cannot read the world, so each profile render upserts that
 player's row into `player_stats` — the scoreboard is as fresh as the last profile
 each player opened, and the screen's lore says so.
 
-Eight axes: `rank_playtime`, `rank_mobs`, `rank_blocks`, `rank_items`,
-`rank_deaths`, `rank_distance`, `rank_pvp` and `rank_professions`. The first seven
-read one column of the cache; the axis name becomes a column in ONE map
-(`axisColumns`), so a renamed axis fails loudly instead of ranking everybody by
-the wrong column. Distances are printed with `FormatDistance` ("1.2 km") instead of
-the raw centimetres.
+Ten axes: `rank_playtime`, `rank_mobs`, `rank_blocks`, `rank_items`,
+`rank_deaths`, `rank_distance` and `rank_pvp` read one column of the cache; the
+axis name becomes a column in ONE map (`axisColumns`), so a renamed axis fails
+loudly instead of ranking everybody by the wrong column. Distances are printed
+with `FormatDistance` ("1.2 km") instead of the raw centimetres.
+
+The other three do not come from the cache. `rank_hearts` reads
+`nds_hearts_owners` (the plugin mirrors ownership on every change) and the
+NDSCoins door opens the same `forbes` screen as the balance hub: a wallet is a
+fact, not a profile snapshot, so a player who never opened the profile still
+counts. `rank_professions` is the exception below.
 
 `rank_professions` is the exception: level and XP live in the `NDSProfessions`
 plugin, and the ranking (up to 180 rows) does not fit in a GET query. It rides the
@@ -343,6 +350,23 @@ BODY of the click, exactly like the detail lists — so the screen opens from th
 Placar hub's button and shows the honest empty notice when opened straight from a
 URL. It is the only place a player can see everyone's profession: the professions
 hub no longer has that list.
+
+### The guild scoreboard (rank_guilds / rank_guild_*)
+
+The guild Placar mirrors the player one axis for axis — the same ten axes, one
+`rank_guild_*` screen each, all reached through the `rank_guilds` hub. A guild's
+number is the SUM of its members. Each axis is summed per player first, so ONE
+statement serves a cached column (`player_stats`), a count
+(`nds_hearts_owners`) and a balance (`wallets`); the axis name becomes a query
+in ONE map (`axisSources`), the guild twin of `axisColumns`.
+
+`rank_guild_professions` is the twin of `rank_professions`: the plugin sends the
+ranking in the click body and the screen sums the LEVELS ("Nível somado"),
+because a level is not comparable to an XP amount. A guild with nobody in the
+ranking appears with 0 and the lore still says how many members sent a portrait
+("Com profissão: 3 de 13"). Clicking a guild row opens the per-person view of
+the same axis (`rank_guild_professions:<guild id>`); "Ver por pessoa" flips
+between the two. Without a portrait the screen says so instead of drawing zeros.
 
 ## Voice Mobile
 
