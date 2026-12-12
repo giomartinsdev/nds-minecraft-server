@@ -1,8 +1,7 @@
 package dev.giomartins.minecraft.nascerdosol;
 
 /**
- * Self-check for the two-audience split of {@code /craude}. No framework, no
- * server.
+ * Self-check for the single-voice {@code /craude}. No framework, no server.
  *
  * <pre>
  *   mvn -q -o test-compile
@@ -11,22 +10,16 @@ package dev.giomartins.minecraft.nascerdosol;
  *       dev.giomartins.minecraft.nascerdosol.CraudeBroadcastCheck
  * </pre>
  *
- * <p>What is at risk: the model answers in two voices ({@code El Gato: ...} /
- * {@code Craude: ...}). The <b>El Gato</b> voice is the show and is broadcast
- * to every online player; the <b>Craude</b> voice is the paid answer and must
- * stay private to the asker. Getting this backwards either floods global chat
- * with the whole dialogue or gives away the answer the player paid 5 NDSCoins
- * for — and a broken split that leaks the Craude text into the public line is
- * the exact failure this check pins down.
- *
- * <p>The delivery itself is a one-line Bukkit call exercised on the live
- * server; here we pin the pure parts: parsing the two voices and rendering the
- * two lines.
+ * <p>What is at risk: the model is asked for a single {@code El Gato: ...}
+ * line — the player asking while complaining to Craude — and that line is
+ * broadcast to every online player. There is no second, private answer. A
+ * regression here either goes back to broadcasting a whole two-voice dialogue
+ * or drops the answer on the floor when the model forgets the label. This
+ * check pins down both.
  */
 public final class CraudeBroadcastCheck {
 
     private static final String GATO_PREFIX = "&d&lEl Gato &8» &f";
-    private static final String CRAUDE_PREFIX = "&d&lCraude &8» &f";
 
     public static void main(String[] args) {
         // 1. Both labels, in order: each voice keeps only its own text.
@@ -44,49 +37,44 @@ public final class CraudeBroadcastCheck {
         eq("AAA", shouty.elGato(), "uppercase el gato text");
         eq("BBB", shouty.craude(), "uppercase craude text");
 
-        // 4. Only El Gato: the crowd sees the joke, the asker gets nothing.
-        Craude.Voices onlyGato = Craude.splitVoices("El Gato: AAA");
-        eq("AAA", onlyGato.elGato(), "only el gato");
-        eq("", onlyGato.craude(), "only el gato -> empty craude");
-
-        // 5. Only Craude: nothing public, the asker gets the whole answer.
-        Craude.Voices onlyCraude = Craude.splitVoices("Craude: BBB");
-        eq("", onlyCraude.elGato(), "only craude -> empty el gato");
-        eq("BBB", onlyCraude.craude(), "only craude");
-
-        // 6. No label at all: fall back to the useful voice, never broadcast a
-        //    stray wall of raw text to the crowd.
-        Craude.Voices raw = Craude.splitVoices("texto solto");
-        eq("", raw.elGato(), "raw -> empty el gato");
-        eq("texto solto", raw.craude(), "raw -> craude gets the text");
-
-        // 7. The public line carries the El Gato identity and the gato text,
-        //    and NEVER the Craude answer.
-        String publicLine = Craude.publicElGatoLine(both.elGato());
-        if (!publicLine.startsWith(GATO_PREFIX)) {
-            fail("the public line must use the 'El Gato »' prefix");
+        // 4. The expected answer: one El Gato line, broadcast as-is.
+        String onlyGato = Craude.publicAnswer("El Gato: AAA");
+        if (!onlyGato.equals(GATO_PREFIX + "AAA")) {
+            fail("a single El Gato line must be broadcast with the El Gato prefix");
         }
-        if (!publicLine.contains("AAA")) {
-            fail("the public line must carry the El Gato text");
+
+        // 5. The crowd must NEVER read the second voice when both arrive.
+        String publicLine = Craude.publicAnswer("El Gato: AAA\nCraude: BBB");
+        if (!publicLine.equals(GATO_PREFIX + "AAA")) {
+            fail("the public line must carry only the El Gato text, got <" + publicLine + ">");
         }
         if (publicLine.contains("BBB") || publicLine.contains("Craude")) {
             fail("the public line must not leak the Craude answer");
         }
 
-        // 8. The private line carries the Craude identity and answer, in full.
-        String privateLine = Craude.privateCraudeLine(both.craude());
-        if (!privateLine.startsWith(CRAUDE_PREFIX)) {
-            fail("the private line must use the 'Craude »' prefix");
+        // 6. The model answered with the wrong label: the answer still goes
+        //    public under the El Gato identity, never silence.
+        String wrongLabel = Craude.publicAnswer("Craude: BBB");
+        if (!wrongLabel.equals(GATO_PREFIX + "BBB")) {
+            fail("a Craude-only answer must still be broadcast, got <" + wrongLabel + ">");
         }
-        if (!privateLine.contains("BBB")) {
-            fail("the private line must carry the Craude text");
+
+        // 7. No label at all: the whole text is the answer, never dropped.
+        String raw = Craude.publicAnswer("texto solto");
+        if (!raw.equals(GATO_PREFIX + "texto solto")) {
+            fail("an unlabeled answer must be broadcast, got <" + raw + ">");
+        }
+
+        // 8. An empty answer renders no line at all.
+        if (!Craude.publicAnswer("   ").isBlank()) {
+            fail("a blank answer must render no public line");
         }
 
         // 9. Chat is a single line: model line breaks collapse to spaces.
         if (publicLine.contains("\n") || publicLine.contains("\r")) {
             fail("the public line must be a single line");
         }
-        String multiline = Craude.publicElGatoLine("AAA\nBBB");
+        String multiline = Craude.publicAnswer("El Gato: AAA\nBBB");
         if (multiline.contains("\n")) {
             fail("line breaks in the public text must collapse to spaces");
         }

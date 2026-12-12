@@ -114,7 +114,7 @@ record PluginSettings(
                 // `content` empty. The prompt still asks for two short lines,
                 // so the visible answer stays short.
                 Math.max(16, config.getInt("craude.max-tokens", 600)),
-                Math.max(1, config.getInt("craude.cost", 5)),
+                Math.max(1, config.getInt("craude.cost", 2)),
                 Math.max(0, config.getInt("craude.cooldown-seconds", 12)),
                 Math.max(5, config.getInt("craude.timeout-seconds", 75)));
     }
