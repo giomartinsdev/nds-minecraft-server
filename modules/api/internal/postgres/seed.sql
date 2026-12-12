@@ -207,6 +207,15 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
     ('rank_guild_distance', '&a&lDistância por guilda &8› &6&lPlacar', 54, 'rank_guild_distance',
      '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb),
     ('rank_guild_pvp', '&d&lPVP por guilda &8› &6&lPlacar', 54, 'rank_guild_pvp',
+     '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb),
+    -- Os três eixos que só existiam do lado de PESSOA: carisma de profissão,
+    -- corações e o Forbes de NDSCoins. Cada um espelha a tela individual do
+    -- mesmo nome, somando os membros.
+    ('rank_guild_professions', '&b&lCarisma por guilda &8› &6&lPlacar', 54, 'rank_guild_professions',
+     '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb),
+    ('rank_guild_hearts', '&d&lCorações por guilda &8› &6&lPlacar', 54, 'rank_guild_hearts',
+     '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb),
+    ('rank_guild_forbes', '&6&lNDSCoins por guilda &8› &6&lPlacar', 54, 'rank_guild_forbes',
      '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb)
 -- DO UPDATE, not DO NOTHING: the size and the list slots of a screen are part of
 -- the layout contract, and a database created before the 54-slot migration still
@@ -982,7 +991,8 @@ WHERE screen_id IN ('guilds', 'guild', 'guild_members', 'guild_invites', 'tags',
                     'rank_guilds',
                     'rank_guild_playtime', 'rank_guild_mobs', 'rank_guild_blocks',
                     'rank_guild_items', 'rank_guild_deaths', 'rank_guild_distance',
-                    'rank_guild_pvp');
+                    'rank_guild_pvp', 'rank_guild_professions',
+                    'rank_guild_hearts', 'rank_guild_forbes');
 
 -- As portas de guildas em telas que já existem viajam por chave + slot errado:
 -- um banco semeado antes deste módulo não tem a linha, e um banco semeado numa
@@ -1097,6 +1107,17 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('rank_guilds', 16, 'rank_guilds.pvp', 'NETHERITE_SWORD', '&d&lJogadores mortos',
      '["&7Quem somou mais PVP.","","&eClique para ver."]'::jsonb, 1,
      '{"type":"open","screen":"rank_guild_pvp"}'::jsonb),
+    -- Os eixos que faltavam: profissão, corações e dinheiro. A fileira de baixo
+    -- alinha com a de cima para o hub continuar lendo como tabela.
+    ('rank_guilds', 19, 'rank_guilds.professions', 'IRON_PICKAXE', '&b&lCarisma de profissão',
+     '["&7A soma dos níveis de","&7profissão dos membros.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_guild_professions"}'::jsonb),
+    ('rank_guilds', 20, 'rank_guilds.hearts', 'HEART_OF_THE_SEA', '&d&lCorações',
+     '["&7Quem junta mais corações,","&7somando a guilda.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_guild_hearts"}'::jsonb),
+    ('rank_guilds', 21, 'rank_guilds.forbes', 'GOLD_INGOT', '&6&lRanking de NDSCoins',
+     '["&7O Forbes somado por guilda:","&7o dinheiro de todos os","&7membros.","","&eClique para ver."]'::jsonb, 1,
+     '{"type":"open","screen":"rank_guild_forbes"}'::jsonb),
     ('rank_guilds', 45, 'rank_guilds.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta ao placar."]'::jsonb, 1,
      '{"type":"open","screen":"ranks"}'::jsonb),
@@ -1152,6 +1173,27 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('rank_guild_pvp', 45, 'rank_guild_pvp.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta ao placar de guildas."]'::jsonb, 1, '{"type":"open","screen":"rank_guilds"}'::jsonb),
     ('rank_guild_pvp', 53, 'rank_guild_pvp.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('rank_guild_professions', 4, 'rank_guild_professions.info', 'IRON_PICKAXE', '&b&lCarisma por guilda',
+     '["&7A soma dos níveis de","&7profissão dos membros.","","&8O nível vem do plugin de","&8profissões a cada clique."]'::jsonb, 1, '{"type":"noop"}'::jsonb),
+    ('rank_guild_professions', 45, 'rank_guild_professions.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar de guildas."]'::jsonb, 1, '{"type":"open","screen":"rank_guilds"}'::jsonb),
+    ('rank_guild_professions', 53, 'rank_guild_professions.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('rank_guild_hearts', 4, 'rank_guild_hearts.info', 'HEART_OF_THE_SEA', '&d&lCorações por guilda',
+     '["&7A soma dos corações dos","&7membros de cada guilda.","","&8A posse vem do plugin e","&8vale para quem está offline."]'::jsonb, 1, '{"type":"noop"}'::jsonb),
+    ('rank_guild_hearts', 45, 'rank_guild_hearts.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar de guildas."]'::jsonb, 1, '{"type":"open","screen":"rank_guilds"}'::jsonb),
+    ('rank_guild_hearts', 53, 'rank_guild_hearts.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
+
+    ('rank_guild_forbes', 4, 'rank_guild_forbes.info', 'GOLD_INGOT', '&6&lNDSCoins por guilda',
+     '["&7A soma das carteiras dos","&7membros de cada guilda.","","&8O dinheiro é lido da","&8tabela de carteiras."]'::jsonb, 1, '{"type":"noop"}'::jsonb),
+    ('rank_guild_forbes', 45, 'rank_guild_forbes.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao placar de guildas."]'::jsonb, 1, '{"type":"open","screen":"rank_guilds"}'::jsonb),
+    ('rank_guild_forbes', 53, 'rank_guild_forbes.close', 'BLACK_BANNER', '&cFechar',
      '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
 
     -- A porta do placar individual para o de guildas, sozinha na fileira de

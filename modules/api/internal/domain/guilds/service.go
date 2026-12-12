@@ -1510,7 +1510,7 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 	}
 	if rest, ok := strings.CutPrefix(key, rankRowPrefix); ok {
 		if strings.HasPrefix(rest, "people.") {
-			return ui.Action{Type: "open", Screen: "rank_" + strings.TrimPrefix(rest, "people.")}, true
+			return ui.Action{Type: "open", Screen: playerRankScreen(strings.TrimPrefix(rest, "people."))}, true
 		}
 		if axis, id, ok := strings.Cut(rest, "."); ok && id != "" {
 			return ui.Action{Type: "open", Screen: "rank_guild_" + axis + ":" + id}, true

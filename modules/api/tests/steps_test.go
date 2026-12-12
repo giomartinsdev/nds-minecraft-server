@@ -491,6 +491,8 @@ func (w *world) reset() error {
 	w.currentPriceRow = ""
 	w.guildTags = nil
 	w.guildTagList = nil
+	w.professionsSelf = professionState{}
+	w.professionsRanking = nil
 	w.notifSince = map[string]time.Time{}
 	w.notifStats = map[string]stats{}
 	w.result = ui.Result{}

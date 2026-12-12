@@ -206,13 +206,18 @@ final class ProfessionsBridge {
      * answer renders {@code rank_professions} inside the same click. Opening the
      * ranking from a link instead of a click lands on the honest empty notice,
      * which is the same behaviour every other Placar axis has.
+     *
+     * <p>The guild Placar is the other one: its "Carisma por guilda" button
+     * opens {@code rank_guild_professions}, which sums the members' levels. The
+     * click starts on {@code rank_guilds}, so the portrait has to travel with
+     * EVERY click of that hub — the axis is read inside the same answer.
      */
     private static boolean startsRanking(String screen) {
         if (screen == null) {
             return false;
         }
         String base = baseOf(screen);
-        return base.equals("ranks") || base.equals("rank_professions");
+        return base.equals("ranks") || base.startsWith("rank_guild") || base.equals("rank_professions");
     }
 
     private static String baseOf(String screen) {

@@ -1169,7 +1169,8 @@ func ParseScreenID(id string) (base, slug string) {
 		"rank_items", "rank_deaths", "rank_distance", "rank_pvp", "rank_professions",
 		"guilds", "rank_guilds", "rank_guild_playtime", "rank_guild_mobs",
 		"rank_guild_blocks", "rank_guild_items", "rank_guild_deaths",
-		"rank_guild_distance", "rank_guild_pvp"} {
+		"rank_guild_distance", "rank_guild_pvp", "rank_guild_professions",
+		"rank_guild_hearts", "rank_guild_forbes"} {
 		if rest, ok := strings.CutPrefix(id, page+":"); ok {
 			return page, rest
 		}

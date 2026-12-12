@@ -414,6 +414,66 @@ Funcionalidade: Guildas (clãs) do Nascer do Sol
     Quando o jogador "Alex" clica no item "Voltar"
     Então o menu aberto é "rank_guild_deaths"
 
+  Cenario: o placar por guilda soma carteira e corações
+    # Dinheiro e corações não são retrato de perfil: têm tabela própria, então
+    # até quem nunca abriu o perfil entra na soma.
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E a guilda "Corvos" com a tag "COR" do dono "Caio"
+    E "Bia" é membro da guilda "Lobos"
+    E a carteira de "Alex" tem 100 coins
+    E a carteira de "Bia" tem 50 coins
+    E a carteira de "Caio" tem 400 coins
+    E o coração "forca" é do jogador "Alex"
+    E o coração "voo" é do jogador "Alex"
+    E o módulo "hearts" está ligado
+    Quando o jogador "Alex" abre o menu "ranks"
+    E o jogador "Alex" clica no item "Por guilda"
+    Então o menu aberto é "rank_guilds"
+    E o menu aberto tem o item "Ranking de NDSCoins"
+    E o menu aberto tem o item "Corações"
+    Quando o jogador "Alex" clica no item "Ranking de NDSCoins"
+    Então o menu aberto é "rank_guild_forbes"
+    E o item do slot 10 é "Corvos"
+    E o item do slot 11 é "Lobos"
+    E o lore do item "Lobos" menciona "150"
+    E o lore do item "Lobos" menciona "NDSC"
+    Quando o jogador "Alex" clica no item "Voltar"
+    E o jogador "Alex" clica no item "Corações"
+    Então o menu aberto é "rank_guild_hearts"
+    E o item do slot 10 é "Lobos"
+    E o item do slot 11 é "Corvos"
+    E o lore do item "Lobos" menciona "2"
+
+  Cenario: o carisma de profissão também soma por guilda
+    # O nível NÃO mora no banco: ele viaja no clique, no retrato do plugin. O
+    # cenário manda o ranking como o plugin manda, e a tela soma por membro.
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    E a guilda "Corvos" com a tag "COR" do dono "Caio"
+    E "Bia" é membro da guilda "Lobos"
+    E o ranking de profissões tem "Alex" no nível 10
+    E o ranking de profissões tem "Bia" no nível 6
+    E o ranking de profissões tem "Caio" no nível 3
+    Quando o jogador "Alex" abre o menu "ranks"
+    E o jogador "Alex" clica no item "Por guilda"
+    E o jogador "Alex" clica no item "Carisma de profissão" com o ranking de profissões
+    Então o menu aberto é "rank_guild_professions"
+    E o item do slot 10 é "Lobos"
+    E o item do slot 11 é "Corvos"
+    E o lore do item "Lobos" menciona "16"
+    E o lore do item "Lobos" menciona "2 de 2"
+    Quando o jogador "Alex" clica no item "Lobos" com o ranking de profissões
+    Então o menu aberto começa com "rank_guild_professions:"
+    E o menu aberto tem o item "Bia"
+    E o lore do item "Bia" menciona "Nível: 6"
+
+  Cenario: o carisma por guilda sem o retrato do plugin pede para clicar de novo
+    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
+    Quando o jogador "Alex" abre o menu "ranks"
+    E o jogador "Alex" clica no item "Por guilda"
+    E o jogador "Alex" clica no item "Carisma de profissão"
+    Então o menu aberto é "rank_guild_professions"
+    E o menu aberto tem o item "Sem retrato de profissões"
+
   Cenario: sem guilda o hub explica em vez de abrir uma lista vazia
     Quando o jogador "Alex" abre o menu "guilds"
     Então o menu aberto tem o item "Nenhuma guilda ainda"
