@@ -2,7 +2,7 @@
 
 Este é o runbook de "mudar coisa no NDS sem tirar 20–30 jogadores do ar".
 Escrito depois de fechar o caminho de hot reload (2026-12-10), com o
-`NascerDoSol`, `NDSHearts` e `NDSProfessions` reload-safe.
+`NascerDoSol`, `NDSHearts`, `NDSProfessions` e `NDSCommon` reload-safe.
 
 Quando a mudança **não** pode ficar no ar nem por 3 s (rollout de schema grande,
 importação, correção de dados), o caminho é parar o NDS inteiro com um clique e
@@ -13,7 +13,7 @@ depois religar: [`minecraft-parada.md`](minecraft-parada.md).
 | Camada | Exemplos | Como entra | Derruba? |
 |---|---|---|---|
 | **1. Conteúdo e estado** | telas, slots, textos, ícones, toggles, enquetes, guildas, notificações, regras que a API renderiza | deploy da API (`dev` → `main`); seed roda no boot do pod | **não** — no máximo 2–3 s de erro para quem abrir o menu durante o rollout |
-| **2. Código dos nossos plugins** | `NascerDoSol.jar`, `NDSHearts.jar`, `NDSProfessions.jar` | build + `/plugman reload <Plugin>` | **não** — fecha o menu de quem estiver com ele aberto, nada de kick |
+| **2. Código dos nossos plugins** | `NascerDoSol.jar`, `NDSHearts.jar`, `NDSProfessions.jar`, `NDSCommon.jar` | build + `/plugman reload <Plugin>` | **não** — fecha o menu de quem estiver com ele aberto, nada de kick |
 | **3. Plataforma** | Paper, Geyser, Floodgate, ViaVersion, mundo, datapack | restart (~2 min) ou proxy | **sim** (ou zero com proxy) |
 
 A regra que mantém isso saudável: **a API é dona dos dados e das regras; o
@@ -43,9 +43,11 @@ banco continua de pé.
 | código do NascerDoSol | `/plugman reload NascerDoSol` | jar inteiro |
 | código do NDSHearts | `/plugman reload NDSHearts` | jar inteiro |
 | código do NDSProfessions | `/plugman reload NDSProfessions` | jar inteiro |
+| código do NDSCommon (montarias, selas, doma) | `/plugman reload NDSCommon` | jar inteiro |
 | `config.yml` do NascerDoSol | `/ndsa recarregar` | settings do menu; módulos ligados no boot (sidebar, anti-kick, hide-armor) pedem reload do jar |
 | `config.yml` do NDSHearts (catálogo, vida, passivos, preços, selos) | `/ndsa coracoes recarregar` | estado reaplicado nos online |
 | `config.yml` do NDSProfessions | `/ndsa profissao recarregar` | HUD e mensagens (taxas são do banco, via `/ndsa profissao xp`) |
+| chances/selas/fôlego das montarias | `/ndsa` → Montarias (sem comando) | o plugin relê a cada 10 s; `/ndscommon recarregar` força na hora |
 | config do Geyser | `/geyser reload` | **só config**; versão do jar exige restart |
 | config do TAB | `/tab reload` | grupos, header, scoreboard |
 | expansões do PlaceholderAPI | `/papi reload` | recarrega expansions de disco |
@@ -131,10 +133,11 @@ Smoke test manual, com um jogador online:
 /ndsa                → painel staff
 /ndsa teste          → selftest do menu
 /ndsa coracoes recarregar
-/plugman list        → os três plugins verdes
+/plugman list        → os quatro plugins verdes
 ```
 
-E no log: `NascerDoSol ready`, `NDSHearts pronto`, `NDSProfessions ready`, sem
+E no log: `NascerDoSol ready`, `NDSHearts pronto`, `NDSProfessions ready`,
+`NDSCommon ready`, sem
 `Exception` depois da linha do reload.
 
 ### Produção (painel EnxadaHost)

@@ -68,6 +68,11 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
     -- item per swappable id, drawn in the same look it currently renders. The
     -- skeleton here is only the header and the navigation.
     ('admin_icons', '&6&lÍcones do sistema', 54, 'admin_icons', '{}'::jsonb),
+    -- O editor das montarias: o catálogo é DERIVADO (renderer `admin_mounts`),
+    -- uma linha por número de jogo em `server_settings`. A moldura aqui é só o
+    -- cabeçalho e a navegação.
+    ('admin_mounts', '&6&lMontarias &8› &c&lCentral', 54, 'admin_mounts',
+     '{}'::jsonb),
     ('profile', '&f&lMeu perfil', 54, 'profile', '{"head_slot": 27}'::jsonb),
     ('profile_mobs', '&c&lMobs mortos &8› &f&lMeu perfil', 54, 'profile_mobs',
      '{}'::jsonb),
@@ -546,6 +551,25 @@ DELETE FROM screen_items
 WHERE screen_id = 'admin_icons'
   AND key LIKE 'admin_icons.filler.%'
   AND slot IN (33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 49);
+
+
+/* ------------------------------------------------------------ admin_mounts */
+
+-- O editor das montarias. A LISTA é derivada (renderer `admin_mounts`): uma
+-- linha por número do catálogo, em duas páginas; o seed só garante o cabeçalho,
+-- a saída e o vidro. Um número novo no plugin/API nasce visível sem migração,
+-- pelo mesmo motivo do editor de ícones.
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('admin_mounts', 4, 'admin_mounts.info', 'SADDLE', '&6&lMontarias',
+     '["&7Doma, selas, velocidade, fôlego","&7e passivas das sete montarias.","","&7Tudo mora em &fserver_settings&7 e o","&7plugin aplica em segundos, sem","&7deploy e sem reiniciar.","","&8Sem valor = padrão do servidor."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('admin_mounts', 45, 'admin_mounts.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta à central do admin."]'::jsonb, 1,
+     '{"type":"open","screen":"ndsa"}'::jsonb),
+    ('admin_mounts', 53, 'admin_mounts.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;
 
 
 /* ------------------------------------------------------------------ voice */
@@ -1501,6 +1525,12 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('ndsa', 34, 'ndsa.notices', 'BELL', '&e&lAvisos',
      '["&7Mande um recado para todos","&7ou para um jogador só.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_notices"}'::jsonb),
+    -- As montarias: chances de doma, multiplicador das selas, velocidade,
+    -- fôlego e passivas. Tudo em `server_settings`, aplicado pelo plugin sem
+    -- deploy e sem restart — o mesmo ritmo dos outros painéis.
+    ('ndsa', 38, 'ndsa.mounts', 'SADDLE', '&6&lMontarias',
+     '["&7Chances de doma, selas,","&7velocidade, fôlego e passivas.","","&7O plugin aplica em segundos.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_mounts"}'::jsonb),
     ('ndsa', 45, 'ndsa.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta ao menu do jogador."]'::jsonb, 1,
      '{"type":"open","screen":"nds"}'::jsonb),
