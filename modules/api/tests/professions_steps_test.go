@@ -329,6 +329,19 @@ func registerProfessionsSteps(sc *godog.ScenarioContext, w *world) {
 			return w.clickProfessions(w.render.Screen, it.Key, player, w.professionsSelf, catalogOf())
 		})
 
+	// One line of the portrait the plugin sends. The guild profession board sums
+	// the levels, so a scenario builds the ranking member by member — with the
+	// SAME uuid the guild membership uses.
+	sc.Step(`^o ranking de profissões tem "([^"]*)" no nível (\d+)$`,
+		func(player string, level int) error {
+			w.professionsSelf = professionState{uuid: uuidOf(player), name: player}
+			w.professionsRanking = append(w.professionsRanking, professionState{
+				uuid: uuidOf(player), name: player, mainID: "minerador",
+				mainLevel: level, mainXP: 100, mainXPRequired: 500,
+			})
+			return nil
+		})
+
 	// The typed answer to the confirmation prompt. The prompt id is the one the
 	// API just asked for: the scenario should not have to know it.
 	sc.Step(`^o jogador "([^"]*)" responde o texto "([^"]*)"$`,
