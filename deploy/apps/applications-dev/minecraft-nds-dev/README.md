@@ -309,6 +309,12 @@ qualquer GET volta `404` e o próprio ExecutableItems registra
 `Unexpected end of file from server` no boot. Por isso o pack é servido pelo
 CraftEngine, que também sabe costurar os outros packs dentro do dele.
 
+O jar **não** é provisionado pelo deploy: se o PVC não tiver
+`plugins/CraftEngine-*.jar`, o `postStart` (`ce reload all`) falha em silêncio e
+ninguém recebe pack. Instalar a quente com
+`/plugman load CraftEngine` (não precisa de restart) e conferir
+`plugins` + `Loaded pack: nds-mounts. Default namespace: ndscommon`.
+
 Config (uma vez, no PVC; não vem do git):
 
 - `plugins/CraftEngine/config.yml`
@@ -324,8 +330,8 @@ Config (uma vez, no PVC; não vem do git):
   CraftEngine manda pack; dois hosts brigando (e um deles em 404) geram erro no
   cliente.
 
-Gerar/regravar: o comando `/ce` **não roda por RCON** — entre como op e rode
-`/ce reload all` no jogo.
+Gerar/regravar: no CraftEngine 26.11 o `ce reload all` **responde por RCON**;
+se a versão instalada reclamar, entre como op e rode `/ce reload all` no jogo.
 
 Conferir o zip gerado e o download real:
 

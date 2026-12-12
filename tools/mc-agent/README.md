@@ -69,10 +69,40 @@ só conclui o login quando o cliente responde; o `installTickEnd` responde
 pacote da fase de jogo). Sem isso o bot fica preso em `keep_alive` e nunca
 chega ao spawn.
 
-O `/ce reload all` é comando de jogador; por RCON não funciona.
+O `/ce reload all` no CraftEngine 26.11 responde **por RCON**; em versões mais
+antigas o comando era só de jogador (entre como op e rode no jogo).
 
 A arena é flutuante em `y=250`, uma coluna por cenário, e é limpa com `/fill …
 air` no começo de cada um. O mundo de teste fica como estava.
+
+## Montarias (`live-mounts.mjs`)
+
+Teste ponta a ponta do `NDSCommon` (doma por item, selas, montaria). Roda
+separado do `agent.mjs` porque precisa de outro protocolo:
+
+```bash
+node live-mounts.mjs   # 54 asserções; sai != 0 em falha
+```
+
+- **Cliente `26.1`, não `1.21.4`.** O ViaVersion engole o `use_entity` de um
+  cliente 1.21.4: nem o plugin nem o vanilla veem o clique direito (ordenha,
+  tosquia e doma ficam mudas; ataque continua). De 26.1 para cima o clique
+  chega.
+- **Plataforma antes do teleporte.** `waitForChunksToLoad` leva mais de um
+  segundo e um jogador teleportado para o ar cai ~34 blocos nesse tempo,
+  ficando fora de alcance de tudo summonado em `y=121`.
+- **`data get entity <e>` completo vem truncado** (~130 chars) pelo feedback
+  do comando: leia um caminho por consulta (`... Tame`, `... BukkitValues`) e
+  a velocidade com `attribute <e> minecraft:movement_speed base get`.
+- **`bot.dismount()` não desmonta no 26.x** (manda `player_input{jump}`, o
+  cavalo pula) e `bot.vehicle` não é limpo quando o servidor manda
+  `set_passengers: []`. O teste verifica o desmonte no servidor
+  (`RootVehicle`) e o provoca pelo caminho do plugin (sela sai do slot →
+  "A sela saiu: desmontando") ou matando a montaria (`stopForMount`).
+- **Sneak sintético não marca `isSneaking()`** no servidor, então "remover
+  sela agachado" fica como N/A; a remoção da sela em si é coberta pelo slot.
+- Em creative o `consume` do plugin não baixa a pilha; a doma é provada pela
+  mensagem + dono no PDC.
 
 ## Armadilhas do dev que já custaram um teste
 
