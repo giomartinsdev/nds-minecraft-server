@@ -490,37 +490,66 @@ func (r *Repo) SetTagColor(ctx context.Context, playerUUID, color string) error 
 
 /* ---------------------------------------------------------------- rankings */
 
-// axisColumns is the one place an axis name becomes a column, mirroring the
+// axisSources is the one place an axis name becomes a query, mirroring the
 // player scoreboard. A guild ranking and a player ranking must read the same
 // numbers, or "Lobos tem 5 mortes" would contradict its own members' rows.
-var axisColumns = map[string]string{
-	"playtime": "play_seconds",
-	"mobs":     "mobs_killed",
-	"blocks":   "blocks_mined",
-	"items":    "items_used",
-	"deaths":   "deaths",
-	"distance": "distance_cm",
-	"pvp":      "players_killed",
+//
+// Seven axes are a COLUMN of the profile cache. Hearts and money are not: they
+// have a table of truth of their own (`nds_hearts_owners`, `wallets`), so a
+// player who never opened the profile still contributes. The `value` is summed
+// PER PLAYER first, which lets one statement serve a column (one row per
+// player), a count (one row per heart) and a balance (one row per wallet).
+type axisSource struct {
+	from  string
+	uuid  string
+	value string
+}
+
+var axisSources = map[string]axisSource{
+	"playtime": {"player_stats", "player_uuid", "play_seconds"},
+	"mobs":     {"player_stats", "player_uuid", "mobs_killed"},
+	"blocks":   {"player_stats", "player_uuid", "blocks_mined"},
+	"items":    {"player_stats", "player_uuid", "items_used"},
+	"deaths":   {"player_stats", "player_uuid", "deaths"},
+	"distance": {"player_stats", "player_uuid", "distance_cm"},
+	"pvp":      {"player_stats", "player_uuid", "players_killed"},
+	"hearts":   {"nds_hearts_owners", "owner::text", "1"},
+	"forbes":   {"wallets", "player_uuid", "balance"},
+}
+
+// perPlayerTotal is the named CTE every guild query reads: one row per player,
+// already summed, so the JOIN below never multiplies a member's number.
+func perPlayerTotal(axis string) (string, error) {
+	source, ok := axisSources[axis]
+	if !ok {
+		return "", fmt.Errorf("unknown guild axis %q", axis)
+	}
+	return fmt.Sprintf(`totals AS (
+		SELECT %s AS player_uuid, COALESCE(SUM(%s), 0)::bigint AS total
+		FROM %s
+		GROUP BY 1
+	)`, source.uuid, source.value, source.from), nil
 }
 
 // RankGuilds sums the ACTIVE guilds' members on one axis. Inactive guilds are
 // out of the board by definition: the list they left is the same one the rank
 // is part of.
 func (r *Repo) RankGuilds(ctx context.Context, axis string, limit int) ([]GuildRank, error) {
-	column, ok := axisColumns[axis]
-	if !ok {
-		return nil, fmt.Errorf("unknown guild axis %q", axis)
+	totals, err := perPlayerTotal(axis)
+	if err != nil {
+		return nil, err
 	}
 	rows, err := r.db.Query(ctx, fmt.Sprintf(`
+		WITH %s
 		SELECT g.id, g.name, g.tag, count(m.player_uuid),
-		       COALESCE(SUM(s.%s), 0)::bigint
+		       COALESCE(SUM(t.total), 0)::bigint
 		FROM guilds g
 		JOIN guild_members m ON m.guild_id = g.id
-		LEFT JOIN player_stats s ON s.player_uuid = m.player_uuid
+		LEFT JOIN totals t ON t.player_uuid = m.player_uuid
 		WHERE g.active
 		GROUP BY g.id, g.name, g.tag
 		ORDER BY 5 DESC, lower(g.name) ASC
-		LIMIT $1`, column), limit)
+		LIMIT $1`, totals), limit)
 	if err != nil {
 		return nil, fmt.Errorf("rank guilds by %s: %w", axis, err)
 	}
@@ -539,16 +568,17 @@ func (r *Repo) RankGuilds(ctx context.Context, axis string, limit int) ([]GuildR
 // RankMembers lists one guild's members on one axis, for the "ver por pessoa"
 // side of the switch.
 func (r *Repo) RankMembers(ctx context.Context, guildID, axis string) ([]MemberRank, error) {
-	column, ok := axisColumns[axis]
-	if !ok {
-		return nil, fmt.Errorf("unknown guild axis %q", axis)
+	totals, err := perPlayerTotal(axis)
+	if err != nil {
+		return nil, err
 	}
 	rows, err := r.db.Query(ctx, fmt.Sprintf(`
-		SELECT m.player_uuid, m.player_name, m.role, COALESCE(s.%s, 0)::bigint
+		WITH %s
+		SELECT m.player_uuid, m.player_name, m.role, COALESCE(t.total, 0)::bigint
 		FROM guild_members m
-		LEFT JOIN player_stats s ON s.player_uuid = m.player_uuid
+		LEFT JOIN totals t ON t.player_uuid = m.player_uuid
 		WHERE m.guild_id = $1
-		ORDER BY 4 DESC, lower(m.player_name) ASC`, column), guildID)
+		ORDER BY 4 DESC, lower(m.player_name) ASC`, totals), guildID)
 	if err != nil {
 		return nil, fmt.Errorf("rank guild members by %s: %w", axis, err)
 	}
@@ -564,7 +594,43 @@ func (r *Repo) RankMembers(ctx context.Context, guildID, axis string) ([]MemberR
 	return out, rows.Err()
 }
 
-// ChosenTag is one player's displayed tag and the palette name of its color.
+// GuildMemberRef is one member row joined with the guild's public identity.
+// The professions axis needs exactly this: the level arrives from the plugin
+// keyed by uuid, and only the database knows which guild that uuid belongs to.
+type GuildMemberRef struct {
+	GuildID    string
+	GuildName  string
+	GuildTag   string
+	PlayerUUID string
+	PlayerName string
+}
+
+// ActiveGuildMembers lists every member of every ACTIVE guild in one read.
+// The professions board sums in memory (the plugin owns the number), so one
+// query beats one query per guild.
+func (r *Repo) ActiveGuildMembers(ctx context.Context) ([]GuildMemberRef, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT g.id, g.name, g.tag, m.player_uuid, m.player_name
+		FROM guilds g
+		JOIN guild_members m ON m.guild_id = g.id
+		WHERE g.active
+		ORDER BY lower(g.name), lower(m.player_name)`)
+	if err != nil {
+		return nil, fmt.Errorf("list active guild members: %w", err)
+	}
+	defer rows.Close()
+	var out []GuildMemberRef
+	for rows.Next() {
+		var ref GuildMemberRef
+		if err := rows.Scan(&ref.GuildID, &ref.GuildName, &ref.GuildTag,
+			&ref.PlayerUUID, &ref.PlayerName); err != nil {
+			return nil, fmt.Errorf("scan active guild member: %w", err)
+		}
+		out = append(out, ref)
+	}
+	return out, rows.Err()
+}
+
 // The color is a NAME ("red"), not a code: the database does not speak the
 // game's formatting.
 type ChosenTag struct {

@@ -89,8 +89,10 @@ func HiddenKeys() map[string][]string {
 		// estiver desligado, a porta dela também some.
 		"admin": {AdminKey},
 		// O eixo do Placar é do módulo: com corações desligados, a porta do
-		// ranking também não tem o que mostrar.
-		"ranks": {"ranks.hearts"},
+		// ranking também não tem o que mostrar — e a do placar de guildas é a
+		// MESMA coluna do lado de lá.
+		"ranks":       {"ranks.hearts"},
+		"rank_guilds": {"rank_guilds.hearts"},
 	}
 }
 
