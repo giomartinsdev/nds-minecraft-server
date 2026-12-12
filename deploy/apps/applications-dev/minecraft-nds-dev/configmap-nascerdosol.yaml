@@ -81,6 +81,6 @@ data:
       api-key: "__CRAUDE_KEY__"
       model: "combo-deepseek"
       max-tokens: 600
-      cost: 5
+      cost: 2
       cooldown-seconds: 12
       timeout-seconds: 75
