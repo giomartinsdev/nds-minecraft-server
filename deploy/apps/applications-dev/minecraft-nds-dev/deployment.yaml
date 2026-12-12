@@ -400,7 +400,7 @@ spec:
           # Primeiro deploy do app: `bump-digest.sh` reconhece a tag e a troca
           # pelo digest no primeiro run do workflow `common.yml`. Depois disso a
           # linha nunca mais volta a ter tag.
-          image: registry.giomartins.dev:5000/ndscommon:latest
+          image: registry.giomartins.dev:5000/ndscommon@sha256:9f358f1918b9a9d8682dcb29937398ae2cac59da803954e2a7d77bb8853c92a6
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
