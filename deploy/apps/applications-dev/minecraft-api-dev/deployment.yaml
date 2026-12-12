@@ -83,7 +83,7 @@ spec:
           # seria reescrito pelo build de PRODUÇÃO — dev e prod passariam a
           # andar juntos, que é exatamente o que este ambiente existe para
           # evitar.
-          image: registry.giomartins.dev:5000/minecraft-api-dev@sha256:227c4e16ae9203f351096b6ccfe9283888ad02b10053c1f0bcf921c55b0e8b83
+          image: registry.giomartins.dev:5000/minecraft-api-dev@sha256:6a99475014a251957565710a4c990cc9a332d782e72c98a6968fc7234182e6cd
           ports:
             - name: http
               containerPort: 8099
