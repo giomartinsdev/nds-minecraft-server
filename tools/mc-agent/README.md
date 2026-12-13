@@ -130,6 +130,30 @@ node live-potion.mjs   # sai != 0 em falha
 - **`data get block … Items` vem truncado** (~130 chars): leia o caminho
   exato, `Items[{Slot:0b}].components."minecraft:potion_contents".potion`.
 
+## Coração na bancada (`live-heart-star.mjs`)
+
+Teste ponta a ponta do buraco "coração vale como nether star" (13/12/2026).
+Crafta o coração numa bancada de verdade, pega o resultado e tenta usá-lo na
+grade do beacon:
+
+```bash
+node live-heart-star.mjs   # sai != 0 em falha
+```
+
+- **Três provas, uma bancada**: o craft do coração continua saindo
+  `nether_star`; o mesmo item na grade do beacon deixa o resultado vazio; uma
+  nether star vanilla ainda crafta beacon (controle).
+- **Se o coração já tem dono no dev, o resultado some** (`onPrepare`): aí o
+  teste reporta N/A em vez de FAIL — é dado, não regressão.
+- **`agent.clear()` não recebe resposta neste servidor** (medido: o
+  `minecraft:clear` do jogador volta sem linha nenhuma); o setup limpa pelo
+  console (`minecraft:clear <bot>` via RCON).
+- **`bot.blockAt` quer `Vec3`**: `agent.blockAt({x,y,z})` existe justamente
+  para não estourar `pos.floored is not a function` com objeto cru.
+- **Clique de janela, não `bot.craft`**: o mineflayer guarda a mesa entre
+  chamadas e um clique numa janela fechada falha em silêncio (mesmo motivo do
+  `craftManual` dos cenários).
+
 ## Armadilhas do dev que já custaram um teste
 
 - **Coleta é a ~1 bloco dos pés** (`getNearestPlayer(item, 1.0)`), não do corpo
