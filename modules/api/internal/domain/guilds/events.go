@@ -107,15 +107,18 @@ type TagChosen struct {
 func (TagChosen) Name() string            { return "guild.tag_chosen" }
 func (e TagChosen) OccurredAt() time.Time { return e.At }
 
-// TagColorChosen is published when the player paints the tag they display. It
-// carries the palette NAME ("red"), the same value the route hands to the
-// plugin, so the journal does not have to translate a code back.
-type TagColorChosen struct {
-	PlayerUUID string
+// GuildTagColorChosen is published when the owner (or a co-leader) paints the
+// tag of a guild. It carries the palette NAME ("red"), the same value the route
+// hands to the plugin, so the journal does not have to translate a code back.
+// The color is the GUILD's: one event covers every member wearing the tag.
+type GuildTagColorChosen struct {
+	GuildID    string
 	Tag        string
 	Color      string
+	PlayerUUID string
+	PlayerName string
 	At         time.Time
 }
 
-func (TagColorChosen) Name() string            { return "guild.tag_color_chosen" }
-func (e TagColorChosen) OccurredAt() time.Time { return e.At }
+func (GuildTagColorChosen) Name() string            { return "guild.tag_color_chosen" }
+func (e GuildTagColorChosen) OccurredAt() time.Time { return e.At }

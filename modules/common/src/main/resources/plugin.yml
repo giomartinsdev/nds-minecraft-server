@@ -1,0 +1,27 @@
+name: NDSCommon
+version: ${project.version}
+main: dev.giomartins.minecraft.ndscommon.NdsCommonPlugin
+api-version: '26.3'
+description: Montarias, doma e selas exclusivas do Nascer do Sol.
+author: gio
+website: https://github.com/giomartinsdev/nds-minecraft-server
+
+# Geyser/Floodgate: o pack Bedrock e o mapping de item são entregues por eles,
+# mas o plugin funciona sem os dois (jogador Java continua vendo e usando).
+# PlaceholderAPI não é usado hoje; fica fora de propósito.
+softdepend: [Geyser-Spigot, floodgate]
+
+commands:
+  ndsgive:
+    description: Entrega itens customizados do NDSCommon.
+    usage: /ndsgive <jogador> <item> [quantidade]
+    permission: ndscommon.admin
+  ndscommon:
+    description: Diagnóstico e recarga do NDSCommon.
+    usage: /ndscommon <recarregar|itens|montarias>
+    permission: ndscommon.admin
+
+permissions:
+  ndscommon.admin:
+    description: Comandos administrativos do NDSCommon.
+    default: op

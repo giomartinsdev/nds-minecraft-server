@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  NDSCommon — o que não é coração nem profissão.
+
+  ## Por que um quarto jar
+
+  O NascerDoSol desenha menu; NDSHearts cuida de posse de coração;
+  NDSProfessions cuida de XP e nível. Sobra um tipo de mudança que é **regra de
+  mundo**: domar, selar e montar. Misturar isso no jar do menu faria um bug de
+  montaria morar no mesmo arquivo que abre o baú — e o menu é API-first, então
+  ele não deveria nem saber que existe um cavalo.
+
+  ## O que este plugin NÃO faz
+
+  Não fala HTTP, não desenha menu do `/nds`, não guarda progresso de jogador. A
+  única persistência é o PDC da própria entidade (dono, tipo e sela), que viaja
+  com o mob no save do mundo — igual ao nome de um bicho domesticado.
+
+  ## Por que `paper-api` é `provided`
+
+  O servidor já carrega a API. Empacotar criaria duas cópias na JVM e o
+  clássico `NoSuchMethodError` no primeiro símbolo que divergir.
+
+  ## Por que Java 25 e `api-version: '26.3'`
+
+  É o build que roda no servidor (`paper-api 26.3.build.248-stable`). A versão
+  antiga do pack de origem era 1.21.1 e o resource pack dela usava
+  `overrides`, que o 26.3 **ignora**: o item apareceria como sela vanilla.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>dev.giomartins.minecraft</groupId>
+  <artifactId>nds-common</artifactId>
+  <version>1.0.0</version>
+  <packaging>jar</packaging>
+  <name>NDSCommon</name>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <maven.compiler.release>25</maven.compiler.release>
+    <paper.version>26.3.build.248-stable</paper.version>
+  </properties>
+
+  <repositories>
+    <repository>
+      <id>papermc</id>
+      <url>https://repo.papermc.io/repository/maven-public/</url>
+    </repository>
+  </repositories>
+
+  <dependencies>
+    <dependency>
+      <groupId>io.papermc.paper</groupId>
+      <artifactId>paper-api</artifactId>
+      <version>${paper.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <!--
+      Gson: o Paper já o carrega (é o mesmo JSON do console/serialização), mas
+      o `provided` põe as classes no classpath de compilação sem empacotar uma
+      segunda cópia no jar.
+    -->
+    <dependency>
+      <groupId>com.google.code.gson</groupId>
+      <artifactId>gson</artifactId>
+      <version>2.10.1</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>5.11.3</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <finalName>NDSCommon</finalName>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+      </resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.14.0</version>
+      </plugin>
+      <!-- A tabela de chance e o multiplicador de sela são contrato de jogo:
+           um edit que quebre a conta não pode gerar jar. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.2.5</version>
+      </plugin>
+    </plugins>
+  </build>
+</project>

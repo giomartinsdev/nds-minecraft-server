@@ -58,8 +58,9 @@ func tagColorExists(name string) bool {
 	return false
 }
 
-// tagLabel is the tag as the menus print it: brackets and the chosen color.
-// `current` is the palette name of the player's choice.
+// tagLabel is the tag as the menus print it: brackets and the color painted by
+// the guild that owns it. `color` is the palette name of the GUILD's color
+// (`""` — the default — is white).
 func tagLabel(tag, color string) string {
 	return "&" + tagColor(color).Code + "[" + tag + "]"
 }
@@ -80,6 +81,14 @@ func tagLabel(tag, color string) string {
 // A colored tag travels as `&cLOB` only when the caller asks (`colors=1`): an
 // older plugin that does not translate the code keeps receiving the raw tag it
 // has always drawn, instead of printing `&c` in the TAB.
+//
+// ## Whose color it is
+//
+// The color belongs to the GUILD that owns the tag (`guilds.color`), not to the
+// player who shows it: the owner paints it once and every member wearing the tag
+// gets the same `&c`. A tag no guild owns (an admin grant) is always white, and
+// the legacy per-player column (`guild_tag_choices.color`) no longer paints
+// anything — it is history the boot backfill reads once.
 func (m *Module) TagMap(ctx context.Context, colored bool) (map[string]string, error) {
 	chosen, err := m.repo.AllTagChoices(ctx)
 	if err != nil {

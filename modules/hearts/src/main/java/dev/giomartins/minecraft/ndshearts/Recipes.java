@@ -196,4 +196,75 @@ final class Recipes implements Listener {
                 ? "✖ Você já tem esse coração."
                 : "✖ Esse coração já pertence a outro jogador."));
     }
+
+    /**
+     * Bancada: o coração NÃO empresta a estrela para outra receita.
+     *
+     * <p>## O buraco que isso fecha (2026-12-13)
+     *
+     * O item do coração é um {@code NETHER_STAR} com o {@code kind} no PDC
+     * ({@link HeartItems}). O PDC é invisível para a receita do vanilla, que
+     * casa por MATERIAL: a grade do beacon (5 vidro + 3 obsidiana + 1 nether
+     * star) aceitava o item do coração. E a receita de um coração continua
+     * disponível enquanto ninguém absorveu aquele coração, então dava para
+     * craftar o item quantas vezes quisesse — estrela infinita, beacon
+     * infinito. O CoreProtect mostrou 7 beacons colocados por 5 jogadores em
+     * 2 dias, num servidor sem dimensão do Nether (e sem Wither).
+     *
+     * <p>## Por que a guarda é genérica
+     *
+     * <p>Não é "bloquear a receita do beacon": é "o vale do coração não é
+     * ingrediente de outra coisa". Qualquer receita que não seja deste plugin
+     * perde o resultado se a grade tiver um item de coração. Nenhuma receita de
+     * coração usa {@code NETHER_STAR} como ingrediente, então nada legítimo
+     * passa por aqui.
+     *
+     * <p>O aviso usa o mesmo freio de 3s do {@link #onPrepare}: o evento
+     * dispara a cada mudança de slot.
+     */
+    @EventHandler
+    public void onPrepareStar(PrepareItemCraftEvent e) {
+        NamespacedKey key = e.getRecipe() instanceof org.bukkit.Keyed keyed
+                ? keyed.getKey() : null;
+        if (!foreignRecipe(key, plugin.getName())) {
+            return;
+        }
+        boolean spent = false;
+        for (ItemStack item : e.getInventory().getMatrix()) {
+            if (items.kindOf(item) != null) {
+                spent = true;
+                break;
+            }
+        }
+        if (!spent) {
+            return;
+        }
+        e.getInventory().setResult(null);
+
+        if (!(e.getView().getPlayer() instanceof Player p)) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        Long last = nagged.get(p.getUniqueId());
+        if (last != null && now - last < 3_000) {
+            return;
+        }
+        nagged.put(p.getUniqueId(), now);
+        p.sendActionBar(Component.text("✖ O coração não serve de nether star."));
+    }
+
+    /**
+     * A receita é de OUTRO plugin/vanilla (não das receitas de coração daqui)?
+     *
+     * <p>Pura de propósito: é a parte que decide se a guarda vale, e é a que um
+     * teste consegue provar sem servidor. A chave do próprio plugin carrega o
+     * nome dele como namespace ({@code ndshearts:gardener}); receita sem chave
+     * conta como de fora, porque o conservador aqui é bloquear.
+     */
+    static boolean foreignRecipe(NamespacedKey key, String pluginName) {
+        if (key == null || pluginName == null) {
+            return true;
+        }
+        return !key.getNamespace().equalsIgnoreCase(pluginName);
+    }
 }

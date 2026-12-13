@@ -38,9 +38,13 @@ perfil. O `GuildTagCache` busca `GET /v1/guilds/tags?colors=1` a cada minuto —
 a única parte pública da associação: nem guilda, nem cargo, nem lista de membros,
 nem conversa. O `colors=1` é explícito para que um plugin antigo, que não traduz
 o código de cor, continue recebendo a tag crua; a expansão traduz `&c` para `§c`
-antes de desenhar. Quem não escolheu tag recebe string vazia, nunca `null` (um
-placeholder nulo é desenhado cru no TAB). Sem PlaceholderAPI a expansão não é
-registrada e o resto do plugin segue igual.
+antes de desenhar. **A cor é da guilda** (`guilds.color`): quem pinta é o dono ou
+um co-líder, e todos os membros que mostram a tag recebem o mesmo código. Tag de
+admin não pertence a guilda e sai sempre branca — ver
+[`docs/minecraft/guildas-tag-cor.md`](../../docs/minecraft/guildas-tag-cor.md).
+Quem não escolheu tag recebe string vazia, nunca `null` (um placeholder nulo é
+desenhado cru no TAB). Sem PlaceholderAPI a expansão não é registrada e o resto
+do plugin segue igual.
 
 ```
 mvn -q -o test-compile

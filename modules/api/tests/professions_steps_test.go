@@ -110,7 +110,7 @@ func catalogOf() []professionEntry {
 		}, []ui.XpRate{{Activity: "por comida feita no craft", XP: 2}, {Activity: "por comida assada", XP: 5}}, 2, "por comida feita no craft"},
 		{"alquimista", "Alquimista", "Preparacao de pocoes e misturas alquimicas.", "BREWING_STAND", []ui.Trait{
 			{ID: "ingrediente_economico", Level: 10, Name: "Ingrediente Econômico", Description: "25% de chance de não consumir o ingrediente ao preparar poções.", Icon: "NETHER_WART"},
-			{ID: "pocao_potente", Level: 25, Name: "Poção Potente", Description: "40% de chance de preparar poções com +1 nível e 25% mais duração.", Icon: "GLOWSTONE_DUST"},
+			{ID: "pocao_potente", Level: 25, Name: "Poção Potente", Description: "40% de chance de +1 nível na poção, até o teto vanilla.", Icon: "GLOWSTONE_DUST"},
 		}, []ui.XpRate{{Activity: "por fungo do Nether", XP: 50}, {Activity: "por cana-de-açúcar", XP: 5}}, 50, "por fungo do Nether"},
 		{"encantador", "Encantador", "Encantamento de equipamentos e livros.", "ENCHANTING_TABLE", []ui.Trait{
 			{ID: "encantamento_economico", Level: 10, Name: "Encantamento Econômico", Description: "25% de chance de gastar menos lápis-lazúli e XP ao encantar.", Icon: "LAPIS_LAZULI"},

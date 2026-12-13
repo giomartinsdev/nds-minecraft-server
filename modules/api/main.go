@@ -59,6 +59,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/ledger"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/menu"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/ndscoin"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/ndscommon"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/notifications"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/pix"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/poll"
@@ -178,6 +179,10 @@ func main() {
 		// O feed ao vivo que o plugin drena a cada três segundos. Lê as mesmas
 		// linhas derivadas da caixa, filtradas pelas escolhas do jogador.
 		Notifications: notifyModule,
+
+		// A config de jogo das montarias: o plugin NDSCommon lê este mapa a
+		// cada sync. O repo é stateless, como o dos ícones.
+		Mounts: ndscommon.NewRepo(pool),
 	}
 
 	// Every request here is a short JSON round-trip (one click, one render),
@@ -342,6 +347,10 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 		switches,
 		voice.NewModule(),
 		icons,
+		// As montarias: a tela `admin_mounts` do `/ndsa` e as linhas
+		// `ndscommon.*`. A mesma instância desenha e grava; o repo stateless
+		// do handler lê o que ela escreveu.
+		ndscommon.NewModule(ndscommon.NewRepo(pool)),
 	}
 	kernel := menu.New(menu.Deps{
 		Store:   menu.NewScreenRepo(pool),
