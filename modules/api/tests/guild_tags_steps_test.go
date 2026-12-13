@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/cucumber/godog"
+
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/postgres"
 )
 
 // registerGuildTagsSteps wires the ONLY guild read outside a menu: the tag map
@@ -65,8 +67,36 @@ func registerGuildTagsSteps(sc *godog.ScenarioContext, w *world) {
 		return w.guilds.SetTagChoice(context.Background(), uuidOf(name), tag)
 	})
 
+	// The LEGACY per-player color. The screen no longer writes it (the color is
+	// the guild's, in `guilds.color`); the boot backfill is its only reader.
 	sc.Step(`^"([^"]*)" pintou a tag de "([^"]*)"$`, func(name, color string) error {
 		return w.guilds.SetTagColor(context.Background(), uuidOf(name), color)
+	})
+
+	sc.Step(`^a guilda "([^"]*)" é pintada de "([^"]*)"$`, func(guildName, color string) error {
+		g, err := w.guildNamed(guildName)
+		if err != nil {
+			return err
+		}
+		return w.guilds.SetGuildTagColor(context.Background(), g.ID, color)
+	})
+
+	sc.Step(`^a guilda "([^"]*)" tem a cor "([^"]*)"$`, func(guildName, color string) error {
+		g, err := w.guildNamed(guildName)
+		if err != nil {
+			return err
+		}
+		if g.Color != color {
+			return fmt.Errorf("guild %q has color %q, expected %q", guildName, g.Color, color)
+		}
+		return nil
+	})
+
+	// Re-applying the DDL is what production does on every boot, and the
+	// backfill of `guilds.color` rides it. It is idempotent, so a scenario can
+	// seed the legacy rows and see the migration happen for real.
+	sc.Step(`^o schema do banco é aplicado de novo$`, func() error {
+		return postgres.Schema(context.Background(), pool)
 	})
 }
 

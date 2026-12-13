@@ -26,12 +26,12 @@ type Repo struct {
 func NewRepo(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 
 const guildColumns = `
-	g.id, g.name, g.tag, g.owner_uuid, g.owner_name, g.active, g.created_at,
+	g.id, g.name, g.tag, g.color, g.owner_uuid, g.owner_name, g.active, g.created_at,
 	(SELECT count(*) FROM guild_members mm WHERE mm.guild_id = g.id)`
 
 func scanGuild(row interface{ Scan(...any) error }) (Guild, error) {
 	var g Guild
-	err := row.Scan(&g.ID, &g.Name, &g.Tag, &g.OwnerUUID, &g.OwnerName,
+	err := row.Scan(&g.ID, &g.Name, &g.Tag, &g.Color, &g.OwnerUUID, &g.OwnerName,
 		&g.Active, &g.CreatedAt, &g.Members)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Guild{}, errs.ErrNotFound
@@ -279,6 +279,18 @@ func (r *Repo) SetActive(ctx context.Context, guildID string, active bool) error
 	return nil
 }
 
+// SetGuildTagColor paints the tag of one guild. The caller has already validated
+// the palette name and the viewer's role (owner or co-leader); the repo just
+// writes. Every member that shows the tag reads the color from here.
+func (r *Repo) SetGuildTagColor(ctx context.Context, guildID, color string) error {
+	_, err := r.db.Exec(ctx, `UPDATE guilds SET color = $2, updated_at = now() WHERE id = $1`,
+		guildID, color)
+	if err != nil {
+		return fmt.Errorf("set guild tag color: %w", err)
+	}
+	return nil
+}
+
 /* ----------------------------------------------------------------- invites */
 
 // Invite stores a pending invitation by NAME. Re-inviting the same person
@@ -300,7 +312,7 @@ func (r *Repo) Invite(ctx context.Context, guildID, name, invitedBy string) erro
 // InvitesFor lists the pending invites of one player, matched by name.
 func (r *Repo) InvitesFor(ctx context.Context, name string) ([]Invite, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT i.guild_id, g.name, g.tag, i.player_name, i.invited_by, i.created_at
+		SELECT i.guild_id, g.name, g.tag, g.color, i.player_name, i.invited_by, i.created_at
 		FROM guild_invites i
 		JOIN guilds g ON g.id = i.guild_id
 		WHERE g.active AND i.invitee = lower($1)
@@ -312,8 +324,8 @@ func (r *Repo) InvitesFor(ctx context.Context, name string) ([]Invite, error) {
 	var out []Invite
 	for rows.Next() {
 		var i Invite
-		if err := rows.Scan(&i.GuildID, &i.GuildName, &i.GuildTag, &i.PlayerName,
-			&i.InvitedBy, &i.CreatedAt); err != nil {
+		if err := rows.Scan(&i.GuildID, &i.GuildName, &i.GuildTag, &i.GuildColor,
+			&i.PlayerName, &i.InvitedBy, &i.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan invite: %w", err)
 		}
 		out = append(out, i)
@@ -445,12 +457,17 @@ func (r *Repo) AddAdminTag(ctx context.Context, playerUUID, tag string) error {
 	return nil
 }
 
-// TagChoice is the tag the player chose to show and the PALETTE NAME of its
-// color (empty = default white). No row means no tag chosen.
+// TagChoice is the tag the player chose to show and the EFFECTIVE palette name
+// of its color (empty = default white). The color belongs to the GUILD that owns
+// the tag (`guilds.color`); a tag no guild owns is an admin grant and is white.
+// No row means no tag chosen.
 func (r *Repo) TagChoice(ctx context.Context, playerUUID string) (string, string, error) {
 	var tag, color string
 	err := r.db.QueryRow(ctx, `
-		SELECT tag, color FROM guild_tag_choices WHERE player_uuid = $1`,
+		SELECT c.tag, COALESCE(g.color, '')
+		FROM guild_tag_choices c
+		LEFT JOIN guilds g ON upper(g.tag) = upper(c.tag)
+		WHERE c.player_uuid = $1`,
 		playerUUID).Scan(&tag, &color)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", nil
@@ -459,8 +476,8 @@ func (r *Repo) TagChoice(ctx context.Context, playerUUID string) (string, string
 }
 
 // SetTagChoice stores the chosen tag; an empty tag clears the choice. The
-// COLOR is deliberately kept: changing which guild you show should not throw
-// away the color you picked, so the tag comes back dressed the same way.
+// legacy COLOR of the row is deliberately kept: it is what the boot backfill
+// reads to give each guild a starting color.
 func (r *Repo) SetTagChoice(ctx context.Context, playerUUID, tag string) error {
 	if tag == "" {
 		_, err := r.db.Exec(ctx, `DELETE FROM guild_tag_choices WHERE player_uuid = $1`, playerUUID)
@@ -475,9 +492,11 @@ func (r *Repo) SetTagChoice(ctx context.Context, playerUUID, tag string) error {
 	return nil
 }
 
-// SetTagColor stores the palette name of the chosen tag's color. The caller has
-// already validated the name against the palette and the choice against the
-// tags the player may show; the repo just writes.
+// SetTagColor stores the palette name of a tag color in the LEGACY per-player
+// column. The screen no longer writes it (the color is the guild's, in
+// `guilds.color`); it exists for the boot backfill and for the history a
+// database created before the change already carries. The caller validates the
+// name against the palette; the repo just writes.
 func (r *Repo) SetTagColor(ctx context.Context, playerUUID, color string) error {
 	_, err := r.db.Exec(ctx, `
 		UPDATE guild_tag_choices SET color = $2 WHERE player_uuid = $1`,
@@ -632,17 +651,24 @@ func (r *Repo) ActiveGuildMembers(ctx context.Context) ([]GuildMemberRef, error)
 }
 
 // The color is a NAME ("red"), not a code: the database does not speak the
-// game's formatting.
+// game's formatting. It is the EFFECTIVE color of the chosen tag — the one the
+// guild that owns it paints — so two members showing the same tag read the same
+// value.
 type ChosenTag struct {
 	Tag   string
 	Color string
 }
 
 // AllTagChoices is the uuid → chosen tag map. Every row here is a tag the
-// player CHOSE to show, so this is the public slice and nothing else.
+// player CHOSE to show, so this is the public slice and nothing else. The color
+// comes from the guild that owns the tag; an admin tag matches no guild and
+// travels white.
 func (r *Repo) AllTagChoices(ctx context.Context) (map[string]ChosenTag, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT player_uuid, tag, color FROM guild_tag_choices WHERE tag <> ''`)
+		SELECT c.player_uuid, c.tag, COALESCE(g.color, '')
+		FROM guild_tag_choices c
+		LEFT JOIN guilds g ON upper(g.tag) = upper(c.tag)
+		WHERE c.tag <> ''`)
 	if err != nil {
 		return nil, fmt.Errorf("list tag choices: %w", err)
 	}
@@ -655,6 +681,26 @@ func (r *Repo) AllTagChoices(ctx context.Context) (map[string]ChosenTag, error) 
 			return nil, err
 		}
 		out[uuid] = choice
+	}
+	return out, rows.Err()
+}
+
+// TagColors is the color of every guild tag, keyed by `upper(tag)` — the same
+// comparison the unique index uses, so a screen asking about "lob" finds the
+// color of "LOB". Admin grants are absent from the map: they are white.
+func (r *Repo) TagColors(ctx context.Context) (map[string]string, error) {
+	rows, err := r.db.Query(ctx, `SELECT upper(tag), color FROM guilds WHERE tag <> ''`)
+	if err != nil {
+		return nil, fmt.Errorf("list guild tag colors: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var tag, color string
+		if err := rows.Scan(&tag, &color); err != nil {
+			return nil, err
+		}
+		out[tag] = color
 	}
 	return out, rows.Err()
 }
