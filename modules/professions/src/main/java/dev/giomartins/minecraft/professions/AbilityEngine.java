@@ -60,6 +60,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.inventory.meta.components.FoodComponent;
 import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionType;
 
 /**
  * The abilities: what a level actually DOES in the world.
@@ -878,22 +879,94 @@ final class AbilityEngine implements Listener {
         });
     }
 
-    /** +1 amplifier and +25% duration on every potion in the stand. */
+    /**
+     * The potion upgrade: one vanilla tier, never past the game's own ceiling.
+     *
+     * <p>## The bug this replaces
+     *
+     * <p>It used to walk {@code getCustomEffects()} and add +1 to the amplifier,
+     * capped at 10. Both halves were wrong, silently: a vanilla potion keeps its
+     * effect in the base TYPE, so {@code getCustomEffects()} comes back empty and
+     * the card paid nothing on the potions people actually brew; and where it
+     * did pay (a plugin-made potion), it could hand out level XI, a jump the
+     * game never has.
+     *
+     * <p>## Why the base type and not a custom effect
+     *
+     * <p>The upgrade IS an item property: {@code strength} becomes
+     * {@code strong_strength}, exactly what a glowstone dust does. Writing the
+     * type keeps the item vanilla — tooltip, colour, effect, stack merge — and
+     * a Bedrock client (Geyser) understands it. A hand-built custom effect would
+     * look right on Java, refuse to stack with a normal potion, and be a plain
+     * potion on Bedrock.
+     *
+     * <p>## Why the ceiling is the registry, not a number
+     *
+     * <p>The cap is the game's: the {@code strong_} variant of that potion,
+     * looked up by key. A potion already at the top (any {@code strong_*} one)
+     * has no {@code strong_strong_*} to find, so it is left alone instead of
+     * being pushed past the table. That is the Enchantador's rule — {@code
+     * min(vanilla max, level + 1)} — with the table the game already owns, so a
+     * potion added in a future version is covered without another edit here.
+     */
     private static void strengthen(BrewerInventory contents) {
         for (int slot = 0; slot < 3; slot++) {
             ItemStack stack = contents.getItem(slot);
             if (stack == null || !(stack.getItemMeta() instanceof PotionMeta meta)) {
                 continue;
             }
-            for (PotionEffect effect : meta.getCustomEffects()) {
-                int amplifier = Math.min(10, effect.getAmplifier() + 1);
-                int duration = (int) Math.round(effect.getDuration() * 1.25);
-                meta.addCustomEffect(new PotionEffect(effect.getType(), duration,
-                        amplifier, effect.isAmbient(), effect.hasParticles(),
-                        effect.hasIcon()), true);
+            PotionType base = meta.getBasePotionType();
+            PotionType strong = base == null ? null : strongVariant(base);
+            if (strong != null) {
+                meta.setBasePotionType(strong);
+                stack.setItemMeta(meta);
+                continue;
             }
-            stack.setItemMeta(meta);
+            // No vanilla tier left (already strong, or a potion another plugin
+            // built): the effect is not ours to raise, so it only lasts longer.
+            boolean changed = false;
+            for (PotionEffect effect : meta.getCustomEffects()) {
+                int duration = stretched(effect.getDuration());
+                if (duration <= effect.getDuration()) {
+                    continue;
+                }
+                meta.addCustomEffect(new PotionEffect(effect.getType(), duration,
+                        effect.getAmplifier(), effect.isAmbient(), effect.hasParticles(),
+                        effect.hasIcon()), true);
+                changed = true;
+            }
+            if (changed) {
+                stack.setItemMeta(meta);
+            }
         }
+    }
+
+    /**
+     * The vanilla tier above {@code type}, or null when the game has none.
+     *
+     * <p>Vanilla names the upgrade {@code strong_<base>} ({@code strength} →
+     * {@code strong_strength}, {@code turtle_master} → {@code strong_turtle_master})
+     * and only flags a base as upgradeable when that entry exists. The lookup is
+     * null-checked anyway: a future version can rename a family, and a missing
+     * entry must mean "no upgrade", never an exception mid-brew.
+     */
+    private static PotionType strongVariant(PotionType type) {
+        NamespacedKey key = type.getKey();
+        if (!type.isUpgradeable() || key == null
+                || !NamespacedKey.MINECRAFT.equals(key.getNamespace())) {
+            return null;
+        }
+        PotionType strong = Registry.POTION.get(
+                new NamespacedKey(NamespacedKey.MINECRAFT, "strong_" + key.getKey()));
+        return strong == type ? null : strong;
+    }
+
+    /**
+     * +25% duration. Never shorter than what the potion already had — an instant
+     * effect lives one tick, and rounding that down would be a nerf.
+     */
+    static int stretched(int duration) {
+        return Math.max(duration, (int) Math.round(duration * 1.25));
     }
 
     /* --------------------------------------------------------------- food */

@@ -104,6 +104,32 @@ node live-mounts.mjs   # 54 asserções; sai != 0 em falha
 - Em creative o `consume` do plugin não baixa a pilha; a doma é provada pela
   mensagem + dono no PDC.
 
+## Poção Potente (`live-potion.mjs`)
+
+Teste ponta a ponta da habilidade de brew do Alquimista (nível 15). O bot
+apenas **fica ao lado** da mesa — quem enche e dispara a fornada é o RCON
+(`/item replace block`), então não depende de clique nem de menu:
+
+```bash
+node live-potion.mjs   # sai != 0 em falha
+```
+
+- **Os slots do container não são os do menu:** `0..2` garrafas, `3`
+  ingrediente, `4` combustível. Ingrediente em `0` é pólvora de blaze dentro de
+  um slot de garrafa e a mesa nunca ferve (medido: oito fornadas de 30 s sem
+  sair de `awkward`).
+- **Vanilla só inicia se TODAS as garrafas aceitarem a mesma receita.** Uma
+  poção `strong_strength` parada ao lado de garrafas `awkward` trava a mesa
+  para sempre. Por isso o teste usa três `awkward` e lê a saída.
+- **A habilidade atribui a mesa ao jogador mais próximo em 4 blocos**
+  (`AbilityEngine.nearby`), não a quem clicou — sem o bot ao lado, nada roda.
+- **O roll é 40% por fornada**: uma tentativa seca é resultado legítimo, então o
+  script repete (12 tentativas ≈ 0,2% de falso negativo). O `BREW_SAVE` (25%,
+  ingrediente devolvido ao slot 3) é o sinal de que o handler rodou naquela
+  fornada, independente do roll.
+- **`data get block … Items` vem truncado** (~130 chars): leia o caminho
+  exato, `Items[{Slot:0b}].components."minecraft:potion_contents".potion`.
+
 ## Armadilhas do dev que já custaram um teste
 
 - **Coleta é a ~1 bloco dos pés** (`getNearestPlayer(item, 1.0)`), não do corpo
