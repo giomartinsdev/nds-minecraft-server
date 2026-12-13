@@ -202,7 +202,7 @@ public final class Catalog {
                                 "25% de chance de não consumir o ingrediente ao preparar poções.",
                                 Material.NETHER_WART, Ability.Effect.BREW_SAVE),
                         ability("pocao_potente", 15, "Poção Potente",
-                                "40% de chance de preparar poções com +1 nível e 25% mais duração.",
+                                "40% de chance de +1 nível na poção, até o teto vanilla.",
                                 Material.GLOWSTONE_DUST, Ability.Effect.BREW_STRONGER)));
 
         main("encantador", "Encantador", "Encantamento de equipamentos e livros.",

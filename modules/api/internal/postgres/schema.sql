@@ -1093,6 +1093,10 @@ CREATE TABLE IF NOT EXISTS guilds (
     id         TEXT PRIMARY KEY,
     name       TEXT NOT NULL,
     tag        TEXT NOT NULL,
+    -- A COR da tag é da GUILDA, não do jogador: quem pinta é o dono (ou um
+    -- co-líder), e todo membro que mostra a tag vê a mesma cor. É um NOME da
+    -- paleta ("red"), nunca um código do Minecraft. Vazio = padrão (branco).
+    color      TEXT NOT NULL DEFAULT '',
     owner_uuid TEXT NOT NULL,
     owner_name TEXT NOT NULL,
     active     BOOLEAN NOT NULL DEFAULT TRUE,
@@ -1104,6 +1108,10 @@ CREATE TABLE IF NOT EXISTS guilds (
 -- a mesma guilda aos olhos de quem lê o chat. O serviço ainda exige MAIÚSCULAS;
 -- este índice é a segunda barreira contra uma escrita direta no banco.
 CREATE UNIQUE INDEX IF NOT EXISTS guilds_tag_unique ON guilds (upper(tag));
+
+-- Migração para bancos criados antes da cor por guilda (a cor era do jogador,
+-- em `guild_tag_choices.color`, que continua no banco como histórico).
+ALTER TABLE guilds ADD COLUMN IF NOT EXISTS color TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS guild_members (
     guild_id    TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
@@ -1164,6 +1172,30 @@ CREATE TABLE IF NOT EXISTS guild_tag_choices (
 
 -- Migração para bancos criados antes das cores de tag.
 ALTER TABLE guild_tag_choices ADD COLUMN IF NOT EXISTS color TEXT NOT NULL DEFAULT '';
+
+-- Backfill da cor por guilda: a cor que o jogador escolhia era guardada por TAG,
+-- então a guilda herda a cor MAIS USADA pelos membros que mostram a tag dela.
+-- (Não há coluna `active` em guild_members: sair da guilda é apagar a linha.)
+-- Roda em todo boot e é idempotente: só toca guilda com `color = ''`, e a
+-- que o dono já pintou nunca é sobrescrita. Empate cai no nome da cor (ordem
+-- determinística; a paleta vive no Go, não no SQL). Fica DEPOIS das duas tabelas
+-- que lê: o DDL sobe na ordem do arquivo.
+WITH guild_tag_votes AS (
+    SELECT g.id AS guild_id, lower(c.color) AS color, count(*) AS total
+    FROM guilds g
+    JOIN guild_members m ON m.guild_id = g.id
+    JOIN guild_tag_choices c ON c.player_uuid = m.player_uuid
+    WHERE upper(c.tag) = upper(g.tag) AND c.color <> ''
+    GROUP BY 1, 2
+),
+guild_tag_winners AS (
+    SELECT guild_id, color,
+           row_number() OVER (PARTITION BY guild_id ORDER BY total DESC, color) AS place
+    FROM guild_tag_votes
+)
+UPDATE guilds SET color = w.color
+FROM guild_tag_winners w
+WHERE w.guild_id = guilds.id AND w.place = 1 AND guilds.color = '';
 
 -- O nome digitado na primeira pergunta da criação espera a tag na segunda. O
 -- plugin manda só o id do prompt, então este rascunho é o estado entre as duas

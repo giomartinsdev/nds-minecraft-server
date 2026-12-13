@@ -69,10 +69,101 @@ só conclui o login quando o cliente responde; o `installTickEnd` responde
 pacote da fase de jogo). Sem isso o bot fica preso em `keep_alive` e nunca
 chega ao spawn.
 
-O `/ce reload all` é comando de jogador; por RCON não funciona.
+O `/ce reload all` no CraftEngine 26.11 responde **por RCON**; em versões mais
+antigas o comando era só de jogador (entre como op e rode no jogo).
 
 A arena é flutuante em `y=250`, uma coluna por cenário, e é limpa com `/fill …
 air` no começo de cada um. O mundo de teste fica como estava.
+
+## Montarias (`live-mounts.mjs`)
+
+Teste ponta a ponta do `NDSCommon` (doma por item, selas, montaria). Roda
+separado do `agent.mjs` porque precisa de outro protocolo:
+
+```bash
+node live-mounts.mjs   # 54 asserções; sai != 0 em falha
+```
+
+- **Cliente `26.1`, não `1.21.4`.** O ViaVersion engole o `use_entity` de um
+  cliente 1.21.4: nem o plugin nem o vanilla veem o clique direito (ordenha,
+  tosquia e doma ficam mudas; ataque continua). De 26.1 para cima o clique
+  chega.
+- **Plataforma antes do teleporte.** `waitForChunksToLoad` leva mais de um
+  segundo e um jogador teleportado para o ar cai ~34 blocos nesse tempo,
+  ficando fora de alcance de tudo summonado em `y=121`.
+- **`data get entity <e>` completo vem truncado** (~130 chars) pelo feedback
+  do comando: leia um caminho por consulta (`... Tame`, `... BukkitValues`) e
+  a velocidade com `attribute <e> minecraft:movement_speed base get`.
+- **`bot.dismount()` não desmonta no 26.x** (manda `player_input{jump}`, o
+  cavalo pula) e `bot.vehicle` não é limpo quando o servidor manda
+  `set_passengers: []`. O teste verifica o desmonte no servidor
+  (`RootVehicle`) e o provoca pelo caminho do plugin (sela sai do slot →
+  "A sela saiu: desmontando") ou matando a montaria (`stopForMount`).
+- **Sneak sintético não marca `isSneaking()`** no servidor, então "remover
+  sela agachado" fica como N/A; a remoção da sela em si é coberta pelo slot.
+- Em creative o `consume` do plugin não baixa a pilha; a doma é provada pela
+  mensagem + dono no PDC.
+
+## Poção Potente (`live-potion.mjs`)
+
+Teste ponta a ponta da habilidade de brew do Alquimista (nível 15). O bot
+apenas **fica ao lado** da mesa — quem enche e dispara a fornada é o RCON
+(`/item replace block`), então não depende de clique nem de menu:
+
+```bash
+node live-potion.mjs   # sai != 0 em falha
+```
+
+- **Os slots do container não são os do menu:** `0..2` garrafas, `3`
+  ingrediente, `4` combustível. Ingrediente em `0` é pólvora de blaze dentro de
+  um slot de garrafa e a mesa nunca ferve (medido: oito fornadas de 30 s sem
+  sair de `awkward`).
+- **Vanilla só inicia se TODAS as garrafas aceitarem a mesma receita.** Uma
+  poção `strong_strength` parada ao lado de garrafas `awkward` trava a mesa
+  para sempre. Por isso o teste usa três `awkward` e lê a saída.
+- **A habilidade atribui a mesa ao jogador mais próximo em 4 blocos**
+  (`AbilityEngine.nearby`), não a quem clicou — sem o bot ao lado, nada roda.
+- **O roll é 40% por fornada**: uma tentativa seca é resultado legítimo, então o
+  script repete (12 tentativas ≈ 0,2% de falso negativo). O `BREW_SAVE` (25%,
+  ingrediente devolvido ao slot 3) é o sinal de que o handler rodou naquela
+  fornada, independente do roll.
+- **`data get block … Items` vem truncado** (~130 chars): leia o caminho
+  exato, `Items[{Slot:0b}].components."minecraft:potion_contents".potion`.
+
+## Coração na bancada (`live-heart-star.mjs`)
+
+Teste ponta a ponta do buraco "coração vale como nether star" (13/12/2026).
+Crafta o coração numa bancada de verdade, pega o resultado e tenta usá-lo na
+grade do beacon:
+
+```bash
+node live-heart-star.mjs   # sai != 0 em falha
+```
+
+- **Três provas, uma bancada**: o craft do coração continua saindo
+  `nether_star`; o mesmo item na grade do beacon deixa o resultado vazio; uma
+  nether star vanilla ainda crafta beacon (controle).
+- **Vários corações, em ordem**: se o coração do jardineiro já tem dono no dev,
+  o resultado some (`onPrepare`) e o teste passa para o próximo craftável
+  (`traveler`, `creeper`). Só se todos tiverem dono o craft fica N/A — é dado,
+  não regressão.
+- **Mão vazia antes de abrir a bancada**: com bússola na hotbar selecionada o
+  right-click na mesa é interceptado pelo servidor e **nenhum** `windowOpen`
+  chega (medido: `hand=compass`, zero janelas; mão vazia abre 3/3). O sintoma
+  parece "a bancada não abriu" e o bot ainda leva `forcedMove` para cima da
+  mesa — `emptyHand()` resolve antes de cada tentativa.
+- **`agent.clear()` não recebe resposta neste servidor** (medido: o
+  `minecraft:clear` do jogador volta sem linha nenhuma); o setup limpa pelo
+  console (`minecraft:clear <bot>` via RCON).
+- **`bot.blockAt` quer `Vec3`**: `agent.blockAt({x,y,z})` existe justamente
+  para não estourar `pos.floored is not a function` com objeto cru.
+- **Clique de janela, não `bot.craft`**: o mineflayer guarda a mesa entre
+  chamadas e um clique numa janela fechada falha em silêncio (mesmo motivo do
+  `craftManual` dos cenários).
+- **`ssh` pendurado vira "a bancada não abriu"**: o `q()` do harness é
+  `ssh + kubectl exec`; sem `ConnectTimeout`/`ServerAliveInterval` um TCP morto
+  segura o processo por minutos e o `/tp` nunca chega. O transporte sai com
+  `timeout` de 150 s e erro explícito quando falta resposta de algum comando.
 
 ## Armadilhas do dev que já custaram um teste
 

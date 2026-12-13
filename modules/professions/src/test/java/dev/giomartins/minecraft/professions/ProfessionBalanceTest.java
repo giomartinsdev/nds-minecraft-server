@@ -49,6 +49,25 @@ class ProfessionBalanceTest {
     }
 
     @Test
+    @DisplayName("the potion ability stops at the vanilla tier, like the Enchantador")
+    void potionUpgradeStopsAtVanilla() {
+        // "Poção Potente" sets the strong variant of the potion (strength ->
+        // strong_strength), so +1 level can never pass the game's own table: a
+        // potion already at the top has no strong_strong_ to land on. This is
+        // the Enchantador's min(vanilla max, level + 1) with the potion table.
+        String card = Catalog.mainProfession("alquimista").trail().get(1).description();
+        assertTrue(card.startsWith("40%"), card);
+        assertTrue(card.contains("teto vanilla"), card);
+        assertFalse(card.contains("duração"),
+                "the duration line is gone: the upgraded type carries its own duration");
+
+        // The duration rule kept for plugin-made potions: +25%, never shorter.
+        assertEquals(2_250, AbilityEngine.stretched(1_800));
+        assertEquals(600, AbilityEngine.stretched(480));
+        assertEquals(1, AbilityEngine.stretched(1), "an instant effect lives one tick");
+    }
+
+    @Test
     @DisplayName("the table the menu shows lists the alchemy rows in order")
     void alchemyRatesListed() {
         List<XpTable.Activity> rates = XpTable.activities("alquimista");

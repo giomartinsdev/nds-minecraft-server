@@ -124,7 +124,7 @@ spec:
           # Placeholder de 64 zeros: `bump-digest.sh` reconhece a linha pela forma
           # `@sha256:` e o primeiro build do workflow o troca pelo digest real.
           # Tag móvel não entra, senão o ArgoCD não vê build novo.
-          image: registry.giomartins.dev:5000/ndshearts@sha256:aedefdb837a860823a9658170b80989f57ddf967a0ad4e93fa6b2428cb03745a
+          image: registry.giomartins.dev:5000/ndshearts@sha256:d539bd5a975c6f3f94504aa1d75cef6351ec2395f65648e52a2baeb1d78f49d3
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -340,7 +340,7 @@ spec:
         # Desativa o `AdventureProfessions*.jar` que vem no backup: os dois
         # escutam os mesmos eventos e dariam XP dobrado.
         - name: professions
-          image: registry.giomartins.dev:5000/ndsprofessions@sha256:fa0d50c23b1425b97f968413d08b900c60ec18b4b638a5a2e8bc86aa0d1d3930
+          image: registry.giomartins.dev:5000/ndsprofessions@sha256:0e022200ccf6b914307f71e4c1411b0fe26709155f579cf60aba60abf21d4074
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -383,6 +383,65 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+
+        # ## Montarias — o `NDSCommon.jar`
+        #
+        # Selas de ouro/diamante, a doma por item e as sete montarias com
+        # passiva. O CÓDIGO é este jar; os NÚMEROS (chance de doma, bônus da
+        # sela, fôlego, velocidade, passivas) vivem em `server_settings` no
+        # Postgres e são editados no `/ndsa` → Montarias. O plugin relê a
+        # config a cada `sync-seconds` (10 s) — trocar um número no painel
+        # chega ao jogo sem deploy e sem restart.
+        #
+        # O `config.yml` daqui carrega só a URL e a chave da API de DEV; o
+        # resto do arquivo é o fallback para quando a API não responde (o
+        # servidor joga mesmo assim, com os defaults).
+        - name: ndscommon
+          # Primeiro deploy do app: `bump-digest.sh` reconhece a tag e a troca
+          # pelo digest no primeiro run do workflow `common.yml`. Depois disso a
+          # linha nunca mais volta a ter tag.
+          image: registry.giomartins.dev:5000/ndscommon@sha256:9f358f1918b9a9d8682dcb29937398ae2cac59da803954e2a7d77bb8853c92a6
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              # O Paper só varre jars na RAIZ de `plugins/`. A pasta é o
+              # `getDataFolder()` do plugin (é onde ele grava o cache da config).
+              jar=/data/plugins/NDSCommon.jar
+              dir=/data/plugins/NDSCommon
+              mkdir -p "$dir"
+
+              # `.tmp` + `mv`: um jar pela metade se o disco encher faria o Paper
+              # carregar um zip truncado no boot seguinte.
+              cp -L /NDSCommon.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+
+              # O template do git é reescrito TODO boot com a chave do Secret de
+              # dev. Um config antigo preso no PVC apontaria para a API errada
+              # depois de uma rotação, sem ninguém ver.
+              sed -e "s|__API_KEY__|$API_KEY|" \
+                  /config-template/config.yml > "$dir/config.yml.tmp"
+              mv "$dir/config.yml.tmp" "$dir/config.yml"
+              rm -f "$dir"/config.yml.old "$dir"/config.yml.bak 2>/dev/null || true
+
+              chown 1000:1000 "$jar" "$dir/config.yml" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar" "$dir/config.yml"
+              echo "NDSCommon pronto: $(wc -c < "$jar") bytes, api de DEV no config"
+          env:
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: minecraft-api-dev
+                  key: API_KEY
+                  optional: true
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: minecraft-nds-dev-ndscommon-config
+              mountPath: /config-template
+              readOnly: true
 
         # ## Resource pack do ExecutableItems — OPCIONAL
         #
@@ -494,6 +553,37 @@ spec:
               mountPath: /gui-pack
               readOnly: true
 
+        # ## Selas e itens de doma (NDSCommon)
+        #
+        # Mesma mecânica do `gui-pack`: o pack vive em
+        # `plugins/CraftEngine/resources/nds-mounts/` e o CraftEngine o mescla no
+        # pacote único, então o jogador Java não baixa nada a mais. A arte é
+        # 16x16 (o tamanho de um item vanilla) e cada item tem TRÊS arquivos:
+        # textura, definição (`items/`) e modelo (`models/item/`). O
+        # `item_model` do Paper aponta para a definição; faltar um é o cubo
+        # roxo em quem tem o pack.
+        - name: mounts-pack
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              dir=/data/plugins/CraftEngine/resources/nds-mounts
+              rm -rf "$dir"
+              mkdir -p "$dir/resourcepack"
+              # `-L` porque o ConfigMap é montado com symlinks (`..data`).
+              cp -L /mounts-pack/pack.yml "$dir/pack.yml"
+              cp -RL /mounts-pack/assets "$dir/resourcepack/"
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              echo "mounts pack pronto: $(find "$dir" -type f | wc -l) arquivos em $dir"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: mounts-pack
+              mountPath: /mounts-pack
+              readOnly: true
+
         # Instala o pack Bedrock dos ícones do menu em `Geyser-Spigot/packs/`.
         #
         # O cliente Java baixa o pack do CraftEngine, que é formato Java — e o
@@ -533,6 +623,33 @@ spec:
               mountPath: /data
             - name: bedrock-ui-pack
               mountPath: /bedrock-ui-pack
+              readOnly: true
+
+        # O pack Bedrock e o mapping das SELAS (NDSCommon). O `.mcpack` é
+        # copiado inteiro — o Geyser lê o zip. O mapping é o que faz a sela de
+        # ouro deixar de ser uma sela comum no celular: ele casa o `item_model`
+        # Java (`ndscommon:gold_saddle`) com o item Bedrock (`nds:gold_saddle`).
+        - name: bedrock-mounts-pack
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              packdir=/data/plugins/Geyser-Spigot/packs
+              mapdir=/data/plugins/Geyser-Spigot/custom_mappings
+              mkdir -p "$packdir" "$mapdir"
+              rm -f "$packdir/nds-mounts.mcpack" "$mapdir/nds-mounts.json"
+              cp -f /bedrock-mounts-pack/nds-mounts.mcpack "$packdir/nds-mounts.mcpack"
+              cp -f /bedrock-mounts-pack/nds-mounts.json "$mapdir/nds-mounts.json"
+              chown 1000:1000 "$packdir/nds-mounts.mcpack" "$mapdir/nds-mounts.json" 2>/dev/null || true
+              echo "bedrock mounts pack pronto: $(wc -c < "$packdir/nds-mounts.mcpack") bytes"
+              echo "mapping das montarias pronto: $(wc -c < "$mapdir/nds-mounts.json") bytes"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: bedrock-mounts-pack
+              mountPath: /bedrock-mounts-pack
               readOnly: true
 
         # ## Preparo único do volume: mundo zerado + lixo de plugin
@@ -1015,6 +1132,9 @@ spec:
         - name: minecraft-nds-dev-dvc-config
           configMap:
             name: minecraft-nds-dev-dvc-config
+        - name: minecraft-nds-dev-ndscommon-config
+          configMap:
+            name: minecraft-nds-dev-ndscommon-config
         - name: addons
           configMap:
             name: minecraft-nds-dev-addons
@@ -1264,6 +1384,70 @@ spec:
                 path: assets/nascerdosol/items/icons/voltar.json
               - key: icon-voltar.model
                 path: assets/nascerdosol/models/item/icons/voltar.json
+        - name: mounts-pack
+          configMap:
+            name: minecraft-nds-dev-mounts-pack
+            # A árvore do pack recolocada: o ConfigMap só aceita chave sem `/`.
+            items:
+              - key: pack.yml
+                path: pack.yml
+              - key: item-diamond_saddle.png
+                path: assets/ndscommon/textures/item/diamond_saddle.png
+              - key: item-diamond_saddle.item
+                path: assets/ndscommon/items/diamond_saddle.json
+              - key: item-diamond_saddle.model
+                path: assets/ndscommon/models/item/diamond_saddle.json
+              - key: item-gold_saddle.png
+                path: assets/ndscommon/textures/item/gold_saddle.png
+              - key: item-gold_saddle.item
+                path: assets/ndscommon/items/gold_saddle.json
+              - key: item-gold_saddle.model
+                path: assets/ndscommon/models/item/gold_saddle.json
+              - key: item-golden_bone.png
+                path: assets/ndscommon/textures/item/golden_bone.png
+              - key: item-golden_bone.item
+                path: assets/ndscommon/items/golden_bone.json
+              - key: item-golden_bone.model
+                path: assets/ndscommon/models/item/golden_bone.json
+              - key: item-golden_honeycomb.png
+                path: assets/ndscommon/textures/item/golden_honeycomb.png
+              - key: item-golden_honeycomb.item
+                path: assets/ndscommon/items/golden_honeycomb.json
+              - key: item-golden_honeycomb.model
+                path: assets/ndscommon/models/item/golden_honeycomb.json
+              - key: item-golden_kelp.png
+                path: assets/ndscommon/textures/item/golden_kelp.png
+              - key: item-golden_kelp.item
+                path: assets/ndscommon/items/golden_kelp.json
+              - key: item-golden_kelp.model
+                path: assets/ndscommon/models/item/golden_kelp.json
+              - key: item-golden_seed.png
+                path: assets/ndscommon/textures/item/golden_seed.png
+              - key: item-golden_seed.item
+                path: assets/ndscommon/items/golden_seed.json
+              - key: item-golden_seed.model
+                path: assets/ndscommon/models/item/golden_seed.json
+              - key: item-golden_wheat.png
+                path: assets/ndscommon/textures/item/golden_wheat.png
+              - key: item-golden_wheat.item
+                path: assets/ndscommon/items/golden_wheat.json
+              - key: item-golden_wheat.model
+                path: assets/ndscommon/models/item/golden_wheat.json
+              - key: item-star_membrane.png
+                path: assets/ndscommon/textures/item/star_membrane.png
+              - key: item-star_membrane.item
+                path: assets/ndscommon/items/star_membrane.json
+              - key: item-star_membrane.model
+                path: assets/ndscommon/models/item/star_membrane.json
+              - key: item-supreme_apple.png
+                path: assets/ndscommon/textures/item/supreme_apple.png
+              - key: item-supreme_apple.item
+                path: assets/ndscommon/items/supreme_apple.json
+              - key: item-supreme_apple.model
+                path: assets/ndscommon/models/item/supreme_apple.json
+        - name: bedrock-mounts-pack
+          configMap:
+            name: minecraft-nds-dev-bedrock-mounts-pack
         - name: trim-packs
           configMap:
             name: minecraft-nds-dev-trim-packs

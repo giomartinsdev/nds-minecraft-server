@@ -1,0 +1,36 @@
+# Template do `config.yml` do NDSCommon no servidor de TESTE.
+#
+# O arquivo mora no git, o initContainer substitui `__API_KEY__` e escreve no
+# PVC a cada boot. Só a CREDENCIAL e a URL moram aqui: chances de doma,
+# multiplicador das selas, velocidade, fôlego e passivas vivem em
+# `server_settings` no Postgres e são editadas no `/ndsa` → Montarias, sem
+# deploy e sem restart.
+#
+# O alvo é a API de DEV pelo ClusterIP: o plugin precisa ler o MESMO banco que o
+# `/ndsa` grava. Apontar para a API de produção faria o teste usar números e
+# aplicar overrides no ambiente dos jogadores.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  # Prefixo `minecraft-nds-dev-` pelo mesmo motivo do config do NascerDoSol: o
+  # namespace tem mais de um App e dois ConfigMaps com nome pelado disputariam o
+  # mesmo objeto.
+  name: minecraft-nds-dev-ndscommon-config
+  labels:
+    app.kubernetes.io/name: minecraft-nds-dev
+data:
+  config.yml: |
+    # Gerado no boot pelo initContainer do Deployment `minecraft-nds-dev`.
+    # Editar aqui (git) e não no PVC: o PVC é sobrescrito a cada restart.
+
+    # ClusterIP da API de DEV, no mesmo namespace.
+    api-url: "http://minecraft-api-dev.applications-dev.svc.cluster.local:8099"
+    api-key: "__API_KEY__"
+
+    # A leitura roda numa thread assíncrona; isto não é o tempo que o jogador
+    # espera por um clique.
+    timeout-seconds: 5
+
+    # A cada quantos segundos o plugin relê as linhas `ndscommon.*`. O `/ndsa`
+    # grava na hora; o jogo aplica em até este intervalo.
+    sync-seconds: 10

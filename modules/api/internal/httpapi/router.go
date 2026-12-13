@@ -118,6 +118,10 @@ type Handlers struct {
 	// Nil disables the route; the menus keep working, the player simply stops
 	// receiving on-screen notices.
 	Notifications NotificationsSource
+	// Mounts serves the gameplay numbers of the NDSCommon plugin: the rows
+	// `ndscommon.*` of `server_settings`, already resolved to defaults. Nil
+	// disables the route and the plugin falls back to its local config.yml.
+	Mounts MountsConfigSource
 }
 
 // IconSource is what GET /v1/icons reads: icon id → what replaces the default.
@@ -213,6 +217,12 @@ func NewRouter(h *Handlers) http.Handler {
 		// cursor mora na memória de quem avisa.
 		if h.Notifications != nil {
 			router.Post("/v1/notifications", h.NotificationsFeed)
+		}
+		// A config de jogo das montarias: o plugin lê o mapa inteiro a cada
+		// sync. Editar no `/ndsa` grava em `server_settings`; esta rota é a
+		// única ponte entre o banco e o servidor de jogo.
+		if h.Mounts != nil {
+			router.Get("/v1/ndscommon/config", h.NDSCommonConfig)
 		}
 		router.Post("/v1/listings/{id}/restore", h.RestoreListing)
 		router.Post("/v1/listings/{id}/cancel", h.CancelListing)
