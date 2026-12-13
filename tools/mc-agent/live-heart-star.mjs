@@ -15,9 +15,11 @@
  *    click on a window that is no longer open fails silently. The grid is
  *    filled with `clickWindow`, i.e. what a player does (`scenarios.mjs` uses
  *    the same helper for the same reason);
- *  - the heart recipe can be hidden when the dev store says the heart is
- *    already owned. Then the craft yields nothing and the test reports N/A
- *    instead of failing — it is a data condition, not a code regression.
+ *  - a heart recipe can be hidden when the dev store says that heart is
+ *    already owned (`Recipes#onPrepare`). Then the craft yields nothing, so the
+ *    script walks a list of craftable hearts and uses the first one that still
+ *    crafts; only if all are owned does the beacon check become N/A. That is a
+ *    data condition, not a code regression.
  */
 import mineflayer from "mineflayer";
 import { execFileSync } from "node:child_process";
@@ -33,6 +35,37 @@ const Y = 121;
 const Z = 6120;
 const TABLE = { x: X + 3, y: Y, z: Z };
 
+/** Craftable hearts, tried in order until one is not owned in the dev store. */
+const KINDS = [
+  {
+    name: "gardener",
+    materials: [["golden_apple", 4], ["gold_block", 4], ["composter", 1]],
+    grid: [
+      ["golden_apple", 1], ["gold_block", 2], ["golden_apple", 3],
+      ["gold_block", 4], ["composter", 5], ["gold_block", 6],
+      ["golden_apple", 7], ["gold_block", 8], ["golden_apple", 9],
+    ],
+  },
+  {
+    name: "traveler",
+    materials: [["ender_eye", 8], ["compass", 1]],
+    grid: [
+      ["ender_eye", 1], ["ender_eye", 2], ["ender_eye", 3],
+      ["ender_eye", 4], ["compass", 5], ["ender_eye", 6],
+      ["ender_eye", 7], ["ender_eye", 8], ["ender_eye", 9],
+    ],
+  },
+  {
+    name: "creeper",
+    materials: [["gunpowder", 4], ["fire_charge", 4], ["tnt", 1]],
+    grid: [
+      ["gunpowder", 1], ["fire_charge", 2], ["gunpowder", 3],
+      ["fire_charge", 4], ["tnt", 5], ["fire_charge", 6],
+      ["gunpowder", 7], ["fire_charge", 8], ["gunpowder", 9],
+    ],
+  },
+];
+
 const results = [];
 const record = (area, name, ok, detail) => {
   results.push({ area, name, ok, detail });
@@ -45,10 +78,20 @@ function rcon(...commands) {
     ...commands.map((c, i) => `echo "@@${i}"; rcon-cli --host 127.0.0.1 --port 25575 --password "$pw" ${JSON.stringify(c)}`),
   ].join("\n");
   const out = execFileSync("ssh", [
-    "-o", "BatchMode=yes", "ubuntu@168.138.135.6",
+    "-o", "BatchMode=yes",
+    // Um ssh pendurado já custou sete minutos de teste: sem estes, o TCP fica
+    // esperando e o harness parece "a bancada não abriu" (o /tp nunca chegou).
+    "-o", "ConnectTimeout=15",
+    "-o", "ServerAliveInterval=10",
+    "-o", "ServerAliveCountMax=3",
+    "ubuntu@168.138.135.6",
     "sudo -n k3s kubectl -n applications-dev exec -i -c minecraft deploy/minecraft-nds-dev -- sh -s",
-  ], { input: script, encoding: "utf8" });
-  return out.split(/@@\d+\n?/).map((chunk) => plain(chunk).replace(/\n/g, " ").trim());
+  ], { input: script, encoding: "utf8", timeout: 150_000 });
+  const chunks = out.split(/@@\d+\n?/);
+  if (chunks.length !== commands.length + 1) {
+    throw new Error(`rcon sem resposta para todos os comandos (${chunks.length - 1}/${commands.length})`);
+  }
+  return chunks.map((chunk) => plain(chunk).replace(/\n/g, " ").trim());
 }
 const q = (...commands) => rcon(...commands).slice(1);
 
@@ -63,6 +106,19 @@ const bot = await new Promise((resolve, reject) => {
 });
 const agent = new Agent(bot);
 
+/** Mão vazia: bússola na mão faz o servidor interceptar o right-click e a
+ *  bancada não abre (medido: `hand=compass` → nenhum `windowOpen`; mão vazia
+ *  abre 3/3). Seleciona o primeiro slot da hotbar sem item. */
+async function emptyHand() {
+  for (let slot = 44; slot >= 36; slot--) {
+    if (!bot.inventory.slots[slot]) {
+      bot.setQuickBarSlot(slot - 36);
+      await sleep(150);
+      return;
+    }
+  }
+}
+
 /** Opens the table and returns the window, retrying the click once. */
 async function openTable() {
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -70,6 +126,7 @@ async function openTable() {
       await bot.closeWindow(bot.currentWindow).catch(() => {});
       await sleep(250);
     }
+    await emptyHand();
     const block = agent.blockAt(TABLE);
     if (!block || block.name !== "crafting_table") {
       await q(`setblock ${TABLE.x} ${TABLE.y} ${TABLE.z} minecraft:crafting_table`);
@@ -83,14 +140,16 @@ async function openTable() {
       return bot.currentWindow;
     }
   }
-  throw new Error("a bancada não abriu");
+  throw new Error(`a bancada não abriu (pos=${bot.entity?.position?.toString()} table=${agent.blockAt(TABLE)?.name})`);
 }
 
 /** Puts one of each [item, gridSlot] into the grid with real clicks. */
-async function fillGrid(window, entries) {
+async function fillGrid(window, entries, starSlot = -1) {
   for (const [item, gridSlot] of entries) {
-    const from = window.slots.findIndex((entry, index) => index >= 10 && entry && entry.name === item);
-    if (from < 0) {
+    const from = item === "nether_star" && starSlot >= 0
+      ? starSlot
+      : window.slots.findIndex((entry, index) => index >= 10 && entry && entry.name === item);
+    if (from < 0 || !window.slots[from]) {
       throw new Error(`sem ${item} no inventário`);
     }
     await bot.clickWindow(from, 0, 0);
@@ -120,54 +179,79 @@ async function takeResult(window) {
   await sleep(300);
 }
 
-const setup = async () => {
-  await q(`forceload add ${X - 5} ${Z - 5} ${X + 5} ${Z + 5}`);
-  await q(`fill ${X - 5} ${Y - 1} ${Z - 5} ${X + 5} ${Y - 1} ${Z + 5} minecraft:stone`);
-  await q(`setblock ${TABLE.x} ${TABLE.y} ${TABLE.z} minecraft:crafting_table`);
-  await q(`gamemode creative ${USER}`);
-  await q(`tp ${USER} ${X}.5 ${Y} ${Z}.5`);
-  await sleep(2500);
+/** Beacon kit: everything the beacon grid needs except the star. */
+async function giveBeaconKit() {
+  for (const [item, count] of [["glass", 5], ["obsidian", 3]]) {
+    await agent.give(item, count);
+  }
+}
+
+const clearInventory = async () => {
   // Console `/clear`, not `agent.clear()`: on this Paper/plugin pair the
   // namespaced command answers nothing to the player (measured), while the
   // console one always confirms. Same reason `live-potion.mjs` clears by RCON.
   await q(`minecraft:clear ${USER}`);
-  await sleep(400);
-  // Gardener heart: 4 golden apples + 4 gold blocks + 1 composter.
-  for (const [item, count] of [["golden_apple", 4], ["gold_block", 4], ["composter", 1], ["glass", 5], ["obsidian", 3]]) {
-    await agent.give(item, count);
-  }
+  await sleep(350);
 };
 
 let heartStar = false;
 try {
-  await setup();
+  await q(`forceload add ${X - 5} ${Z - 5} ${X + 5} ${Z + 5}`);
+  await q(`fill ${X - 5} ${Y - 1} ${Z - 5} ${X + 5} ${Y - 1} ${Z + 5} minecraft:stone`);
+  await q(`setblock ${TABLE.x} ${TABLE.y} ${TABLE.z} minecraft:crafting_table`);
+  await q(`gamemode creative ${USER}`);
+  // `minecraft:tp`, not the bare `/tp`: a plugin answers "Teleporting..." and
+  // silently drops back-to-back teleports (measured). Verify the landing, not
+  // the command output — a bot left at spawn sees no table and the failure
+  // looks like "a bancada não abriu".
+  for (let i = 0; i < 10; i++) {
+    await q(`minecraft:tp ${USER} ${X}.5 ${Y} ${Z}.5`);
+    await sleep(600);
+    const under = agent.blockAt({ x: X, y: Y - 1, z: Z });
+    if (under?.name === "stone") {
+      break;
+    }
+  }
+  await sleep(1_500);
 
-  const window = await openTable();
-  await fillGrid(window, [
-    ["golden_apple", 1], ["gold_block", 2], ["golden_apple", 3],
-    ["gold_block", 4], ["composter", 5], ["gold_block", 6],
-    ["golden_apple", 7], ["gold_block", 8], ["golden_apple", 9],
-  ]);
-  const heart = window.slots[0];
-  if (!heart) {
-    record("coração", "o craft do coração continua funcionando", null,
-      "resultado escondido: o coração do jardineiro já tem dono no dev (dado, não regressão)");
-  } else {
-    const crafted = heart.name === "nether_star";
-    record("coração", "o craft do coração continua funcionando", crafted, `resultado=${heart.name}`);
-    if (crafted) {
+  // The first pass crafts and takes the star; the star has to be kept for the
+  // beacon grid, so the craft and the take happen here.
+  for (const kind of KINDS) {
+    await clearInventory();
+    for (const [item, count] of kind.materials) {
+      await agent.give(item, count);
+    }
+    await giveBeaconKit();
+    await sleep(350);
+
+    const window = await openTable();
+    await fillGrid(window, kind.grid);
+    const result = window.slots[0];
+    if (!result) {
+      await bot.closeWindow(window).catch(() => {});
+      await sleep(350);
+      continue;
+    }
+    record("coração", "o craft do coração continua funcionando", result.name === "nether_star",
+      `${kind.name}: resultado=${result.name}`);
+    if (result.name === "nether_star") {
       await takeResult(window);
       heartStar = true;
     }
+    await bot.closeWindow(window).catch(() => {});
+    await sleep(400);
+    break;
   }
-  await bot.closeWindow(window).catch(() => {});
-  await sleep(400);
+
+  if (!heartStar) {
+    record("coração", "o craft do coração continua funcionando", null,
+      "todos os corações da lista já têm dono no dev (dado, não regressão)");
+  }
 
   if (heartStar) {
     const w2 = await openTable();
     const starSlot = w2.slots.findIndex((entry, index) => index >= 10 && entry && entry.name === "nether_star");
-    const starName = w2.slots[starSlot]?.name;
-    await fillGridWithSlot(w2, BEACON_GRID(starName), starSlot);
+    await fillGrid(w2, BEACON_GRID("nether_star"), starSlot);
     const blocked = w2.slots[0] == null;
     record("beacon", "coração na grade NÃO vira beacon", blocked,
       blocked ? "slot de resultado vazio" : `resultado=${w2.slots[0].name}`);
@@ -177,8 +261,14 @@ try {
     record("beacon", "coração na grade NÃO vira beacon", null, "sem item de coração para a grade");
   }
 
-  // Controle: uma nether star de verdade continua craftando beacon.
+  // Controle: uma nether star de verdade continua craftando beacon. O clear
+  // antes é obrigatório: o inventário ainda tem a estrela do coração (a grade
+  // devolve o item quando a janela fecha) e `fillGrid` casa por MATERIAL — sem
+  // o clear, o controle poderia levar a estrela errada para a grade.
+  await clearInventory();
+  await giveBeaconKit();
   await agent.give("nether_star", 1);
+  await sleep(400);
   const w3 = await openTable();
   await fillGrid(w3, BEACON_GRID("nether_star"));
   const control = w3.slots[0];
@@ -191,31 +281,10 @@ try {
   if (bot.currentWindow) {
     await bot.closeWindow(bot.currentWindow).catch(() => {});
   }
-  await q(`minecraft:clear ${USER}`);
+  await clearInventory();
   await q(`setblock ${TABLE.x} ${TABLE.y} ${TABLE.z} minecraft:air`);
   await q(`forceload remove ${X - 5} ${Z - 5} ${X + 5} ${Z + 5}`);
   bot.quit();
-}
-
-/** Same as fillGrid, but the star is a specific inventory slot (the heart). */
-async function fillGridWithSlot(window, entries, starSlot) {
-  for (const [item, gridSlot] of entries) {
-    const from = item === "nether_star"
-      ? starSlot
-      : window.slots.findIndex((entry, index) => index >= 10 && entry && entry.name === item);
-    if (from < 0 || !window.slots[from]) {
-      throw new Error(`sem ${item} no inventário`);
-    }
-    await bot.clickWindow(from, 0, 0);
-    await sleep(160);
-    await bot.clickWindow(gridSlot, 1, 0);
-    await sleep(160);
-    if (window.selectedItem) {
-      await bot.clickWindow(from, 0, 0);
-      await sleep(160);
-    }
-  }
-  await sleep(700);
 }
 
 console.log("\nRESUMO", JSON.stringify(results.reduce((acc, r) => {

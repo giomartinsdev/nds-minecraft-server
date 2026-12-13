@@ -143,8 +143,15 @@ node live-heart-star.mjs   # sai != 0 em falha
 - **Três provas, uma bancada**: o craft do coração continua saindo
   `nether_star`; o mesmo item na grade do beacon deixa o resultado vazio; uma
   nether star vanilla ainda crafta beacon (controle).
-- **Se o coração já tem dono no dev, o resultado some** (`onPrepare`): aí o
-  teste reporta N/A em vez de FAIL — é dado, não regressão.
+- **Vários corações, em ordem**: se o coração do jardineiro já tem dono no dev,
+  o resultado some (`onPrepare`) e o teste passa para o próximo craftável
+  (`traveler`, `creeper`). Só se todos tiverem dono o craft fica N/A — é dado,
+  não regressão.
+- **Mão vazia antes de abrir a bancada**: com bússola na hotbar selecionada o
+  right-click na mesa é interceptado pelo servidor e **nenhum** `windowOpen`
+  chega (medido: `hand=compass`, zero janelas; mão vazia abre 3/3). O sintoma
+  parece "a bancada não abriu" e o bot ainda leva `forcedMove` para cima da
+  mesa — `emptyHand()` resolve antes de cada tentativa.
 - **`agent.clear()` não recebe resposta neste servidor** (medido: o
   `minecraft:clear` do jogador volta sem linha nenhuma); o setup limpa pelo
   console (`minecraft:clear <bot>` via RCON).
@@ -153,6 +160,10 @@ node live-heart-star.mjs   # sai != 0 em falha
 - **Clique de janela, não `bot.craft`**: o mineflayer guarda a mesa entre
   chamadas e um clique numa janela fechada falha em silêncio (mesmo motivo do
   `craftManual` dos cenários).
+- **`ssh` pendurado vira "a bancada não abriu"**: o `q()` do harness é
+  `ssh + kubectl exec`; sem `ConnectTimeout`/`ServerAliveInterval` um TCP morto
+  segura o processo por minutos e o `/tp` nunca chega. O transporte sai com
+  `timeout` de 150 s e erro explícito quando falta resposta de algum comando.
 
 ## Armadilhas do dev que já custaram um teste
 
