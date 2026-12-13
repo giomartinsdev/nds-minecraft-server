@@ -179,7 +179,7 @@ func (m *Module) renderGuilds(ctx context.Context, req menu.Request) (menu.Fragm
 			Material: "SHIELD",
 			Name:     "&f&l" + g.Name,
 			Lore: []string{
-				"&7Tag: &f[" + g.Tag + "]",
+				"&7Tag: " + tagLabel(g.Tag, g.Color),
 				fmt.Sprintf("&7Membros: &f%d", g.Members),
 				"",
 				"&eClique para abrir.",
@@ -303,7 +303,7 @@ func (m *Module) renderGuild(ctx context.Context, req menu.Request) (menu.Fragme
 // the moderation trail (members and recent chat).
 func (m *Module) guildCard(ctx context.Context, g Guild, withChat bool) ui.Item {
 	lore := []string{
-		"&7Tag: &f[" + g.Tag + "]",
+		"&7Tag: " + tagLabel(g.Tag, g.Color),
 		"&7Dono: &f" + g.OwnerName,
 		fmt.Sprintf("&7Membros: &f%d", g.Members),
 	}
@@ -573,7 +573,7 @@ func (m *Module) renderInvites(ctx context.Context, req menu.Request) (menu.Frag
 			Material: "PAPER",
 			Name:     "&f&l" + invite.GuildName,
 			Lore: []string{
-				"&7Tag: &f[" + invite.GuildTag + "]",
+				"&7Tag: " + tagLabel(invite.GuildTag, invite.GuildColor),
 				"&7Convidado por &f" + invite.InvitedBy + "&7.",
 				"",
 				"&eClique para entrar.",
@@ -606,7 +606,7 @@ func (m *Module) renderAdminGuilds(ctx context.Context, req menu.Request) (menu.
 			Material: "SHIELD",
 			Name:     "&f&l" + g.Name,
 			Lore: []string{
-				"&7Tag: &f[" + g.Tag + "]",
+				"&7Tag: " + tagLabel(g.Tag, g.Color),
 				"&7Dono: &f" + g.OwnerName,
 				fmt.Sprintf("&7Membros: &f%d", g.Members),
 				"&7Status: " + status,
@@ -649,7 +649,8 @@ func (m *Module) renderAdminGuild(ctx context.Context, req menu.Request) (menu.F
 }
 
 // renderTags lists the tags the viewer may show: the tags of their active
-// guilds and the tags an admin granted. The chosen one says "em uso".
+// guilds and the tags an admin granted. The chosen one says "em uso", and every
+// row wears the color of the GUILD that owns the tag.
 func (m *Module) renderTags(ctx context.Context, req menu.Request) (menu.Fragment, error) {
 	guilds, err := m.repo.ListForPlayer(ctx, req.Player.UUID)
 	if err != nil {
@@ -663,6 +664,10 @@ func (m *Module) renderTags(ctx context.Context, req menu.Request) (menu.Fragmen
 	if err != nil {
 		return menu.Fragment{}, err
 	}
+	colors, err := m.repo.TagColors(ctx)
+	if err != nil {
+		return menu.Fragment{}, err
+	}
 	seen := map[string]bool{}
 	tags := make([]string, 0, len(guildTags)+len(adminTags))
 	for _, tag := range append(guildTags, adminTags...) {
@@ -672,7 +677,7 @@ func (m *Module) renderTags(ctx context.Context, req menu.Request) (menu.Fragmen
 		seen[tag] = true
 		tags = append(tags, tag)
 	}
-	current, color, err := m.repo.TagChoice(ctx, req.Player.UUID)
+	current, _, err := m.repo.TagChoice(ctx, req.Player.UUID)
 	if err != nil {
 		return menu.Fragment{}, err
 	}
@@ -683,6 +688,7 @@ func (m *Module) renderTags(ctx context.Context, req menu.Request) (menu.Fragmen
 	}
 	items := make([]ui.Item, 0, len(tags)+2)
 	for i, tag := range tags {
+		color := colors[strings.ToUpper(tag)]
 		lore := []string{"&7Mostrar " + tagLabel(tag, color) + " &7no seu perfil."}
 		if current == tag {
 			lore = append(lore, "", "&a✔ em uso")
@@ -699,16 +705,31 @@ func (m *Module) renderTags(ctx context.Context, req menu.Request) (menu.Fragmen
 			Glow:     current == tag,
 		})
 	}
-	colorLore := []string{
-		"&7Cor da tag que você mostra:",
-		"&f" + tagColor(color).Label,
-		"",
-		"&eClique para escolher.",
-	}
-	if current == "" {
-		colorLore = []string{
-			"&7Escolha uma tag primeiro",
-			"&7e depois pinte ela.",
+	colorLore := []string{"&7Escolha uma tag primeiro", "&7e depois pinte ela."}
+	if current != "" {
+		guild, painter, err := m.tagOwner(ctx, req, current)
+		if err != nil {
+			return menu.Fragment{}, err
+		}
+		switch {
+		case guild.ID == "":
+			colorLore = []string{
+				"&7Tag de admin é sempre branca:",
+				"&7quem pinta uma tag é a",
+				"&7guilda dona dela.",
+			}
+		case painter:
+			colorLore = []string{
+				"&7Cor da tag da guilda",
+				"&f" + guild.Name + "&7: &f" + tagColor(guild.Color).Label,
+				"",
+				"&eClique para escolher.",
+			}
+		default:
+			colorLore = []string{
+				"&7Só o dono ou um co-líder",
+				"&7pinta a tag da guilda.",
+			}
 		}
 	}
 	items = append(items, ui.Item{
@@ -731,9 +752,11 @@ func (m *Module) renderTags(ctx context.Context, req menu.Request) (menu.Fragmen
 }
 
 // renderTagColors is the palette behind the "Cor da tag" button. It paints the
-// tag currently in use: a color is a look of a tag, not a second choice of tag.
+// tag the viewer is showing, and the color is the GUILD's: a member sees who
+// decides, an admin tag explains that it stays white. It is a look of a tag, not
+// a second choice of tag.
 func (m *Module) renderTagColors(ctx context.Context, req menu.Request) (menu.Fragment, error) {
-	tag, color, err := m.repo.TagChoice(ctx, req.Player.UUID)
+	tag, _, err := m.repo.TagChoice(ctx, req.Player.UUID)
 	if err != nil {
 		return menu.Fragment{}, err
 	}
@@ -741,7 +764,22 @@ func (m *Module) renderTagColors(ctx context.Context, req menu.Request) (menu.Fr
 		return menu.Fragment{Items: []ui.Item{notice(req, "Nenhuma tag escolhida",
 			"&7Volte e escolha uma tag", "&7antes de pintar.")}}, nil
 	}
-	current := tagColor(color)
+	guild, painter, err := m.tagOwner(ctx, req, tag)
+	if err != nil {
+		return menu.Fragment{}, err
+	}
+	if guild.ID == "" {
+		return menu.Fragment{Items: []ui.Item{notice(req, "Tag de admin",
+			"&7Tag de admin é sempre branca.",
+			"&7Quem pinta uma tag é a",
+			"&7guilda dona dela.")}}, nil
+	}
+	if !painter {
+		return menu.Fragment{Items: []ui.Item{notice(req, "Sem permissão",
+			"&7Só o dono ou um co-líder",
+			"&7pinta a tag da guilda.")}}, nil
+	}
+	current := tagColor(guild.Color)
 	slots := ui.ListSlots(req.Screen0.Size, len(tagPalette))
 	items := make([]ui.Item, 0, len(tagPalette))
 	for i, choice := range tagPalette {
@@ -755,7 +793,7 @@ func (m *Module) renderTagColors(ctx context.Context, req menu.Request) (menu.Fr
 		}
 		if current.Name == choice.Name {
 			lore = []string{
-				"&7A sua tag " + tagLabel(tag, choice.Name) + " &7está assim.",
+				"&7A tag da guilda &f" + guild.Name + "&7 está assim.",
 				"",
 				"&a✔ em uso",
 			}
@@ -1425,9 +1463,11 @@ func (m *Module) chooseTag(ctx context.Context, req menu.Request, action ui.Acti
 }
 
 // chooseTagColor paints the tag in use. The color is validated against the
-// palette and stored as its NAME, and the tag itself must still be one the
-// player may show — a palette screen left open after leaving the guild cannot
-// color somebody else's tag.
+// palette and stored on the GUILD as its NAME: the tag is the guild's, and the
+// owner (or a co-leader) paints it for every member. An admin grant belongs to
+// no guild and stays white, and the tag itself must still be one the player may
+// show — a palette screen left open after leaving the guild cannot paint
+// somebody else's tag.
 func (m *Module) chooseTagColor(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
 	name := strings.ToLower(strings.TrimSpace(action.Ref))
 	if !tagColorExists(name) {
@@ -1447,18 +1487,28 @@ func (m *Module) chooseTagColor(ctx context.Context, req menu.Request, action ui
 	if !available[tag] {
 		return denied("&cEssa tag não está mais disponível."), nil, nil
 	}
-	if err := m.repo.SetTagColor(ctx, req.Player.UUID, name); err != nil {
+	guild, painter, err := m.tagOwner(ctx, req, tag)
+	if err != nil {
 		return ui.Result{}, nil, err
 	}
-	events := []cqrs.Event{TagColorChosen{PlayerUUID: req.Player.UUID, Tag: tag,
-		Color: name, At: m.now()}}
+	if guild.ID == "" {
+		return denied("&cTag de admin é sempre branca: quem pinta uma tag é a guilda dona dela."), nil, nil
+	}
+	if !painter {
+		return denied("&cSó o dono ou um co-líder pinta a tag da guilda."), nil, nil
+	}
+	if err := m.repo.SetGuildTagColor(ctx, guild.ID, name); err != nil {
+		return ui.Result{}, nil, err
+	}
+	events := []cqrs.Event{GuildTagColorChosen{GuildID: guild.ID, Tag: guild.Tag,
+		Color: name, PlayerUUID: req.Player.UUID, PlayerName: req.Player.Name, At: m.now()}}
 	rendered, err := req.Render(ctx, "tag_colors")
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
 	color := tagColor(name)
-	message := fmt.Sprintf("&aTag %s&a agora está &f%s&a.",
-		tagLabel(tag, name), strings.ToLower(color.Label))
+	message := fmt.Sprintf("&aTag %s&a da guilda &f%s&a agora está &f%s&a.",
+		tagLabel(tag, name), guild.Name, strings.ToLower(color.Label))
 	return ui.Result{OK: true, Message: message, Sound: ui.SoundApply, Open: &rendered}, events, nil
 }
 
@@ -1601,7 +1651,8 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 
 // Placeholders exposes the tag the plugin may print next to the player's name.
 // The menu itself does not need it; the placeholder stays here so the same
-// module owns the value.
+// module owns the value. The color is the guild's, resolved by the repository,
+// so `{guild_tag}` and the TAB map can never disagree.
 func (m *Module) Placeholders(ctx context.Context, req menu.Request) (map[string]string, error) {
 	tag, color, err := m.repo.TagChoice(ctx, req.Player.UUID)
 	if err != nil {
@@ -1645,6 +1696,25 @@ func (m *Module) viewerRole(ctx context.Context, req menu.Request, g Guild) (str
 		return RoleOwner, nil
 	}
 	return role, nil
+}
+
+// tagOwner resolves the guild that owns a tag the viewer is showing, and whether
+// the viewer may paint it. A tag no guild owns is an admin grant: the zero Guild
+// says so, and that tag is always white. The admin acts as the owner (the panel
+// audits every guild), exactly like the rest of the guild actions.
+func (m *Module) tagOwner(ctx context.Context, req menu.Request, tag string) (Guild, bool, error) {
+	g, err := m.repo.ByTag(ctx, tag)
+	if errors.Is(err, errs.ErrNotFound) {
+		return Guild{}, false, nil
+	}
+	if err != nil {
+		return Guild{}, false, err
+	}
+	role, err := m.viewerRole(ctx, req, g)
+	if err != nil {
+		return Guild{}, false, err
+	}
+	return g, canPaint(role), nil
 }
 
 // coLeaderNames is the card line the players look for: who shares the command

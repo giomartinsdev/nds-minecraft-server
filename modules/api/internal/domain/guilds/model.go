@@ -19,11 +19,14 @@ package guilds
 import "time"
 
 // Guild is one clan. `Tag` is the short public label ("LOB"); the brackets are a
-// rendering detail and never enter the database.
+// rendering detail and never enter the database. `Color` is the palette NAME
+// ("red") of the tag, chosen by the owner — a look of the GUILD, so every
+// member that shows the tag wears the same color.
 type Guild struct {
 	ID        string
 	Name      string
 	Tag       string
+	Color     string
 	OwnerUUID string
 	OwnerName string
 	Active    bool
@@ -46,11 +49,12 @@ type Member struct {
 // Invite is a pending invitation. It carries the NAME the owner typed, because
 // the API has no player directory: the UUID is resolved from the accepter's own
 // identity when they click the invite, which is also the only moment the server
-// can be sure who they are.
+// can be sure who they are. The color is the tag's, painted by the guild.
 type Invite struct {
 	GuildID    string
 	GuildName  string
 	GuildTag   string
+	GuildColor string
 	PlayerUUID string
 	PlayerName string
 	InvitedBy  string
@@ -106,6 +110,14 @@ func canManage(admin bool, g Guild, playerUUID string) bool {
 // people in. It is deliberately separate from canManage — a co-leader invites,
 // but does not rename, retag or deactivate.
 func canInvite(role string) bool {
+	return role == RoleOwner || role == RoleCoLeader
+}
+
+// canPaint is who paints the tag of a guild. The color is a look of the GUILD,
+// not a preference of the viewer, so it is the owner's decision — with the
+// co-leader, who already brings people in, sharing it. A plain member sees the
+// color and never changes it.
+func canPaint(role string) bool {
 	return role == RoleOwner || role == RoleCoLeader
 }
 
