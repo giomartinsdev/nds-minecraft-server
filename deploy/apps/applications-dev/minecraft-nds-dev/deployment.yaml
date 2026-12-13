@@ -340,7 +340,7 @@ spec:
         # Desativa o `AdventureProfessions*.jar` que vem no backup: os dois
         # escutam os mesmos eventos e dariam XP dobrado.
         - name: professions
-          image: registry.giomartins.dev:5000/ndsprofessions@sha256:c627b6f3454631ce91cf9a82628eb9f2a3772958047da5e3d27f3c65b721b262
+          image: registry.giomartins.dev:5000/ndsprofessions@sha256:0e022200ccf6b914307f71e4c1411b0fe26709155f579cf60aba60abf21d4074
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
