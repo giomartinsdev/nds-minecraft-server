@@ -5,7 +5,7 @@ equipar. Cada coração vale **+1 coração de vida** (2 HP) e traz efeitos
 criativos; `iron` é a exceção de +3.
 
 ```
-matar N mobs (ou craftar e usar o vale) -> posse no Postgres, um dono por kind
+matar o mob -> rolagem de chance -> posse no Postgres, um dono por kind
   ↓
 +2 HP por coração + passivos, em join/respawn/troca de mundo
   ↓
@@ -13,6 +13,7 @@ doar pela coleção, ou vender o VALE na loja e o comprador usa
   ↓
 matar outro jogador -> NÃO rouba nada
 morrer para mob/lava/queda -> pode devolver 1 ao pool (nunca o último)
+1 em cada 16 drops sai shiny (✦ cosmético, permanente)
 ```
 
 Não existe mais `/hearts` nem `/ndshearts`: a coleção abre pelo botão do menu
@@ -36,7 +37,8 @@ por vez, e não há caminho no jogo que crie uma segunda cópia:
 | `nds_hearts_owners` | `kind` → `owner` | a regra “um dono por coração” é constraint |
 | `nds_hearts_progress` | `(uuid, kind)` → progresso | matar 150 esqueletos é progresso, não posse |
 | `nds_hearts_cooldowns` | `(uuid, habilidade)` → pronto em (epoch ms) | relog e restart não devolvem o botão |
-| `config.yml` | catálogo (ícone, vida, efeitos, receita) | adicionar coração é uma seção, sem Java |
+| `config.yml` | catálogo (ícone, vida, efeitos, encounter) | adicionar coração é uma seção, sem Java |
+| `shiny.yml` | kinds que já saíram shiny | cosmético, não muda posse nem schema da API |
 
 ## Onde a posse é gravada
 
@@ -65,17 +67,11 @@ hearts:
     name: "<gradient:#4ade80:#166534>Coração de Creeper</gradient>"
     icon: CREEPER_HEAD
     hearts: 1                 # 1 = +2 HP; iron usa 3
-    acquire:                  # craft (recipe) ou mob_kill (entity/count)
-      type: craft
-    recipe:                   # grade 1–3 linhas de 1–3 caracteres
-      shape:
-        - "GFG"
-        - "FTF"
-        - "GFG"
-      keys:
-        G: GUNPOWDER
-        F: FIRE_CHARGE
-        T: TNT
+    acquire:
+      type: encounter         # cada abate rola `chance`
+      entity: CREEPER
+      chance: 0.0005          # 1 em 2.000 abates
+      source: wild            # ignora spawner/ovo/summon; `any` libera
     passive:                  # o que faz SEMPRE
       - explosive_end         # habilidade do plugin (ver lista abaixo)
     on_hit:                   # quando VOCÊ acerta
@@ -106,14 +102,22 @@ Passivas de código: `climb` (agachado), `no_hunger`, `arrow_hoard`,
 desconhecido é ignorado; typo vira aviso no console, não boot quebrado. O
 `ConfigCheck` exige **uma passiva e um ativo** por coração.
 
-Todo coração do catálogo padrão é **craftável**: nenhum depende de matar mob
-para "juntar" e nenhum depende de segurar um bloco. A única origem que sobra
-além do craft é `mob_kill`, e ela existe para os corações que pedem caça.
+Todo coração do catálogo padrão é **encounter**: a posse cai do mob que o
+representa, com chance baixa por abate (o número é "1 em N" na coleção). Não
+existe mais receita de coração no catálogo; `mob_kill` (contador), `use_item` e
+`craft` continuam aceitos pelo schema por compatibilidade com configs antigas e
+vales já em inventário.
 
-`use_item` continua no schema (usar `count`x `item`), mas **nenhum coração usa
-hoje** — ele foi aposentado justamente porque material de bloco brigava com a
-construção (o caso do bloco de ametista). Se um coração novo voltar a usar um
-bloco, o clique normal coloca o bloco e só `shift` + clique tenta conquistar.
+Spawner, ovo e `/summon` **não** rolam nos corações normais (`source: wild`).
+Os corações de mobs que não existem no overworld usam `source: any`, que aceita
+qualquer origem — sem isso seriam conteúdo morto.
+
+### Shiny
+
+Depois de um drop, uma segunda rolagem (`shiny.chance`, padrão `1/16`) promove
+aquele kind à variante shiny: ✦ no nome, anúncio e aura próprios. É cosmético,
+permanente e global (a posse é única), gravado em `shiny.yml`. Não muda poder,
+não cria posse extra e não exige coluna nova na API.
 
 ## O botão de cada coração: um controle por plataforma
 

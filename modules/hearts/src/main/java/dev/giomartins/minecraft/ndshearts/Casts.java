@@ -48,6 +48,7 @@ final class Casts {
         text.put("insight", "Conhecimento: 30 de experiência de uma vez.");
         text.put("prospect", "Garimpo: minérios por perto brilham por 15s.");
         text.put("raise", "Ergue um zumbi aliado que luta por você por 30s.");
+        text.put("ram", "Coice: dispara em frente e arremessa o primeiro que acertar.");
         text.put("ward", "Sentinela: campo de Resistência II para você e quem está perto.");
         text.put("wing", "Baforada: cospe uma nuvem de bafo de dragão no chão, que machuca quem fica nela.");
         text.put("blight", "Maldição: Wither curto em quem está perto.");
@@ -59,6 +60,7 @@ final class Casts {
         text.put("cloud", "Nuvem de tinta: cega quem está a até 5 blocos.");
         text.put("glide", "Plana por 5s, caindo devagar.");
         text.put("growl", "Grito: Escuridão ao redor por 3s.");
+        text.put("howl", "Uivo: seus lobos ganham força e vêm; monstros perto ficam lentos.");
         text.put("ignite", "Ateia fogo em quem está à frente.");
         text.put("leap", "Salto alto para onde você olha.");
         text.put("magma", "Deixa fogo no chão por onde passar, por 5s.");
@@ -67,6 +69,7 @@ final class Casts {
         text.put("shell", "Concha: Resistência para você e quem está perto.");
         text.put("slam", "Batida no chão: empurra quem está em volta.");
         text.put("sprint", "Corrida: Velocidade II por 5s para você e quem estiver perto.");
+        text.put("swoop", "Mergulho: desce em linha reta, atropela quem está no caminho e abre uma onda no chão.");
         text.put("venom", "Mordida: Veneno curto e Lentidão.");
         text.put("volley", "Rajada de 3 flechas de graça, em cone.");
         text.put("wail", "Lamento: Lentidão e Náusea em quem está perto.");

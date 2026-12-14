@@ -62,12 +62,17 @@ final class Rules {
     final boolean sealEnabled;
     final int sealDays;
 
+    // Shiny — variante cosmética rara de um coração
+    final boolean shinyEnabled;
+    final double shinyChance;
+
     private Rules(int maxHearts, boolean naturalLoss, double baseChance, double maxChance, int minHearts,
             double guardRadius, int guardWindowSeconds, int graceSeconds,
             boolean inactivityEnabled, int inactivityDays,
             boolean priceEnabled, double priceStep, double priceCap, boolean priceResetOnAcquire,
             boolean boardEnabled, int boardIntervalMinutes,
-            boolean sealEnabled, int sealDays) {
+            boolean sealEnabled, int sealDays,
+            boolean shinyEnabled, double shinyChance) {
         this.maxHearts = maxHearts;
         this.naturalLoss = naturalLoss;
         this.baseChance = baseChance;
@@ -86,6 +91,8 @@ final class Rules {
         this.boardIntervalMinutes = boardIntervalMinutes;
         this.sealEnabled = sealEnabled;
         this.sealDays = sealDays;
+        this.shinyEnabled = shinyEnabled;
+        this.shinyChance = shinyChance;
     }
 
     static Rules of(FileConfiguration c) {
@@ -107,7 +114,23 @@ final class Rules {
                 c.getBoolean("board.enabled", true),
                 Math.max(0, c.getInt("board.interval-minutes", 60)),
                 c.getBoolean("seal.enabled", true),
-                Math.max(1, c.getInt("seal.days", 3)));
+                Math.max(1, c.getInt("seal.days", 3)),
+                c.getBoolean("shiny.enabled", true),
+                clamp(c.getDouble("shiny.chance", 1.0 / 16.0)));
+    }
+
+    /**
+     * Encounter: chance efetiva de o coração cair neste abate.
+     *
+     * <p>O preço de reconquista (HE5) DIVIDE a chance: quem já trocou muito
+     * reconquista mais difícil. Só se aplica a corações por abate.
+     */
+    static double encounterChance(double base, boolean kill, double price) {
+        if (base <= 0) {
+            return 0;
+        }
+        double penalty = kill && price > 1.0 ? price : 1.0;
+        return Math.max(0, Math.min(1, base / penalty));
     }
 
     /** O teto de posse foi atingido? {@code maxHearts} 0 = sem teto. */

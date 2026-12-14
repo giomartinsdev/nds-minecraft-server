@@ -64,6 +64,7 @@ const (
 	transferBase = "hearts_transfer"
 	adminBase    = "hearts_admin"
 	collectionID = "hearts"
+	catalogBase  = "hearts_catalog"
 	clearSlot    = 49
 	headerSlot   = 4
 	// transferSellSlot is the "sell on the market" button of the transfer
@@ -122,6 +123,7 @@ func (m *Module) Renderers() map[string]menu.Renderer {
 		collectionID: m.renderCollection,
 		transferBase: m.renderTransfer,
 		adminBase:    m.renderAdmin,
+		catalogBase:  m.renderCatalog,
 	}
 }
 
@@ -251,6 +253,29 @@ func (*Module) renderCollection(_ context.Context, req menu.Request) (menu.Fragm
 			req.Hearts.Transfers[heart.Kind], req.Hearts.TradeMax))
 	}
 	items = append(items, ui.Pager(page, pages, collectionID)...)
+	return menu.Fragment{Items: items}, nil
+}
+
+// renderCatalog is the public census of the collection: every heart on one line,
+// with its owner, its drop chance and what it does. The portrait carries the
+// owner per catalog row (the plugin is the only side that can read the store),
+// so the screen works with players offline — the roster alone would not.
+func (*Module) renderCatalog(_ context.Context, req menu.Request) (menu.Fragment, error) {
+	slots := listSlots(req.Screen0)
+	if len(req.Hearts.Catalog) == 0 {
+		return menu.Fragment{Items: []ui.Item{notice(slots, "Catálogo indisponível",
+			"&7O plugin de corações não respondeu.",
+			"&7Tente de novo em instantes.")}}, nil
+	}
+	page := ui.PageOf(req.Slug)
+	start, end, pages, band := ui.PageBand(slots, req.Screen0.Size, len(req.Hearts.Catalog), page)
+	page = clampPage(page, pages)
+	items := make([]ui.Item, 0, end-start+2)
+	items = append(items, catalogHeader(req))
+	for i, slot := range band {
+		items = append(items, catalogItem(slot, req.Hearts.Catalog[start+i]))
+	}
+	items = append(items, ui.Pager(page, pages, catalogBase)...)
 	return menu.Fragment{Items: items}, nil
 }
 
@@ -584,6 +609,84 @@ func collectionItem(slot int, heart ui.Heart, mine, sealed bool, transfers, trad
 	}
 }
 
+/* ----------------------------------------------------------- catalog census */
+
+// catalogHeader is the card that explains the columns.
+func catalogHeader(req menu.Request) ui.Item {
+	withOwner := 0
+	for _, heart := range req.Hearts.Catalog {
+		if heart.OwnerName != "" {
+			withOwner++
+		}
+	}
+	return ui.Item{
+		Slot:     headerSlot,
+		Key:      "hearts.catalog.info",
+		Material: "BOOK",
+		Name:     "&d&lQuem tem cada coração",
+		Lore: []string{
+			fmt.Sprintf("&7Com dono: &f%d&7 de &f%d&7 corações.",
+				withOwner, len(req.Hearts.Catalog)),
+			fmt.Sprintf("&7No mundo: &f%d&7 esperando alguém.",
+				len(req.Hearts.Catalog)-withOwner),
+			"",
+			"&7Cada carta mostra o &fdono&7,",
+			"&7a &fchance de obter&7 e o que",
+			"&7o coração &faz&7.",
+		},
+		Amount: 1,
+	}
+}
+
+// catalogItem is one heart, read-only. It is deliberately not a button: the
+// page answers "who has it / how rare / what does it do", not "give me one".
+func catalogItem(slot int, heart ui.Heart) ui.Item {
+	lore := []string{"&7Dono: &f" + heart.OwnerName}
+	if heart.OwnerName == "" {
+		lore = []string{"&7Dono: &8ninguém — está no mundo"}
+	}
+	if heart.Chance > 0 {
+		lore = append(lore, "&7Chance: &f"+chanceText(heart.Chance))
+	}
+	if heart.Acquire != "" {
+		lore = append(lore, "&7Como: &f"+heart.Acquire)
+	}
+	lore = append(lore, "", "&8O que faz:")
+	for _, line := range heart.Passives {
+		lore = append(lore, "&b"+line)
+	}
+	for _, line := range heart.Cast {
+		lore = append(lore, "&b"+line)
+	}
+	for _, line := range heart.Actives {
+		lore = append(lore, "&8"+line)
+	}
+	name := "&8&l" + heart.Name
+	if heart.OwnerName != "" {
+		name = "&d&l" + heart.Name
+	}
+	return ui.Item{
+		Slot:     slot,
+		Key:      catalogBase + "." + heart.Kind,
+		Material: iconOf(heart),
+		Model:    modelOf(heart),
+		Name:     name,
+		Lore:     lore,
+		Amount:   1,
+	}
+}
+
+// chanceText turns the drop fraction into the two numbers players actually
+// repeat: the percentage and the "1 em N".
+func chanceText(chance float64) string {
+	pct := strconv.FormatFloat(chance*100, 'f', 4, 64)
+	pct = strings.TrimRight(pct, "0")
+	pct = strings.TrimRight(pct, ".")
+	pct = strings.ReplaceAll(pct, ".", ",")
+	oneIn := int(1/chance + 0.5)
+	return pct + "% &8(1 em " + ui.AddThousands(oneIn) + "&8)"
+}
+
 func adminHeart(slot int, heart ui.Heart, has bool) ui.Item {
 	if !has {
 		lore := []string{
@@ -768,6 +871,10 @@ func pagerScreen(req menu.Request, key string) (string, bool) {
 	}
 	perPage := bandSize(req)
 	switch {
+	case strings.HasPrefix(key, catalogBase+"."):
+		pages := pageCount(len(req.Hearts.Catalog), perPage)
+		page := clampPage(ui.PageOf(req.Slug), pages) + step
+		return fmt.Sprintf("%s:%d", catalogBase, clampPage(page, pages)), true
 	case strings.HasPrefix(key, collectionID+"."):
 		pages := pageCount(len(req.Hearts.Catalog), perPage)
 		page := clampPage(ui.PageOf(req.Slug), pages) + step

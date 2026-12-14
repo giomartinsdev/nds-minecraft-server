@@ -13,12 +13,18 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 /**
  * Mortes: conquista por PvE e risco da morte natural.
  *
- * <p>## PvE — matar N mobs
+ * <p>## PvE — modelo encounter
  *
- * {@code EntityDeathEvent} de qualquer mob: os corações cujo {@code acquire} é
- * {@code mob_kill} daquele tipo avançam um ponto, e o último ponto concede a
- * posse. Cada boss pede de 2 a 3 mortes: um coração lendário não cai na
- * primeira.
+ * Cada abate rola, por coração ligado àquele mob, uma chance de soltar a posse
+ * direto (sem item no chão). O roll e a concessão ficam em
+ * {@link NdsHeartsPlugin#encounterAward}, porque dependem do preço de
+ * reconquista e do teto. O contador antigo (`mob_kill`) continua aceito.
+ *
+ * <p>## Fonte: selvagem por padrão
+ *
+ * Spawner, ovo e `/summon` não rolam nos corações normais — senão "encontrar no
+ * mundo" vira farm de spawner. A exceção é o coração marcado
+ * {@code source: any} (mobs que não existem no overworld).
  *
  * <p>## PvP — NÃO transfere nada
  *
@@ -53,9 +59,35 @@ final class KillListener implements Listener {
         if (killer == null) {
             return;
         }
+        for (Heart h : plugin.catalog.encounterAcquisitions(dead.getType())) {
+            plugin.encounterAward(killer, h, wild(dead));
+        }
+        // Config antiga: contador de abates. O catálogo novo não usa, mas um
+        // config.yml não atualizado não pode simplesmente parar de premiar.
         for (Heart h : plugin.catalog.mobAcquisitions(dead.getType())) {
             plugin.award(killer, h);
         }
+    }
+
+    /**
+     * O mob nasceu "no mundo" ou foi fabricado (spawner/ovo/comando)?
+     *
+     * <p>O {@code fromMobSpawner()} sozinho não cobre ovo nem `/summon`; o
+     * motivo de spawn cobre os três. Tudo que não é explicitamente artificial
+     * conta como selvagem — raid, patrulha, infecção de aldeão, pérola de
+     * enderman e afins são encontros naturais no overworld.
+     */
+    private static boolean wild(LivingEntity dead) {
+        org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason =
+                dead.getEntitySpawnReason();
+        if (reason == null) {
+            return true;
+        }
+        return switch (reason) {
+            case SPAWNER, TRIAL_SPAWNER, OMINOUS_ITEM_SPAWNER,
+                    SPAWNER_EGG, EGG, DISPENSE_EGG, COMMAND, CUSTOM -> false;
+            default -> true;
+        };
     }
 
     /**

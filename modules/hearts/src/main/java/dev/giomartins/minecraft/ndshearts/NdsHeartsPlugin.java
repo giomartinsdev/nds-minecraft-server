@@ -100,6 +100,15 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     private final Map<UUID, Long> sealDeadline = new ConcurrentHashMap<>();
     private final Map<UUID, List<String>> sealActive = new ConcurrentHashMap<>();
 
+    /**
+     * Kinds que já saíram shiny em algum drop.
+     *
+     * <p>Shiny é cosmético e global: o coração é único no servidor, então a
+     * variante acompanha a posse. Persistido em {@code shiny.yml} (arquivo do
+     * plugin, como preços e selos) — não precisa de coluna nova na API.
+     */
+    private final Set<String> shinyKinds = ConcurrentHashMap.newKeySet();
+
     /** Avisos do selo para quem estava offline quando ele foi criado/venceu. */
     private final Map<UUID, List<String>> sealNotices = new ConcurrentHashMap<>();
 
@@ -187,6 +196,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         rules = Rules.of(getConfig());
         loadPrices();
         loadSeals();
+        loadShiny();
 
         // `normalizeHearts()` sela/devolve o que passa do teto — é operação de
         // BOOT, não de reload. O `/plugman reload` chama este onEnable de novo,
@@ -254,6 +264,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         // selos são arquivos deste plugin; a posse é o flush do Store.
         savePricesNow();
         saveSealsNow();
+        saveShinyNow();
 
         // Cancela as tasks ANTES de fechar o Store: uma varredura em voo não
         // pode tentar agendar escrita num executor já desligado.
@@ -331,11 +342,13 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     void reloadFromDisk() {
         savePricesNow();
         saveSealsNow();
+        saveShinyNow();
         reloadConfig();
         catalog.load();
         rules = Rules.of(getConfig());
         loadPrices();
         loadSeals();
+        loadShiny();
         if (recipes != null) {
             recipes.register(catalog);
         }
@@ -488,6 +501,77 @@ public final class NdsHeartsPlugin extends JavaPlugin {
             celebrate(p, List.of(h));
             announce("<white>" + p.getName() + " <gray>conquistou " + h.name() + "<gray>!");
         }
+    }
+
+    /**
+     * Modelo encounter: cada abate rola uma chance de entregar a posse direto.
+     *
+     * <p>Sem item no chão de propósito — a posse é concedida na hora. Isso
+     * mantém a unicidade (o segundo a matar não recebe) e fecha o dupe/roubo
+     * que existiria com um drop físico.
+     *
+     * <p>Ordem das checagens: dono → teto → chance. Um coração já de outra
+     * pessoa não consome roll; o aviso "já tem dono" continua limitado a uma vez
+     * por sessão.
+     */
+    void encounterAward(Player p, Heart h, boolean wild) {
+        Heart.Acquire a = h.acquire();
+        if (a == null || !a.encounter() || (!a.anySource() && !wild)) {
+            return;
+        }
+        UUID id = p.getUniqueId();
+        UUID owner = store.ownerOf(h.kind());
+        if (owner != null) {
+            if (!owner.equals(id)) {
+                noticeOwned(p, h, owner);
+            }
+            return;
+        }
+        if (atCap(id)) {
+            p.sendActionBar(Catalog.MM.deserialize(
+                    "<red>Teto de " + rules.maxHearts + " corações atingido."));
+            return;
+        }
+
+        double chance = Rules.encounterChance(a.chance(), true, priceOf(h.kind()));
+        if (chance <= 0 || ThreadLocalRandom.current().nextDouble() >= chance) {
+            return;
+        }
+        if (!store.grant(h.kind(), id)) {
+            return;
+        }
+
+        boolean shiny = shinyKinds.contains(h.kind()) || rollShiny(h);
+        heartAcquired(h.kind());
+        reconcileSeals(id);
+        applyState(p);
+        celebrate(p, List.of(h), shiny);
+        if (shiny) {
+            announce("<gradient:#ffd700:#fff3b0>✦ SHINY!</gradient> <white>" + p.getName()
+                    + " <gray>encontrou " + h.name()
+                    + " <gray>na variante <gold>✦ shiny</gold><gray>!");
+        } else {
+            announce("<white>" + p.getName() + " <gray>encontrou " + h.name() + "<gray>!");
+        }
+    }
+
+    /** Rola a variante shiny; se cair, fica gravada para sempre naquele kind. */
+    private boolean rollShiny(Heart h) {
+        if (rules == null || !rules.shinyEnabled || rules.shinyChance <= 0) {
+            return false;
+        }
+        if (ThreadLocalRandom.current().nextDouble() >= rules.shinyChance) {
+            return false;
+        }
+        if (shinyKinds.add(h.kind())) {
+            saveShinyAsync();
+        }
+        return true;
+    }
+
+    /** Este coração já saiu shiny? Cosmético e global (posse única). */
+    boolean isShiny(String kind) {
+        return kind != null && shinyKinds.contains(kind);
     }
 
     /**
@@ -720,6 +804,14 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         row.put("cast", components(HeartText.cast(h)));
         row.put("actives", components(HeartText.actives(h)));
         row.put("acquire", acquireLabel(h));
+        // Quem tem a POSSE agora e a fração de drop. O menu do NDS desenha a
+        // página "quem tem cada coração" a partir disto: o elenco online não
+        // serve, porque o dono pode estar offline.
+        UUID owner = store.ownerOf(h.kind());
+        row.put("owner", owner == null ? "" : owner.toString());
+        row.put("owner_name", owner == null ? "" : nameOf(Bukkit.getOfflinePlayer(owner)));
+        Heart.Acquire acquire = h.acquire();
+        row.put("chance", acquire != null && acquire.encounter() ? acquire.chance() : 0.0);
         // HE5: o menu mostra o custo real (com a multa de retorno ao pool).
         row.put("price", priceOf(h.kind()));
         row.put("required", requiredCount(h));
@@ -738,6 +830,18 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         }
         if (Heart.Acquire.CRAFT.equals(a.type())) {
             return "Craftável — veja o livro da bancada";
+        }
+        if (a.encounter()) {
+            String line = "Encontre ao matar " + pretty(a.entity())
+                    + " — 1 em " + oneIn(a.chance());
+            if (a.anySource()) {
+                line += " (qualquer fonte)";
+            }
+            double price = priceOf(h.kind());
+            if (price > 1.0) {
+                line += " (+" + percent(price) + " pela reconquista)";
+            }
+            return line;
         }
         String line = "Mate " + requiredCount(h) + "x " + pretty(a.entity());
         double price = priceOf(h.kind());
@@ -1220,9 +1324,10 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         return prices.getOrDefault(kind, 1.0);
     }
 
-    private static boolean isMobKill(Heart h) {
+    private static boolean isKill(Heart h) {
         return h != null && h.acquire() != null
-                && Heart.Acquire.MOB_KILL.equals(h.acquire().type());
+                && (Heart.Acquire.MOB_KILL.equals(h.acquire().type())
+                        || Heart.Acquire.ENCOUNTER.equals(h.acquire().type()));
     }
 
     /** HE5: quantos abates/crafts este coração pede agora. */
@@ -1230,7 +1335,10 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         if (h == null || h.acquire() == null) {
             return 1;
         }
-        return Rules.requiredCount(h.acquire().count(), isMobKill(h), priceOf(h.kind()));
+        if (h.acquire().encounter()) {
+            return 1;
+        }
+        return Rules.requiredCount(h.acquire().count(), isKill(h), priceOf(h.kind()));
     }
 
     /**
@@ -1273,14 +1381,14 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
-     * HE5: um coração voltou ao pool. Só {@code mob_kill} encarece; craft não
-     * muda (decisão do dono: o craft nunca fica mais difícil).
+     * HE5: um coração voltou ao pool. Só conquista por abate encarece; craft
+     * não muda (decisão do dono: o craft nunca fica mais difícil).
      *
      * @return o preço novo (1,0 quando não se aplica)
      */
     private double heartReleased(String kind) {
         Heart h = catalog.get(kind);
-        if (!rules.priceEnabled || !isMobKill(h)) {
+        if (!rules.priceEnabled || !isKill(h)) {
             return 1.0;
         }
         double before = priceOf(kind);
@@ -1675,6 +1783,45 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         }
     }
 
+    private final java.util.concurrent.atomic.AtomicBoolean shinySavePending =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+    private void loadShiny() {
+        shinyKinds.clear();
+        File file = new File(getDataFolder(), "shiny.yml");
+        if (!file.exists()) {
+            return;
+        }
+        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+        for (String kind : yaml.getStringList("shiny")) {
+            if (kind != null && !kind.isBlank()) {
+                shinyKinds.add(kind.toLowerCase(Locale.ROOT));
+            }
+        }
+    }
+
+    private void saveShinyAsync() {
+        if (!shinySavePending.compareAndSet(false, true)) {
+            return;
+        }
+        Bukkit.getScheduler().runTaskLaterAsynchronously(this, () -> {
+            shinySavePending.set(false);
+            saveShinyNow();
+        }, 20L);
+    }
+
+    void saveShinyNow() {
+        try {
+            File file = new File(getDataFolder(), "shiny.yml");
+            YamlConfiguration yaml = new YamlConfiguration();
+            yaml.set("shiny", new ArrayList<>(shinyKinds));
+            file.getParentFile().mkdirs();
+            yaml.save(file);
+        } catch (IOException e) {
+            getLogger().warning("falha ao gravar shiny.yml: " + e.getMessage());
+        }
+    }
+
 
     /**
      * HE4 + HE8: varredura de inatividade e placar de risco.
@@ -1804,6 +1951,15 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         return Math.round((multiplier - 1.0) * 100) + "%";
     }
 
+    /** "1 em N" a partir de uma fração (0,0005 → 2000). */
+    static String oneIn(double chance) {
+        if (chance <= 0) {
+            return "∞";
+        }
+        long n = Math.max(1, Math.round(1.0 / chance));
+        return String.format(java.util.Locale.ROOT, "%,d", n).replace(',', '.');
+    }
+
     // ---------------------------------------------------------------- celebração
 
     /**
@@ -1813,14 +1969,21 @@ public final class NdsHeartsPlugin extends JavaPlugin {
      * decisão do dono do servidor, para a celebração ser reconhecível.
      */
     void celebrate(Player p, List<Heart> hearts) {
+        celebrate(p, hearts, false);
+    }
+
+    void celebrate(Player p, List<Heart> hearts, boolean shiny) {
         if (hearts.isEmpty()) {
             return;
         }
         String title = hearts.size() == 1
-                ? "<gradient:#ff5f6d:#ffc371>" + hearts.get(0).name() + "</gradient>"
+                ? (shiny
+                        ? "<gradient:#ffd700:#fff3b0>✦ SHINY ✦</gradient>"
+                        : "<gradient:#ff5f6d:#ffc371>" + hearts.get(0).name() + "</gradient>")
                 : "<gradient:#ff5f6d:#ffc371>" + hearts.size() + " CORAÇÕES</gradient>";
-        Component subtitle = Catalog.MM.deserialize(
-                "<gray>um novo coração pulsa em você");
+        Component subtitle = Catalog.MM.deserialize(shiny
+                ? "<gold>" + hearts.get(0).name() + "</gold> <gray>— variante rara"
+                : "<gray>um novo coração pulsa em você");
 
         p.showTitle(Title.title(Catalog.MM.deserialize(title), subtitle,
                 Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(2),
@@ -1828,10 +1991,15 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
         p.getWorld().spawnParticle(Particle.HEART, p.getLocation().add(0, 1, 0),
                 40, 0.7, 1.0, 0.7, 0);
+        if (shiny) {
+            p.getWorld().spawnParticle(Particle.END_ROD, p.getLocation().add(0, 1, 0),
+                    30, 0.5, 0.8, 0.5, 0.02);
+        }
 
         for (Heart h : hearts) {
             p.sendMessage(Catalog.MM.deserialize(
-                    "<gray>+ <white>" + (h.hearts() * 2) + " HP <dark_gray>— <reset>" + h.name()));
+                    "<gray>+ <white>" + (h.hearts() * 2) + " HP <dark_gray>— <reset>" + h.name()
+                            + (shiny ? " <gold>✦</gold>" : "")));
         }
     }
 

@@ -22,6 +22,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Monster;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Wolf;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -63,6 +64,8 @@ final class PassiveListener implements Listener {
 
     private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
     private static final int AURA_RADIUS = 8;
+    /** Até quantos lobos um único dono buffa por tick (anti-lag de pet). */
+    private static final int PACK_MAX = 8;
 
     private final NdsHeartsPlugin plugin;
     /** uuid -> está subindo parede agora (para cancelar ao soltar o agachamento). */
@@ -100,6 +103,12 @@ final class PassiveListener implements Listener {
             if (plugin.owns(p, "second_wind")) {
                 secondWind(p);
             }
+            if (plugin.owns(p, "night_glide")) {
+                nightGlide(p);
+            }
+            if (plugin.owns(p, "pack_howl")) {
+                packAura(p);
+            }
         }
     }
 
@@ -124,6 +133,59 @@ final class PassiveListener implements Listener {
         p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 100, 1, true, false, false));
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_BREATH, 0.8f, 1.4f);
         p.sendActionBar(Component.text("✦ Segundo fôlego!"));
+    }
+
+    /**
+     * Phantom: à noite, AGACHADO no ar, o corpo planeia.
+     *
+     * <p>É queda controlada, não voo: corta a velocidade vertical e empurra na
+     * direção do olhar. Soltar o agachamento devolve a queda normal na hora — o
+     * mesmo contrato do {@link #climb(Player)}, para o jogador nunca ficar
+     * "grudado" sem entender por quê. De dia não faz nada: o phantom queima.
+     */
+    private void nightGlide(Player p) {
+        if (!p.isSneaking() || p.isOnGround() || p.isInWater()) {
+            return;
+        }
+        long time = p.getWorld().getTime();
+        boolean night = time >= 13000 && time <= 23000;
+        if (!night && p.getWorld().getBlockAt(p.getLocation()).getLightLevel() > 7) {
+            return;
+        }
+        Vector v = p.getVelocity();
+        if (v.getY() < -0.16) {
+            v.setY(-0.16);
+            p.setVelocity(v);
+        }
+        p.setFallDistance(0);
+        Vector look = p.getLocation().getDirection().setY(0);
+        if (look.lengthSquared() > 0.01) {
+            p.setVelocity(p.getVelocity().add(look.normalize().multiply(0.08)));
+        }
+        if (Math.random() < 0.04) {
+            p.getWorld().spawnParticle(Particle.ASH, p.getLocation().add(0, 1, 0),
+                    2, 0.25, 0.2, 0.25, 0.01);
+        }
+    }
+
+    /** Lobo: seus lobos domados por perto correm junto com você. */
+    private void packAura(Player owner) {
+        int boosted = 0;
+        for (Entity entity : owner.getWorld().getNearbyEntities(owner.getLocation(),
+                16, 8, 16)) {
+            if (boosted >= PACK_MAX) {
+                return;
+            }
+            if (!(entity instanceof Wolf wolf) || !wolf.isTamed()) {
+                continue;
+            }
+            if (!owner.getUniqueId().equals(wolf.getOwnerUniqueId())) {
+                continue;
+            }
+            wolf.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 0,
+                    true, false, false));
+            boosted++;
+        }
     }
 
     /**
@@ -322,6 +384,12 @@ final class PassiveListener implements Listener {
     /** Raposa: monstros desistem de te perseguir com frequência. */
     @EventHandler(ignoreCancelled = true)
     public void onTarget(EntityTargetLivingEntityEvent e) {
+        // Lobo: selvagem não escolhe quem tem a matilha como presa.
+        if (e.getTarget() instanceof Player hunted && e.getEntity() instanceof Wolf wolf
+                && !wolf.isTamed() && plugin.owns(hunted, "pack_howl")) {
+            e.setCancelled(true);
+            return;
+        }
         if (!(e.getTarget() instanceof Player p) || !(e.getEntity() instanceof Monster)) {
             return;
         }

@@ -42,6 +42,7 @@ public final class ConfigCheck {
         Set<String> passives = new HashSet<>();
         Set<String> casts = new HashSet<>();
         int mobKills = 0;
+        int encounters = 0;
         int useItems = 0;
         int crafts = 0;
         int passiveCount = 0;
@@ -62,6 +63,15 @@ public final class ConfigCheck {
                         kind + ": acquire.entity em CAIXA_ALTA");
                 ok(acquire.getInt("count", 0) >= 1, kind + ": acquire.count >= 1");
                 mobKills++;
+            } else if (type.equals("encounter")) {
+                ok(acquire.getString("entity", "").matches("[A-Z_]+"),
+                        kind + ": acquire.entity em CAIXA_ALTA");
+                double chance = acquire.getDouble("chance", 0);
+                ok(chance > 0 && chance <= 1, kind + ": acquire.chance entre 0 e 1");
+                String source = acquire.getString("source", "wild");
+                ok(source.equals("wild") || source.equals("any"),
+                        kind + ": acquire.source deve ser wild ou any (era '" + source + "')");
+                encounters++;
             } else if (type.equals("use_item")) {
                 ok(acquire.getString("item", "").matches("[A-Z_]+"),
                         kind + ": acquire.item em CAIXA_ALTA");
@@ -71,8 +81,8 @@ public final class ConfigCheck {
                 checkRecipe(kind, s.getConfigurationSection("recipe"));
                 crafts++;
             } else {
-                throw new AssertionError(kind + ": acquire.type deve ser mob_kill, use_item"
-                        + " ou craft (era '" + type + "')");
+                throw new AssertionError(kind + ": acquire.type deve ser encounter, mob_kill,"
+                        + " use_item ou craft (era '" + type + "')");
             }
 
             // UMA passiva, e nunca a mesma em dois corações.
@@ -106,12 +116,12 @@ public final class ConfigCheck {
             effectCount += actives;
         }
 
-        ok(mobKills + useItems + crafts == kinds.size(),
-                "todo coração tem uma origem (PvE, item ou craft)");
+        ok(mobKills + encounters + useItems + crafts == kinds.size(),
+                "todo coração tem uma origem (encounter, PvE, item ou craft)");
 
         System.out.println("ConfigCheck OK: " + kinds.size() + " corações ("
-                + mobKills + " por morte, " + useItems + " por item, "
-                + crafts + " por craft, "
+                + encounters + " por encounter, " + mobKills + " por morte, "
+                + useItems + " por item, " + crafts + " por craft, "
                 + passiveCount + " passivas únicas, " + casts.size() + " casts únicos, "
                 + effectCount + " efeitos ativos)");
     }
