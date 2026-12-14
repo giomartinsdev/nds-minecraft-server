@@ -24,6 +24,7 @@ public final class RulesCheck {
         guardDefaults();
         capStopsAtMaxHearts();
         priceOnlyScalesMobKill();
+        encounterChanceShrinksWithPrice();
         nextPriceHasCapAndStep();
         normalizeKeepsTheMostValuableFirst();
         activeSetKeepsThePlayersChoice();
@@ -89,6 +90,19 @@ public final class RulesCheck {
         ok(Rules.requiredCount(50, true, 1.2) == 60, "HE5: +20% em 50 = 60 abates");
         ok(Rules.requiredCount(3, true, 1.2) == 4, "HE5: arredonda para cima");
         ok(Rules.requiredCount(50, false, 3.0) == 50, "HE5: craft não encarece");
+    }
+
+    private static void encounterChanceShrinksWithPrice() {
+        ok(Rules.encounterChance(0.001, true, 1.0) == 0.001,
+                "encounter: preço 1,0 mantém a chance");
+        ok(close(Rules.encounterChance(0.001, true, 2.0), 0.0005),
+                "encounter: preço 2,0 divide a chance");
+        ok(Rules.encounterChance(0.001, false, 2.0) == 0.001,
+                "encounter: craft não divide a chance");
+        ok(Rules.encounterChance(0, true, 1.0) == 0,
+                "encounter: chance 0 nunca cai");
+        ok(Rules.encounterChance(2.0, true, 1.0) == 1.0,
+                "encounter: chance acima de 1 é travada em 1");
     }
 
     private static void nextPriceHasCapAndStep() {

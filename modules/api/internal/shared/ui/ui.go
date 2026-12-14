@@ -524,6 +524,14 @@ type Heart struct {
 	// Acquire is how the heart is conquered ("Matar 3 golens de ferro"). It is
 	// what makes a locked row useful instead of just grey.
 	Acquire string `json:"acquire"`
+	// Owner is who holds the heart right now ("" = it is in the world, waiting
+	// to be found). The plugin is the only side that can read this: the API
+	// never guesses ownership from the roster, which lists only online players.
+	Owner     string `json:"owner,omitempty"`
+	OwnerName string `json:"owner_name,omitempty"`
+	// Chance is the drop fraction for an encounter (0,0005 = 1 in 2.000), 0 for
+	// hearts obtained by craft or item. The census paints it as a percentage.
+	Chance float64 `json:"chance,omitempty"`
 }
 
 // HeartOwner is one player on the online roster: who they are and what they

@@ -27,25 +27,26 @@
 #
 # ## Como se ganha (`acquire`)
 #
-#   type: craft      — craftar o item da receita (`recipe`) e usar o item
-#   type: mob_kill   — matar `count` de `entity` (bosses exigem 2–3)
+#   type: encounter — cada abate do mob rola `chance` (0–1) de soltar o coração.
+#                     A posse é entregue na hora, sem item no chão.
+#                     `source: wild` (padrão) ignora spawner/ovo/`/summon`;
+#                     `source: any` conta qualquer fonte (mobs fora do overworld).
+#   type: mob_kill  — contador antigo (matar `count` de `entity`); ainda aceito.
+#   type: craft     — craftar a receita e usar o vale (schema antigo).
 #
-# Todo coração que dependia de "usar" um material do mundo agora é CRAFTÁVEL:
-# a conquista por item saiu do catálogo (creeper, allay e retorno foram para a
-# bancada). O que sobra de PvE é matar mob — e nada depende de segurar um bloco.
+# O modelo é "Pokémon": o coração cai do mob que o representa, com chance baixa,
+# e continua ÚNICO no servidor. Chance é por abate, então o número é pequeno
+# (0,0005 = 1 em 2.000). O HE5 divide a chance de quem está reconquistando.
 #
-# `use_item` continua aceito pelo schema (usar `count`x `item`), mas não é usado
-# por nenhum coração hoje. Se voltar, material de BLOCO exige shift para não
-# brigar com a construção (ver `UseListener`).
+# Craft saiu do catálogo: não há mais receita de coração. Vales que já existem
+# no inventário de alguém continuam valendo (o PDC é lido igual).
 #
-# Aquisição é endgame: mobs comuns em centenas, mobs raros em dezenas, bosses
-# múltiplos e crafts com netherite, eco, concha de náutilo ou tridente. Nada de
-# "10 bagas" — cada coração é um projeto, não uma tarefa de 5 minutos.
+# ## Shiny
 #
-# Craftáveis: o item que sai da bancada é um NETHER_STAR com o `kind` gravado
-# no PDC (ver `HeartItems`). Usar o item consome e vira POSSE — a regra "coração
-# não é item" continua valendo para o efeito, o item é só o vale do craft.
-# A posse continua ÚNICA no mundo: o segundo a craftar não consegue absorver.
+# Quando o drop acontece, uma segunda rolagem (`shiny.chance`, padrão 1/16)
+# promove aquele kind à variante shiny: nome com ✦, anúncio e aura próprios.
+# É cosmético e permanente, gravado em `shiny.yml`. Como a posse é única, não
+# existe "shiny de outro jogador" — o brilho acompanha o coração.
 #
 # ## Efeitos
 #
@@ -144,7 +145,7 @@ seal:
   # Dias para reduzir a coleção antes de o excedente voltar ao pool.
   days: 3
 
-# HE5 — preço de reconquista (só mob_kill; craft nunca encarece)
+# HE5 — preço de reconquista (só conquista por abate; craft nunca encarece)
 price:
   enabled: true
   # Cada retorno ao pool soma este multiplicador (0,20 = +20%).
@@ -153,6 +154,16 @@ price:
   cap: 3.0
   # Ao reconquistar, o preço volta a 1,0 (a multa é paga uma vez).
   reset-on-acquire: true
+
+# Shiny — variante cosmética permanente de um coração.
+#
+# A rolagem acontece DEPOIS do drop: 1/16 dos corações encontrados nascem shiny.
+# Não muda poder nenhum; muda nome (✦), anúncio e aura. Fica gravado no arquivo
+# `shiny.yml` do plugin e não volta atrás.
+shiny:
+  enabled: true
+  # Fração por drop (0,0625 = 1 em 16). Zumbi, por exemplo, fica ~1 em 32.000.
+  chance: 0.0625
 
 # HE8 — placar de quem está para perder (sem mostrar a hora)
 board:
@@ -170,16 +181,10 @@ hearts:
     lore:
       - "<dark_gray>O pavio ainda está aceso."
     acquire:
-      type: craft
-    recipe:
-      shape:
-        - "GFG"
-        - "FTF"
-        - "GFG"
-      keys:
-        G: GUNPOWDER
-        F: FIRE_CHARGE
-        T: TNT
+      type: encounter
+      entity: CREEPER
+      chance: 0.0005
+      source: wild
     passive:
       - explosive_end
     cast:
@@ -198,15 +203,10 @@ hearts:
     lore:
       - "<dark_gray>Três golems derretidos num só."
     acquire:
-      type: craft
-    recipe:
-      shape:
-        - "NIN"
-        - "III"
-        - "NIN"
-      keys:
-        N: NETHERITE_SCRAP
-        I: IRON_BLOCK
+      type: encounter
+      entity: IRON_GOLEM
+      chance: 0.003
+      source: wild
     passive:
       - no_knockback
     cast:
@@ -225,9 +225,10 @@ hearts:
     lore:
       - "<dark_gray>Arrancado do peito do Wither."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: WITHER
-      count: 2
+      chance: 0.15
+      source: any
     passive:
       - slow_blood
     cast:
@@ -247,9 +248,10 @@ hearts:
     lore:
       - "<dark_gray>O bater de asas ainda ecoa aqui."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: ENDER_DRAGON
-      count: 2
+      chance: 0.2
+      source: any
     passive:
       - slow_falling
     cast:
@@ -268,9 +270,10 @@ hearts:
     lore:
       - "<dark_gray>Pulsa no ritmo das marés."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: ELDER_GUARDIAN
-      count: 2
+      chance: 0.1
+      source: wild
     passive:
       - resistance
     cast:
@@ -289,9 +292,10 @@ hearts:
     lore:
       - "<dark_gray>Você ouviu o grito de perto e voltou."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: WARDEN
-      count: 3
+      chance: 0.15
+      source: wild
     passive:
       - night_vision
     cast:
@@ -310,9 +314,10 @@ hearts:
     lore:
       - "<dark_gray>Queima por dentro."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: MAGMA_CUBE
-      count: 50
+      chance: 0.0005
+      source: any
     passive:
       - fire_resistance
     cast:
@@ -331,9 +336,10 @@ hearts:
     lore:
       - "<dark_gray>A lava é só água quente para você."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: STRIDER
-      count: 32
+      chance: 0.0015
+      source: any
     passive:
       - lava_walker
     cast:
@@ -351,9 +357,10 @@ hearts:
     lore:
       - "<dark_gray>Você não cai como os outros."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: RABBIT
-      count: 100
+      chance: 0.001
+      source: wild
     passive:
       - jump_boost
     cast:
@@ -372,9 +379,10 @@ hearts:
     lore:
       - "<dark_gray>Paredes são chão para você."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: SPIDER
-      count: 150
+      chance: 0.0007
+      source: wild
     passive:
       - climb
     cast:
@@ -393,9 +401,10 @@ hearts:
     lore:
       - "<dark_gray>Morto não sente fome."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: ZOMBIE
-      count: 200
+      chance: 0.0005
+      source: wild
     passive:
       - no_hunger
     cast:
@@ -414,9 +423,10 @@ hearts:
     lore:
       - "<dark_gray>Nunca fica sem flecha."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: SKELETON
-      count: 150
+      chance: 0.0005
+      source: wild
     passive:
       - arrow_hoard
     cast:
@@ -435,9 +445,10 @@ hearts:
     lore:
       - "<dark_gray>O golpe passa, você já não está lá."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: ENDERMAN
-      count: 50
+      chance: 0.001
+      source: wild
     passive:
       - absorption
     cast:
@@ -456,9 +467,10 @@ hearts:
     lore:
       - "<dark_gray>O que vem de longe não te atinge."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: GHAST
-      count: 20
+      chance: 0.001
+      source: any
     passive:
       - feather_boots
     cast:
@@ -476,9 +488,10 @@ hearts:
     lore:
       - "<dark_gray>Casco duro, passo lento, vida longa."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: TURTLE
-      count: 15
+      chance: 0.006
+      source: wild
     passive:
       - water_breathing
     cast:
@@ -497,9 +510,10 @@ hearts:
     lore:
       - "<dark_gray>Você quica. O golpe escorrega."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: SLIME
-      count: 100
+      chance: 0.0008
+      source: wild
     passive:
       - health_boost
     cast:
@@ -517,9 +531,10 @@ hearts:
     lore:
       - "<dark_gray>Pequeno, rápido, sempre atrás de você."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: ENDERMITE
-      count: 50
+      chance: 0.015
+      source: wild
     passive:
       - haste
     cast:
@@ -538,17 +553,10 @@ hearts:
     lore:
       - "<dark_gray>Quem canta junto anda mais longe."
     acquire:
-      type: craft
-    recipe:
-      shape:
-        - "SNS"
-        - "FJF"
-        - "SNS"
-      keys:
-        S: AMETHYST_SHARD
-        N: NOTE_BLOCK
-        F: FEATHER
-        J: JUKEBOX
+      type: encounter
+      entity: ALLAY
+      chance: 0.05
+      source: wild
     passive:
       - group_speed
     cast:
@@ -566,9 +574,10 @@ hearts:
     lore:
       - "<dark_gray>O mar é seu, e o mundo some na tinta."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: SQUID
-      count: 50
+      chance: 0.001
+      source: wild
     passive:
       - dolphins_grace
     cast:
@@ -586,9 +595,10 @@ hearts:
     lore:
       - "<dark_gray>O caldeirão nunca fecha."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: WITCH
-      count: 30
+      chance: 0.002
+      source: wild
     passive:
       - regeneration
     cast:
@@ -607,9 +617,10 @@ hearts:
     lore:
       - "<dark_gray>Sorrateira, curiosa, impossível de prender."
     acquire:
-      type: mob_kill
+      type: encounter
       entity: FOX
-      count: 32
+      chance: 0.004
+      source: wild
     passive:
       - quiet_step
     cast:
@@ -628,15 +639,10 @@ hearts:
     lore:
       - "<dark_gray>O mundo é grande demais para andar."
     acquire:
-      type: craft
-    recipe:
-      shape:
-        - "EEE"
-        - "ECE"
-        - "EEE"
-      keys:
-        E: ENDER_EYE
-        C: COMPASS
+      type: encounter
+      entity: WANDERING_TRADER
+      chance: 0.05
+      source: wild
     passive:
       - speed
     cast:
@@ -655,16 +661,10 @@ hearts:
     lore:
       - "<dark_gray>A casa puxa você de volta."
     acquire:
-      type: craft
-    recipe:
-      shape:
-        - "GCG"
-        - "CAC"
-        - "GCG"
-      keys:
-        G: GLOWSTONE
-        C: COMPASS
-        A: RESPAWN_ANCHOR
+      type: encounter
+      entity: CAT
+      chance: 0.004
+      source: wild
     passive:
       - home_comfort
     cast:
@@ -696,16 +696,10 @@ hearts:
     lore:
       - "<dark_gray>A terra responde às suas mãos."
     acquire:
-      type: craft
-    recipe:
-      shape:
-        - "EGE"
-        - "GCG"
-        - "EGE"
-      keys:
-        E: GOLDEN_APPLE
-        G: GOLD_BLOCK
-        C: COMPOSTER
+      type: encounter
+      entity: BEE
+      chance: 0.005
+      source: wild
     passive:
       - green_thumb
     cast:
@@ -724,16 +718,10 @@ hearts:
     lore:
       - "<dark_gray>Cada página é uma porta."
     acquire:
-      type: craft
-    recipe:
-      shape:
-        - "BEB"
-        - "ETE"
-        - "BEB"
-      keys:
-        B: BOOKSHELF
-        E: ENCHANTED_BOOK
-        T: ENCHANTING_TABLE
+      type: encounter
+      entity: EVOKER
+      chance: 0.015
+      source: wild
     passive:
       - scholar
     cast:
@@ -752,16 +740,10 @@ hearts:
     lore:
       - "<dark_gray>Se faz barulho, você construiu."
     acquire:
-      type: craft
-    recipe:
-      shape:
-        - "TRT"
-        - "ROR"
-        - "TRT"
-      keys:
-        T: TNT
-        R: REDSTONE_BLOCK
-        O: OBSERVER
+      type: encounter
+      entity: PILLAGER
+      chance: 0.005
+      source: wild
     passive:
       - demolition
     cast:
@@ -780,15 +762,10 @@ hearts:
     lore:
       - "<dark_gray>A pedra conta onde escondeu."
     acquire:
-      type: craft
-    recipe:
-      shape:
-        - "DSD"
-        - "SSS"
-        - "DSD"
-      keys:
-        D: DIAMOND_BLOCK
-        S: SPYGLASS
+      type: encounter
+      entity: SILVERFISH
+      chance: 0.01
+      source: wild
     passive:
       - luck
     cast:
@@ -807,16 +784,10 @@ hearts:
     lore:
       - "<dark_gray>O mar não devolve o que pega."
     acquire:
-      type: craft
-    recipe:
-      shape:
-        - "NPN"
-        - "PTP"
-        - "NPN"
-      keys:
-        N: NAUTILUS_SHELL
-        P: PRISMARINE_SHARD
-        T: TRIDENT
+      type: encounter
+      entity: DROWNED
+      chance: 0.008
+      source: wild
     passive:
       - second_wind
     cast:
@@ -835,15 +806,10 @@ hearts:
     lore:
       - "<dark_gray>Você é a última muralha."
     acquire:
-      type: craft
-    recipe:
-      shape:
-        - "E E"
-        - "ESE"
-        - "E E"
-      keys:
-        E: ECHO_SHARD
-        S: SHIELD
+      type: encounter
+      entity: RAVAGER
+      chance: 0.05
+      source: wild
     passive:
       - last_stand
     cast:
@@ -862,16 +828,10 @@ hearts:
     lore:
       - "<dark_gray>A morte é só uma pausa."
     acquire:
-      type: craft
-    recipe:
-      shape:
-        - "S"
-        - "B"
-        - "N"
-      keys:
-        S: WITHER_SKELETON_SKULL
-        B: BONE_BLOCK
-        N: NETHER_STAR
+      type: encounter
+      entity: HUSK
+      chance: 0.004
+      source: wild
     passive:
       - soul_harvest
     cast:
@@ -881,3 +841,67 @@ hearts:
       - type: wither
         chance: 0.2
         ticks: 60
+
+  # ------------------------------------------------------------ phantom
+  phantom:
+    name: "<gradient:#c084fc:#312e81>Coração de Phantom</gradient>"
+    icon: PHANTOM_MEMBRANE
+    hearts: 1
+    lore:
+      - "<dark_gray>A noite é sua asa."
+    acquire:
+      type: encounter
+      entity: PHANTOM
+      chance: 0.0025
+      source: wild
+    passive:
+      - night_glide
+    cast:
+      type: swoop
+      cooldown: 35
+    on_hit:
+      - type: levitation
+        chance: 0.15
+
+  # ------------------------------------------------------------ cabra
+  goat:
+    name: "<gradient:#fde68a:#92400e>Coração de Cabra</gradient>"
+    icon: GOAT_HORN
+    hearts: 1
+    lore:
+      - "<dark_gray>O primeiro que ficar na frente, voa."
+    acquire:
+      type: encounter
+      entity: GOAT
+      chance: 0.006
+      source: wild
+    passive:
+      - strength
+    cast:
+      type: ram
+      cooldown: 30
+    on_hit:
+      - type: knockback
+        chance: 0.25
+
+  # ------------------------------------------------------------ lobo
+  wolf:
+    name: "<gradient:#e5e7eb:#374151>Coração de Lobo</gradient>"
+    icon: WOLF_SPAWN_EGG
+    hearts: 1
+    lore:
+      - "<dark_gray>A matilha responde ao seu chamado."
+    acquire:
+      type: encounter
+      entity: WOLF
+      chance: 0.004
+      source: wild
+    passive:
+      - pack_howl
+    cast:
+      type: howl
+      cooldown: 60
+    on_hit:
+      - type: damage
+        chance: 0.2
+        amount: 1.0

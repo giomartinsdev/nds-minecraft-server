@@ -997,7 +997,7 @@ SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' '
 FROM screens s, generate_series(0, 53) AS g(slot)
 WHERE s.size = 54
   AND s.id NOT IN ('nds', 'nds_shop', 'ndsa', 'admin_professions',
-                   'hearts', 'hearts_transfer', 'hearts_admin', 'pix',
+                   'hearts', 'hearts_catalog', 'hearts_transfer', 'hearts_admin', 'pix',
                    'ndscoin')
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
@@ -1329,6 +1329,9 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
     -- A coleção v2: o catálogo vem do NDSHearts no payload; o seed garante a
     -- moldura (Voltar/Como usar/Fechar). Doar abre `hearts_transfer:<kind>`.
     ('hearts', '&d&lCorações', 54, 'hearts', '{}'::jsonb),
+    -- O censo: uma carta por coração com dono, chance e habilidade. Renderiza
+    -- do retrato do plugin, como a coleção; o seed garante só a moldura.
+    ('hearts_catalog', '&d&lCorações &8› &fQuem tem', 54, 'hearts_catalog', '{}'::jsonb),
     ('hearts_transfer', '&d&lCorações &8› &fDoar', 54, 'hearts_transfer',
      '{}'::jsonb),
     -- O lado do staff: lista de jogadores e, no slug, a grade de um deles.
@@ -1540,10 +1543,20 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('hearts', 45, 'hearts.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta ao menu do servidor."]'::jsonb, 1,
      '{"type":"open","screen":"nds"}'::jsonb),
+    ('hearts', 47, 'hearts.catalog', 'BOOK', '&d&lQuem tem cada',
+     '["&7Todos os corações: dono,","&7chance de obter e o que","&7cada um faz.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"hearts_catalog"}'::jsonb),
     ('hearts', 49, 'hearts.howto', 'ENCHANTED_BOOK', '&dComo usar',
      '["&7PC: &ftecla F&7 (trocar de mão)","&7Celular: &f3 agachadas &7seguidas","","&7Dispara o primeiro coração &fpronto&7.","&7O nome aparece na barra de ação."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
     ('hearts', 53, 'hearts.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    ('hearts_catalog', 45, 'hearts_catalog.back', 'BLACK_BANNER', '&cCorações',
+     '["&7Volta para a sua coleção."]'::jsonb, 1,
+     '{"type":"open","screen":"hearts"}'::jsonb),
+    ('hearts_catalog', 53, 'hearts_catalog.close', 'BLACK_BANNER', '&cFechar',
      '["&7Fecha o menu."]'::jsonb, 1,
      '{"type":"close"}'::jsonb),
 

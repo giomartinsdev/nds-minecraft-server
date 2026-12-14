@@ -39,15 +39,18 @@ func heartPriceSlug(screen string) (kind, digits string, ok bool) {
 
 // heartOf is one catalog entry as the jar sends it.
 type heartOf struct {
-	kind     string
-	name     string
-	icon     string
-	hearts   int
-	lore     []string
-	passives []string
-	cast     []string
-	actives  []string
-	acquire  string
+	kind      string
+	name      string
+	icon      string
+	hearts    int
+	lore      []string
+	passives  []string
+	cast      []string
+	actives   []string
+	acquire   string
+	owner     string
+	ownerName string
+	chance    float64
 }
 
 // portraitOf is the whole payload: the catalog, the viewer's possession and the
@@ -82,6 +85,7 @@ func (p portraitOf) payload() ui.Hearts {
 			Kind: entry.kind, Name: entry.name, Icon: entry.icon, Hearts: entry.hearts,
 			Lore: entry.lore, Passives: entry.passives, Cast: entry.cast,
 			Actives: entry.actives, Acquire: entry.acquire,
+			Owner: entry.owner, OwnerName: entry.ownerName, Chance: entry.chance,
 		})
 	}
 	return out
@@ -96,15 +100,19 @@ func catalogOfHearts() []heartOf {
 			passives: []string{"Passiva: Resistência I"},
 			cast:     []string{"Habilidade: Zumbis lutam por você (recarga 30s)"},
 			actives:  []string{"Ao acertar: 20% de Lentidão I por 3s"},
-			acquire:  "Mate 10x Zumbi"},
+			acquire:  "Mate 10x Zumbi",
+			owner:    uuidAlex, ownerName: "Alex", chance: 0.0025},
 		{kind: "blaze", name: "Coração de Blaze", icon: "BLAZE_ROD", hearts: 1,
 			passives: []string{"Passiva: Resistência ao fogo"},
-			acquire:  "Mate 3x Blaze"},
+			acquire:  "Mate 3x Blaze",
+			owner:    uuidBia, ownerName: "Bia"},
 		{kind: "creeper", name: "Coração de Creeper", icon: "GUNPOWDER", hearts: 2,
 			passives: []string{"Passiva: Queda lenta"},
-			acquire:  "Mate 3x Creeper"},
+			acquire:  "Mate 3x Creeper",
+			chance:   0.0005},
 		{kind: "skeleton", name: "Coração de Esqueleto", icon: "BONE", hearts: 1,
-			acquire: "Mate 5x Esqueleto"},
+			acquire: "Mate 5x Esqueleto",
+			chance:  0.005},
 	}
 }
 
@@ -243,6 +251,10 @@ func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^o jogador "([^"]*)" abre a coleção de corações$`, func(player string) error {
 		return w.openHearts("hearts", player, portraitOfAlex())
+	})
+
+	sc.Step(`^o jogador "([^"]*)" abre a lista "quem tem cada coração"$`, func(player string) error {
+		return w.openHearts("hearts_catalog", player, portraitOfAlex())
 	})
 
 	sc.Step(`^o jogador "([^"]*)" abre a coleção de corações com (\d+) corações$`,

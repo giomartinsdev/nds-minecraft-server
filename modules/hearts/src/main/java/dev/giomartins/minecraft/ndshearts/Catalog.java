@@ -78,11 +78,23 @@ final class Catalog {
         return passiveTypes;
     }
 
-    /** Corações conquistados matando {@code type}. */
+    /** Corações conquistados matando {@code type} por contador (schema antigo). */
     List<Heart> mobAcquisitions(EntityType type) {
         List<Heart> out = new ArrayList<>();
         for (Heart h : hearts.values()) {
             if (h.acquire().type().equals(Heart.Acquire.MOB_KILL)
+                    && h.acquire().entity().equalsIgnoreCase(type.name())) {
+                out.add(h);
+            }
+        }
+        return out;
+    }
+
+    /** Corações que podem cair ao matar {@code type} (modelo encounter). */
+    List<Heart> encounterAcquisitions(EntityType type) {
+        List<Heart> out = new ArrayList<>();
+        for (Heart h : hearts.values()) {
+            if (h.acquire().encounter()
                     && h.acquire().entity().equalsIgnoreCase(type.name())) {
                 out.add(h);
             }

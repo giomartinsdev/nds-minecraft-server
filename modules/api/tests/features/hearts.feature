@@ -53,6 +53,19 @@ Funcionalidade: Corações desenhados pela API
     E o lore do item "Coração de Creeper" menciona "Mate 3x Creeper"
     E o lore do item "Coração de Creeper" menciona "Passiva:"
 
+  Cenário: a página "quem tem" mostra dono, chance e habilidade
+    Quando o jogador "Alex" abre a lista "quem tem cada coração"
+    Então o item do slot 4 é "Quem tem cada coração"
+    E o menu aberto tem o item "Coração de Zumbi"
+    E o lore do item "Coração de Zumbi" menciona "Dono: Alex"
+    E o lore do item "Coração de Zumbi" menciona "0,25%"
+    E o lore do item "Coração de Zumbi" menciona "Passiva: Resistência I"
+    # Sem dono: o coração está no mundo esperando alguém encontrar.
+    E o lore do item "Coração de Creeper" menciona "ninguém"
+    E o lore do item "Coração de Creeper" menciona "0,05%"
+    E o lore do item "Coração de Creeper" menciona "1 em 2.000"
+    E o lore do item "Coração de Creeper" menciona "Passiva: Queda lenta"
+
   Cenário: o cabeçalho da coleção explica o gatilho uma vez
     Quando o jogador "Alex" abre a coleção de corações
     Então o menu aberto tem o item "Como usar"

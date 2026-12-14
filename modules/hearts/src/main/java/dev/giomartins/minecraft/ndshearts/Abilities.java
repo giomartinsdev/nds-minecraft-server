@@ -48,8 +48,10 @@ final class Abilities {
         custom.put("home_comfort", "Perto da sua cama, você se cura sozinho.");
         custom.put("last_stand", "Uma vez por dia, um golpe fatal te deixa com 1 coração.");
         custom.put("lava_walker", "Anda e nada na lava sem queimar.");
+        custom.put("night_glide", "À noite, agachado no ar, planeia: cai devagar e desliza para onde olha.");
         custom.put("no_hunger", "A fome nunca desce.");
         custom.put("no_knockback", "Não é empurrado por golpes.");
+        custom.put("pack_howl", "Lobos selvagens não te caçam; os seus ganham velocidade por perto.");
         custom.put("quiet_step", "Monstros perdem o interesse em você com frequência.");
         custom.put("scholar", "Ganha metade a mais de experiência.");
         custom.put("second_wind", "Com pouca vida, corre mais rápido por 5s.");

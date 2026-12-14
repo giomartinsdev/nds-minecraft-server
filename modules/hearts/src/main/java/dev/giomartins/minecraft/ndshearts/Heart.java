@@ -51,11 +51,27 @@ record Heart(
         String castWorld,
         Recipe recipe) {
 
-    /** Como o coração é conquistado. */
-    record Acquire(String type, String entity, int count, Material item) {
+    /**
+     * Como o coração é conquistado.
+     *
+     * <p>{@code ENCOUNTER} é o modelo "Pokémon": cada abate do mob rola uma
+     * {@link #chance()} de o coração cair direto como posse (sem item no chão).
+     * {@code anySource} libera spawner/ovo/`/summon` — só os corações de mobs que
+     * não existem no overworld usam isso, senão a conquista seria impossível.
+     *
+     * <p>{@code MOB_KILL} (contador) e {@code USE_ITEM}/{@code CRAFT} continuam
+     * aceitos pelo schema para configs antigas; o catálogo novo não usa mais.
+     */
+    record Acquire(String type, String entity, int count, Material item,
+            double chance, boolean anySource) {
         static final String MOB_KILL = "mob_kill";
         static final String USE_ITEM = "use_item";
         static final String CRAFT = "craft";
+        static final String ENCOUNTER = "encounter";
+
+        boolean encounter() {
+            return ENCOUNTER.equals(type);
+        }
     }
 
     /**
@@ -239,23 +255,30 @@ record Heart(
     private static Acquire acquire(String kind, ConfigurationSection s) {
         if (s == null) {
             warn(kind + ": sem `acquire` — o coração nunca é conquistado");
-            return new Acquire(Acquire.MOB_KILL, "PIG", 1, null);
+            return new Acquire(Acquire.MOB_KILL, "PIG", 1, null, 1.0, true);
         }
         String type = s.getString("type", Acquire.MOB_KILL).toLowerCase(Locale.ROOT);
         if (type.equals(Acquire.USE_ITEM)) {
             // `count` existe para diferenciar um punhado de um stack inteiro:
             // 2 cabeças de creeper não podem valer o mesmo que 1 bússola.
             return new Acquire(type, null, Math.max(1, s.getInt("count", 1)),
-                    material(s.getString("item"), kind));
+                    material(s.getString("item"), kind), 1.0, true);
         }
         if (type.equals(Acquire.CRAFT)) {
             // Craftável: não há mob nem material de "uso" — a posse vem do item
             // que a bancada produz (ver HeartItems).
-            return new Acquire(type, null, 1, null);
+            return new Acquire(type, null, 1, null, 1.0, true);
+        }
+        if (type.equals(Acquire.ENCOUNTER)) {
+            String entity = s.getString("entity", "PIG").toUpperCase(Locale.ROOT);
+            double chance = clamp(s.getDouble("chance", 0.001));
+            boolean anySource = "any".equalsIgnoreCase(
+                    s.getString("source", "wild").trim());
+            return new Acquire(Acquire.ENCOUNTER, entity, 1, null, chance, anySource);
         }
         String entity = s.getString("entity", "PIG").toUpperCase(Locale.ROOT);
         int count = Math.max(1, s.getInt("count", 1));
-        return new Acquire(Acquire.MOB_KILL, entity, count, null);
+        return new Acquire(Acquire.MOB_KILL, entity, count, null, 1.0, true);
     }
 
     private static List<Effect> effects(String kind, List<Map<?, ?>> raw, Set<String> known) {

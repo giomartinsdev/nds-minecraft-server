@@ -221,15 +221,21 @@ final class CollectionGui implements Listener {
     private ItemStack icon(Player p, Heart h) {
         UUID owner = plugin.store.ownerOf(h.kind());
         boolean mine = p.getUniqueId().equals(owner);
+        boolean shiny = plugin.isShiny(h.kind());
+        String shine = shiny ? "<gold>✦</gold> " : "";
 
         if (!mine) {
             ItemStack locked = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
             ItemMeta meta = locked.getItemMeta();
-            meta.displayName(Catalog.MM.deserialize("<!italic><dark_gray>" + h.name()));
+            meta.displayName(Catalog.MM.deserialize("<!italic><dark_gray>" + shine + h.name()));
             List<Component> lore = new ArrayList<>();
             lore.add(Component.text("Você não tem este coração.", NamedTextColor.DARK_GRAY));
             lore.add(Component.text("+ " + (h.hearts() * 2) + " HP quando tiver",
                     NamedTextColor.RED));
+            if (shiny) {
+                lore.add(Component.text("✦ Variante shiny já encontrada.",
+                        NamedTextColor.GOLD));
+            }
             for (String line : h.lore()) {
                 lore.add(Catalog.MM.deserialize("<!italic>" + line));
             }
@@ -254,15 +260,19 @@ final class CollectionGui implements Listener {
         ItemMeta meta = item.getItemMeta();
         List<Component> lore = new ArrayList<>();
         if (active) {
-            meta.displayName(Catalog.MM.deserialize("<!italic>" + h.name()));
+            meta.displayName(Catalog.MM.deserialize("<!italic>" + shine + h.name()));
             lore.add(Component.text("Ativo — + " + (h.hearts() * 2) + " HP",
                     NamedTextColor.GREEN));
         } else {
-            meta.displayName(Catalog.MM.deserialize("<!italic><gold>" + h.name()));
+            meta.displayName(Catalog.MM.deserialize("<!italic><gold>" + shine + h.name()));
             lore.add(Component.text("Selado — não conta +HP", NamedTextColor.GOLD));
             lore.add(Component.text("nem passivas nem habilidades.", NamedTextColor.GOLD));
             lore.add(Component.text("Prazo: até "
                     + sealDay(plugin.sealUntil(p.getUniqueId())) + ".", NamedTextColor.GOLD));
+        }
+        if (shiny) {
+            lore.add(Component.text("✦ Shiny — variante rara e permanente.",
+                    NamedTextColor.GOLD));
         }
         for (String line : h.lore()) {
             lore.add(Catalog.MM.deserialize("<!italic>" + line));
@@ -312,6 +322,22 @@ final class CollectionGui implements Listener {
                 lines.add(Component.text(owner.equals(p.getUniqueId())
                         ? "Você já tem."
                         : "Já pertence a outro jogador.", NamedTextColor.RED));
+            }
+        } else if (a.encounter()) {
+            String mob = pretty(a.entity());
+            lines.add(Component.text("Encontre ao matar " + mob, NamedTextColor.YELLOW));
+            lines.add(Component.text("Chance: 1 em "
+                    + NdsHeartsPlugin.oneIn(a.chance()) + " por abate",
+                    NamedTextColor.GRAY));
+            if (a.anySource()) {
+                lines.add(Component.text("Conta qualquer fonte (spawner/ovo).",
+                        NamedTextColor.DARK_GRAY));
+            }
+            double price = plugin.priceOf(h.kind());
+            if (price > 1.0) {
+                lines.add(Component.text("Reconquista: chance ÷ "
+                        + String.format(java.util.Locale.ROOT, "%.2f", price),
+                        NamedTextColor.RED));
             }
         } else {
             int progress = plugin.store.progress(p.getUniqueId(), h.kind());

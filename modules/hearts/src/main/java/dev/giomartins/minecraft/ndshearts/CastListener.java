@@ -25,6 +25,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Wolf;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.potion.PotionType;
@@ -219,6 +220,7 @@ final class CastListener {
             case "glide" -> glide(p);
             case "growl" -> growl(p);
             case "harpoon" -> harpoon(p);
+            case "howl" -> howl(p);
             case "ignite" -> ignite(p);
             case "insight" -> insight(p);
             case "leap" -> leap(p);
@@ -226,10 +228,12 @@ final class CastListener {
             case "pounce" -> pounce(p);
             case "prospect" -> prospect(p);
             case "raise" -> raise(p);
+            case "ram" -> ram(p);
             case "scuttle" -> scuttle(p);
             case "shell" -> shell(p);
             case "slam" -> slam(p);
             case "sprint" -> sprint(p);
+            case "swoop" -> swoop(p);
             case "venom" -> venom(p);
             case "volley" -> volley(p);
             case "wail" -> wail(p);
@@ -283,7 +287,20 @@ final class CastListener {
                 return "✦ Muito perto para o Arpão — recua um pouco.";
             }
         }
+        if ("swoop".equals(h.cast()) && !hasDrop(p)) {
+            return "✦ Sem altura para o Mergulho — precisa de 3 blocos de ar abaixo.";
+        }
         return null;
+    }
+
+    /** Há ar suficiente embaixo para o mergulho do phantom terminar? */
+    private static boolean hasDrop(Player p) {
+        for (int down = 1; down <= 3; down++) {
+            if (!p.getLocation().subtract(0, down, 0).getBlock().isPassable()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -388,6 +405,46 @@ final class CastListener {
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WARDEN_SONIC_BOOM, 0.7f, 1.1f);
     }
 
+    /**
+     * Lobo: o uivo chama a matilha.
+     *
+     * <p>Os lobos DO jogador (dono no próprio mob) a até 24 blocos ganham Força
+     * e Velocidade por 15s; os que ficaram longe são puxados na direção dele em
+     * vez de teleportados — teletransporte de pet para dentro de parede é o tipo
+     * de ajuda que vira prejuízo. Monstros a até 8 blocos ficam lentos.
+     */
+    private void howl(Player p) {
+        int howled = 0;
+        for (Entity entity : p.getWorld().getNearbyEntities(p.getLocation(), 24, 12, 24)) {
+            if (!(entity instanceof Wolf wolf) || !wolf.isTamed()) {
+                continue;
+            }
+            if (!p.getUniqueId().equals(wolf.getOwnerUniqueId())) {
+                continue;
+            }
+            wolf.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, 300, 0,
+                    true, false, true));
+            wolf.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 300, 1,
+                    true, false, true));
+            Vector to = p.getLocation().toVector().subtract(wolf.getLocation().toVector());
+            if (to.lengthSquared() > 64) {
+                wolf.setVelocity(to.normalize().multiply(1.1).setY(0.35));
+            }
+            wolf.getWorld().spawnParticle(Particle.HEART, wolf.getLocation().add(0, 1.2, 0),
+                    3, 0.2, 0.2, 0.2, 0.01);
+            howled++;
+        }
+        for (LivingEntity target : around(p, 8)) {
+            if (target instanceof Monster) {
+                potion(target, "slowness", 100, 0);
+            }
+        }
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WOLF_GROWL, 1f, 0.7f);
+        if (howled > 0) {
+            p.sendActionBar(Component.text("✦ A matilha respondeu: " + howled + " lobo(s)."));
+        }
+    }
+
     private void ignite(Player p) {
         LivingEntity target = inFront(p, 3);
         if (target == null) {
@@ -415,6 +472,32 @@ final class CastListener {
         target.damage(2.0, p);
         particles(target.getLocation(), Particle.CRIT, 10);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_FOX_SNIFF, 1f, 1.1f);
+    }
+
+    /**
+     * Cabra: o coice dispara em linha reta.
+     *
+     * <p>Com alvo à vista, o impulso mira nele e o primeiro atingido voa. Sem
+     * alvo, é um dash curto na direção do olhar — a recuperação de 1s de
+     * Lentidão impede que vire fuga infinita.
+     */
+    private void ram(Player p) {
+        LivingEntity target = rayTarget(p, 6);
+        Vector dir = target != null
+                ? target.getLocation().toVector().subtract(p.getLocation().toVector())
+                : p.getLocation().getDirection();
+        if (dir.lengthSquared() < 0.01) {
+            dir = p.getLocation().getDirection();
+        }
+        p.setVelocity(dir.normalize().multiply(1.15).setY(0.2));
+        p.setFallDistance(0);
+        if (target != null) {
+            target.damage(4.0, p);
+            push(p, target, 1.1);
+            particles(target.getLocation(), Particle.CRIT, 14);
+        }
+        potion(p, "slowness", 20, 0);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_GOAT_RAM_IMPACT, 1f, 1f);
     }
 
     private void shell(Player p) {
@@ -447,6 +530,51 @@ final class CastListener {
         }
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_HORSE_GALLOP, 0.8f, 1.2f);
         particles(p.getLocation(), Particle.CLOUD, 14);
+    }
+
+    /**
+     * Phantom: mergulho vertical.
+     *
+     * <p>Trava a velocidade para baixo por até 1,5s, atropela quem estiver no
+     * caminho (uma vez por alvo) e, ao tocar o chão, abre uma onda de 4 blocos.
+     * A queda não machuca: o dono do coração já paga com a recarga e com a
+     * Lentidão de recuperação.
+     */
+    private void swoop(Player p) {
+        p.setFallDistance(0);
+        Vector dir = p.getLocation().getDirection().normalize();
+        p.setVelocity(dir.multiply(0.9).setY(-1.1));
+        List<UUID> struck = new ArrayList<>();
+        int[] task = {0};
+        task[0] = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            if (!p.isOnline()) {
+                Bukkit.getScheduler().cancelTask(task[0]);
+                return;
+            }
+            p.setFallDistance(0);
+            for (LivingEntity target : around(p, 1.8)) {
+                if (!struck.add(target.getUniqueId())) {
+                    continue;
+                }
+                target.damage(3.0, p);
+                push(p, target, 0.5);
+            }
+            if (p.isOnGround() || p.isInWater()) {
+                Bukkit.getScheduler().cancelTask(task[0]);
+                for (LivingEntity target : around(p, 4)) {
+                    target.damage(3.0, p);
+                    push(p, target, 0.8);
+                }
+                potion(p, "slowness", 40, 0);
+                p.getWorld().spawnParticle(Particle.CRIT, p.getLocation(), 30,
+                        1.2, 0.2, 1.2, 0.08);
+                p.getWorld().playSound(p.getLocation(), Sound.ENTITY_GENERIC_BIG_FALL, 1f, 0.9f);
+            }
+        }, 0L, 1L).getTaskId();
+        Bukkit.getScheduler().runTaskLater(plugin,
+                () -> Bukkit.getScheduler().cancelTask(task[0]), 30L);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PHANTOM_FLAP, 0.9f, 1.2f);
+        particles(p.getLocation(), Particle.CLOUD, 12);
     }
 
     private void blight(Player p) {
