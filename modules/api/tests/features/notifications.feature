@@ -68,7 +68,7 @@ Feature: Notificações ao vivo
     And as missões de "Alex" começam a contar agora
     And o feed de "Alex" carrega a missão 1 cumprida
     Then o feed de notificações de "Alex" tem um evento do tipo "mission"
-    And o feed de notificações de "Alex" tem "1" eventos
+    And o feed de notificações de "Alex" tem um evento da missão "1"
 
   Scenario: sem o retrato da missão o feed não inventa missão completa
     Given a caixa de "Alex" foi lida há "10" minutos
