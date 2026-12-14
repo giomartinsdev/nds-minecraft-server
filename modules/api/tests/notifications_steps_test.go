@@ -123,6 +123,28 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 			return fmt.Errorf("feed de %q não tem evento %q: %+v", player, kind, events)
 		})
 
+	// The count of completed missions varies with the day's rotation: walking
+	// the target of a 2 km mission also completes a 250 m one. The notice that
+	// matters is the specific mission's own stable id.
+	sc.Step(`^o feed de notificações de "([^"]*)" tem um evento da missão "(\d+)"$`,
+		func(player string, n int) error {
+			mission, ok := missionAt(n)
+			if !ok {
+				return fmt.Errorf("there is no mission %d", n)
+			}
+			wantID := "mission_done:" + ndscoin.Day(clock()) + ":" + mission.ID
+			events, err := w.notificationEvents(player)
+			if err != nil {
+				return err
+			}
+			for _, event := range events {
+				if event.ID == wantID {
+					return nil
+				}
+			}
+			return fmt.Errorf("feed de %q não tem o evento %q: %+v", player, wantID, events)
+		})
+
 	sc.Step(`^o feed de notificações de "([^"]*)" não tem um evento do tipo "([^"]*)"$`,
 		func(player, kind string) error {
 			events, err := w.notificationEvents(player)
