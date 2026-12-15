@@ -272,8 +272,9 @@ record Heart(
         if (type.equals(Acquire.ENCOUNTER)) {
             String entity = s.getString("entity", "PIG").toUpperCase(Locale.ROOT);
             double chance = clamp(s.getDouble("chance", 0.001));
+            String source = s.getString("source", "wild");
             boolean anySource = "any".equalsIgnoreCase(
-                    s.getString("source", "wild").trim());
+                    source == null ? "wild" : source.trim());
             return new Acquire(Acquire.ENCOUNTER, entity, 1, null, chance, anySource);
         }
         String entity = s.getString("entity", "PIG").toUpperCase(Locale.ROOT);

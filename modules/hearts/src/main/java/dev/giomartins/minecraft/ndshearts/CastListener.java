@@ -2,8 +2,10 @@ package dev.giomartins.minecraft.ndshearts;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.text.Component;
@@ -29,6 +31,7 @@ import org.bukkit.entity.Wolf;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.potion.PotionType;
+import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 
 /**
@@ -544,23 +547,28 @@ final class CastListener {
         p.setFallDistance(0);
         Vector dir = p.getLocation().getDirection().normalize();
         p.setVelocity(dir.multiply(0.9).setY(-1.1));
-        List<UUID> struck = new ArrayList<>();
-        int[] task = {0};
-        task[0] = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            if (!p.isOnline()) {
-                Bukkit.getScheduler().cancelTask(task[0]);
-                return;
-            }
-            p.setFallDistance(0);
-            for (LivingEntity target : around(p, 1.8)) {
-                if (!struck.add(target.getUniqueId())) {
-                    continue;
+        Set<UUID> struck = new HashSet<>();
+        new BukkitRunnable() {
+            int ticks;
+
+            @Override
+            public void run() {
+                if (!p.isOnline() || ticks++ >= 30) {
+                    cancel();
+                    return;
                 }
-                target.damage(3.0, p);
-                push(p, target, 0.5);
-            }
-            if (p.isOnGround() || p.isInWater()) {
-                Bukkit.getScheduler().cancelTask(task[0]);
+                p.setFallDistance(0);
+                for (LivingEntity target : around(p, 1.8)) {
+                    if (!struck.add(target.getUniqueId())) {
+                        continue;
+                    }
+                    target.damage(3.0, p);
+                    push(p, target, 0.5);
+                }
+                if (!p.isOnGround() && !p.isInWater()) {
+                    return;
+                }
+                cancel();
                 for (LivingEntity target : around(p, 4)) {
                     target.damage(3.0, p);
                     push(p, target, 0.8);
@@ -570,9 +578,7 @@ final class CastListener {
                         1.2, 0.2, 1.2, 0.08);
                 p.getWorld().playSound(p.getLocation(), Sound.ENTITY_GENERIC_BIG_FALL, 1f, 0.9f);
             }
-        }, 0L, 1L).getTaskId();
-        Bukkit.getScheduler().runTaskLater(plugin,
-                () -> Bukkit.getScheduler().cancelTask(task[0]), 30L);
+        }.runTaskTimer(plugin, 0L, 1L);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PHANTOM_FLAP, 0.9f, 1.2f);
         particles(p.getLocation(), Particle.CLOUD, 12);
     }
@@ -830,14 +836,13 @@ final class CastListener {
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 1.2f);
 
         final List<Location> found = List.copyOf(marks);
-        final int[] task = new int[1];
-        task[0] = Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
+        new BukkitRunnable() {
             int ticks;
 
             @Override
             public void run() {
                 if (ticks >= 300 || !p.isOnline()) {
-                    Bukkit.getScheduler().cancelTask(task[0]);
+                    cancel();
                     return;
                 }
                 if (ticks % 10 == 0) {
@@ -849,7 +854,7 @@ final class CastListener {
                 }
                 ticks++;
             }
-        }, 0L, 1L).getTaskId();
+        }.runTaskTimer(plugin, 0L, 1L);
     }
 
     /**
@@ -864,7 +869,8 @@ final class CastListener {
             Block neighbour = ore.getRelative(facing);
             if (neighbour.getType().isSolid() || neighbour.isLiquid()) {
                 continue;
-            }            Vector step = facing.getDirection().multiply(0.55);
+            }
+            Vector step = facing.getDirection().multiply(0.55);
             return ore.getLocation().add(0.5 + step.getX(), 0.5 + step.getY(), 0.5 + step.getZ());
         }
         return null;

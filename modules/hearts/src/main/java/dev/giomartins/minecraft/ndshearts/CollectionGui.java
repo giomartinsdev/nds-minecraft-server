@@ -3,6 +3,7 @@ package dev.giomartins.minecraft.ndshearts;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -336,7 +337,7 @@ final class CollectionGui implements Listener {
             double price = plugin.priceOf(h.kind());
             if (price > 1.0) {
                 lines.add(Component.text("Reconquista: chance ÷ "
-                        + String.format(java.util.Locale.ROOT, "%.2f", price),
+                        + String.format(Locale.ROOT, "%.2f", price),
                         NamedTextColor.RED));
             }
         } else {

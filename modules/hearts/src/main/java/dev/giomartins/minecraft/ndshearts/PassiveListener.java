@@ -149,7 +149,7 @@ final class PassiveListener implements Listener {
         }
         long time = p.getWorld().getTime();
         boolean night = time >= 13000 && time <= 23000;
-        if (!night && p.getWorld().getBlockAt(p.getLocation()).getLightLevel() > 7) {
+        if (!night) {
             return;
         }
         Vector v = p.getVelocity();
@@ -170,11 +170,13 @@ final class PassiveListener implements Listener {
 
     /** Lobo: seus lobos domados por perto correm junto com você. */
     private void packAura(Player owner) {
+        PotionEffect aura = new PotionEffect(PotionEffectType.SPEED, 60, 0,
+                true, false, false);
         int boosted = 0;
         for (Entity entity : owner.getWorld().getNearbyEntities(owner.getLocation(),
                 16, 8, 16)) {
             if (boosted >= PACK_MAX) {
-                return;
+                break;
             }
             if (!(entity instanceof Wolf wolf) || !wolf.isTamed()) {
                 continue;
@@ -182,9 +184,13 @@ final class PassiveListener implements Listener {
             if (!owner.getUniqueId().equals(wolf.getOwnerUniqueId())) {
                 continue;
             }
-            wolf.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 0,
-                    true, false, false));
             boosted++;
+            // Não rebaixa um Speed mais forte/longo (ex.: o uivo do coração).
+            PotionEffect current = wolf.getPotionEffect(PotionEffectType.SPEED);
+            if (current != null && (current.getAmplifier() > 0 || current.getDuration() > 40)) {
+                continue;
+            }
+            wolf.addPotionEffect(aura);
         }
     }
 

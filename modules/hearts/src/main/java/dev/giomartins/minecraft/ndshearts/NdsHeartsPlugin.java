@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.kyori.adventure.title.Title;
@@ -128,8 +129,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     private volatile long lastBoardAt;
 
     /** Uma gravação de preços por segundo, no máximo (evita corrida de saves). */
-    private final java.util.concurrent.atomic.AtomicBoolean priceSavePending =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    private final AtomicBoolean priceSavePending = new AtomicBoolean();
 
     /** A porta pública, para o NascerDoSol abrir a GUI e dar corações. */
     private HeartsApi api;
@@ -462,6 +462,27 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
+     * O jogador não pode receber este coração agora (já tem dono ou está no
+     * teto)? Avisa quando faz sentido e devolve {@code true} para o chamador
+     * parar antes de consumir progresso ou rolar a chance.
+     */
+    private boolean acquisitionBlocked(Player p, Heart h, UUID id) {
+        UUID owner = store.ownerOf(h.kind());
+        if (owner != null) {
+            if (!owner.equals(id)) {
+                noticeOwned(p, h, owner);
+            }
+            return true;
+        }
+        if (atCap(id)) {
+            p.sendActionBar(Catalog.MM.deserialize(
+                    "<red>Teto de " + rules.maxHearts + " corações atingido."));
+            return true;
+        }
+        return false;
+    }
+
+    /**
      * Avança a conquista de um coração por morte de mob.
      *
      * <p>Só conta se o coração estiver LIVRE. Se já pertence a outra pessoa, ele
@@ -469,19 +490,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
      */
     void award(Player p, Heart h) {
         UUID id = p.getUniqueId();
-        UUID owner = store.ownerOf(h.kind());
-        if (owner != null) {
-            if (!owner.equals(id)) {
-                noticeOwned(p, h, owner);
-            }
-            return;
-        }
-
-        // Teto de posse: quem já está cheio não junta progresso para um coração
-        // que não poderia receber agora.
-        if (atCap(id)) {
-            p.sendActionBar(Catalog.MM.deserialize(
-                    "<red>Teto de " + rules.maxHearts + " corações atingido."));
+        if (acquisitionBlocked(p, h, id)) {
             return;
         }
 
@@ -520,16 +529,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
             return;
         }
         UUID id = p.getUniqueId();
-        UUID owner = store.ownerOf(h.kind());
-        if (owner != null) {
-            if (!owner.equals(id)) {
-                noticeOwned(p, h, owner);
-            }
-            return;
-        }
-        if (atCap(id)) {
-            p.sendActionBar(Catalog.MM.deserialize(
-                    "<red>Teto de " + rules.maxHearts + " corações atingido."));
+        if (acquisitionBlocked(p, h, id)) {
             return;
         }
 
@@ -832,8 +832,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
             return "Craftável — veja o livro da bancada";
         }
         if (a.encounter()) {
-            String line = "Encontre ao matar " + pretty(a.entity())
-                    + " — 1 em " + oneIn(a.chance());
+            String line = "Encontre ao matar " + pretty(a.entity());
             if (a.anySource()) {
                 line += " (qualquer fonte)";
             }
@@ -1752,8 +1751,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         }
     }
 
-    private final java.util.concurrent.atomic.AtomicBoolean sealSavePending =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    private final AtomicBoolean sealSavePending = new AtomicBoolean();
 
     private void saveSealsAsync() {
         if (!sealSavePending.compareAndSet(false, true)) {
@@ -1783,8 +1781,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         }
     }
 
-    private final java.util.concurrent.atomic.AtomicBoolean shinySavePending =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    private final AtomicBoolean shinySavePending = new AtomicBoolean();
 
     private void loadShiny() {
         shinyKinds.clear();
@@ -1957,7 +1954,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
             return "∞";
         }
         long n = Math.max(1, Math.round(1.0 / chance));
-        return String.format(java.util.Locale.ROOT, "%,d", n).replace(',', '.');
+        return String.format(Locale.ROOT, "%,d", n).replace(',', '.');
     }
 
     // ---------------------------------------------------------------- celebração
