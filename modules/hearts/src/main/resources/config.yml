@@ -675,18 +675,10 @@ hearts:
         chance: 0.15
         amount: 1.0
 
-  # ============================================================ craftáveis
+  # ============================================================ antigos craftáveis
   #
-  # Não se conquista matando nem usando um material do mundo: o item sai da
-  # BANCADA e, ao ser usado, vira posse. A receita mora aqui (`recipe`), então
-  # trocar a grade é editar o YAML, sem recompilar.
-  #
-  # Posse ÚNICA no mundo como todos os outros: o primeiro a absorver leva, e a
-  # bancada esconde o resultado de quem chega depois (`Recipes#onPrepare`).
-  #
-  # O item é um NETHER_STAR com o `kind` no PDC (`HeartItems`). Todo material
-  # de receita é vanilla de propósito — receita com item de outro plugin vira
-  # dependência invisível.
+  # Estes eram de bancada; hoje entram no modelo encounter como os demais. O
+  # schema `recipe` continua aceito para configs antigas (ver topo do arquivo).
 
   # ------------------------------------------------------------ jardineiro
   gardener:

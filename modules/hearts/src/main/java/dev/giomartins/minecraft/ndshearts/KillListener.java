@@ -7,6 +7,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 
@@ -59,8 +60,9 @@ final class KillListener implements Listener {
         if (killer == null) {
             return;
         }
+        boolean wild = wild(dead);
         for (Heart h : plugin.catalog.encounterAcquisitions(dead.getType())) {
-            plugin.encounterAward(killer, h, wild(dead));
+            plugin.encounterAward(killer, h, wild);
         }
         // Config antiga: contador de abates. O catálogo novo não usa, mas um
         // config.yml não atualizado não pode simplesmente parar de premiar.
@@ -78,8 +80,7 @@ final class KillListener implements Listener {
      * enderman e afins são encontros naturais no overworld.
      */
     private static boolean wild(LivingEntity dead) {
-        org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason =
-                dead.getEntitySpawnReason();
+        CreatureSpawnEvent.SpawnReason reason = dead.getEntitySpawnReason();
         if (reason == null) {
             return true;
         }

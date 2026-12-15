@@ -555,6 +555,9 @@ func collectionItem(slot int, heart ui.Heart, mine, sealed bool, transfers, trad
 		if heart.Acquire != "" {
 			lore = append(lore, "", "&8Como conseguir: &7"+heart.Acquire)
 		}
+		if heart.Chance > 0 {
+			lore = append(lore, "&8Chance: &7"+chanceText(heart.Chance))
+		}
 		lore = appendEffectLore(lore, heart, true)
 		return ui.Item{
 			Slot:     slot,

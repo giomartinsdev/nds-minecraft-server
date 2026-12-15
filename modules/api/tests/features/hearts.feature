@@ -51,6 +51,7 @@ Funcionalidade: Corações desenhados pela API
     Quando o jogador "Alex" abre a coleção de corações
     Então o item chamado "Coração de Creeper" usa o material "GRAY_STAINED_GLASS_PANE"
     E o lore do item "Coração de Creeper" menciona "Mate 3x Creeper"
+    E o lore do item "Coração de Creeper" menciona "Chance: 0,05%"
     E o lore do item "Coração de Creeper" menciona "Passiva:"
 
   Cenário: a página "quem tem" mostra dono, chance e habilidade
@@ -59,6 +60,7 @@ Funcionalidade: Corações desenhados pela API
     E o menu aberto tem o item "Coração de Zumbi"
     E o lore do item "Coração de Zumbi" menciona "Dono: Alex"
     E o lore do item "Coração de Zumbi" menciona "0,25%"
+    E o lore do item "Coração de Zumbi" menciona "Como: Mate 10x Zumbi"
     E o lore do item "Coração de Zumbi" menciona "Passiva: Resistência I"
     # Sem dono: o coração está no mundo esperando alguém encontrar.
     E o lore do item "Coração de Creeper" menciona "ninguém"
