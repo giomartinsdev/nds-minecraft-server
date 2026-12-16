@@ -15,9 +15,8 @@ Feature: Uma grade só em todas as telas
       home (do detalhe do perfil e do Forbes); na enquete aberta o atalho saiu:
       "Voltar" já cobre o caminho em dois cliques (enquete → lista → home);
     - as listas longas paginam: "‹" no slot 51 e "›" no slot 52, e fora delas
-      esses slots são vidro; a loja é a exceção — a barra de baixo está cheia
-      (cinco portas, três filtros, Voltar e Fechar), então as setas dela ficam
-      nos cantos do cabeçalho (0 e 8);
+      esses slots são vidro; as setas usam o mesmo banner do Voltar (espelhado
+      para a próxima página) em TODA lista, inclusive na loja;
     - nenhum slot é desenhado duas vezes (o plugin desenha um mapa por slot: o
       segundo item apagaria o primeiro em silêncio).
 
@@ -353,10 +352,20 @@ Feature: Uma grade só em todas as telas
     Given o admin "PedroDkk" cria "40" enquetes
     When o jogador "Alex" abre o menu "polls"
     Then o menu aberto tem "28" enquetes
+    And o item do slot 52 é "Próxima página"
+    And o item do slot 52 usa um banner de controle
+    And o item do slot 52 tem os padrões "rhombus:white,half_vertical_left:black,border:black"
+    And o item chamado "Próxima página" usa o modelo "icons/avancar"
+    And o modelo "icons/avancar" existe no resource pack
     When o jogador "Alex" clica no item "Próxima página"
     Then o menu aberto tem o título "&e&lEnquetes"
     And o menu aberto tem "13" enquetes
     And o menu aberto não tem o item "Próxima página"
+    And o item do slot 51 é "Página anterior"
+    And o item do slot 51 usa um banner de controle
+    And o item do slot 51 tem os padrões "rhombus:white,half_vertical_right:black,border:black"
+    And o item chamado "Página anterior" usa o modelo "icons/voltar"
+    And o modelo "icons/voltar" existe no resource pack
 
   Scenario: a página 2 volta para a 1
     Given o admin "PedroDkk" cria "40" enquetes

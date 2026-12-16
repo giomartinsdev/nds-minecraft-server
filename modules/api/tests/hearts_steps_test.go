@@ -257,6 +257,11 @@ func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
 		return w.openHearts("hearts_catalog", player, portraitOfAlex())
 	})
 
+	sc.Step(`^o jogador "([^"]*)" abre a lista "quem tem cada coração" com (\d+) corações$`,
+		func(player string, n int) error {
+			return w.openHearts("hearts_catalog", player, portraitWithHearts(n))
+		})
+
 	sc.Step(`^o jogador "([^"]*)" abre a coleção de corações com (\d+) corações$`,
 		func(player string, n int) error {
 			return w.openHearts("hearts", player, portraitWithHearts(n))

@@ -97,10 +97,18 @@ type BannerPattern struct {
 
 func ControlBannerPatterns(kind string) []BannerPattern {
 	switch kind {
-	case "back":
+	case "back", "pager.prev":
 		return []BannerPattern{
 			{Pattern: "rhombus", Color: "white"},
 			{Pattern: "half_vertical_right", Color: "black"},
+			{Pattern: "border", Color: "black"},
+		}
+	case "pager.next":
+		// The mirror of the back arrow: the white rhombus cut on the left
+		// half points right, the same way the back arrow points left.
+		return []BannerPattern{
+			{Pattern: "rhombus", Color: "white"},
+			{Pattern: "half_vertical_left", Color: "black"},
 			{Pattern: "border", Color: "black"},
 		}
 	case "close":
@@ -854,10 +862,10 @@ func Pager(page, pages int, base string) []Item {
 	return PagerAt(page, pages, base, PagerPrevSlot, PagerNextSlot)
 }
 
-// PagerAt is Pager with the two arrows placed by the caller. A screen whose
-// bottom bar is full (the shop: five doors, three order filters, Voltar and
-// Fechar) keeps the arrows in the header corners instead of stealing a door's
-// slot. The keys are the same, so the click resolution does not change.
+// PagerAt is Pager with the two arrows placed by the caller. The arrow is the
+// same control banner as the back button (mirrored for the next page), so every
+// list speaks the same navigation language. The keys are the same, so the click
+// resolution does not change.
 func PagerAt(page, pages int, base string, prevSlot, nextSlot int) []Item {
 	if pages <= 1 {
 		return nil
@@ -865,22 +873,24 @@ func PagerAt(page, pages int, base string, prevSlot, nextSlot int) []Item {
 	var out []Item
 	if page > 1 {
 		out = append(out, Item{
-			Slot:     prevSlot,
-			Key:      base + ".page.prev",
-			Material: "ARROW",
-			Name:     "&e&lPágina anterior",
-			Lore:     []string{fmt.Sprintf("&7Página &f%d &7de &f%d&7.", page-1, pages)},
-			Amount:   1,
+			Slot:           prevSlot,
+			Key:            base + ".page.prev",
+			Material:       ControlBackMaterial,
+			BannerPatterns: ControlBannerPatterns("pager.prev"),
+			Name:           "&e&lPágina anterior",
+			Lore:           []string{fmt.Sprintf("&7Página &f%d &7de &f%d&7.", page-1, pages)},
+			Amount:         1,
 		})
 	}
 	if page < pages {
 		out = append(out, Item{
-			Slot:     nextSlot,
-			Key:      base + ".page.next",
-			Material: "ARROW",
-			Name:     "&e&lPróxima página",
-			Lore:     []string{fmt.Sprintf("&7Página &f%d &7de &f%d&7.", page+1, pages)},
-			Amount:   1,
+			Slot:           nextSlot,
+			Key:            base + ".page.next",
+			Material:       ControlBackMaterial,
+			BannerPatterns: ControlBannerPatterns("pager.next"),
+			Name:           "&e&lPróxima página",
+			Lore:           []string{fmt.Sprintf("&7Página &f%d &7de &f%d&7.", page+1, pages)},
+			Amount:         1,
 		})
 	}
 	return out

@@ -48,3 +48,19 @@ Funcionalidade: Placar de corações
     Quando o jogador "Alex" abre o menu "rank_hearts"
     Então o menu aberto tem o item "Ninguém ainda"
     E o lore do item "Ninguém ainda" menciona "Nenhum coração saiu"
+
+  Cenário: o placar de corações pagina e volta
+    Dado "40" jogadores têm corações
+    Quando o jogador "Alex" abre o menu "rank_hearts"
+    Então o menu aberto tem "28" jogadores no placar de corações
+    E o item do slot 52 é "Próxima página"
+    E o item do slot 52 usa um banner de controle
+    Quando o jogador "Alex" clica no item "Próxima página"
+    Então o menu aberto é "rank_hearts:2"
+    E o menu aberto tem "12" jogadores no placar de corações
+    E o menu aberto não tem o item "Próxima página"
+    E o item do slot 51 é "Página anterior"
+    E o item do slot 51 usa um banner de controle
+    Quando o jogador "Alex" clica no item "Página anterior"
+    Então o menu aberto é "rank_hearts"
+    E o menu aberto tem "28" jogadores no placar de corações

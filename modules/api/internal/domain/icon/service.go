@@ -109,12 +109,14 @@ var catalog = []catalogEntry{
 		},
 	},
 	{
-		Key: "pager.prev", Name: "Página anterior", Material: "ARROW",
-		Where: []string{"&7As setas ‹ de paginação:", "&7enquetes, loja, admin, Forbes..."},
+		Key: "pager.prev", Name: "Página anterior", Material: ui.ControlBackMaterial,
+		Patterns: func() []ui.BannerPattern { return ui.ControlBannerPatterns("pager.prev") },
+		Where:    []string{"&7As setas ‹ de paginação:", "&7enquetes, loja, admin, Forbes..."},
 	},
 	{
-		Key: "pager.next", Name: "Página seguinte", Material: "ARROW",
-		Where: []string{"&7As setas › de paginação:", "&7enquetes, loja, admin, Forbes..."},
+		Key: "pager.next", Name: "Página seguinte", Material: ui.ControlBackMaterial,
+		Patterns: func() []ui.BannerPattern { return ui.ControlBannerPatterns("pager.next") },
+		Where:    []string{"&7As setas › de paginação:", "&7enquetes, loja, admin, Forbes..."},
 	},
 	digitEntry("0"), digitEntry("1"), digitEntry("2"), digitEntry("3"), digitEntry("4"),
 	digitEntry("5"), digitEntry("6"), digitEntry("7"), digitEntry("8"), digitEntry("9"),

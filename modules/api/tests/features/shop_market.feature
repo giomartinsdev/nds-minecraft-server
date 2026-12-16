@@ -157,14 +157,13 @@ Feature: O mercado mostra todos os itens, agrupados, numa tela só
     Then o lore do item "glass" menciona "A partir de: 5 NDSC"
     And o lore do item "glass" não menciona "A partir de: 0 NDSC"
 
-  # A ordem ativa continua marcada, e as três opções ficam na MESMA fileira de
-  # Voltar/Fechar, entre Lojas dos jogadores e Fechar. O pager saiu dessa
-  # fileira (ela está cheia) e mora nos cantos do cabeçalho.
-  Scenario: os filtros de ordem ficam na barra de Voltar e Fechar
+  # A ordem ativa continua marcada, agora no cabeçalho (0..2), deixando a barra
+  # de baixo para as portas e as setas de página.
+  Scenario: os filtros de ordem ficam no cabeçalho
     When o jogador "Alex" abre o menu "shop"
-    Then o item do slot 50 é "Mais recentes"
-    And o item do slot 51 é "Mais baratos"
-    And o item do slot 52 é "Mais unidades"
+    Then o item do slot 0 é "Mais recentes"
+    And o item do slot 1 é "Mais baratos"
+    And o item do slot 2 é "Mais unidades"
     And o item do slot 6 é vidro
 
   Scenario: mais recentes primeiro é a ordem de entrada do mercado
@@ -203,9 +202,9 @@ Feature: O mercado mostra todos os itens, agrupados, numa tela só
     Given "40" jogadores têm um anúncio de item diferente cada
     When o jogador "Alex" abre o menu "shop"
     Then o menu aberto tem "36" grupos
-    # A seta mora no canto do cabeçalho, não na fileira cheia de botões.
-    And o item do slot 8 é "Próxima página"
+    # As setas moram na barra de baixo, como em toda lista: 51/52.
+    And o item do slot 52 é "Próxima página"
     When o jogador "Alex" clica no item "Próxima página"
     Then o menu aberto tem "4" grupos
-    And o item do slot 0 é "Página anterior"
+    And o item do slot 51 é "Página anterior"
     And o menu aberto não tem o item "Próxima página"

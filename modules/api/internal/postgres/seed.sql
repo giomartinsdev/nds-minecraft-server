@@ -140,11 +140,11 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
     -- and one player's own shelf (`shop:<uuid>`) — the same trick as polls, so a
     -- new seller never needs a new screen.
     -- A loja tem UMA barra de controles na última fileira (45..53), ao lado de
-    -- Voltar e Fechar, e os três filtros de ordem fecham essa mesma fileira
-    -- (50..52). O pager mora nos cantos do cabeçalho (0 e 8), porque a barra
-    -- está cheia. Por isso a lista ocupa as quatro fileiras do meio, 9..44. A
-    -- configuração viaja no banco porque a faixa é parte do contrato de layout,
-    -- como o tamanho.
+    -- Voltar e Fechar, e o pager mora nela como em toda lista (51/52). Os três
+    -- filtros de ordem ficam nos cantos do cabeçalho (0..2), deixando a barra
+    -- de baixo para as portas e as setas. Por isso a lista ocupa as quatro
+    -- fileiras do meio, 9..44. A configuração viaja no banco porque a faixa é
+    -- parte do contrato de layout, como o tamanho.
     ('shop', '&6&lLoja', 54, 'shop',
      '{"list_slots": [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
                       24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,

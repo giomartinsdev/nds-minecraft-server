@@ -51,6 +51,9 @@ configMapGenerator:
       - pack.yml=gui-pack/pack.yml
       - gui.json=gui-pack/assets/nascerdosol/font/gui.json
       - menu.png=gui-pack/assets/nascerdosol/textures/gui/menu.png
+      - icon-avancar.png=gui-pack/assets/nascerdosol/textures/item/icons/avancar.png
+      - icon-avancar.item=gui-pack/assets/nascerdosol/items/icons/avancar.json
+      - icon-avancar.model=gui-pack/assets/nascerdosol/models/item/icons/avancar.json
       - icon-coracao_allay.png=gui-pack/assets/nascerdosol/textures/item/icons/coracao_allay.png
       - icon-coracao_allay.item=gui-pack/assets/nascerdosol/items/icons/coracao_allay.json
       - icon-coracao_allay.model=gui-pack/assets/nascerdosol/models/item/icons/coracao_allay.json

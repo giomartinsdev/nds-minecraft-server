@@ -84,23 +84,22 @@ const (
 	// are part of the same row because they are buttons the player uses there,
 	// not a legend of the header.
 	//
-	//   row 1 (0..8):  the pager arrows in the corners (0 and 8)
+	//   row 1 (0..8):  the three order filters (0/1/2), item info (4)
 	//   rows 2..5 (9..44): the list band
-	//   row 6 (45..53): Voltar, Minha loja, Vender item, saldo,
-	//                   Lojas dos jogadores, three sorts (50/51/52), Fechar
+	//   row 6 (45..53): Voltar, Minha loja, Vender item, Lojas dos jogadores,
+	//                   pager arrows (51/52), Fechar
 	walletSlot    = 48
 	chestSlot     = 47
 	mineSlot      = 46
 	backSlot      = 45
 	closeSlot     = 53
 	listStart     = 9
-	sortNewSlot   = 50
-	sortCheapSlot = 51
-	sortStockSlot = 52
-	// The pager lives in the HEADER corners: the bottom row is full (nine
-	// doors/filters) and an arrow is not a door of the module.
-	pagerPrevSlot = 0
-	pagerNextSlot = 8
+	sortNewSlot   = 0
+	sortCheapSlot = 1
+	sortStockSlot = 2
+	// The pager shares the bottom row with every other list: ‹ at 51 and › at 52.
+	pagerPrevSlot = ui.PagerPrevSlot
+	pagerNextSlot = ui.PagerNextSlot
 	// sellersSlot is the door to the OLD view, one row per player. It sits at the
 	// end of the control bar because it is navigation of the same kind: another
 	// angle on the market, not a row of it.
@@ -467,10 +466,8 @@ func (m *Module) renderOwnShelf(ctx context.Context, req menu.Request, items []u
 	return menu.Fragment{Title: title, Items: items}, nil
 }
 
-// sortBar is the row of sort buttons. It sits at the END of the same bottom bar
-// as the doors (50..52, between Lojas dos jogadores and Fechar): the player
-// orders the list from the same row where the other shop buttons live, instead
-// of looking up at the header.
+// sortBar is the row of sort buttons. It sits at the LEFT of the header row
+// (0..2), leaving the bottom bar for the doors and the pager arrows.
 //
 // The current order glows and its own button is not drawn — a button that
 // re-sorts into the order already on screen is a no-op pretending to be a

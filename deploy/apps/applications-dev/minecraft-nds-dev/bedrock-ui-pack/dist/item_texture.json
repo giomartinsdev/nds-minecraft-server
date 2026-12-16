@@ -2,6 +2,11 @@
   "resource_pack_name": "nds_ui",
   "texture_name": "atlas.items",
   "texture_data": {
+    "nds.avancar": {
+      "textures": [
+        "textures/items/avancar"
+      ]
+    },
     "nds.backpack": {
       "textures": [
         "textures/items/backpack"
