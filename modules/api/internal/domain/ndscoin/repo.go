@@ -114,6 +114,27 @@ func (r *Repo) Wallet(ctx context.Context, playerUUID string) (Wallet, error) {
 
 /* --------------------------------------------------------------- missions */
 
+// EnsureBaseline records the day's baseline if it does not exist yet.
+//
+// The plugin's live poll calls this as soon as a player is online (on join or
+// just after midnight), BEFORE the player opens any screen. All remaining
+// actions of the day count from there. The screen still calls Snapshot as a
+// fallback for older plugins; ON CONFLICT DO NOTHING keeps whichever snapshot
+// arrived first.
+func (r *Repo) EnsureBaseline(ctx context.Context, playerUUID, day string, stats ui.Stats) error {
+	if _, err := r.db.Exec(ctx, `
+		INSERT INTO mission_baselines
+			(player_uuid, claim_date, play_seconds, mobs_killed, blocks_mined,
+			 distance_cm, players_killed, fish_caught)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT (player_uuid, claim_date) DO NOTHING`,
+		playerUUID, day, stats.PlaySeconds, stats.MobsKilled, stats.BlocksMined,
+		stats.DistanceCm, stats.PlayersKilled, stats.FishCaught); err != nil {
+		return fmt.Errorf("record mission baseline: %w", err)
+	}
+	return nil
+}
+
 // Snapshot reads (and on first use records) the day's baseline, plus which
 // missions were already claimed.
 //
@@ -122,15 +143,8 @@ func (r *Repo) Wallet(ctx context.Context, playerUUID string) (Wallet, error) {
 // becomes zero and the mission simply measures from the start of that player's
 // lifetime — the screen never breaks.
 func (r *Repo) Snapshot(ctx context.Context, player ui.Player, stats ui.Stats, day string) (Baseline, map[string]bool, error) {
-	if _, err := r.db.Exec(ctx, `
-		INSERT INTO mission_baselines
-			(player_uuid, claim_date, play_seconds, mobs_killed, blocks_mined,
-			 distance_cm, players_killed, fish_caught)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		ON CONFLICT (player_uuid, claim_date) DO NOTHING`,
-		player.UUID, day, stats.PlaySeconds, stats.MobsKilled, stats.BlocksMined,
-		stats.DistanceCm, stats.PlayersKilled, stats.FishCaught); err != nil {
-		return Baseline{}, nil, fmt.Errorf("record mission baseline: %w", err)
+	if err := r.EnsureBaseline(ctx, player.UUID, day, stats); err != nil {
+		return Baseline{}, nil, err
 	}
 
 	base, err := baselineIn(ctx, r.db, player.UUID, day)

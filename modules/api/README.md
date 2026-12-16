@@ -461,7 +461,8 @@ a new seller never needs a new screen.
 - **Daily missions** — five missions are drawn from a pool of twenty-three by a
   hash of the server's date, so every replica shows the same five without storing
   the choice. Progress is `now - baseline`, where the baseline is the player's
-  lifetime statistic when they first opened the screen that day. The claim is
+  lifetime statistic on the first online poll of the day (login, midnight, or
+  the first screen open for an older plugin). The claim is
   manual and idempotent (`mission_claims` primary key). The rotation has **no
   PvP**: killing players was replaced by fishing (`pool` in
   `internal/domain/ndscoin/model.go`), and rewards were cut to ~40%. The cut is

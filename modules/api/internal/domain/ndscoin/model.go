@@ -13,7 +13,8 @@
 // Paper already counts lifetime statistics and the API receives them with the
 // request. Storing a per-player counter would mean two sources of truth and a
 // missed event would make the mission lie. The baseline is the snapshot taken
-// when the player first opens the screen that day; progress is `now - baseline`.
+// on the first online poll of the day (or, for an older plugin, when the player
+// first opens the screen); progress is `now - baseline`.
 package ndscoin
 
 import (
