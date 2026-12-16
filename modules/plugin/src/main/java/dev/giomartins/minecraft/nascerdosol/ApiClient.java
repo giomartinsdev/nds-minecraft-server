@@ -221,6 +221,20 @@ public final class ApiClient {
     }
 
     /**
+     * The same correction for an order fulfillment: reports how many units
+     * really left the provider's inventory. Zero reverses the whole fulfillment
+     * (escrow reopens, provider payment is reversed, requester custody rows are
+     * removed).
+     */
+    CompletableFuture<Dto.Result> trimOrderFulfillment(String fulfillmentId, int taken, String callerUUID) {
+        return send(request(baseUrl + "/v1/orders/fulfillments/" + encode(fulfillmentId) + "/trim"
+                + callerQuery(callerUUID))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"taken\":" + Math.max(0, taken) + "}"))
+                .build(), Dto.Result.class);
+    }
+
+    /**
      * The runtime icon overrides, for the native chest.
      *
      * <p>The chest draws its own control row in Java, outside any menu render,

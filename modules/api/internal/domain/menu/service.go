@@ -65,7 +65,9 @@ type Request struct {
 	// what the viewer owns and the online roster. Same reason as Professions —
 	// the API cannot read the world, it only draws what arrived.
 	Hearts ui.Hearts
-	Now    time.Time
+	// Materials is the plugin's item catalog on shop_order screens.
+	Materials []ui.Material
+	Now       time.Time
 	// Held is the item the player is offering (the plugin serialized what is in
 	// the hand). It rides the click, never a separate upload: the item and the
 	// intention arrive together or not at all.
@@ -363,6 +365,7 @@ type RenderQuery struct {
 	Voice       ui.VoiceState
 	Professions ui.Professions
 	Hearts      ui.Hearts
+	Materials   []ui.Material
 }
 
 // Render is the query handler. Stats and voice travel as PARAMETERS and not as
@@ -415,6 +418,7 @@ func (s *Service) renderScreen(ctx context.Context, query RenderQuery) (ui.Rende
 		Voice:       query.Voice,
 		Professions: query.Professions,
 		Hearts:      query.Hearts,
+		Materials:   query.Materials,
 		Now:         s.now(),
 		Render: func(ctx context.Context, screenID string) (ui.Render, error) {
 			return s.renderScreen(ctx, RenderQuery{
@@ -425,6 +429,7 @@ func (s *Service) renderScreen(ctx context.Context, query RenderQuery) (ui.Rende
 				Voice:       query.Voice,
 				Professions: query.Professions,
 				Hearts:      query.Hearts,
+				Materials:   query.Materials,
 			})
 		},
 	}
@@ -740,6 +745,8 @@ type ClickCommand struct {
 	// only meaningful for a prompt answer that lists it (the price prompt), and
 	// the API never parses the payload.
 	Held *ui.HeldItem
+	// Materials is the plugin's item catalog on shop_order clicks.
+	Materials []ui.Material
 }
 
 // Click is the command handler. Business refusals (voting for yourself, a
@@ -780,6 +787,7 @@ func (s *Service) Click(ctx context.Context, command ClickCommand) (cqrs.Outcome
 		Professions: command.Professions,
 		Hearts:      command.Hearts,
 		Held:        command.Held,
+		Materials:   command.Materials,
 		Now:         s.now(),
 		Render: func(ctx context.Context, screenID string) (ui.Render, error) {
 			return s.renderScreen(ctx, RenderQuery{
@@ -790,6 +798,7 @@ func (s *Service) Click(ctx context.Context, command ClickCommand) (cqrs.Outcome
 				Voice:       command.Voice,
 				Professions: command.Professions,
 				Hearts:      command.Hearts,
+				Materials:   command.Materials,
 			})
 		},
 	}
@@ -847,6 +856,7 @@ func (s *Service) run(ctx context.Context, req Request, action ui.Action) (ui.Re
 			Voice:       req.Voice,
 			Professions: req.Professions,
 			Hearts:      req.Hearts,
+			Materials:   req.Materials,
 		})
 		if err != nil {
 			return ui.Result{}, nil, err
@@ -1116,6 +1126,20 @@ func ParseScreenID(id string) (base, slug string) {
 	// the market list itself; the shop module parses both.
 	if rest, ok := strings.CutPrefix(id, "shop:"); ok {
 		return "shop", rest
+	}
+	// Orders screens. Each keypad carries its state in the slug, like the shop
+	// quantity/price keypads.
+	if rest, ok := strings.CutPrefix(id, "shop_orders:"); ok {
+		return "shop_orders", rest
+	}
+	if rest, ok := strings.CutPrefix(id, "shop_order_pick:"); ok {
+		return "shop_order_pick", rest
+	}
+	if rest, ok := strings.CutPrefix(id, "shop_order_qty:"); ok {
+		return "shop_order_qty", rest
+	}
+	if rest, ok := strings.CutPrefix(id, "shop_order_price:"); ok {
+		return "shop_order_price", rest
 	}
 	// The price keypad of a selling bench. The slug is `<row id>:<digits typed
 	// so far>`, which is why it needs its own prefix: the digits are state that

@@ -1221,3 +1221,58 @@ CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON guild_messages
 DROP TRIGGER IF EXISTS audit_journal ON guild_tags;
 CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON guild_tags
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
+
+-- ---------------------------------------------------------------------------
+-- Ordens (pedidos de compra): Loja → Ordens.
+--
+-- `shop_orders` holds a requester's standing buy request and the escrow that
+-- backs it. `shop_order_fulfillments` records each provider delivery against
+-- the order with its tax and compensation state. Both are additive and
+-- idempotent so existing shop data is untouched.
+CREATE TABLE IF NOT EXISTS shop_orders (
+    id             TEXT PRIMARY KEY,
+    requester_uuid TEXT NOT NULL,
+    requester_name TEXT NOT NULL,
+    material       TEXT NOT NULL,
+    item_name      TEXT NOT NULL,
+    qty            INT NOT NULL CHECK (qty > 0 AND qty <= 192),
+    remaining      INT NOT NULL CHECK (remaining >= 0),
+    unit_price     BIGINT NOT NULL CHECK (unit_price > 0),
+    escrow         BIGINT NOT NULL CHECK (escrow >= 0),
+    status         TEXT NOT NULL CHECK (status IN ('open', 'done', 'cancelled')),
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    closed_at      TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS shop_orders_open
+    ON shop_orders (status, created_at DESC) WHERE status = 'open';
+CREATE INDEX IF NOT EXISTS shop_orders_requester
+    ON shop_orders (requester_uuid, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS shop_order_fulfillments (
+    id           TEXT PRIMARY KEY,
+    order_id     TEXT NOT NULL REFERENCES shop_orders(id),
+    provider_uuid TEXT NOT NULL,
+    provider_name TEXT NOT NULL,
+    material     TEXT NOT NULL,
+    item_name    TEXT NOT NULL,
+    item_data    TEXT NOT NULL DEFAULT '',
+    qty          INT NOT NULL CHECK (qty >= 0 AND qty <= 192),
+    unit_price   BIGINT NOT NULL CHECK (unit_price > 0),
+    total        BIGINT NOT NULL CHECK (total >= 0),
+    tax          BIGINT NOT NULL CHECK (tax >= 0),
+    trimmed_at   TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS shop_order_fulfillments_order
+    ON shop_order_fulfillments (order_id, created_at DESC);
+
+-- Custody rows delivered by an order fulfillment carry the fulfillment id so a
+-- trim can reverse exactly the units this order added to the requester's
+-- virtual chest.
+ALTER TABLE storage_slots
+    ADD COLUMN IF NOT EXISTS source_fulfillment_id TEXT;
+CREATE INDEX IF NOT EXISTS storage_slots_source_fulfillment
+    ON storage_slots (source_fulfillment_id) WHERE source_fulfillment_id IS NOT NULL;

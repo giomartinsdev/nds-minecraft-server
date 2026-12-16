@@ -375,6 +375,7 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 	cqrs.Command(bus, market.Refund)
 	cqrs.Command(bus, market.Restore)
 	cqrs.Command(bus, market.CancelListing)
+	cqrs.Command(bus, market.TrimOrderFulfillment)
 	cqrs.Command(bus, chest.Restore)
 	cqrs.Command(bus, chest.Trim)
 	cqrs.Command(bus, bench.Restore)

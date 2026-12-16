@@ -150,7 +150,7 @@ func (*Module) Name() string { return "shop" }
 /* --------------------------------------------------------------- renderers */
 
 func (m *Module) Renderers() map[string]menu.Renderer {
-	return map[string]menu.Renderer{
+	renderers := map[string]menu.Renderer{
 		// One template for the market list AND for one player's shop: the slug
 		// of the screen id says which (`shop` vs `shop:<uuid>`), so a new
 		// player never needs a new screen.
@@ -166,6 +166,10 @@ func (m *Module) Renderers() map[string]menu.Renderer {
 		// static frame (the same decoration the inbox does on the home).
 		"ndsa": m.renderAdminTax,
 	}
+	for name, fn := range m.orderRenderers() {
+		renderers[name] = fn
+	}
+	return renderers
 }
 
 // shopSlug splits the shop screen id into the three screens the module draws:
@@ -951,7 +955,7 @@ func (m *Module) quantityPad(ctx context.Context, req menu.Request, listing List
 /* ----------------------------------------------------------------- actions */
 
 func (m *Module) Actions() map[string]menu.ActionHandler {
-	return map[string]menu.ActionHandler{
+	actions := map[string]menu.ActionHandler{
 		ActionItem:  m.openItem,
 		ActionChest: m.openBench,
 		ActionBuy:   m.buy,
@@ -960,11 +964,18 @@ func (m *Module) Actions() map[string]menu.ActionHandler {
 		// The ndsa row: asks in chat for the new tax rate.
 		ActionTax: m.askTax,
 	}
+	for name, fn := range m.orderActions() {
+		actions[name] = fn
+	}
+	return actions
 }
 
 // ResolveKey recognizes every key this module derives. The row keys carry their
 // id, so nothing here needs the database.
 func (m *Module) ResolveKey(ctx context.Context, key string, req menu.Request) (ui.Action, bool) {
+	if action, ok := m.resolveOrderKey(key, req); ok {
+		return action, true
+	}
 	// The admin central's tax row is DERIVED: the seed owns no line for it, and
 	// the value is read from `server_settings` at render time.
 	if key == AdminTaxKey {
@@ -1060,7 +1071,10 @@ func (m *Module) ResolveKey(ctx context.Context, key string, req menu.Request) (
 // become a number. The keypad also works on Bedrock, where a chat prompt is a
 // different UI entirely.
 func (m *Module) Prompts() map[string]menu.ActionHandler {
-	return map[string]menu.ActionHandler{PromptTax: m.answerTax}
+	return map[string]menu.ActionHandler{
+		PromptTax:         m.answerTax,
+		PromptOrderSearch: m.answerOrderSearch,
+	}
 }
 
 // openBench opens the selling bench: the screen where the item waits for a
