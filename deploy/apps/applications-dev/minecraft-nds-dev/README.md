@@ -268,7 +268,7 @@ e preto**. Era o caso de `HEART_OF_THE_SEA` (o arquivo é
 
 `bedrock-ui-pack/` resolve os dois lados, com dois mecanismos diferentes:
 
-- **pack** — `build_bedrock_ui_pack.py` pega os MESMOS 37 PNGs do `gui-pack/`
+- **pack** — `build_bedrock_ui_pack.py` pega os MESMOS PNGs do `gui-pack/`
   (a arte é uma só), achata em `textures/items/<nome>.png`, escreve o
   `item_texture.json` e fecha `dist/nds-ui.mcpack`. O initContainer
   `bedrock-ui-pack` copia para `plugins/Geyser-Spigot/packs/` em todo boot.
@@ -288,7 +288,7 @@ e preto**. Era o caso de `HEART_OF_THE_SEA` (o arquivo é
 # se um item real estiver sem mapping, ou se o mapping apontar para fora do atlas)
 python3 bedrock-ui-pack/build_bedrock_ui_pack.py --out bedrock-ui-pack/dist
 python3 bedrock-ui-pack/check_bedrock_ui_pack.py bedrock-ui-pack/dist/nds-ui.mcpack
-# -> ok: 37 texturas, 37 nomes referenciados no código, 37 na prancha
+# -> ok: 38 texturas, ... nomes referenciados no código, 38 na prancha
 ```
 
 **Subir `PACK_VERSION` a cada mudança de conteúdo**: o cliente Bedrock guarda o

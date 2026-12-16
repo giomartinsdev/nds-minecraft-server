@@ -602,6 +602,8 @@ func (s *Service) moduleEnabledErr(ctx context.Context, module string) (bool, er
 // `lojinha`). A key with no art keeps its material.
 var iconModels = map[string]string{
 	"back":               "icons/voltar",
+	"pager.prev":         "icons/voltar",
+	"pager.next":         "icons/avancar",
 	"close":              "icons/fechar",
 	"main.hearts":        "icons/coracao_central",
 	"main.shop":          "icons/lojinha",
@@ -1165,6 +1167,10 @@ func ParseScreenID(id string) (base, slug string) {
 	if rest, ok := strings.CutPrefix(id, "hearts:"); ok {
 		return "hearts", rest
 	}
+	// A PAGE of the "quem tem" census. Same rule: one template, page in slug.
+	if rest, ok := strings.CutPrefix(id, "hearts_catalog:"); ok {
+		return "hearts_catalog", rest
+	}
 	// The donation list of one heart: the suffix is the heart kind, which is
 	// data — one template draws all of them.
 	if rest, ok := strings.CutPrefix(id, "hearts_transfer:"); ok {
@@ -1195,7 +1201,7 @@ func ParseScreenID(id string) (base, slug string) {
 	// because the base itself contains no colon — a blind split would also
 	// swallow ids whose suffix is data (a poll slug, a player uuid).
 	for _, page := range []string{"ledger", "pix", "rank_playtime", "rank_mobs", "rank_blocks",
-		"rank_items", "rank_deaths", "rank_distance", "rank_pvp", "rank_professions",
+		"rank_items", "rank_deaths", "rank_distance", "rank_pvp", "rank_professions", "rank_hearts",
 		"guilds", "rank_guilds", "rank_guild_playtime", "rank_guild_mobs",
 		"rank_guild_blocks", "rank_guild_items", "rank_guild_deaths",
 		"rank_guild_distance", "rank_guild_pvp", "rank_guild_professions",

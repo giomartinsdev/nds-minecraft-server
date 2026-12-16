@@ -18,6 +18,38 @@ import (
 func registerRankHeartsSteps(sc *godog.ScenarioContext, w *world) {
 	ctx := func() context.Context { return context.Background() }
 
+	sc.Step(`^"(\d+)" jogadores têm corações$`, func(n int) error {
+		for i := 1; i <= n; i++ {
+			uuid := fmt.Sprintf("00000000-0000-0000-0000-%012d", i)
+			name := fmt.Sprintf("Jogador%02d", i)
+			if _, err := pool.Exec(ctx(), `
+				INSERT INTO nds_hearts_owners (kind, owner) VALUES ($1, $2::uuid)
+				ON CONFLICT DO NOTHING`, fmt.Sprintf("heart%02d", i), uuid); err != nil {
+				return fmt.Errorf("give heart to %q: %w", name, err)
+			}
+			if _, err := pool.Exec(ctx(), `
+				INSERT INTO player_stats (player_uuid, player_name) VALUES ($1, $2)
+				ON CONFLICT (player_uuid) DO UPDATE SET player_name = EXCLUDED.player_name`,
+				uuid, name); err != nil {
+				return fmt.Errorf("name %q: %w", name, err)
+			}
+		}
+		return nil
+	})
+
+	sc.Step(`^o menu aberto tem "(\d+)" jogadores no placar de corações$`, func(n int) error {
+		count := 0
+		for _, it := range w.render.Items {
+			if strings.HasPrefix(it.Key, "rank.hearts.") {
+				count++
+			}
+		}
+		if count != n {
+			return fmt.Errorf("ranking has %d players, expected %d", count, n)
+		}
+		return nil
+	})
+
 	sc.Step(`^que "([^"]*)" tem os corações "([^"]*)"$`, func(player, kinds string) error {
 		return seedHeartOwnership(ctx(), player, kinds)
 	})

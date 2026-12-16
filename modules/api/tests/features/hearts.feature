@@ -260,3 +260,16 @@ Funcionalidade: Corações desenhados pela API
     E o menu aberto tem o item "Jogador30"
     E o admin "PedroDkk" clica no item "Jogador30" na grade de corações
     E o menu aberto é "hearts_admin:Jogador30"
+
+  Cenário: a lista "quem tem" pagina o catálogo que não cabe na grade
+    Quando o jogador "Alex" abre a lista "quem tem cada coração" com 30 corações
+    Então o menu aberto é "hearts_catalog"
+    E o menu aberto tem o item "Coração 01"
+    E o menu aberto não tem o item "Coração 30"
+    E o menu aberto tem a chave "hearts_catalog.page.next"
+    Quando o jogador "Alex" clica na chave "hearts_catalog.page.next" com o retrato de corações
+    Então a resposta é ok
+    E o menu aberto é "hearts_catalog:2"
+    E o menu aberto tem o item "Coração 30"
+    E o menu aberto não tem a chave "hearts_catalog.page.next"
+    E o menu aberto tem a chave "hearts_catalog.page.prev"
