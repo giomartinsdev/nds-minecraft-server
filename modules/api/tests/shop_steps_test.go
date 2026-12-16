@@ -88,7 +88,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* ----------------------------------------------------------- announce */
 
-	sc.Step(`^o jogador "([^"]*)" está com (\d+) unidades de "([^"]*)" na mão$`,
+	sc.Step(`^o jogador "([^"]*)" está com (\d+) unidades? de "([^"]*)" na mão$`,
 		func(player string, amount int, material string) error {
 			w.held = heldItem(material, amount)
 			return nil

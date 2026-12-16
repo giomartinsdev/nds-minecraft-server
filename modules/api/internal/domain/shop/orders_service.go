@@ -29,11 +29,13 @@ const (
 	ActionOrderPrice   = "shop_order_price"
 	ActionOrderFulfill = "shop_order_fulfill"
 	ActionOrderCancel  = "shop_order_cancel"
+	ActionOrderClaim   = "shop_order_claim"
 	PromptOrderSearch  = "shop_order_search"
 
 	OrderItemPrefix     = "orders.pick."
 	OrderQtyKeyPrefix   = "shop_order_qty:"
 	OrderPriceKeyPrefix = "shop_order_price:"
+	OrderClaimKeyPrefix = "orders.claim."
 )
 
 func normalizeMaterial(s string) string {
@@ -131,12 +133,17 @@ func orderKeypadItems(prefix, digits string, confirmName string) []ui.Item {
 /* --------------------------------------------------------------- renderers */
 
 func (m *Module) renderOrders(ctx context.Context, req menu.Request) (menu.Fragment, error) {
+	claims, err := m.repo.ListOrderClaims(ctx, req.Player.UUID)
+	if err != nil {
+		return menu.Fragment{}, err
+	}
 	orders, err := m.repo.ListOrders(ctx)
 	if err != nil {
 		return menu.Fragment{}, err
 	}
 	items := []ui.Item{}
-	if len(orders) == 0 {
+	total := len(claims) + len(orders)
+	if total == 0 {
 		items = append(items, notice(listSlots(req.Screen0), "Nenhum pedido aberto",
 			"&7Ninguém publicou um pedido ainda.",
 			"&7Crie o primeiro pelo botão abaixo.",
@@ -162,8 +169,29 @@ func (m *Module) renderOrders(ctx context.Context, req menu.Request) (menu.Fragm
 	if req.Slug != "" {
 		page = ui.PageOf(req.Slug)
 	}
-	start, end, pages, slots := ui.PageBand(req.Screen0.ListSlots, req.Screen0.Size, len(orders), page)
-	for i, o := range orders[start:end] {
+	start, end, pages, slots := ui.PageBand(req.Screen0.ListSlots, req.Screen0.Size, total, page)
+	for i := start; i < end; i++ {
+		slot := slots[i-start]
+		if i < len(claims) {
+			c := claims[i]
+			items = append(items, ui.Item{
+				Slot:     slot,
+				Key:      OrderClaimKeyPrefix + c.ID,
+				Material: c.Material,
+				Name:     "&a&lResgatar " + ui.StripColors(c.ItemName),
+				Lore: []string{
+					fmt.Sprintf("&7Pedido atendido por &f%s", ui.StripColors(c.ProviderName)),
+					fmt.Sprintf("&7Quantidade: &f%d", c.Qty),
+					"&7Entrega direto na sua mochila.",
+					"",
+					"&eClique para resgatar.",
+				},
+				Amount: clampAmount(c.Qty),
+				Glow:   true,
+			})
+			continue
+		}
+		o := orders[i-len(claims)]
 		own := o.RequesterID == req.Player.UUID
 		key := "orders.fulfill." + o.ID
 		hint := "&eSegure o item pedido e clique para entregar."
@@ -172,7 +200,7 @@ func (m *Module) renderOrders(ctx context.Context, req menu.Request) (menu.Fragm
 			hint = "&eClique para cancelar e recuperar o valor."
 		}
 		item := ui.Item{
-			Slot:     slots[i],
+			Slot:     slot,
 			Key:      key,
 			Material: o.Material,
 			Name:     "&f&l" + ui.StripColors(o.ItemName),
@@ -590,8 +618,6 @@ func (m *Module) fulfillOrder(ctx context.Context, req menu.Request, action ui.A
 		return refused("&cEsse pedido já foi encerrado."), nil, nil
 	case errors.Is(err, ErrOwnOrder):
 		return refused("&cVocê não pode atender o seu próprio pedido."), nil, nil
-	case errors.Is(err, ErrOrderCustodyFull):
-		return refused("&cO baú virtual de quem pediu está cheio. Nada foi entregue nem cobrado."), nil, nil
 	case errors.Is(err, ErrTotalTooLarge):
 		return refused("&cEsse pedido é grande demais para ser cobrado."), nil, nil
 	case errors.Is(err, ErrOrderInvalid):
@@ -616,7 +642,7 @@ func (m *Module) fulfillOrder(ctx context.Context, req menu.Request, action ui.A
 	return ui.Result{
 		OK: true,
 		Message: fmt.Sprintf(
-			"&aPedido atendido: &f%dx %s&a entregues no baú de &f%s&a. Você recebeu &f%s NDSC&a (taxa &f%s&a).%s",
+			"&aPedido atendido: &f%dx %s&a. &f%s&a pode resgatar direto na mochila em &fLoja › Ordens&a. Você recebeu &f%s NDSC&a (taxa &f%s&a).%s",
 			f.Qty, ui.StripColors(f.ItemName), ui.StripColors(order.RequesterName),
 			ui.AddThousands(int(paid)), ui.AddThousands(int(f.Tax)), remaining),
 		Sound:              ui.SoundCoin,
@@ -625,6 +651,57 @@ func (m *Module) fulfillOrder(ctx context.Context, req menu.Request, action ui.A
 		TakeHeldAmount:     f.Qty,
 		OrderFulfillmentID: f.ID,
 	}, events, nil
+}
+
+// claimOrder redeems a pending order delivery into the requester's inventory.
+// The API marks the claim as redeemed and returns the item payload; the plugin
+// inserts it straight into the Minecraft inventory and restores the claim when
+// there is no room.
+func (m *Module) claimOrder(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	claim, err := m.repo.ClaimOrder(ctx, action.Ref, req.Player.UUID)
+	switch {
+	case errors.Is(err, ErrFulfillmentMissing):
+		return refused("&cEsse pedido não existe mais."), nil, nil
+	case errors.Is(err, ErrNotOwner):
+		return refused("&cEsse pedido não é seu."), nil, nil
+	case errors.Is(err, ErrOrderClaimed):
+		return refused("&cEsse pedido já foi resgatado ou não está mais disponível."), nil, nil
+	case err != nil:
+		return ui.Result{}, nil, err
+	}
+	rendered, err := req.Render(ctx, OrdersScreen)
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	return ui.Result{
+		OK: true,
+		Message: fmt.Sprintf("&aResgatado: &f%dx %s&a direto na sua mochila.",
+			claim.Qty, ui.StripColors(claim.ItemName)),
+		Sound: ui.SoundTake,
+		Open:  &rendered,
+		Item: &ui.DeliveredItem{
+			Material: claim.Material,
+			Name:     claim.ItemName,
+			Data:     claim.ItemData,
+			Amount:   claim.Qty,
+		},
+		OrderClaimID: claim.ID,
+	}, nil, nil
+}
+
+// RestoreOrderClaim puts a claimed delivery back into the pending list when the
+// plugin could not fit it in the requester's inventory.
+func (m *Module) RestoreOrderClaim(ctx context.Context, command RestoreOrderClaimCommand) (cqrs.Outcome, error) {
+	err := m.repo.RestoreOrderClaim(ctx, command.ClaimID, command.CallerUUID)
+	switch {
+	case errors.Is(err, ErrFulfillmentMissing):
+		return cqrs.Outcome{Result: refused("&cEsse resgate não existe.")}, nil
+	case errors.Is(err, ErrNotOwner):
+		return cqrs.Outcome{Result: refused("&cEsse resgate não é seu.")}, nil
+	case err != nil:
+		return cqrs.Outcome{}, err
+	}
+	return cqrs.Outcome{Result: ui.Result{OK: true, Message: "&eResgate devolvido para a lista de Ordens."}}, nil
 }
 
 func (m *Module) cancelOrder(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
@@ -667,6 +744,8 @@ func (m *Module) TrimOrderFulfillment(ctx context.Context, command TrimOrderFulf
 		return cqrs.Outcome{Result: refused("&cEssa entrega não é sua.")}, nil
 	case errors.Is(err, ErrTooManyTaken):
 		return cqrs.Outcome{Result: refused("&cA entrega não pode ter mais unidades do que foi registrado.")}, nil
+	case errors.Is(err, ErrOrderClaimed):
+		return cqrs.Outcome{Result: refused("&cEsse pedido já foi resgatado: não dá para ajustar a entrega depois do resgate.")}, nil
 	case errors.Is(err, ErrInsufficientFunds):
 		return cqrs.Outcome{Result: refused("&cNão foi possível corrigir a entrega: o recebedor já gastou o valor.")}, nil
 	case err != nil:
@@ -702,6 +781,7 @@ func (m *Module) orderActions() map[string]menu.ActionHandler {
 		ActionOrderPrice:   m.orderPriceKey,
 		ActionOrderFulfill: m.fulfillOrder,
 		ActionOrderCancel:  m.cancelOrder,
+		ActionOrderClaim:   m.claimOrder,
 	}
 }
 
@@ -724,6 +804,9 @@ func (m *Module) resolveOrderKey(key string, req menu.Request) (ui.Action, bool)
 	}
 	if rest, ok := strings.CutPrefix(key, "orders.cancel."); ok {
 		return ui.Action{Type: ActionOrderCancel, Ref: rest}, true
+	}
+	if rest, ok := strings.CutPrefix(key, OrderClaimKeyPrefix); ok {
+		return ui.Action{Type: ActionOrderClaim, Ref: rest}, true
 	}
 	if rest, ok := strings.CutPrefix(key, OrderQtyKeyPrefix); ok {
 		return ui.Action{Type: ActionOrderQty, Ref: rest}, true

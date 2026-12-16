@@ -243,6 +243,13 @@ public final class Dto {
              */
             @SerializedName("order_fulfillment_id") String orderFulfillmentId,
             /**
+             * The pending order claim this result redeemed. When the inventory
+             * has no room, the plugin sends it back to
+             * {@code POST /v1/orders/claims/{id}/restore} so the requester can
+             * try again after freeing space.
+             */
+            @SerializedName("order_claim_id") String orderClaimId,
+            /**
              * A vanilla sound key the plugin plays at the clicker
              * ("entity.player.levelup"). The API knows WHEN a moment deserves
              * an ear mark — an icon applied, a reset — and this plugin owns the

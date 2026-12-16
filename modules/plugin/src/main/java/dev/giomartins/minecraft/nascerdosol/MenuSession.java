@@ -798,6 +798,25 @@ final class MenuSession {
     }
 
     /**
+     * Puts a claimed order back into the pending list after the inventory had
+     * no room. A failure is loud: the claim is marked redeemed in the API and
+     * the player does not have the item.
+     */
+    private void restoreOrderClaim(String callerUUID, String claimId) {
+        api.restoreOrderClaim(claimId, callerUUID).whenComplete((answer, error) -> {
+            if (error != null) {
+                plugin.getLogger().severe("restore of order claim " + claimId
+                        + " failed: " + unwrap(error).getMessage());
+                return;
+            }
+            if (answer != null && !answer.ok()) {
+                plugin.getLogger().warning("order claim " + claimId
+                        + " could not be restored: " + answer.message());
+            }
+        });
+    }
+
+    /**
      * Takes up to {@code amount} units of {@code unit} out of the 36 storage slots.
      *
      * <p>Returns how many were actually removed. Armor and off-hand are not
@@ -941,11 +960,19 @@ final class MenuSession {
      * de novo". A silent rollback would look like the click did nothing.
      */
     private void compensate(Player player, Dto.Result result) {
+        String claimId = result.orderClaimId();
         String saleId = result.saleId();
         String listingId = result.listingId();
         String storageId = result.storageId();
         String shelfId = result.shelfId();
 
+        if (claimId != null && !claimId.isBlank()) {
+            player.sendMessage(Renderer.text(
+                    "&cSua mochila não tem espaço: o pedido continua disponível em "
+                    + "&fLoja › Ordens&c. Esvazie a mochila e resgate de novo."));
+            restoreOrderClaim(player.getUniqueId().toString(), claimId);
+            return;
+        }
         if (saleId != null && !saleId.isBlank()) {
             player.sendMessage(Renderer.text(
                     "&cSua mochila não tem espaço: a compra foi desfeita e o "
@@ -1003,6 +1030,13 @@ final class MenuSession {
      * operator should be able to see it happened.
      */
     private void abandon(String callerUUID, Dto.Result result) {
+        String orderClaimId = result.orderClaimId();
+        if (orderClaimId != null && !orderClaimId.isBlank()) {
+            plugin.getLogger().info("player left mid-order claim: restoring claim "
+                    + orderClaimId);
+            restoreOrderClaim(callerUUID, orderClaimId);
+            return;
+        }
         String saleId = result.saleId();
         if (saleId != null && !saleId.isBlank()) {
             plugin.getLogger().info("player left mid-transaction: refunding sale " + saleId);

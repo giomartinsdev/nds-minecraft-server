@@ -114,6 +114,7 @@ var Kinds = []Kind{
 	{"daily", "Resgate diário", "SUNFLOWER"},
 	{"welcome", "Boas-vindas", "SUNFLOWER"},
 	{"poll", "Enquetes", "BOOK"},
+	{"order", "Ordens", "WRITABLE_BOOK"},
 	{"notice", "Avisos do servidor", "BELL"},
 	{"guild", "Convites de guilda", "SHIELD"},
 	{"guild_chat", "Chat da guilda", "WRITABLE_BOOK"},

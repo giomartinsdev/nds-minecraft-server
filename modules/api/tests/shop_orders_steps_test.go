@@ -133,6 +133,86 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
+	sc.Step(`^"([^"]*)" tem (\d+) resgates? pendentes? de (\d+) unidades de "([^"]*)"$`,
+		func(player string, counts int, qty int, material string) error {
+			var gotCount, gotQty int
+			if err := pool.QueryRow(ctx(), `
+				SELECT count(*), COALESCE(sum(f.qty), 0)
+				FROM shop_order_fulfillments f
+				JOIN shop_orders o ON o.id = f.order_id
+				WHERE o.requester_uuid = $1 AND f.claimed_at IS NULL
+				  AND f.qty > 0 AND upper(f.material) = $2`,
+				uuidOf(player), orderMaterialID(material)).Scan(&gotCount, &gotQty); err != nil {
+				return err
+			}
+			if (counts == 0 && gotCount != 0) ||
+				(counts > 0 && (gotCount != counts || gotQty != qty)) {
+				return fmt.Errorf("%s has %d pending claims totaling %d units of %s, expected %d claims of %d",
+					player, gotCount, gotQty, material, counts, qty)
+			}
+			return nil
+		})
+
+	sc.Step(`^"([^"]*)" tem 0 resgates pendentes de "([^"]*)"$`,
+		func(player, material string) error {
+			var got int
+			if err := pool.QueryRow(ctx(), `
+				SELECT count(*)
+				FROM shop_order_fulfillments f
+				JOIN shop_orders o ON o.id = f.order_id
+				WHERE o.requester_uuid = $1 AND f.claimed_at IS NULL
+				  AND f.qty > 0 AND upper(f.material) = $2`,
+				uuidOf(player), orderMaterialID(material)).Scan(&got); err != nil {
+				return err
+			}
+			if got != 0 {
+				return fmt.Errorf("%s still has %d pending claims of %s", player, got, material)
+			}
+			return nil
+		})
+
+	sc.Step(`^a resposta entrega (\d+) unidades de "([^"]*)" para a mochila$`,
+		func(qty int, material string) error {
+			if w.result.Item == nil {
+				return fmt.Errorf("result carries no item to deliver: %s", w.body)
+			}
+			if w.result.Item.Amount != qty ||
+				!strings.EqualFold(w.result.Item.Material, orderMaterialID(material)) {
+				return fmt.Errorf("result delivers %dx %s, expected %dx %s: %s",
+					w.result.Item.Amount, w.result.Item.Material, qty, material, w.body)
+			}
+			return nil
+		})
+
+	sc.Step(`^a resposta traz o id do resgate do pedido$`, func() error {
+		id := w.result.OrderClaimID
+		if id == "" {
+			return fmt.Errorf("claim answer carries no order claim id: %s", w.body)
+		}
+		var claimed bool
+		if err := pool.QueryRow(ctx(),
+			`SELECT claimed_at IS NOT NULL FROM shop_order_fulfillments WHERE id = $1`, id).
+			Scan(&claimed); err != nil {
+			return fmt.Errorf("claim id %q from the answer is not in the database: %w", id, err)
+		}
+		if !claimed {
+			return fmt.Errorf("claim %q is still pending after redemption", id)
+		}
+		w.orderClaimID = id
+		return nil
+	})
+
+	sc.Step(`^o jogador "([^"]*)" tenta resgatar de novo o mesmo pedido$`, func(player string) error {
+		if w.orderClaimID == "" {
+			return fmt.Errorf("no redeemed claim id to retry")
+		}
+		return w.click("shop_orders", player, nil, shop.OrderClaimKeyPrefix+w.orderClaimID)
+	})
+
+	sc.Step(`^a mochila de "([^"]*)" está cheia e o plugin devolve o resgate$`, func(player string) error {
+		return w.restoreOrderClaimHTTP(uuidOf(player), w.orderClaimID)
+	})
+
 	sc.Step(`^a resposta traz o id da entrega do pedido$`, func() error {
 		id := w.result.OrderFulfillmentID
 		if id == "" {
@@ -236,6 +316,36 @@ func (w *world) trimOrderFulfillmentHTTP(caller, id string, taken int) error {
 	if resp.StatusCode == http.StatusOK {
 		if err := json.Unmarshal(w.body, &w.result); err != nil {
 			return fmt.Errorf("decode trim: %w (body: %s)", err, w.body)
+		}
+	}
+	return nil
+}
+
+func (w *world) restoreOrderClaimHTTP(caller, id string) error {
+	if id == "" {
+		return fmt.Errorf("no order claim to restore")
+	}
+	req, err := http.NewRequest(http.MethodPost,
+		w.server.URL+"/v1/orders/claims/"+url.PathEscape(id)+"/restore?caller="+url.QueryEscape(caller),
+		nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-Api-Key", apiKey)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	w.status = resp.StatusCode
+	w.body, err = io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+	w.result = ui.Result{}
+	if resp.StatusCode == http.StatusOK {
+		if err := json.Unmarshal(w.body, &w.result); err != nil {
+			return fmt.Errorf("decode restore: %w (body: %s)", err, w.body)
 		}
 	}
 	return nil

@@ -231,6 +231,7 @@ func NewRouter(h *Handlers) http.Handler {
 		router.Post("/v1/shelf/{id}/restore", h.RestoreShelf)
 		router.Post("/v1/shelf/{id}/trim", h.TrimShelf)
 		router.Post("/v1/orders/fulfillments/{id}/trim", h.TrimOrderFulfillment)
+		router.Post("/v1/orders/claims/{id}/restore", h.RestoreOrderClaim)
 
 		// NDSHearts persistence: a dumb mirror of the plugin's ownership,
 		// progress and cooldowns. The game server may live outside the cluster
@@ -334,6 +335,28 @@ func (h *Handlers) TrimOrderFulfillment(w http.ResponseWriter, r *http.Request) 
 	}
 	outcome, err := h.Bus.Send(r.Context(),
 		shop.TrimOrderFulfillmentCommand{FulfillmentID: id, Taken: body.Taken, CallerUUID: caller})
+	if err != nil {
+		h.mapError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, outcome.Result)
+}
+
+// RestoreOrderClaim puts a claimed order delivery back into the pending list
+// when the plugin could not fit the item in the requester's inventory.
+func (h *Handlers) RestoreOrderClaim(w http.ResponseWriter, r *http.Request) {
+	id := idParam(r)
+	if id == "" {
+		writeErr(w, http.StatusBadRequest, "id do resgate é obrigatório")
+		return
+	}
+	caller, err := callerFrom(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	outcome, err := h.Bus.Send(r.Context(),
+		shop.RestoreOrderClaimCommand{ClaimID: id, CallerUUID: caller})
 	if err != nil {
 		h.mapError(w, err)
 		return

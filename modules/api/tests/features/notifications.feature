@@ -35,6 +35,7 @@ Feature: Notificações ao vivo
     And o menu aberto tem o item "Resgate diário"
     And o menu aberto tem o item "Boas-vindas"
     And o menu aberto tem o item "Enquetes"
+    And o menu aberto tem o item "Ordens"
     And o menu aberto tem o item "Avisos do servidor"
     And o menu aberto tem o item "Convites de guilda"
     And o lore do item "Vendas" menciona "ligado"
@@ -74,6 +75,22 @@ Feature: Notificações ao vivo
     Given a caixa de "Alex" foi lida há "10" minutos
     And as missões de "Alex" começam a contar agora
     Then o feed de notificações de "Alex" tem "0" eventos
+
+  Scenario: o pedido atendido avisa para resgatar direto na mochila
+    Given a caixa de "Alex" foi lida há "10" minutos
+    And o jogador "Alex" tem 1000 NDSCoins
+    And o jogador "Alex" tem um pedido aberto de 10 "DIAMOND" a 25 NDSCoins cada
+    And o jogador "Bia" está com 10 unidades de "DIAMOND" na mão
+    When o jogador "Bia" abre o menu "shop_orders"
+    And o jogador "Bia" clica no item "Diamond"
+    Then a resposta é ok
+    And o feed de notificações de "Alex" tem um evento do tipo "order"
+    And o feed de notificações de "Bia" não tem um evento do tipo "order"
+    When o jogador "Alex" abre o menu "notifications"
+    And o jogador "Alex" clica no item "Ordens"
+    Then a resposta é ok
+    And o lore do item "Ordens" menciona "desligado"
+    Then o feed de notificações de "Alex" não tem um evento do tipo "order"
 
   Scenario: desligar o Pix silencia só o Pix
     Given a caixa de "Alex" foi lida há "10" minutos
