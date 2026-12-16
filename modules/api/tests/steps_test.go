@@ -179,6 +179,7 @@ func TestItemTooltip(t *testing.T) { runFeature(t, "item_tooltip.feature") }
 // The functional feature sends commands through the bus and therefore cannot
 // see a handler that forgets to validate `caller` or `taken`.
 func TestShopRoutes(t *testing.T)  { runFeature(t, "shop_routes.feature") }
+func TestShopOrders(t *testing.T)  { runFeature(t, "shop_orders.feature") }
 func TestRanks(t *testing.T)       { runFeature(t, "ranks.feature") }
 func TestHeartRank(t *testing.T)   { runFeature(t, "rank_hearts.feature") }
 func TestLedger(t *testing.T)      { runFeature(t, "ledger.feature") }
@@ -227,6 +228,7 @@ func runFeature(t *testing.T, file string) {
 			registerPerfilSteps(sc, w)
 			registerVoiceSteps(sc, w)
 			registerShopSteps(sc, w)
+			registerOrderSteps(sc, w)
 			registerShopWholesaleSteps(sc, w)
 			registerTooltipSteps(sc, w)
 			registerShopRouteSteps(sc, w)
@@ -316,6 +318,11 @@ type world struct {
 	// set by a Given and sent with the price answer, exactly like the real
 	// plugin does — the item and the intention travel together.
 	held *ui.HeldItem
+	// materials is the plugin's item catalog sent on Orders clicks.
+	materials []ui.Material
+	// orderFulfillmentID remembers the last fulfillment returned by a click,
+	// so the trim steps can report how many units really left the hand.
+	orderFulfillmentID string
 	// saleID remembers the last sale so a scenario can retry the same refund,
 	// which is what proves the reversal is idempotent.
 	saleID string
@@ -383,11 +390,14 @@ type world struct {
 }
 
 func (w *world) reset() error {
+	w.materials = nil
+	w.held = nil
+	w.orderFulfillmentID = ""
 	ctx := context.Background()
 	// TRUNCATE and not DELETE: the seed is reapplied right after, and a scenario
 	// that created its own menu must not leak into the next one.
 	if _, err := pool.Exec(ctx,
-		`TRUNCATE sales, shop_listings, shop_shelf, shelf_state, storage_slots,
+		`TRUNCATE sales, shop_listings, shop_shelf, shop_order_fulfillments, shop_orders, shelf_state, storage_slots,
 		          storage_state,
 		          pix_transfers,
 		          daily_claims, wallets, poll_votes, poll_options, polls,
@@ -555,6 +565,7 @@ func composeForTests(
 	cqrs.Command(bus, shopModule.Refund)
 	cqrs.Command(bus, shopModule.Restore)
 	cqrs.Command(bus, shopModule.CancelListing)
+	cqrs.Command(bus, shopModule.TrimOrderFulfillment)
 	cqrs.Command(bus, storageModule.Restore)
 	cqrs.Command(bus, storageModule.Trim)
 	cqrs.Command(bus, shelfModule.Restore)
@@ -697,13 +708,17 @@ func (w *world) clickWithStats(screen, player string, slot *int, key string, s *
 
 // answer returns a text to a prompt (the "typed in chat" part).
 func (w *world) answer(screen, player, prompt, text string) error {
-	return w.postClick(map[string]any{
+	payload := map[string]any{
 		"screen": screen,
 		"player": map[string]string{"uuid": uuidOf(player), "name": player},
 		"prompt": prompt,
 		"text":   text,
 		"admin":  isAdmin(player),
-	})
+	}
+	if w.held != nil {
+		payload["held"] = w.held
+	}
+	return w.postClick(payload)
 }
 
 func (w *world) postClick(payload map[string]any) error {
@@ -712,6 +727,11 @@ func (w *world) postClick(payload map[string]any) error {
 	// Pix) tem prioridade: um retrato vazio é um caso que o teste quer provar.
 	if _, explicit := payload["hearts"]; !explicit && len(w.hearts.Roster) > 0 {
 		payload["hearts"] = w.hearts
+	}
+	if w.materials != nil {
+		if _, explicit := payload["materials"]; !explicit {
+			payload["materials"] = w.materials
+		}
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {

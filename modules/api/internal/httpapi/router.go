@@ -47,7 +47,7 @@ import (
 
 // MaxBodyBytes caps a click body. The largest one carries the full rankings
 // (~50 rows per axis), so 64 KiB is generous and still rejects junk.
-const MaxBodyBytes = 1 << 16
+const MaxBodyBytes = 1 << 18
 
 // statsQueryPrefix is the prefix of the statistics keys in the query string.
 //
@@ -230,6 +230,7 @@ func NewRouter(h *Handlers) http.Handler {
 		router.Post("/v1/storage/{id}/trim", h.TrimStorage)
 		router.Post("/v1/shelf/{id}/restore", h.RestoreShelf)
 		router.Post("/v1/shelf/{id}/trim", h.TrimShelf)
+		router.Post("/v1/orders/fulfillments/{id}/trim", h.TrimOrderFulfillment)
 
 		// NDSHearts persistence: a dumb mirror of the plugin's ownership,
 		// progress and cooldowns. The game server may live outside the cluster
@@ -297,6 +298,42 @@ func (h *Handlers) RefundSale(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	outcome, err := h.Bus.Send(r.Context(), shop.RefundCommand{SaleID: id})
+	if err != nil {
+		h.mapError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, outcome.Result)
+}
+
+// TrimOrderFulfillment corrects an order delivery to the units that really left
+// the provider's inventory. Zero reverses the whole fulfillment: escrow returns
+// to the order, provider payment is reversed, and requester custody rows are
+// removed.
+func (h *Handlers) TrimOrderFulfillment(w http.ResponseWriter, r *http.Request) {
+	id := idParam(r)
+	if id == "" {
+		writeErr(w, http.StatusBadRequest, "id da entrega do pedido é obrigatório")
+		return
+	}
+	caller, err := callerFrom(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	var body struct {
+		Taken int `json:"taken"`
+	}
+	if r.Body != nil {
+		if decodeErr := json.NewDecoder(r.Body).Decode(&body); decodeErr != nil {
+			body.Taken = -1
+		}
+	}
+	if body.Taken < 0 {
+		writeErr(w, http.StatusBadRequest, "taken inválido")
+		return
+	}
+	outcome, err := h.Bus.Send(r.Context(),
+		shop.TrimOrderFulfillmentCommand{FulfillmentID: id, Taken: body.Taken, CallerUUID: caller})
 	if err != nil {
 		h.mapError(w, err)
 		return
@@ -714,6 +751,9 @@ func (h *Handlers) Click(w http.ResponseWriter, r *http.Request) {
 		// arrive in the same request — there is no window where the APi knows
 		// "a listing is coming" and the payload does not exist yet.
 		Held *ui.HeldItem `json:"held"`
+		// Materials is the plugin's item catalog, sent on Orders screens so the
+		// name search can list matching Minecraft items.
+		Materials []ui.Material `json:"materials"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxBodyBytes)).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "corpo inválido")
@@ -766,6 +806,7 @@ func (h *Handlers) Click(w http.ResponseWriter, r *http.Request) {
 		Professions: body.Professions,
 		Hearts:      body.Hearts,
 		Held:        body.Held,
+		Materials:   body.Materials,
 	})
 	if err != nil {
 		h.mapError(w, err)

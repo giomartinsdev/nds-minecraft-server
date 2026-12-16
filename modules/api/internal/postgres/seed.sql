@@ -1685,3 +1685,50 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '["&7Fecha o menu."]'::jsonb, 1,
      '{"type":"close"}'::jsonb)
 ON CONFLICT (screen_id, slot) DO NOTHING;
+
+-- ---------------------------------------------------------------------------
+-- Ordens: telas aditivas. O renderer desenha o conteúdo; o seed só garante a
+-- moldura (Voltar/Fechar) e a porta na Loja. `ON CONFLICT DO NOTHING` preserva
+-- qualquer edição feita no banco.
+INSERT INTO screens (id, title, size, renderer, config) VALUES
+    ('shop_orders', '&6&lOrdens &8› &6&lLoja', 54, 'shop_orders',
+     '{"list_slots": [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+                      24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
+                      39, 40, 41, 42, 43, 44]}'::jsonb),
+    ('shop_order_pick', '&e&lEscolher item &8› &6&lOrdens', 54, 'shop_order_pick',
+     '{"list_slots": [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+                      24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
+                      39, 40, 41, 42, 43, 44]}'::jsonb),
+    ('shop_order_qty', '&e&lQuantidade do pedido', 54, 'shop_order_qty', '{}'::jsonb),
+    ('shop_order_price', '&e&lPreço do pedido', 54, 'shop_order_price', '{}'::jsonb)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('nds_shop', 22, 'shop.orders', 'WRITABLE_BOOK', '&6&lOrdens',
+     '["&7Pedidos de compra de todos os","&7jogadores: atenda ou crie o seu.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"shop_orders"}'::jsonb),
+    ('shop_orders', 45, 'orders.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta à Loja."]'::jsonb, 1,
+     '{"type":"open","screen":"nds_shop"}'::jsonb),
+    ('shop_orders', 53, 'orders.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+    ('shop_order_pick', 45, 'orders.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta às ordens."]'::jsonb, 1,
+     '{"type":"open","screen":"shop_orders"}'::jsonb),
+    ('shop_order_pick', 53, 'orders.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+    ('shop_order_qty', 45, 'orders.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta às ordens."]'::jsonb, 1,
+     '{"type":"open","screen":"shop_orders"}'::jsonb),
+    ('shop_order_qty', 53, 'orders.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+    ('shop_order_price', 45, 'orders.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta às ordens."]'::jsonb, 1,
+     '{"type":"open","screen":"shop_orders"}'::jsonb),
+    ('shop_order_price', 53, 'orders.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;

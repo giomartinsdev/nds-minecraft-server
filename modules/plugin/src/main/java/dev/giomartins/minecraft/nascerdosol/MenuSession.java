@@ -273,7 +273,8 @@ final class MenuSession {
                 voice.snapshot(player),
                 professions.clickPayload(player, render.screen(), true),
                 hearts.payload(player, render.screen()),
-                heldItem(player));
+                heldItem(player),
+                materialsClickPayload(render.screen()));
         handleClick(player, body);
     }
 
@@ -333,7 +334,8 @@ final class MenuSession {
                 dtoOf(player), stats.get(player), voiceIfNeeded(player, screen),
                 professions.clickPayload(player, screen),
                 hearts.payload(player, screen),
-                heldItem(player));
+                heldItem(player),
+                materialsClickPayload(screen));
         api.click(body).whenComplete((result, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (!player.isOnline() || !pending.isLatest(player.getUniqueId(), token)) {
                 return;
@@ -469,7 +471,8 @@ final class MenuSession {
         api.click(new Dto.ClickRequest(screen, null, null, admin, promptId, text,
                         dtoOf(player), null, voiceIfNeeded(player, screen),
                         professionsClickPayload(player, screen),
-                        heartsClickPayload(player, screen), held))
+                        heartsClickPayload(player, screen), held,
+                        materialsClickPayload(screen)))
                 .whenComplete((result, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
                     if (!player.isOnline()) {
                         return;
@@ -663,11 +666,16 @@ final class MenuSession {
      * compensation worked.
      */
     private void takeHeld(Player player, Dto.Result result, Dto.ItemPayload requestHeld) {
+        String orderFulfillmentId = result.orderFulfillmentId();
+        String caller = player.getUniqueId().toString();
         if (requestHeld == null || requestHeld.amount() <= 0) {
             // The API took custody of a payload we no longer have a record of.
             // Nothing to remove; the log is the only honest signal.
             plugin.getLogger().warning("custody taken but no held payload to take from "
                     + player.getName());
+            if (orderFulfillmentId != null && !orderFulfillmentId.isBlank()) {
+                trimOrderFulfillment(caller, orderFulfillmentId, 0);
+            }
             return;
         }
         ItemStack expected = ItemCodec.decode(requestHeld.data());
@@ -675,11 +683,15 @@ final class MenuSession {
             plugin.getLogger().warning("listing of " + requestHeld.material() + " x"
                     + requestHeld.amount() + " created for " + player.getName()
                     + " but its payload cannot be read");
+            if (orderFulfillmentId != null && !orderFulfillmentId.isBlank()) {
+                trimOrderFulfillment(caller, orderFulfillmentId, 0);
+            }
             return;
         }
 
-        int removed = removeFromStorage(player.getInventory(), expected, requestHeld.amount());
-        if (removed == requestHeld.amount()) {
+        int want = result.takeHeldAmount() > 0 ? result.takeHeldAmount() : requestHeld.amount();
+        int removed = removeFromStorage(player.getInventory(), expected, want);
+        if (removed == want) {
             return;
         }
         if (removed == 0) {
@@ -704,7 +716,10 @@ final class MenuSession {
         // exactly one of them: a listing (the shop sells it), a chest slot or a
         // bench row. Each has its own trimming route because each lives in its
         // own table.
-        String caller = player.getUniqueId().toString();
+        if (orderFulfillmentId != null && !orderFulfillmentId.isBlank()) {
+            trimOrderFulfillment(caller, orderFulfillmentId, removed);
+            return;
+        }
         String listingId = result.listingId();
         String storageId = result.storageId();
         String shelfId = result.shelfId();
@@ -767,6 +782,16 @@ final class MenuSession {
         api.trimShelf(shelfId, taken, callerUUID).whenComplete((ignored, error) -> {
             if (error != null) {
                 plugin.getLogger().severe("trim of bench row " + shelfId
+                        + " failed: " + unwrap(error).getMessage());
+            }
+        });
+    }
+
+    /** The order fulfillment trim: reports how many units really left. */
+    private void trimOrderFulfillment(String callerUUID, String fulfillmentId, int taken) {
+        api.trimOrderFulfillment(fulfillmentId, taken, callerUUID).whenComplete((ignored, error) -> {
+            if (error != null) {
+                plugin.getLogger().severe("trim of order fulfillment " + fulfillmentId
                         + " failed: " + unwrap(error).getMessage());
             }
         });
@@ -982,6 +1007,16 @@ final class MenuSession {
         if (saleId != null && !saleId.isBlank()) {
             plugin.getLogger().info("player left mid-transaction: refunding sale " + saleId);
             refund(saleId);
+            return;
+        }
+        // An order fulfillment that committed while the provider disconnected:
+        // the provider paid, requester custody exists, but the stack is still
+        // in the saved inventory. Reversing with taken=0 keeps no dupe or loss.
+        String orderFulfillmentId = result.orderFulfillmentId();
+        if (orderFulfillmentId != null && !orderFulfillmentId.isBlank()) {
+            plugin.getLogger().info("player left mid-order: reversing fulfillment "
+                    + orderFulfillmentId);
+            trimOrderFulfillment(callerUUID, orderFulfillmentId, 0);
             return;
         }
         // A chest or bench withdrawal is the same case without money and
@@ -1405,6 +1440,17 @@ final class MenuSession {
      */
     java.util.Map<String, Object> heartsClickPayload(Player player, String screen) {
         return hearts.payload(player, screen);
+    }
+
+    /**
+     * The item catalog on Orders clicks. Null on every other screen: the list is
+     * a few thousand Material entries, and only the Orders name search reads it.
+     */
+    java.util.List<Dto.Material> materialsClickPayload(String screen) {
+        if (screen == null || !screen.startsWith("shop_order")) {
+            return null;
+        }
+        return ItemCatalog.items();
     }
 
     /**

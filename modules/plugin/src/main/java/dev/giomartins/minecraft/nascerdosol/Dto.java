@@ -230,6 +230,19 @@ public final class Dto {
              */
             @SerializedName("take_held") boolean takeHeld,
             /**
+             * How many units {@link #takeHeld} removes from the serialized
+             * stack. Zero keeps the historical "whole stack" behavior; Order
+             * fulfillment sets it to the ordered quantity, which can be smaller
+             * than the stack the provider is holding.
+             */
+            @SerializedName("take_held_amount") int takeHeldAmount,
+            /**
+             * The order fulfillment this result recorded. When the provider's
+             * inventory had fewer units than agreed, the plugin reports the real
+             * amount to {@code POST /v1/orders/fulfillments/{id}/trim}.
+             */
+            @SerializedName("order_fulfillment_id") String orderFulfillmentId,
+            /**
              * A vanilla sound key the plugin plays at the clicker
              * ("entity.player.levelup"). The API knows WHEN a moment deserves
              * an ear mark — an icon applied, a reset — and this plugin owns the
@@ -388,7 +401,16 @@ public final class Dto {
              * ignores it on screens that do not read it, and a navigation click
              * that carries a stale hand changes nothing.
              */
-            ItemPayload held) {}
+            ItemPayload held,
+            /**
+             * The item catalog on Orders screens. Sent only there: it is a few
+             * thousand Material entries, so every other click pays nothing and
+             * an old API ignores the field.
+             */
+            java.util.List<Material> materials) {}
+
+    /** One item of the Orders catalog: the Bukkit Material id and its display name. */
+    public record Material(String id, String name) {}
 
     /** Player identity. The UUID is the key; the name is only ever displayed. */
     public record Player(String uuid, String name) {}

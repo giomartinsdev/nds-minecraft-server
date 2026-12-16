@@ -315,6 +315,12 @@ type Result struct {
 	// the id, a full inventory would destroy the item with nothing to put it
 	// back into.
 	ListingID string `json:"listing_id,omitempty"`
+	// OrderFulfillmentID is the order fulfillment this result recorded. When the
+	// plugin removes fewer units than requested (the provider split the stack,
+	// died or dropped it during the round trip), it reports the real amount to
+	// `POST /v1/orders/fulfillments/{id}/trim`, which reverses the missing part
+	// (escrow, provider payment and requester custody) atomically.
+	OrderFulfillmentID string `json:"order_fulfillment_id,omitempty"`
 	// StorageID is the chest row a withdrawal took out, and the key the plugin
 	// sends back to `POST /v1/storage/{id}/restore` when the delivery fails.
 	//
@@ -343,6 +349,11 @@ type Result struct {
 	// It is set only after the listing is committed, and it carries the quantity
 	// so the plugin removes the same amount it sent.
 	TakeHeld bool `json:"take_held,omitempty"`
+	// TakeHeldAmount is how many units the plugin must remove from the stack it
+	// serialized. Zero means "the whole stack" (the historical listing/bench
+	// behavior). Order fulfillment sets it to the ordered quantity, which may be
+	// smaller than the stack the provider is holding.
+	TakeHeldAmount int `json:"take_held_amount,omitempty"`
 	// Sound is a vanilla sound key the plugin plays at the clicker ("entity.
 	// player.levelup"). The API knows WHEN a moment deserves an ear mark — an
 	// icon applied, a reset — and the plugin owns the speakers. Empty on every
@@ -415,6 +426,15 @@ func SplitPromptID(id string) (name, ref string) {
 type Player struct {
 	UUID string
 	Name string
+}
+
+// Material is one entry of the item catalog the plugin sends for the Orders
+// name search. Like the professions catalog, it lives in the plugin because
+// Material only exists inside Paper: a copy here would age with every game
+// version.
+type Material struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // StatLine is one row of a player's ranking. The icon is a game material sent
