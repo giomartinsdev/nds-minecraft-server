@@ -49,7 +49,7 @@ Feature: Ordens na Loja
     And a carteira de "Alex" tem 0 NDSCoins
     And o jogador "Alex" tem 0 pedidos abertos
 
-  Scenario: atender o pedido paga ao fornecedor com imposto e entrega no baú de quem pediu
+  Scenario: atender o pedido paga ao fornecedor com imposto e cria o resgate direto na mochila
     Given o jogador "Alex" tem 1000 NDSCoins
     And o jogador "Alex" tem um pedido aberto de 10 "DIAMOND" a 25 NDSCoins cada
     And o jogador "Bia" está com 10 unidades de "DIAMOND" na mão
@@ -63,9 +63,32 @@ Feature: Ordens na Loja
     And a carteira de "Alex" tem 750 NDSCoins
     And o pedido de "Alex" tem 0 unidades restantes e 0 NDSCoins em custódia
     And o pedido de "Alex" está concluído
-    And o baú virtual de "Alex" tem 10 unidades de "DIAMOND"
+    And o baú virtual de "Alex" tem 0 unidades de "DIAMOND"
+    And "Alex" tem 1 resgate pendente de 10 unidades de "DIAMOND"
+    When o jogador "Alex" abre o menu "shop_orders"
+    Then o menu aberto tem o item "Resgatar Diamond"
+    When o jogador "Alex" clica no item "Resgatar Diamond"
+    Then a resposta é ok
+    And a resposta entrega 10 unidades de "DIAMOND" para a mochila
+    And a resposta traz o id do resgate do pedido
+    And "Alex" tem 0 resgates pendentes de "DIAMOND"
+    And o menu aberto não tem o item "Resgatar Diamond"
 
-  Scenario: atender com menos unidades que o pedido entrega só o que tem e deixa o resto aberto
+  Scenario: o resgate já usado é recusado de novo
+    Given o jogador "Alex" tem 1000 NDSCoins
+    And o jogador "Alex" tem um pedido aberto de 1 "DIAMOND" a 25 NDSCoins cada
+    And o jogador "Bia" está com 1 unidade de "DIAMOND" na mão
+    When o jogador "Bia" abre o menu "shop_orders"
+    And o jogador "Bia" clica no item "Diamond"
+    And o jogador "Alex" abre o menu "shop_orders"
+    And o jogador "Alex" clica no item "Resgatar Diamond"
+    Then a resposta é ok
+    And a resposta traz o id do resgate do pedido
+    When o jogador "Alex" tenta resgatar de novo o mesmo pedido
+    Then a resposta não é ok
+    And "Alex" tem 0 resgates pendentes de "DIAMOND"
+
+  Scenario: atender com menos unidades que o pedido cria resgate só do que tem e deixa o resto aberto
     Given o jogador "Alex" tem 1000 NDSCoins
     And o jogador "Alex" tem um pedido aberto de 10 "DIAMOND" a 25 NDSCoins cada
     And o jogador "Bia" está com 4 unidades de "DIAMOND" na mão
@@ -76,7 +99,8 @@ Feature: Ordens na Loja
     And a carteira de "Bia" tem 95 NDSCoins
     And o pedido de "Alex" tem 6 unidades restantes e 150 NDSCoins em custódia
     And o pedido de "Alex" está aberto
-    And o baú virtual de "Alex" tem 4 unidades de "DIAMOND"
+    And o baú virtual de "Alex" tem 0 unidades de "DIAMOND"
+    And "Alex" tem 1 resgate pendente de 4 unidades de "DIAMOND"
 
   Scenario: atender o próprio pedido é recusado
     Given o jogador "Alex" tem 1000 NDSCoins
@@ -88,17 +112,25 @@ Feature: Ordens na Loja
     And a carteira de "Alex" tem 750 NDSCoins
     And o pedido de "Alex" tem 10 unidades restantes e 250 NDSCoins em custódia
 
-  Scenario: baú cheio de quem pediu recusa a entrega sem cobrar nem perder item
+  Scenario: resgate com a mochila cheia devolve o pedido para a lista sem perder o item
     Given o jogador "Alex" tem 1000 NDSCoins
     And o jogador "Alex" tem um pedido aberto de 10 "DIAMOND" a 25 NDSCoins cada
-    And o baú de "Alex" está cheio com "STONE"
     And o jogador "Bia" está com 10 unidades de "DIAMOND" na mão
     When o jogador "Bia" abre o menu "shop_orders"
     And o jogador "Bia" clica no item "Diamond"
-    Then a resposta não é ok
-    And a carteira de "Bia" tem 0 NDSCoins
-    And o pedido de "Alex" tem 10 unidades restantes e 250 NDSCoins em custódia
-    And o baú virtual de "Alex" tem 0 unidades de "DIAMOND"
+    And o jogador "Alex" abre o menu "shop_orders"
+    And o jogador "Alex" clica no item "Resgatar Diamond"
+    Then a resposta é ok
+    And a resposta traz o id do resgate do pedido
+    When a mochila de "Alex" está cheia e o plugin devolve o resgate
+    Then a resposta é ok
+    And "Alex" tem 1 resgate pendente de 10 unidades de "DIAMOND"
+    When o jogador "Alex" abre o menu "shop_orders"
+    Then o menu aberto tem o item "Resgatar Diamond"
+    When o jogador "Alex" clica no item "Resgatar Diamond"
+    Then a resposta é ok
+    And a resposta entrega 10 unidades de "DIAMOND" para a mochila
+    And "Alex" tem 0 resgates pendentes de "DIAMOND"
 
   Scenario: cancelar o pedido devolve o valor em custódia
     Given o jogador "Alex" tem 1000 NDSCoins
@@ -122,11 +154,12 @@ Feature: Ordens na Loja
     And a carteira de "Bia" tem 95 NDSCoins
     And o pedido de "Alex" tem 6 unidades restantes e 150 NDSCoins em custódia
     And o pedido de "Alex" está aberto
-    And o baú virtual de "Alex" tem 4 unidades de "DIAMOND"
+    And o baú virtual de "Alex" tem 0 unidades de "DIAMOND"
+    And "Alex" tem 1 resgate pendente de 4 unidades de "DIAMOND"
     When a entrega do pedido é ajustada novamente para saíram 4 unidades
     Then a resposta é ok
     And a carteira de "Bia" tem 95 NDSCoins
-    And o baú virtual de "Alex" tem 4 unidades de "DIAMOND"
+    And "Alex" tem 1 resgate pendente de 4 unidades de "DIAMOND"
 
   Scenario: remoção falha desfaz a entrega inteira e reabre o pedido
     Given o jogador "Alex" tem 1000 NDSCoins
@@ -142,6 +175,7 @@ Feature: Ordens na Loja
     And o pedido de "Alex" tem 10 unidades restantes e 250 NDSCoins em custódia
     And o pedido de "Alex" está aberto
     And o baú virtual de "Alex" tem 0 unidades de "DIAMOND"
+    And "Alex" tem 0 resgates pendentes de "DIAMOND"
 
   Scenario: o trim não aceita outro fornecedor
     Given o jogador "Alex" tem 1000 NDSCoins
@@ -155,4 +189,22 @@ Feature: Ordens na Loja
     Then a resposta não é ok
     And a carteira de "Bia" tem 238 NDSCoins
     And o pedido de "Alex" tem 0 unidades restantes e 0 NDSCoins em custódia
-    And o baú virtual de "Alex" tem 10 unidades de "DIAMOND"
+    And o baú virtual de "Alex" tem 0 unidades de "DIAMOND"
+    And "Alex" tem 1 resgate pendente de 10 unidades de "DIAMOND"
+
+  Scenario: depois do resgate o fornecedor não consegue mais encolher a entrega
+    Given o jogador "Alex" tem 1000 NDSCoins
+    And o jogador "Alex" tem um pedido aberto de 10 "DIAMOND" a 25 NDSCoins cada
+    And o jogador "Bia" está com 10 unidades de "DIAMOND" na mão
+    When o jogador "Bia" abre o menu "shop_orders"
+    And o jogador "Bia" clica no item "Diamond"
+    Then a resposta é ok
+    And a resposta traz o id da entrega do pedido
+    When o jogador "Alex" abre o menu "shop_orders"
+    And o jogador "Alex" clica no item "Resgatar Diamond"
+    Then a resposta é ok
+    When a entrega do pedido é ajustada para saíram 4 unidades
+    Then a resposta não é ok
+    And a carteira de "Bia" tem 238 NDSCoins
+    And o pedido de "Alex" tem 0 unidades restantes e 0 NDSCoins em custódia
+    And o pedido de "Alex" está concluído

@@ -323,6 +323,9 @@ type world struct {
 	// orderFulfillmentID remembers the last fulfillment returned by a click,
 	// so the trim steps can report how many units really left the hand.
 	orderFulfillmentID string
+	// orderClaimID remembers the last claim redeemed by a click, so a scenario
+	// can retry the same claim or restore it after a full-inventory failure.
+	orderClaimID string
 	// saleID remembers the last sale so a scenario can retry the same refund,
 	// which is what proves the reversal is idempotent.
 	saleID string
@@ -393,6 +396,7 @@ func (w *world) reset() error {
 	w.materials = nil
 	w.held = nil
 	w.orderFulfillmentID = ""
+	w.orderClaimID = ""
 	ctx := context.Background()
 	// TRUNCATE and not DELETE: the seed is reapplied right after, and a scenario
 	// that created its own menu must not leak into the next one.
@@ -566,6 +570,7 @@ func composeForTests(
 	cqrs.Command(bus, shopModule.Restore)
 	cqrs.Command(bus, shopModule.CancelListing)
 	cqrs.Command(bus, shopModule.TrimOrderFulfillment)
+	cqrs.Command(bus, shopModule.RestoreOrderClaim)
 	cqrs.Command(bus, storageModule.Restore)
 	cqrs.Command(bus, storageModule.Trim)
 	cqrs.Command(bus, shelfModule.Restore)

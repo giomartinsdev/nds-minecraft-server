@@ -235,6 +235,17 @@ public final class ApiClient {
     }
 
     /**
+     * Puts a claimed order delivery back into the pending list when the item did
+     * not fit in the requester's inventory. Idempotent, like every restore.
+     */
+    CompletableFuture<Dto.Result> restoreOrderClaim(String claimId, String callerUUID) {
+        return send(request(baseUrl + "/v1/orders/claims/" + encode(claimId) + "/restore"
+                + callerQuery(callerUUID))
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build(), Dto.Result.class);
+    }
+
+    /**
      * The runtime icon overrides, for the native chest.
      *
      * <p>The chest draws its own control row in Java, outside any menu render,

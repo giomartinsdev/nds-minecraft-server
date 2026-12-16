@@ -35,7 +35,16 @@ const (
 	KindPixIn   = "pix_in"
 	KindPixOut  = "pix_out"
 	KindPoll    = "poll"
+	KindOrder   = "order"
 )
+
+// EventKinds lists every kind the derived inbox query can emit. The
+// notifications catalog must know each one so every new feed event is visible
+// and can be silenced by the player; a test enforces the mirror.
+var EventKinds = []string{
+	KindSale, KindBuy, KindWelcome, KindMission, KindDaily,
+	KindPixIn, KindPixOut, KindPoll, KindOrder,
+}
 
 // capEvents is how deep the inbox reads. The list band fits 28 rows (one page),
 // so the cap IS the screen; the lore of the badge never promises an archive —
@@ -142,6 +151,9 @@ func (r *Repo) Count(ctx context.Context, playerUUID string, since, now time.Tim
 		   WHERE s.seller_uuid = $1 AND s.created_at > $2 AND s.refunded_at IS NULL)
 		  + (SELECT count(*) FROM sales s
 		     WHERE s.buyer_uuid = $1 AND s.created_at > $2)
+		  + (SELECT count(*) FROM shop_order_fulfillments f
+		     JOIN shop_orders o ON o.id = f.order_id
+		     WHERE o.requester_uuid = $1 AND f.created_at > $2 AND f.qty > 0)
 		  + (SELECT count(*) FROM welcome_bonuses w
 		     WHERE w.player_uuid = $1 AND w.granted_at > $2)
 		  + (SELECT count(*) FROM mission_claims m
@@ -218,6 +230,15 @@ func (r *Repo) Events(ctx context.Context, playerUUID string, since, now time.Ti
 		         s.material
 		  FROM sales s
 		  WHERE s.buyer_uuid = $1 AND s.created_at > $2
+		  UNION ALL
+		  SELECT 'order:' || f.id, 'order', f.created_at,
+		         'Pedido atendido',
+		         f.provider_name || ' entregou ' || f.qty || 'x '
+		         || f.item_name || ' — resgate em Loja › Ordens.',
+		         f.material
+		  FROM shop_order_fulfillments f
+		  JOIN shop_orders o ON o.id = f.order_id
+		  WHERE o.requester_uuid = $1 AND f.created_at > $2 AND f.qty > 0
 		  UNION ALL
 		  SELECT 'welcome:' || w.player_uuid, 'welcome', w.granted_at,
 		         'Bônus de boas-vindas',

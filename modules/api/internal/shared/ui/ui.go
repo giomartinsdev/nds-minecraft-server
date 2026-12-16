@@ -319,8 +319,12 @@ type Result struct {
 	// plugin removes fewer units than requested (the provider split the stack,
 	// died or dropped it during the round trip), it reports the real amount to
 	// `POST /v1/orders/fulfillments/{id}/trim`, which reverses the missing part
-	// (escrow, provider payment and requester custody) atomically.
+	// (escrow, provider payment and pending claim) atomically.
 	OrderFulfillmentID string `json:"order_fulfillment_id,omitempty"`
+	// OrderClaimID is the pending order claim a claim click redeemed. The item
+	// rides in Item; if the inventory has no room, the plugin puts the claim
+	// back with `POST /v1/orders/claims/{id}/restore`.
+	OrderClaimID string `json:"order_claim_id,omitempty"`
 	// StorageID is the chest row a withdrawal took out, and the key the plugin
 	// sends back to `POST /v1/storage/{id}/restore` when the delivery fails.
 	//

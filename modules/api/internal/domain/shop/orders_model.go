@@ -34,7 +34,9 @@ const (
 	OrderCancelled = "cancelled"
 )
 
-// Fulfillment is one provider's delivery against an order.
+// Fulfillment is one provider's delivery against an order. It becomes a pending
+// claim for the requester until the plugin delivers it straight into the
+// Minecraft inventory (claimed_at is set by the claim action).
 type Fulfillment struct {
 	ID           string
 	OrderID      string
@@ -46,6 +48,21 @@ type Fulfillment struct {
 	UnitPrice    int64
 	Total        int64
 	Tax          int64
+}
+
+// OrderClaim is a pending delivery the requester can redeem into their
+// inventory. It is derived from an unclaimed fulfillment row.
+type OrderClaim struct {
+	ID            string
+	OrderID       string
+	RequesterID   string
+	RequesterName string
+	ProviderName  string
+	Material      string
+	ItemName      string
+	ItemData      string
+	Qty           int
+	CreatedAt     time.Time
 }
 
 // OrderCreatedEvent is published after the escrow debit committed.
@@ -97,4 +114,11 @@ type TrimOrderFulfillmentCommand struct {
 	FulfillmentID string
 	Taken         int
 	CallerUUID    string
+}
+
+// RestoreOrderClaimCommand puts a claimed order delivery back into the pending
+// claim list when the plugin could not fit it in the requester's inventory.
+type RestoreOrderClaimCommand struct {
+	ClaimID    string
+	CallerUUID string
 }

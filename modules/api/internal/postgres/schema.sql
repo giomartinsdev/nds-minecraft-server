@@ -1263,8 +1263,25 @@ CREATE TABLE IF NOT EXISTS shop_order_fulfillments (
     total        BIGINT NOT NULL CHECK (total >= 0),
     tax          BIGINT NOT NULL CHECK (tax >= 0),
     trimmed_at   TIMESTAMPTZ,
+    claimed_at   TIMESTAMPTZ,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Claims replaced virtual-chest delivery. Existing fulfillments were already
+-- delivered into the chest, so they are backfilled as claimed once, when the
+-- column is first added. New fulfillments start NULL and appear as pending
+-- claims until the requester redeems them.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'shop_order_fulfillments'
+          AND column_name = 'claimed_at'
+    ) THEN
+        ALTER TABLE shop_order_fulfillments ADD COLUMN claimed_at TIMESTAMPTZ;
+        UPDATE shop_order_fulfillments SET claimed_at = created_at;
+    END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS shop_order_fulfillments_order
     ON shop_order_fulfillments (order_id, created_at DESC);

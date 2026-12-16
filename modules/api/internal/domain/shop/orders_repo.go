@@ -15,10 +15,10 @@ import (
 var (
 	ErrOrderClosed        = errors.New("order is closed")
 	ErrOwnOrder           = errors.New("cannot fulfill own order")
-	ErrOrderCustodyFull   = errors.New("requester chest is full")
 	ErrOrderInvalid       = errors.New("invalid order")
 	ErrFulfillmentMissing = errors.New("order fulfillment not found")
 	ErrTooManyTaken       = errors.New("reported more units than fulfilled")
+	ErrOrderClaimed       = errors.New("order claim already redeemed")
 )
 
 const orderColumns = `id, requester_uuid, requester_name, material, item_name, qty,
@@ -157,7 +157,9 @@ func (r *Repo) CancelOrder(ctx context.Context, orderID, requesterUUID string) (
 }
 
 // FulfillOrder consumes up to `amount` units the provider is holding, pays the
-// provider minus tax, and places the item into the requester's virtual chest.
+// provider minus tax, and records a pending claim for the requester. The item
+// is delivered straight into the requester's inventory by the claim action —
+// never through the virtual chest.
 func (r *Repo) FulfillOrder(ctx context.Context, orderID string, provider Wallet, material, itemName, itemData string, amount int) (Fulfillment, Order, error) {
 	if amount <= 0 {
 		return Fulfillment{}, Order{}, ErrOrderInvalid
@@ -193,13 +195,6 @@ func (r *Repo) FulfillOrder(ctx context.Context, orderID string, provider Wallet
 		return Fulfillment{}, Order{}, ErrTotalTooLarge
 	}
 	total := int64(qty) * o.UnitPrice
-
-	// Reserve enough slots in the requester's virtual chest before charging or
-	// crediting anything: if the item cannot be delivered, nothing moves.
-	slots, err := freeStorageSlots(ctx, tx, o.RequesterID, (qty+63)/64)
-	if err != nil {
-		return Fulfillment{}, Order{}, err
-	}
 
 	percent, err := taxPercent(ctx, tx)
 	if err != nil {
@@ -249,30 +244,6 @@ func (r *Repo) FulfillOrder(ctx context.Context, orderID string, provider Wallet
 		itemData, f.Qty, f.UnitPrice, f.Total, f.Tax); err != nil {
 		return Fulfillment{}, Order{}, fmt.Errorf("insert fulfillment: %w", err)
 	}
-
-	// Place the delivered item into the requester's virtual chest in chunks of a
-	// normal stack. `source_fulfillment_id` ties the rows to this fulfillment so
-	// a trim can take back exactly what was added here.
-	left := qty
-	for i := 0; left > 0; i++ {
-		chunk := left
-		if chunk > 64 {
-			chunk = 64
-		}
-		if i >= len(slots) {
-			return Fulfillment{}, Order{}, ErrOrderCustodyFull
-		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO storage_slots
-				(id, player_uuid, player_name, slot, material, item_name, item_data,
-				 qty, source_fulfillment_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-			"stor_"+pgxdb.ShortID(), o.RequesterID, o.RequesterName, slots[i],
-			o.Material, itemName, itemData, chunk, f.ID); err != nil {
-			return Fulfillment{}, Order{}, fmt.Errorf("deliver order item: %w", err)
-		}
-		left -= chunk
-	}
 	if err := tx.Commit(ctx); err != nil {
 		return Fulfillment{}, Order{}, fmt.Errorf("commit fulfillment: %w", err)
 	}
@@ -297,13 +268,14 @@ func (r *Repo) TrimOrderFulfillment(ctx context.Context, fulfillmentID, callerUU
 	var (
 		f       Fulfillment
 		trimmed bool
+		claimed bool
 	)
 	err = tx.QueryRow(ctx, `
 		SELECT id, order_id, provider_uuid, provider_name, material, item_name,
-		       qty, unit_price, total, tax, trimmed_at IS NOT NULL
+		       qty, unit_price, total, tax, trimmed_at IS NOT NULL, claimed_at IS NOT NULL
 		FROM shop_order_fulfillments WHERE id = $1 FOR UPDATE`, fulfillmentID).
 		Scan(&f.ID, &f.OrderID, &f.ProviderID, &f.ProviderName, &f.Material,
-			&f.ItemName, &f.Qty, &f.UnitPrice, &f.Total, &f.Tax, &trimmed)
+			&f.ItemName, &f.Qty, &f.UnitPrice, &f.Total, &f.Tax, &trimmed, &claimed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Fulfillment{}, ErrFulfillmentMissing
 	}
@@ -318,6 +290,9 @@ func (r *Repo) TrimOrderFulfillment(ctx context.Context, fulfillmentID, callerUU
 	}
 	if trimmed {
 		return f, nil
+	}
+	if claimed && taken < f.Qty {
+		return Fulfillment{}, ErrOrderClaimed
 	}
 	if taken == f.Qty {
 		if _, err := tx.Exec(ctx, `
@@ -375,55 +350,8 @@ func (r *Repo) TrimOrderFulfillment(ctx context.Context, fulfillmentID, callerUU
 		return Fulfillment{}, fmt.Errorf("reopen order on trim: %w", err)
 	}
 
-	// Take back the missing units from the requester's custody rows created by
-	// this fulfillment.
-	remain := missing
-	rows, err := tx.Query(ctx, `
-		SELECT id, qty FROM storage_slots
-		WHERE source_fulfillment_id = $1 AND removed_at IS NULL
-		ORDER BY created_at DESC, slot DESC FOR UPDATE`, f.ID)
-	if err != nil {
-		return Fulfillment{}, fmt.Errorf("read delivered rows: %w", err)
-	}
-	type slotRow struct {
-		id  string
-		qty int
-	}
-	var delivered []slotRow
-	for rows.Next() {
-		var s slotRow
-		if err := rows.Scan(&s.id, &s.qty); err != nil {
-			rows.Close()
-			return Fulfillment{}, fmt.Errorf("scan delivered row: %w", err)
-		}
-		delivered = append(delivered, s)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return Fulfillment{}, err
-	}
-	for _, s := range delivered {
-		if remain == 0 {
-			break
-		}
-		take := s.qty
-		if take > remain {
-			take = remain
-		}
-		if take == s.qty {
-			if _, err := tx.Exec(ctx,
-				`UPDATE storage_slots SET removed_at = now() WHERE id = $1`, s.id); err != nil {
-				return Fulfillment{}, fmt.Errorf("remove delivered row: %w", err)
-			}
-		} else {
-			if _, err := tx.Exec(ctx,
-				`UPDATE storage_slots SET qty = qty - $2 WHERE id = $1`, s.id, take); err != nil {
-				return Fulfillment{}, fmt.Errorf("shrink delivered row: %w", err)
-			}
-		}
-		remain -= take
-	}
-
+	// The pending claim reads qty from this row, so shrinking the fulfillment
+	// also shrinks the claim. No virtual-chest rows exist to remove any more.
 	f.Qty = taken
 	f.Total = realTotal
 	f.Tax = realTax
@@ -439,39 +367,113 @@ func (r *Repo) TrimOrderFulfillment(ctx context.Context, fulfillmentID, callerUU
 	return f, nil
 }
 
-// freeStorageSlots returns at least `need` free slot numbers for one player,
-// locking the live rows so concurrent deliveries queue instead of colliding.
-func freeStorageSlots(ctx context.Context, tx pgx.Tx, playerUUID string, need int) ([]int, error) {
-	if need <= 0 {
-		return nil, nil
-	}
-	rows, err := tx.Query(ctx, `
-		SELECT slot FROM storage_slots
-		WHERE player_uuid = $1 AND removed_at IS NULL FOR UPDATE`, playerUUID)
+// ListOrderClaims returns the requester's pending deliveries, oldest first.
+func (r *Repo) ListOrderClaims(ctx context.Context, requesterUUID string) ([]OrderClaim, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT f.id, f.order_id, o.requester_uuid, o.requester_name,
+		       f.provider_name, f.material, f.item_name, f.item_data, f.qty,
+		       f.created_at
+		FROM shop_order_fulfillments f
+		JOIN shop_orders o ON o.id = f.order_id
+		WHERE o.requester_uuid = $1 AND f.claimed_at IS NULL AND f.qty > 0
+		ORDER BY f.created_at ASC, f.id ASC`, requesterUUID)
 	if err != nil {
-		return nil, fmt.Errorf("read occupied slots: %w", err)
+		return nil, fmt.Errorf("list order claims: %w", err)
 	}
-	taken := map[int]bool{}
+	defer rows.Close()
+	out := []OrderClaim{}
 	for rows.Next() {
-		var slot int
-		if err := rows.Scan(&slot); err != nil {
-			rows.Close()
-			return nil, fmt.Errorf("scan slot: %w", err)
+		var c OrderClaim
+		if err := rows.Scan(&c.ID, &c.OrderID, &c.RequesterID, &c.RequesterName,
+			&c.ProviderName, &c.Material, &c.ItemName, &c.ItemData, &c.Qty,
+			&c.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan order claim: %w", err)
 		}
-		taken[slot] = true
+		out = append(out, c)
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
+	return out, rows.Err()
+}
+
+// ClaimOrder marks one pending delivery as redeemed and returns its payload.
+// The plugin delivers it straight into the requester's inventory and calls
+// RestoreOrderClaim if it does not fit.
+func (r *Repo) ClaimOrder(ctx context.Context, fulfillmentID, requesterUUID string) (OrderClaim, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return OrderClaim{}, fmt.Errorf("begin claim order: %w", err)
 	}
-	free := make([]int, 0, need)
-	for slot := 0; slot < 36 && len(free) < need; slot++ {
-		if !taken[slot] {
-			free = append(free, slot)
-		}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var c OrderClaim
+	var claimed bool
+	err = tx.QueryRow(ctx, `
+		SELECT f.id, f.order_id, o.requester_uuid, o.requester_name,
+		       f.provider_name, f.material, f.item_name, f.item_data, f.qty,
+		       f.created_at, f.claimed_at IS NOT NULL
+		FROM shop_order_fulfillments f
+		JOIN shop_orders o ON o.id = f.order_id
+		WHERE f.id = $1
+		FOR UPDATE OF f`, fulfillmentID).
+		Scan(&c.ID, &c.OrderID, &c.RequesterID, &c.RequesterName,
+			&c.ProviderName, &c.Material, &c.ItemName, &c.ItemData, &c.Qty,
+			&c.CreatedAt, &claimed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return OrderClaim{}, ErrFulfillmentMissing
 	}
-	if len(free) < need {
-		return nil, ErrOrderCustodyFull
+	if err != nil {
+		return OrderClaim{}, fmt.Errorf("lock claim: %w", err)
 	}
-	return free, nil
+	if c.RequesterID != requesterUUID {
+		return OrderClaim{}, ErrNotOwner
+	}
+	if claimed || c.Qty <= 0 {
+		return OrderClaim{}, ErrOrderClaimed
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE shop_order_fulfillments SET claimed_at = now() WHERE id = $1`, c.ID); err != nil {
+		return OrderClaim{}, fmt.Errorf("mark claim redeemed: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return OrderClaim{}, fmt.Errorf("commit claim order: %w", err)
+	}
+	return c, nil
+}
+
+// RestoreOrderClaim puts a redeemed claim back into the pending list. It is
+// idempotent: a retried restore does nothing.
+func (r *Repo) RestoreOrderClaim(ctx context.Context, fulfillmentID, requesterUUID string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin restore claim: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var requesterID string
+	var claimed bool
+	err = tx.QueryRow(ctx, `
+		SELECT o.requester_uuid, f.claimed_at IS NOT NULL
+		FROM shop_order_fulfillments f
+		JOIN shop_orders o ON o.id = f.order_id
+		WHERE f.id = $1
+		FOR UPDATE OF f`, fulfillmentID).Scan(&requesterID, &claimed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrFulfillmentMissing
+	}
+	if err != nil {
+		return fmt.Errorf("lock claim to restore: %w", err)
+	}
+	if requesterID != requesterUUID {
+		return ErrNotOwner
+	}
+	if !claimed {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE shop_order_fulfillments SET claimed_at = NULL WHERE id = $1`, fulfillmentID); err != nil {
+		return fmt.Errorf("restore claim: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit restore claim: %w", err)
+	}
+	return nil
 }
