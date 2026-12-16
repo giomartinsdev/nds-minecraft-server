@@ -199,6 +199,12 @@ func (m *Module) day() string {
 	return Day(m.now())
 }
 
+// EnsureBaseline records the day's baseline on the first online poll so the
+// mission counts from login (or midnight) instead of from the first screen open.
+func (m *Module) EnsureBaseline(ctx context.Context, playerUUID string, now time.Time, stats ui.Stats) error {
+	return m.repo.EnsureBaseline(ctx, playerUUID, Day(now), stats)
+}
+
 // Finished is the slice of the module the live feed needs: today's missions the
 // player already reached but has not claimed, from the statistics of an instant.
 // Keeping it on the module gives the feed the same rotation and the same day the

@@ -18,6 +18,7 @@ import (
 // missions this player already reached, without claiming. An interface (and not
 // the module) keeps the feed free to be wired without NDSCoin in a test.
 type MissionChecker interface {
+	EnsureBaseline(ctx context.Context, playerUUID string, now time.Time, stats ui.Stats) error
 	Finished(ctx context.Context, playerUUID string, now time.Time, stats ui.Stats) ([]ndscoin.Mission, error)
 }
 
@@ -398,11 +399,23 @@ func (*Module) ResolveKey(_ context.Context, key string, _ menu.Request) (ui.Act
 
 /* -------------------------------------------------------------------- feed */
 
-// Feed answers one batch of online players. It is a READ: nothing is written,
-// no watermark moves, and the same request twice returns the same events.
+// Feed answers one batch of online players. It is an idempotent read: the only
+// write is EnsureBaseline on the first online poll of the day (ON CONFLICT DO
+// NOTHING), and no watermark moves. The same request twice returns the same
+// events.
 func (m *Module) Feed(ctx context.Context, requests []FeedRequest) (Answer, error) {
 	now := m.now()
 	answer := Answer{Now: now, Feeds: make([]Feed, 0, len(requests))}
+	if m.missions != nil {
+		for _, request := range requests {
+			if request.Stats == nil {
+				continue
+			}
+			if err := m.missions.EnsureBaseline(ctx, request.UUID, now, *request.Stats); err != nil {
+				return Answer{}, err
+			}
+		}
+	}
 	if !m.enabled(ctx) {
 		for _, request := range requests {
 			answer.Feeds = append(answer.Feeds, Feed{

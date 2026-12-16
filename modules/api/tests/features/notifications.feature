@@ -61,6 +61,15 @@ Feature: Notificações ao vivo
     When o último aviso de "Alex" foi há "1" minuto
     Then o feed de notificações de "Alex" tem "0" eventos
 
+  Scenario: o primeiro poll do dia já registra a linha de base
+    # O jogador não precisa abrir a NDSCoin para as missões começarem a contar:
+    # o primeiro retrato online do dia grava a linha de base.
+    Given a caixa de "Alex" foi lida há "10" minutos
+    And o feed de "Alex" carrega o retrato zerado
+    And o feed de notificações de "Alex" tem "0" eventos
+    And o feed de "Alex" carrega a missão 1 cumprida
+    Then o feed de notificações de "Alex" tem um evento da missão "1"
+
   Scenario: a missão cumprida avisa na tela antes do resgate
     # A missão só é notícia no INSTANTE em que fica completa: o plugin manda o
     # retrato da missão em cada poll, e o NDSCoin compara com a linha de base do

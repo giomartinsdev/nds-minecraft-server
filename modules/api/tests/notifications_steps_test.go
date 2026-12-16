@@ -40,11 +40,19 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 			return w.guilds.Invite(context.Background(), g.ID, player, "Caio")
 		})
 
-	// Opening the NDSCoin screen is what records the day's baseline. The feed
-	// never does it: a poll is a read, and a player who never opened the screen
-	// has nothing to measure from.
+	// Both opening the NDSCoin screen and the plugin's online poll record the
+	// day's baseline. This Given opens with zero stats so a later target shows
+	// the whole progress since that instant.
 	sc.Step(`^as missões de "([^"]*)" começam a contar agora$`, func(player string) error {
 		return w.openWithStats("ndscoin", player, stats{})
+	})
+
+	// The plugin's first poll of the day carries the mission portrait and
+	// records the baseline at login/midnight, even if the player has not opened
+	// the NDSCoin screen yet.
+	sc.Step(`^o feed de "([^"]*)" carrega o retrato zerado$`, func(player string) error {
+		w.notifStats[player] = stats{}
+		return nil
 	})
 
 	// The plugin sends the mission portrait with every poll. This Given makes
