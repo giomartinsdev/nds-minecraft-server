@@ -147,7 +147,7 @@ final class Craude {
                         return;
                     }
                     if (answer != null && !answer.isBlank()) {
-                        String line = publicAnswer(question, answer);
+                        String line = publicAnswer(who.name(), question, answer);
                         if (!line.isBlank()) {
                             broadcast(line);
                         }
@@ -162,13 +162,13 @@ final class Craude {
     }
 
     /**
-     * The public line: neutral prefix, the question string and the answer on
+     * The public line: neutral prefix, the player's question and the answer on
      * one line, capped. Showing the question keeps the broadcast readable when
-     * several players are talking, without exposing who asked. The API already
-     * returns neutral text; the label stripping here is a safety net for an
-     * older or misbehaving gateway, never a second voice.
+     * several players are talking. The API already returns neutral text; the
+     * label stripping here is a safety net for an older or misbehaving gateway,
+     * never a second voice.
      */
-    static String publicAnswer(String question, String answer) {
+    static String publicAnswer(String playerName, String question, String answer) {
         String text = cleanText(answer);
         if (text.isEmpty()) {
             return "";
@@ -182,9 +182,16 @@ final class Craude {
         if (text.isEmpty()) {
             return "";
         }
+        String who = cleanText(playerName);
         String ask = shorten(cleanText(question), MAX_QUESTION);
         StringBuilder line = new StringBuilder(PREFIX);
-        if (!ask.isEmpty()) {
+        if (!who.isEmpty()) {
+            line.append("&e&l@").append(who).append(" &7perguntou:");
+            if (!ask.isEmpty()) {
+                line.append(" &f").append(ask);
+            }
+            line.append(" &8— &f");
+        } else if (!ask.isEmpty()) {
             line.append("&7").append(ask).append(" &8— &f");
         }
         line.append(shorten(text, MAX_ANSWER));

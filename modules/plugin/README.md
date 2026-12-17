@@ -23,7 +23,7 @@ Guildas moram nas telas do `/nds`; o `/guild` é só o atalho do chat.
 | `/ndsa teste` | pede o menu, monta o inventário e loga slot a slot — diagnóstico sem jogador |
 | `/ndsa codec` | ida e volta do payload de um item encantado — o que só funciona com servidor vivo |
 | `/hidearmor` | alterna: esconde a sua armadura de todo mundo, sem tirar o item. O estado fica em `hidearmor.json` |
-| `/craude <pergunta>` | pergunta ao assistente do servidor. Cobra `craude.cost` (2) NDSCoins antes de chamar a API e estorna se ela falhar. A resposta é neutra e sai das fontes reais do servidor (configs e datapacks), com uma linha pública `Craude » <pergunta> — <resposta>` (sem exibir o nome do jogador). Enquanto a API responde, o jogador recebe a cada 5s um tell privado de que o Craude ainda está pensando |
+| `/craude <pergunta>` | pergunta ao assistente do servidor. Cobra `craude.cost` (2) NDSCoins antes de chamar a API e estorna se ela falhar. A resposta é neutra e sai das fontes reais do servidor (configs e datapacks), com uma linha pública `Craude » @<jogador> perguntou: <pergunta> — <resposta>`. Enquanto a API responde, o jogador recebe a cada 5s um tell privado de que o Craude ainda está pensando |
 | `/guild <tag> <mensagem>` | manda uma linha para o chat da guilda dona do tag. Só membro fala (admin também); o autor vê o próprio eco e os outros membros recebem pelo feed |
 
 ### A tag de guilda no TAB
@@ -115,7 +115,7 @@ privados de quem chamou. O plugin só tem `craude.enabled`, `craude.cost` e
 `craude.cooldown-seconds` no `config.yml`.
 
 O `CraudeBroadcastCheck` fixa o contrato da linha: prefixo neutro `Craude »`,
-pergunta e resposta juntas na mesma linha, sem o nome do jogador, uma linha só, corte de tamanho,
+pergunta e resposta juntas na mesma linha, uma linha só, corte de tamanho,
 remoção de rótulos antigos e nenhuma persona ou diálogo:
 
 ```

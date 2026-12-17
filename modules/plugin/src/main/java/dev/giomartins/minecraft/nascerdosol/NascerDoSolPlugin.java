@@ -211,7 +211,11 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             getCommand("hidearmor").setExecutor(this);
         }
         if (getCommand("craude") != null) {
-            getCommand("craude").setExecutor(this);
+            PluginCommand craudeCommand = getCommand("craude");
+            craudeCommand.setExecutor(this);
+            // A pergunta é texto livre: sem isto o Bukkit sugere a lista de
+            // jogadores online como primeiro argumento.
+            craudeCommand.setTabCompleter((sender, command, alias, args) -> List.of());
         }
         // O chat da guilda pelo tag: o jogador digita, a linha sai.
         //
