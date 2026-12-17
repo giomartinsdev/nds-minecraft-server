@@ -21,7 +21,7 @@ public final class CraudeBroadcastCheck {
 
     private static final String PREFIX = "&b&lCraude &8» &f";
     private static final String ASK = "O que é fotossíntese?";
-    private static final String ASK_HTML = "Gio perguntou: " + ASK + " &8— &f";
+    private static final String ASK_HTML = "&e&l@Gio &7perguntou: &f" + ASK + " &8— &f";
 
     public static void main(String[] args) {
         // 1. The normal path: prefix, player + question, then the answer.
@@ -46,7 +46,7 @@ public final class CraudeBroadcastCheck {
         if (multiline.contains("\n") || multiline.contains("\r")) {
             fail("the public line must be a single line");
         }
-        eq(PREFIX + "Gio perguntou: Linha um Linha dois &8— &fLinha três Linha quatro", multiline, "collapsed lines");
+        eq(PREFIX + "&e&l@Gio &7perguntou: &fLinha um Linha dois &8— &fLinha três Linha quatro", multiline, "collapsed lines");
 
         // 5. An empty answer renders no line at all.
         if (!Craude.publicAnswer("Gio", ASK, "   ").isBlank()) {
@@ -69,7 +69,7 @@ public final class CraudeBroadcastCheck {
             fail("a long answer must be capped, not passed through");
         }
         String longAsk = Craude.publicAnswer("Gio", "q".repeat(1000), "ok");
-        if (longAsk.length() > PREFIX.length() + "Gio perguntou: ".length() + 181 + " &8— &fok".length()) {
+        if (longAsk.length() > PREFIX.length() + "&e&l@Gio &7perguntou: &f".length() + 181 + " &8— &fok".length()) {
             fail("a long question must be capped in the public line");
         }
 

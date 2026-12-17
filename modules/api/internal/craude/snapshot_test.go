@@ -109,6 +109,14 @@ func TestPanelSnapshotProviderIndexesConfigsAndDatapacksReadOnly(t *testing.T) {
 	if !paths["/server.properties"] || !paths["/plugins/NascerDoSol/config.yml"] || !paths["/plugins/CraftEngine/items/custom.yml"] {
 		t.Fatalf("missing allowlisted configs: %v", paths)
 	}
+	if !paths["/plugins/_indice.txt"] || !paths["/world/datapacks/_indice.txt"] {
+		t.Fatalf("missing directory listings: %v", paths)
+	}
+	for _, source := range snap.Sources {
+		if source.Path == "/plugins/_indice.txt" && (!strings.Contains(source.Content, "NascerDoSol") || !strings.Contains(source.Content, "CraftEngine")) {
+			t.Fatalf("plugin listing incomplete: %s", source.Content)
+		}
+	}
 	zipPath := "/world/datapacks/Dungeons and Taverns v6.2.0.zip!/data/nova_structures/enchantment/photosynthesis.json"
 	if !paths[zipPath] {
 		t.Fatalf("missing datapack entry %s in %v", zipPath, paths)

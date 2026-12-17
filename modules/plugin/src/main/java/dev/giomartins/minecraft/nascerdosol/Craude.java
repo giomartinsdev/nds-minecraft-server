@@ -9,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 /**
  * {@code /craude} — the game's bridge to the server-aware assistant.
@@ -103,6 +104,12 @@ final class Craude {
         } else {
             send(player, "&7Consultando as fontes do servidor...");
         }
+        BukkitTask thinking = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            Player online = Bukkit.getPlayer(id);
+            if (online != null) {
+                online.sendMessage(Renderer.text("&7O Craude ainda está pensando..."));
+            }
+        }, 100L, 100L);
 
         api.charge(who, cost, "craude")
                 .thenCompose(charged -> {
@@ -134,6 +141,7 @@ final class Craude {
                 })
                 .whenComplete((answer, error) -> {
                     busy.remove(id);
+                    thinking.cancel();
                     if (error != null) {
                         send(player, "&cFalha inesperada no Craude. Tente de novo.");
                         return;
@@ -178,13 +186,13 @@ final class Craude {
         String ask = shorten(cleanText(question), MAX_QUESTION);
         StringBuilder line = new StringBuilder(PREFIX);
         if (!who.isEmpty()) {
-            line.append(who);
+            line.append("&e&l@").append(who).append(" &7perguntou:");
             if (!ask.isEmpty()) {
-                line.append(" perguntou: ").append(ask);
+                line.append(" &f").append(ask);
             }
             line.append(" &8— &f");
         } else if (!ask.isEmpty()) {
-            line.append(ask).append(" &8— &f");
+            line.append("&7").append(ask).append(" &8— &f");
         }
         line.append(shorten(text, MAX_ANSWER));
         return line.toString();

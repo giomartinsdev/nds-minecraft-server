@@ -13,7 +13,8 @@ jogador: /craude <pergunta>
   → API lê o painel da Enxada (read-only)
   → modelo com ferramentas de leitura + auditoria
   → plugin transmite uma linha neutra com jogador, pergunta e resposta:
-    &b&lCraude &8» &f<Jogador> perguntou: <pergunta> &8— &f<resposta>
+    &b&lCraude &8» &f&e&l@<Jogador> &7perguntou: &f<pergunta> &8— &f<resposta>
+Enquanto espera, o jogador recebe a cada 5s um tell privado "O Craude ainda está pensando..."
 ```
 
 Se a API falhar, o plugin estorna os NDSCoins. O plugin **não** guarda chave de

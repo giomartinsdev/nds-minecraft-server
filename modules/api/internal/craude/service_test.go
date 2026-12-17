@@ -173,3 +173,25 @@ func TestAskEmptyQuestion(t *testing.T) {
 		t.Fatalf("err = %v, want ErrEmptyQuestion", err)
 	}
 }
+
+func TestAskLimitForcesFinalAnswerFromEvidence(t *testing.T) {
+	provider := &staticProvider{snap: testSnapshot()}
+	chat := &scriptedChat{responses: []Message{
+		toolCall("1", "buscar_no_servidor", `{"termo":"fotossíntese"}`),
+		toolCall("2", "buscar_no_servidor", `{"termo":"photosynthesis"}`),
+		toolCall("3", "buscar_no_servidor", `{"termo":"photossíntese"}`),
+		toolCall("4", "buscar_no_servidor", `{"termo":"photosynthesi"}`),
+		{Role: "assistant", Content: "Fotossíntese existe no datapack Dungeons and Taverns."},
+	}}
+	svc := NewService(provider, chat, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ans, err := svc.Ask(context.Background(), Ask{PlayerName: "Gio", Question: "O que é fotossíntese?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(ans.Answer, "Fotossíntese existe") {
+		t.Fatalf("expected final grounded answer, got %q", ans.Answer)
+	}
+	if chat.calls != 5 {
+		t.Fatalf("model calls = %d, want 5 (4 tool rounds + forced final)", chat.calls)
+	}
+}

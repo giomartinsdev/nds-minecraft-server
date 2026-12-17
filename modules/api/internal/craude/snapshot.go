@@ -229,6 +229,7 @@ func (b *snapshotBuilder) readPluginConfigs() {
 		b.noteErr(fmt.Errorf("listar /plugins: %w", err))
 		return
 	}
+	b.addListing("/plugins/_indice.txt", "/plugins", plugins)
 	for _, entry := range plugins {
 		if entry.IsFile || strings.HasPrefix(entry.Name, ".") || skipDirs[strings.ToLower(entry.Name)] {
 			continue
@@ -276,6 +277,29 @@ func (b *snapshotBuilder) walk(dir string, depth int) {
 	}
 }
 
+// addListing records what a directory contains. Questions like "quais plugins
+// existem no servidor?" are answered from the panel's real listing instead of
+// from memory; old backups are left out so the list matches the running set.
+func (b *snapshotBuilder) addListing(path, dir string, entries []PanelEntry) {
+	var out strings.Builder
+	out.WriteString("Conteúdo de " + dir + " (listagem real do servidor):\n")
+	count := 0
+	for _, entry := range entries {
+		lower := strings.ToLower(entry.Name)
+		if strings.HasPrefix(lower, ".") || strings.Contains(lower, ".bak") ||
+			strings.Contains(lower, ".failed") || count >= 200 {
+			continue
+		}
+		kind := "arquivo"
+		if !entry.IsFile {
+			kind = "pasta"
+		}
+		out.WriteString("- " + entry.Name + " (" + kind + ")\n")
+		count++
+	}
+	b.addSource(path, "listing", []byte(out.String()))
+}
+
 func (b *snapshotBuilder) readDatapacks() {
 	if b.ctx.Err() != nil {
 		return
@@ -286,6 +310,7 @@ func (b *snapshotBuilder) readDatapacks() {
 		return
 	}
 	sort.Slice(zips, func(i, j int) bool { return zips[i].Name < zips[j].Name })
+	b.addListing("/world/datapacks/_indice.txt", "/world/datapacks", zips)
 	for _, entry := range zips {
 		if b.ctx.Err() != nil {
 			return
