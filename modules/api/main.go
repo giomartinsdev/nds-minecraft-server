@@ -36,6 +36,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -48,6 +49,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/config"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/craude"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/balance"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/guilds"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartrank"
@@ -143,6 +145,20 @@ func main() {
 	// `METRICS_ADDR` empty disables the listener entirely.
 	mx := metrics.New()
 
+	var craudeSvc *craude.Service
+	if strings.TrimSpace(cfg.AIKey) == "" || strings.TrimSpace(cfg.PanelURL) == "" || strings.TrimSpace(cfg.PanelToken) == "" {
+		log.Info("craude desativado: configure AI_KEY, PANEL_URL e PANEL_TOKEN")
+	} else {
+		panel := craude.NewPanelClient(cfg.PanelURL, cfg.PanelToken)
+		provider := craude.NewPanelSnapshotProvider(panel)
+		chat := craude.NewOpenAIClient(
+			cfg.AIURL, cfg.AIKey, cfg.AIModel, cfg.AIMaxTokens,
+			time.Duration(cfg.AITimeoutSeconds)*time.Second, nil)
+		craudeSvc = craude.NewService(provider, chat, craude.NewSettingsRepo(pool), log).
+			WithTTL(time.Duration(cfg.CraudeTTLSeconds) * time.Second)
+		log.Info("craude ativo", "model", cfg.AIModel, "snapshot_ttl_seconds", cfg.CraudeTTLSeconds)
+	}
+
 	handlers := &httpapi.Handlers{
 		Bus:     bus,
 		Storage: storage.NewRepo(pool),
@@ -183,6 +199,11 @@ func main() {
 		// A config de jogo das montarias: o plugin NDSCommon lê este mapa a
 		// cada sync. O repo é stateless, como o dos ícones.
 		Mounts: ndscommon.NewRepo(pool),
+
+		// O assistente do `/craude`: só existe quando o gateway de IA e o
+		// leitor read-only do painel estão configurados. Sem eles a rota some e
+		// o plugin estorna os NDSCoins.
+		Craude: craudeSvc,
 	}
 
 	// Every request here is a short JSON round-trip (one click, one render),
@@ -193,8 +214,10 @@ func main() {
 		Handler:           httpapi.NewRouter(handlers),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		// The `/craude` route runs a bounded model tool-calling loop and may
+		// take longer than a menu click. The plugin waits up to 90s.
+		WriteTimeout: 120 * time.Second,
+		IdleTimeout:  60 * time.Second,
 	}
 
 	var metricsServer *http.Server

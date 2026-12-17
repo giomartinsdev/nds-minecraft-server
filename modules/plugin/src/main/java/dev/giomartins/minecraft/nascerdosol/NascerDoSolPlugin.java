@@ -195,8 +195,8 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         this.hideArmor = new HideArmor(this, settings.hideArmorEnabled());
         hideArmor.start();
 
-        // /craude: ponte com o 9router. Cobra antes de gerar e devolve a moeda se
-        // o gateway falhar.
+        // /craude: chama o assistente da API, que lê as fontes reais do
+        // servidor. Cobra antes de gerar e devolve a moeda se a chamada falhar.
         this.craude = new Craude(this, api);
 
         if (getCommand("nds") != null) {
@@ -416,8 +416,8 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             return true;
         }
 
-        // /craude: a ponte com o 9router. O custo e o cooldown são lidos da
-        // config a cada chamada, então um /ndsa recarregar já os aplica.
+        // /craude: o assistente da API. O custo e o cooldown são lidos da config
+        // a cada chamada, então um /ndsa recarregar já os aplica.
         if (commandName.equals("craude")) {
             if (!(sender instanceof Player player)) {
                 sender.sendMessage(Component.text("O /craude responde no chat: use dentro do jogo."));

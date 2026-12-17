@@ -23,7 +23,7 @@ Guildas moram nas telas do `/nds`; o `/guild` é só o atalho do chat.
 | `/ndsa teste` | pede o menu, monta o inventário e loga slot a slot — diagnóstico sem jogador |
 | `/ndsa codec` | ida e volta do payload de um item encantado — o que só funciona com servidor vivo |
 | `/hidearmor` | alterna: esconde a sua armadura de todo mundo, sem tirar o item. O estado fica em `hidearmor.json` |
-| `/craude <pergunta>` | pergunta ao assistente do servidor. Cobra `craude.cost` (2) NDSCoins antes de chamar o modelo e estorna se o gateway falhar. **Só o El Gato responde**, em uma única fala pública: ele responde à pergunta reclamando com o Craude |
+| `/craude <pergunta>` | pergunta ao assistente do servidor. Cobra `craude.cost` (2) NDSCoins antes de chamar a API e estorna se ela falhar. A resposta é neutra e sai das fontes reais do servidor (configs e datapacks), com uma linha pública `Craude » …` |
 | `/guild <tag> <mensagem>` | manda uma linha para o chat da guilda dona do tag. Só membro fala (admin também); o autor vê o próprio eco e os outros membros recebem pelo feed |
 
 ### A tag de guilda no TAB
@@ -100,30 +100,31 @@ java -cp "target/test-classes:target/classes:$(cat /tmp/cp.txt)" \
     dev.giomartins.minecraft.nascerdosol.WalletSignCheck
 ```
 
-### O `/craude` tem uma voz só: o El Gato
+### O `/craude` responde com fontes reais do servidor
 
-O modelo responde em **uma única fala**: o `El Gato` responde à pergunta da
-pessoa enquanto reclama com o `Craude`, como se o assistente lhe devesse a
-resposta. Essa linha `El Gato » …` é um broadcast do servidor (Adventure,
-`Server.broadcast`), **não** o comando `say` — não existe resposta privada, o
-autor lê a mesma linha que o resto do chat.
+O plugin não chama mais o gateway de IA e não guarda chave nenhuma. Ele cobra,
+chama `POST /v1/craude/ask` na API e transmite a resposta neutra que voltar. A
+API lê configs e datapacks atuais pelo painel da Enxada, em modo somente
+leitura, e só responde com o que encontrar nas fontes; sem evidência, a resposta
+é `Não encontrei essa informação nas fontes atuais do servidor.`
 
-O broadcast **não** é o comando `say` de propósito: o console do painel rejeita
-o caractere `§` (`Illegal console input character: 0xa7`), então uma linha
-montada por comando seria descartada; e um comando ainda passaria pelo
-formatador de chat (SIR), que não é o que queremos para um texto cru do modelo.
-Custo, cooldown, saldo e erro também continuam privados de quem chamou.
+A linha pública é um broadcast do servidor (Adventure, `Server.broadcast`),
+**não** o comando `say`: o console do painel rejeita `§` e o comando ainda
+passaria pelo formatador de chat. Custo, cooldown, saldo e erro continuam
+privados de quem chamou. O plugin só tem `craude.enabled`, `craude.cost` e
+`craude.cooldown-seconds` no `config.yml`.
 
-O `CraudeBroadcastCheck` fixa o split (rótulo presente/ausente, ordem
-invertida, maiúsculas), o formato da linha (prefixo `El Gato »`, uma linha só,
-corte de tamanho) e — o mais importante — que, se o modelo devolver uma segunda
-fala `Craude:`, ela **não vaza** na linha pública; e que uma resposta com rótulo
-trocado ou sem rótulo ainda vai ao ar, nunca silêncio:
+O `CraudeBroadcastCheck` fixa o contrato da linha: prefixo neutro `Craude »`,
+uma linha só, corte de tamanho, remoção de rótulos antigos e nenhuma persona ou
+diálogo:
 
 ```
 java -cp "target/test-classes:target/classes:$(cat /tmp/cp.txt)" \
     dev.giomartins.minecraft.nascerdosol.CraudeBroadcastCheck
 ```
+
+Arquitetura, fontes, limites e variáveis da API:
+[`docs/minecraft/craude.md`](../../docs/minecraft/craude.md).
 
 
 `/nds` ignorar argumento era bug: a linha era lida como subcomando e, quando não

@@ -199,7 +199,6 @@ spec:
               # com a URL de dev. Sem esta linha, o `/nds` do sandbox abriria a
               # loja e a coleção no Postgres dos jogadores reais.
               sed -e "s|__API_KEY__|$API_KEY|" \
-                  -e "s|__CRAUDE_KEY__|${CRAUDE_API_KEY:-}|" \
                   /config-template/config.yml > "$dir/config.yml.tmp"
               mv "$dir/config.yml.tmp" "$dir/config.yml"
               # O backup guarda o config antigo ao lado (`.yml.bak`/`.old`)?
@@ -298,16 +297,6 @@ spec:
                 secretKeyRef:
                   name: minecraft
                   key: DVC_VOICE_CHANNEL
-                  optional: true
-            # Chave do 9router para o `/craude` do servidor de TESTE.
-            # `optional: true`: sem ela o comando responde "sem saldo/chave" e o
-            # servidor sobe do mesmo jeito. A chave de dev é a mesma do prod,
-            # mas o custo é cobrado da carteira de dev.
-            - name: CRAUDE_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: minecraft
-                  key: CRAUDE_API_KEY
                   optional: true
           volumeMounts:
             - name: data

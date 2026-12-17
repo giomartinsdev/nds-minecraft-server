@@ -83,6 +83,6 @@ public final class WalletSignCheck {
                 false, "&eloja fechada", false, "&6saldo", 0,
                 1.0, 0, 16,
                 5, true,
-                true, "https://ai.example", "chave-ia", "combo-deepseek", 600, 5, 12, 75);
+                true, 5, 12);
     }
 }

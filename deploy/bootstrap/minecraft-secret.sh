@@ -5,6 +5,15 @@
 #   applications/minecraft-api  DATABASE_URL, API_KEY
 #   applications/minecraft      MC_API_KEY, RCON_PASSWORD
 #
+# O `/craude` lê duas chaves OPCIONAIS no Secret da API, que este script NÃO
+# gera (são externas):
+#
+#   AI_KEY       chave do gateway OpenAI-compatible (9router)
+#   PANEL_TOKEN  token read-only do painel da Enxada
+#
+# ATENÇÃO: rodar este script recria o Secret inteiro, então reponha as duas
+# depois. Sem elas a API sobe normal e `/v1/craude/ask` fica desligado.
+#
 # ## Por que um script, e não um Secret derivado
 #
 # O `sync-app-secrets.sh` deriva Secrets do env de um container Docker homônimo.

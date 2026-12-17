@@ -29,28 +29,19 @@ public final class ApiClient {
     static final String ADMIN_PERMISSION = "nascerdosol.admin";
 
     private static final int MAX_ERROR_BODY = 200;
+    /** The API runs a bounded model loop behind `/craude`; menus stay at 5s. */
+    private static final Duration CRAUDE_TIMEOUT = Duration.ofSeconds(90);
     private static final Gson GSON = new Gson();
 
     private final HttpClient http;
     private final String baseUrl;
     private final String apiKey;
     private final Duration timeout;
-    /** AI gateway (9router), used only by {@code /craude}. */
-    private final String aiUrl;
-    private final String aiKey;
-    private final String aiModel;
-    private final int aiMaxTokens;
-    private final Duration aiTimeout;
 
     ApiClient(PluginSettings settings) {
         this.baseUrl = settings.normalizedApiUrl();
         this.apiKey = settings.apiKey();
         this.timeout = Duration.ofSeconds(settings.timeoutSeconds());
-        this.aiUrl = settings.craudeUrl();
-        this.aiKey = settings.craudeKey();
-        this.aiModel = settings.craudeModel();
-        this.aiMaxTokens = settings.craudeMaxTokens();
-        this.aiTimeout = Duration.ofSeconds(settings.craudeTimeoutSeconds());
         this.http = HttpClient.newBuilder()
                 .connectTimeout(this.timeout)
                 .followRedirects(HttpClient.Redirect.NORMAL)
@@ -538,70 +529,24 @@ public final class ApiClient {
     }
 
     /**
-     * One chat completion from the AI gateway, with the persona already in the
-     * system message.
+     * Asks the API's server-aware assistant.
      *
-     * <p>It lives in this class because this is the only place that speaks HTTP:
-     * one {@link HttpClient} and one place to log a failure. The timeout is
-     * separate from the menu API's — a model takes seconds, and reusing the
-     * five-second menu timeout would abort every answer.
+     * <p>The plugin no longer holds an AI key or a prompt: the API reads the
+     * current server sources, runs the bounded read-only tool loop and returns
+     * a neutral answer with its sources. The timeout is longer than a menu
+     * call because the model may take several seconds.
      */
-    CompletableFuture<String> craude(String system, String user) {
-        com.google.gson.JsonObject payload = new com.google.gson.JsonObject();
-        payload.addProperty("model", aiModel);
-        payload.addProperty("max_tokens", aiMaxTokens);
-        payload.addProperty("temperature", 0.8);
-        com.google.gson.JsonArray messages = new com.google.gson.JsonArray();
-        messages.add(chatMessage("system", system));
-        messages.add(chatMessage("user", user));
-        payload.add("messages", messages);
-
-        HttpRequest request = HttpRequest.newBuilder(
-                        URI.create(aiUrl + "/v1/chat/completions"))
-                .timeout(aiTimeout)
-                .header("Authorization", "Bearer " + aiKey)
+    CompletableFuture<Dto.CraudeAnswer> craudeAsk(Dto.Player player, String question) {
+        String body = GSON.toJson(java.util.Map.of(
+                "uuid", player.uuid(),
+                "name", player.name(),
+                "question", question == null ? "" : question));
+        HttpRequest request = request(baseUrl + "/v1/craude/ask")
+                .timeout(CRAUDE_TIMEOUT)
                 .header("Content-Type", "application/json")
-                .header("Accept", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(payload)))
+                .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build();
-        return http.sendAsync(request, HttpResponse.BodyHandlers.ofString())
-                .thenApply(response -> {
-                    if (response.statusCode() != 200) {
-                        throw new CompletionException(new ApiException(
-                                "IA respondeu " + response.statusCode(), response.statusCode()));
-                    }
-                    Dto.ChatAnswer answer;
-                    try {
-                        answer = GSON.fromJson(response.body(), Dto.ChatAnswer.class);
-                    } catch (JsonSyntaxException e) {
-                        throw new CompletionException(
-                                new ApiException("resposta inválida da IA", e));
-                    }
-                    if (answer == null) {
-                        throw new CompletionException(new ApiException("IA sem resposta", 502));
-                    }
-                    // The gateway answers 200 with an error object when the
-                    // upstream provider refuses. Reading only `choices` would turn
-                    // that into a silent empty answer.
-                    if (answer.error() != null && answer.error().message() != null) {
-                        throw new CompletionException(
-                                new ApiException(answer.error().message(), 502));
-                    }
-                    if (answer.choices() == null || answer.choices().isEmpty()
-                            || answer.choices().get(0).message() == null
-                            || answer.choices().get(0).message().content() == null
-                            || answer.choices().get(0).message().content().isBlank()) {
-                        throw new CompletionException(new ApiException("IA sem conteúdo", 502));
-                    }
-                    return answer.choices().get(0).message().content().trim();
-                });
-    }
-
-    private static com.google.gson.JsonObject chatMessage(String role, String content) {
-        com.google.gson.JsonObject message = new com.google.gson.JsonObject();
-        message.addProperty("role", role);
-        message.addProperty("content", content);
-        return message;
+        return send(request, Dto.CraudeAnswer.class);
     }
 
     private HttpRequest.Builder request(String url) {
