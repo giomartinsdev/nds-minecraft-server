@@ -298,7 +298,8 @@ final class MenuSession {
                 : screen;
         return base.equals(HeartsBridge.SCREEN)
                 || base.equals("hearts_admin")
-                || base.equals("hearts_transfer");
+                || base.equals("hearts_transfer")
+                || base.equals("hearts_catalog");
     }
 
     /**
