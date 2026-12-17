@@ -72,15 +72,11 @@ data:
 
     # ## Craude (teste)
     #
-    # No dev o modelo é o mesmo de produção; a chave vem do Secret `minecraft`
-    # (chave `CRAUDE_API_KEY`) e é substituída pelo initContainer. O custo é
-    # cobrado da carteira de DEV, então testar aqui não mexe no saldo real.
+    # O plugin só guarda enable/custo/cooldown. A chave de IA e o token
+    # read-only do painel ficam no Secret `minecraft-api-dev`, lidos pela API.
+    # O custo é cobrado da carteira de DEV, então testar aqui não mexe no saldo
+    # real.
     craude:
       enabled: true
-      url: "https://ai.giomartins.dev"
-      api-key: "__CRAUDE_KEY__"
-      model: "combo-deepseek"
-      max-tokens: 600
       cost: 2
       cooldown-seconds: 12
-      timeout-seconds: 75

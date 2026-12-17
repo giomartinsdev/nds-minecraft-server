@@ -108,6 +108,35 @@ spec:
             # Produção não define esta variável.
             - name: DEV_SEED_BALANCE
               value: "100"
+            # ## Craude (dev)
+            #
+            # Mesmo contrato de produção: sem AI_KEY/PANEL_TOKEN a rota fica
+            # desligada e a API sobe igual. O token do painel é read-only e o
+            # snapshot é só leitura; o custo continua na carteira de dev.
+            - name: AI_URL
+              value: "https://ai.giomartins.dev"
+            - name: AI_MODEL
+              value: "combo-deepseek"
+            - name: AI_MAX_TOKENS
+              value: "600"
+            - name: AI_TIMEOUT_SECONDS
+              value: "75"
+            - name: CRAUDE_SNAPSHOT_TTL_SECONDS
+              value: "600"
+            - name: PANEL_URL
+              value: "https://painel.enxadahost.com/api/client/servers/f0431aea"
+            - name: AI_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: minecraft-api-dev
+                  key: AI_KEY
+                  optional: true
+            - name: PANEL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: minecraft-api-dev
+                  key: PANEL_TOKEN
+                  optional: true
           envFrom:
             # `DATABASE_URL` aponta para `postgres-dev.persistence-dev` e a
             # `API_KEY` é própria. Criado por

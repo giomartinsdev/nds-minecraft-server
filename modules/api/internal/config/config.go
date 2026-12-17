@@ -27,6 +27,19 @@ type Config struct {
 	// DevSeedBalance pins every existing wallet to this balance ONCE, on boot.
 	// It exists for the dev environment only and must stay empty in production.
 	DevSeedBalance int64
+
+	// Craude assistant: the AI gateway (OpenAI-compatible) and the read-only
+	// EnxadaHost panel client. All of these are optional; when the key/token is
+	// missing the `/v1/craude/ask` route stays disabled and the rest of the API
+	// boots normally.
+	AIURL            string
+	AIKey            string
+	AIModel          string
+	AIMaxTokens      int
+	AITimeoutSeconds int
+	PanelURL         string
+	PanelToken       string
+	CraudeTTLSeconds int
 }
 
 // Load validates the environment. Failing on boot is better than starting half
@@ -42,7 +55,12 @@ func Load() (Config, error) {
 		MetricsAddr: envOr("METRICS_ADDR", ":9090"),
 		// Optional on purpose: see Config.RedisURL. The key is named like the rest
 		// of the compose files so the ops reading the manifest already know it.
-		RedisURL: os.Getenv("REDIS_URL"),
+		RedisURL:   os.Getenv("REDIS_URL"),
+		AIURL:      envOr("AI_URL", "https://ai.giomartins.dev"),
+		AIKey:      os.Getenv("AI_KEY"),
+		AIModel:    envOr("AI_MODEL", "combo-deepseek"),
+		PanelURL:   os.Getenv("PANEL_URL"),
+		PanelToken: os.Getenv("PANEL_TOKEN"),
 	}
 	if raw := os.Getenv("DEV_SEED_BALANCE"); raw != "" {
 		amount, err := strconv.ParseInt(raw, 10, 64)
@@ -50,6 +68,16 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("DEV_SEED_BALANCE inválido: %q", raw)
 		}
 		cfg.DevSeedBalance = amount
+	}
+	var err error
+	if cfg.AIMaxTokens, err = positiveEnvInt("AI_MAX_TOKENS", 600); err != nil {
+		return Config{}, err
+	}
+	if cfg.AITimeoutSeconds, err = positiveEnvInt("AI_TIMEOUT_SECONDS", 75); err != nil {
+		return Config{}, err
+	}
+	if cfg.CraudeTTLSeconds, err = positiveEnvInt("CRAUDE_SNAPSHOT_TTL_SECONDS", 600); err != nil {
+		return Config{}, err
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, fmt.Errorf("DATABASE_URL é obrigatório (ex.: postgres://user:pass@host:5432/db)")
@@ -65,4 +93,16 @@ func envOr(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func positiveEnvInt(key string, fallback int) (int, error) {
+	raw := os.Getenv(key)
+	if raw == "" {
+		return fallback, nil
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil || value <= 0 {
+		return 0, fmt.Errorf("%s inválido: %q", key, raw)
+	}
+	return value, nil
 }

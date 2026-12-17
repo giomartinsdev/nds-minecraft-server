@@ -124,25 +124,13 @@ hidearmor:
 
 # ## Craude
 #
-# Ponte com o 9router (gateway OpenAI-compatible). O jogador digita
-# `/craude <pergunta>`; o plugin cobra `cost` NDSCoins ANTES de chamar o modelo
-# e devolve a moeda se o gateway falhar.
+# Assistente do servidor. O jogador digita `/craude <pergunta>`; o plugin cobra
+# `cost` NDSCoins ANTES de chamar a API e devolve a moeda se a chamada falhar.
 #
-# A resposta é UMA fala do El Gato respondendo à pergunta enquanto reclama com
-# o Craude. Não existe resposta privada: a linha do El Gato é pública, como
-# qualquer mensagem do chat.
-#
-# `api-key`: a chave do 9router. NUNCA commite o valor real; o config.yml do
-# servidor é gerado a partir do Secret do cluster.
-#
-# `model`: prefira um modelo local/barato. `max-tokens` limita o tamanho da
-# resposta para uma pergunta não virar uma redação.
+# A API lê os configs e datapacks atuais do servidor, consulta o modelo com
+# ferramentas somente de leitura e devolve uma resposta neutra com as fontes.
+# O plugin NÃO guarda chave de IA nem token do painel.
 craude:
   enabled: false
-  url: "https://ai.giomartins.dev"
-  api-key: "troque-me"
-  model: "combo-deepseek"
-  max-tokens: 600
   cost: 2
   cooldown-seconds: 12
-  timeout-seconds: 75

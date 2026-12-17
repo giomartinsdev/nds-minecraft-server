@@ -29,6 +29,13 @@
 # banco no ar; criar o Secret antes dá um pod que sobe, tenta migrar e falha
 # com erro de conexão — que parece rede.
 #
+# ## Chaves opcionais do Craude
+#
+# O Secret `minecraft-api-dev` também aceita `AI_KEY` (gateway) e
+# `PANEL_TOKEN` (painel da Enxada, read-only). Este script NÃO as gera; ele
+# recria o Secret do zero, então reponha as duas depois de rodar. Sem elas a API
+# sobe normal e `/v1/craude/ask` fica desligado.
+#
 # ## Como rodar
 #
 #   sudo install -m 700 minecraft-dev-secret.sh /usr/local/sbin/minecraft-dev-secret.sh

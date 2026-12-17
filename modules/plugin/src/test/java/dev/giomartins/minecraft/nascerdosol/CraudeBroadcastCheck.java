@@ -1,7 +1,8 @@
 package dev.giomartins.minecraft.nascerdosol;
 
 /**
- * Self-check for the single-voice {@code /craude}. No framework, no server.
+ * Self-check for the neutral, single-line {@code /craude}. No framework, no
+ * server.
  *
  * <pre>
  *   mvn -q -o test-compile
@@ -10,85 +11,58 @@ package dev.giomartins.minecraft.nascerdosol;
  *       dev.giomartins.minecraft.nascerdosol.CraudeBroadcastCheck
  * </pre>
  *
- * <p>What is at risk: the model is asked for a single {@code El Gato: ...}
- * line — the player asking while complaining to Craude — and that line is
- * broadcast to every online player. There is no second, private answer. A
- * regression here either goes back to broadcasting a whole two-voice dialogue
- * or drops the answer on the floor when the model forgets the label. This
- * check pins down both.
+ * <p>What is at risk: the API returns one neutral answer backed by the server
+ * sources, and the plugin broadcasts it to every online player. A regression
+ * here could reintroduce a persona/dialogue, drop the answer when the model
+ * forgets a label, or push a wall of text into chat.
  */
 public final class CraudeBroadcastCheck {
 
-    private static final String GATO_PREFIX = "&d&lEl Gato &8» &f";
+    private static final String PREFIX = "&b&lCraude &8» &f";
 
     public static void main(String[] args) {
-        // 1. Both labels, in order: each voice keeps only its own text.
-        Craude.Voices both = Craude.splitVoices("El Gato: AAA\nCraude: BBB");
-        eq("AAA", both.elGato(), "el gato text");
-        eq("BBB", both.craude(), "craude text");
+        // 1. The normal path: one neutral line with the fixed prefix.
+        String answer = Craude.publicAnswer("Fotossíntese repara o item sob luz do sol.");
+        eq(PREFIX + "Fotossíntese repara o item sob luz do sol.", answer, "neutral line");
 
-        // 2. Reversed order is still split correctly (the model is not a parser).
-        Craude.Voices reversed = Craude.splitVoices("Craude: BBB\nEl Gato: AAA");
-        eq("AAA", reversed.elGato(), "reversed el gato text");
-        eq("BBB", reversed.craude(), "reversed craude text");
+        // 2. A label from an older/misbehaving model is removed, not broadcast.
+        eq(PREFIX + "Resposta.", Craude.publicAnswer("Craude: Resposta."), "craude label");
+        eq(PREFIX + "Resposta.", Craude.publicAnswer("assistente: Resposta."), "assistant label");
 
-        // 3. Labels are matched case-insensitively.
-        Craude.Voices shouty = Craude.splitVoices("EL GATO: AAA\nCRAUDE: BBB");
-        eq("AAA", shouty.elGato(), "uppercase el gato text");
-        eq("BBB", shouty.craude(), "uppercase craude text");
-
-        // 4. The expected answer: one El Gato line, broadcast as-is.
-        String onlyGato = Craude.publicAnswer("El Gato: AAA");
-        if (!onlyGato.equals(GATO_PREFIX + "AAA")) {
-            fail("a single El Gato line must be broadcast with the El Gato prefix");
+        // 3. No persona or second voice may appear in the public line.
+        String publicLine = Craude.publicAnswer("Resposta verificada.");
+        if (publicLine.toLowerCase().contains("el gato")) {
+            fail("the public line must not carry a persona");
+        }
+        if (publicLine.contains("Craude:") || publicLine.contains("Assistente:")) {
+            fail("the public line must not carry a dialogue label");
         }
 
-        // 5. The crowd must NEVER read the second voice when both arrive.
-        String publicLine = Craude.publicAnswer("El Gato: AAA\nCraude: BBB");
-        if (!publicLine.equals(GATO_PREFIX + "AAA")) {
-            fail("the public line must carry only the El Gato text, got <" + publicLine + ">");
+        // 4. Chat is a single line: model line breaks collapse to spaces.
+        String multiline = Craude.publicAnswer("Linha um\nLinha dois\r\nLinha três");
+        if (multiline.contains("\n") || multiline.contains("\r")) {
+            fail("the public line must be a single line");
         }
-        if (publicLine.contains("BBB") || publicLine.contains("Craude")) {
-            fail("the public line must not leak the Craude answer");
-        }
+        eq(PREFIX + "Linha um Linha dois Linha três", multiline, "collapsed lines");
 
-        // 6. The model answered with the wrong label: the answer still goes
-        //    public under the El Gato identity, never silence.
-        String wrongLabel = Craude.publicAnswer("Craude: BBB");
-        if (!wrongLabel.equals(GATO_PREFIX + "BBB")) {
-            fail("a Craude-only answer must still be broadcast, got <" + wrongLabel + ">");
-        }
-
-        // 7. No label at all: the whole text is the answer, never dropped.
-        String raw = Craude.publicAnswer("texto solto");
-        if (!raw.equals(GATO_PREFIX + "texto solto")) {
-            fail("an unlabeled answer must be broadcast, got <" + raw + ">");
-        }
-
-        // 8. An empty answer renders no line at all.
+        // 5. An empty answer renders no line at all.
         if (!Craude.publicAnswer("   ").isBlank()) {
             fail("a blank answer must render no public line");
         }
-
-        // 9. Chat is a single line: model line breaks collapse to spaces.
-        if (publicLine.contains("\n") || publicLine.contains("\r")) {
-            fail("the public line must be a single line");
-        }
-        String multiline = Craude.publicAnswer("El Gato: AAA\nBBB");
-        if (multiline.contains("\n")) {
-            fail("line breaks in the public text must collapse to spaces");
+        if (!Craude.publicAnswer(null).isBlank()) {
+            fail("a null answer must render no public line");
         }
 
-        // 10. The cap: exactly at the cap fits whole, past it truncates and is
-        //     bounded. A wall of text must not push the chat off the screen.
-        if (Craude.publicElGatoLine("y".repeat(300)).contains("…")) {
+        // 6. The cap: exactly at the cap fits whole, past it truncates and is
+        //    bounded. A wall of text must not push the chat off the screen.
+        if (Craude.publicAnswer("y".repeat(300)).contains("…")) {
             fail("an answer exactly at the cap must fit without ellipsis");
         }
-        String capped = Craude.publicElGatoLine("x".repeat(1000));
+        String capped = Craude.publicAnswer("x".repeat(1000));
         if (!capped.endsWith("…")) {
             fail("an over-cap answer must end with the ellipsis marker");
         }
-        if (capped.length() > GATO_PREFIX.length() + 301) {
+        if (capped.length() > PREFIX.length() + 301) {
             fail("a long answer must be capped, not passed through");
         }
 

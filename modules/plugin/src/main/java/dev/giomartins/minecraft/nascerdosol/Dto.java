@@ -120,21 +120,16 @@ public final class Dto {
             @SerializedName("message") String message) {}
 
     /**
-     * One completion from the AI gateway (OpenAI-compatible shape).
+     * One answer from the API's `/craude` assistant.
      *
-     * <p>Only what the plugin reads: the first choice's content. The gateway
-     * answers 200 with an {@code error} object when the upstream provider
-     * refuses, so that field is read too instead of being silently dropped.
+     * <p>The plugin never calls the AI gateway directly: the API owns the
+     * read-only server sources, the model loop and the audit log. {@code
+     * sources} is what backed the answer; an answer with no source is the
+     * documented "não encontrei" fallback.
      */
-    public record ChatAnswer(
-            java.util.List<ChatChoice> choices,
-            ChatError error) {}
-
-    public record ChatChoice(@SerializedName("message") ChatMessage message) {}
-
-    public record ChatMessage(@SerializedName("content") String content) {}
-
-    public record ChatError(@SerializedName("message") String message) {}
+    public record CraudeAnswer(
+            @SerializedName("answer") String answer,
+            @SerializedName("sources") java.util.List<String> sources) {}
 
     /** Player skin. In offline mode the name is the visible identity. */
     public record Head(String name, String uuid) {}

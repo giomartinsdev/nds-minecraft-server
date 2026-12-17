@@ -28,13 +28,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  *                        keep a keepalive/AFK check from kicking them; 0 disables it
  * @param hideArmorEnabled whether {@code /hidearmor} exists at all
  * @param craudeEnabled whether {@code /craude} exists at all
- * @param craudeUrl base URL of the AI gateway (9router), without trailing slash
- * @param craudeKey bearer key used against the AI gateway
- * @param craudeModel model id the gateway should route to
- * @param craudeMaxTokens completion cap: the answer is a few chat lines, not an essay
- * @param craudeCost NDSCoins charged per question (refunded when the gateway fails)
+ * @param craudeCost NDSCoins charged per question (refunded when the API call fails)
  * @param craudeCooldownSeconds per-player cooldown between questions
- * @param craudeTimeoutSeconds network timeout for the AI call (models are slower than the menu API)
  */
 record PluginSettings(
         String apiUrl,
@@ -54,13 +49,8 @@ record PluginSettings(
         int antiKickMinutes,
         boolean hideArmorEnabled,
         boolean craudeEnabled,
-        String craudeUrl,
-        String craudeKey,
-        String craudeModel,
-        int craudeMaxTokens,
         int craudeCost,
-        int craudeCooldownSeconds,
-        int craudeTimeoutSeconds) {
+        int craudeCooldownSeconds) {
 
     /** Placeholder shipped in {@code config.yml}; never a real key. */
     private static final String PLACEHOLDER_KEY = "troque-me";
@@ -104,19 +94,8 @@ record PluginSettings(
                 Math.max(0, config.getInt("anti-kick.minutes", 5)),
                 config.getBoolean("hidearmor.enabled", true),
                 config.getBoolean("craude.enabled", false),
-                trailingSlash(trim(config.getString("craude.url",
-                        "https://ai.giomartins.dev"))),
-                trim(config.getString("craude.api-key", "")),
-                trim(config.getString("craude.model", "combo-deepseek")),
-                // 600 tokens: the model used here (deepseek-v4.1-flash via the
-                // Ollama combo) spends part of the budget on internal
-                // reasoning before writing the answer. 180 was enough to leave
-                // `content` empty. The prompt still asks for two short lines,
-                // so the visible answer stays short.
-                Math.max(16, config.getInt("craude.max-tokens", 600)),
                 Math.max(1, config.getInt("craude.cost", 2)),
-                Math.max(0, config.getInt("craude.cooldown-seconds", 12)),
-                Math.max(5, config.getInt("craude.timeout-seconds", 75)));
+                Math.max(0, config.getInt("craude.cooldown-seconds", 12)));
     }
 
     /**
@@ -143,8 +122,4 @@ record PluginSettings(
         return Math.max(0.0, Math.min(1.0, value));
     }
 
-    /** Drops a trailing slash so paths concatenate as {@code base + "/v1/..."}. */
-    private static String trailingSlash(String value) {
-        return value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
-    }
 }

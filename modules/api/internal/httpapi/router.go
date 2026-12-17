@@ -122,6 +122,9 @@ type Handlers struct {
 	// `ndscommon.*` of `server_settings`, already resolved to defaults. Nil
 	// disables the route and the plugin falls back to its local config.yml.
 	Mounts MountsConfigSource
+	// Craude answers `/craude` questions from the current server sources. Nil
+	// disables the route; the plugin sees a failed call and refunds the coins.
+	Craude CraudeAnswerer
 }
 
 // IconSource is what GET /v1/icons reads: icon id → what replaces the default.
@@ -223,6 +226,12 @@ func NewRouter(h *Handlers) http.Handler {
 		// única ponte entre o banco e o servidor de jogo.
 		if h.Mounts != nil {
 			router.Get("/v1/ndscommon/config", h.NDSCommonConfig)
+		}
+		// `/craude`: pergunta respondida somente a partir das fontes reais do
+		// servidor (configs e datapacks lidos do painel), com ferramentas
+		// read-only. A chave de IA e o token do painel ficam só na API.
+		if h.Craude != nil {
+			router.Post("/v1/craude/ask", h.CraudeAsk)
 		}
 		router.Post("/v1/listings/{id}/restore", h.RestoreListing)
 		router.Post("/v1/listings/{id}/cancel", h.CancelListing)

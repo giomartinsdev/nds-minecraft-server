@@ -85,6 +85,39 @@ spec:
             # o ambiente de dev faz de propósito (volume de teste, sem cache).
             - name: REDIS_URL
               value: "redis://minecraft-redis:6379/0"
+            # ## Craude
+            #
+            # A rota `/v1/craude/ask` só sobe quando AI_KEY, PANEL_URL e
+            # PANEL_TOKEN existem. Os dois secrets são externos: AI_KEY é a
+            # chave do gateway (nunca vai ao plugin nem ao log) e PANEL_TOKEN é
+            # um token read-only do painel da Enxada.
+            #
+            # `optional: true` de propósito: sem eles a API sobe normal e o
+            # `/craude` fica desligado; o plugin estorna os NDSCoins.
+            - name: AI_URL
+              value: "https://ai.giomartins.dev"
+            - name: AI_MODEL
+              value: "combo-deepseek"
+            - name: AI_MAX_TOKENS
+              value: "600"
+            - name: AI_TIMEOUT_SECONDS
+              value: "75"
+            - name: CRAUDE_SNAPSHOT_TTL_SECONDS
+              value: "600"
+            - name: PANEL_URL
+              value: "https://painel.enxadahost.com/api/client/servers/f0431aea"
+            - name: AI_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: minecraft-api
+                  key: AI_KEY
+                  optional: true
+            - name: PANEL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: minecraft-api
+                  key: PANEL_TOKEN
+                  optional: true
           envFrom:
             - secretRef:
                 name: minecraft-api
