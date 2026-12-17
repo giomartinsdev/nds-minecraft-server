@@ -12,7 +12,8 @@ jogador: /craude <pergunta>
   → POST /v1/craude/ask  (X-Api-Key)
   → API lê o painel da Enxada (read-only)
   → modelo com ferramentas de leitura + auditoria
-  → plugin transmite uma linha neutra &b&lCraude &8» &f...
+  → plugin transmite uma linha neutra com jogador, pergunta e resposta:
+    &b&lCraude &8» &f<Jogador> perguntou: <pergunta> &8— &f<resposta>
 ```
 
 Se a API falhar, o plugin estorna os NDSCoins. O plugin **não** guarda chave de
