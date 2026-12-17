@@ -12,8 +12,8 @@ jogador: /craude <pergunta>
   → POST /v1/craude/ask  (X-Api-Key)
   → API lê o painel da Enxada (read-only)
   → modelo com ferramentas de leitura + auditoria
-  → plugin transmite uma linha neutra com jogador, pergunta e resposta:
-    &b&lCraude &8» &f&e&l@<Jogador> &7perguntou: &f<pergunta> &8— &f<resposta>
+  → plugin transmite uma linha neutra com pergunta e resposta:
+    &b&lCraude &8» &f&7<pergunta> &8— &f<resposta>
 Enquanto espera, o jogador recebe a cada 5s um tell privado "O Craude ainda está pensando..."
 ```
 
