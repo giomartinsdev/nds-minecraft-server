@@ -165,6 +165,10 @@ final class HeartsBridge {
                 : screen;
         return base.equals(SCREEN)
                 || base.equals("hearts_admin")
+                // O catálogo "quem tem cada coração" pagina em ids
+                // `hearts_catalog:<n>`: sem o retrato o clique da página 2
+                // chegaria sem catálogo e a tela diria "indisponível".
+                || base.equals("hearts_catalog")
                 || base.startsWith("hearts_transfer")
                 // O teclado de preço do coração lê o catálogo, a posse e o
                 // contador de trocas do retrato: sem ele a tela abriria vazia.
