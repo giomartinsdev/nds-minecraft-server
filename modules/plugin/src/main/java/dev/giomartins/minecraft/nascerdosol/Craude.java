@@ -41,6 +41,8 @@ final class Craude {
 
     /** Prompt cap: a wall of text costs tokens and was never the point. */
     private static final int MAX_PROMPT = 280;
+    /** Question cap in the public line so the answer stays readable. */
+    private static final int MAX_QUESTION = 180;
     /** Chat cap: Minecraft wraps around 60 characters; anything past this is noise. */
     private static final int MAX_ANSWER = 300;
 
@@ -137,7 +139,7 @@ final class Craude {
                         return;
                     }
                     if (answer != null && !answer.isBlank()) {
-                        String line = publicAnswer(answer);
+                        String line = publicAnswer(who.name(), question, answer);
                         if (!line.isBlank()) {
                             broadcast(line);
                         }
@@ -152,12 +154,14 @@ final class Craude {
     }
 
     /**
-     * The public line: neutral prefix, one line and capped. The API already
-     * returns neutral text; the label stripping here is a safety net for an
-     * older or misbehaving gateway, never a second voice.
+     * The public line: neutral prefix, the player's question and the answer on
+     * one line, capped. Showing the question keeps the broadcast readable when
+     * several players are talking. The API already returns neutral text; the
+     * label stripping here is a safety net for an older or misbehaving gateway,
+     * never a second voice.
      */
-    static String publicAnswer(String answer) {
-        String text = answer == null ? "" : answer.replace("\r", "").replace('\n', ' ').trim();
+    static String publicAnswer(String playerName, String question, String answer) {
+        String text = cleanText(answer);
         if (text.isEmpty()) {
             return "";
         }
@@ -167,7 +171,27 @@ final class Craude {
                 break;
             }
         }
-        return text.isEmpty() ? "" : PREFIX + shorten(text);
+        if (text.isEmpty()) {
+            return "";
+        }
+        String who = cleanText(playerName);
+        String ask = shorten(cleanText(question), MAX_QUESTION);
+        StringBuilder line = new StringBuilder(PREFIX);
+        if (!who.isEmpty()) {
+            line.append(who);
+            if (!ask.isEmpty()) {
+                line.append(" perguntou: ").append(ask);
+            }
+            line.append(" &8— &f");
+        } else if (!ask.isEmpty()) {
+            line.append(ask).append(" &8— &f");
+        }
+        line.append(shorten(text, MAX_ANSWER));
+        return line.toString();
+    }
+
+    private static String cleanText(String value) {
+        return value == null ? "" : value.replace("\r", "").replace('\n', ' ').replaceAll("\\s+", " ").trim();
     }
 
     /**
@@ -180,9 +204,8 @@ final class Craude {
         Bukkit.getScheduler().runTask(plugin, () -> Bukkit.getServer().broadcast(Renderer.text(legacy)));
     }
 
-    private static String shorten(String answer) {
-        String oneLine = answer.replace("\r", "").replace('\n', ' ').trim();
-        return oneLine.length() > MAX_ANSWER ? oneLine.substring(0, MAX_ANSWER) + "…" : oneLine;
+    private static String shorten(String text, int max) {
+        return text.length() > max ? text.substring(0, max) + "…" : text;
     }
 
     /** Chat is a main-thread surface: the HTTP callback lands on a pool thread. */
