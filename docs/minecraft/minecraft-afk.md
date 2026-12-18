@@ -1,22 +1,22 @@
-# AFK e kick por inatividade
+# AFK and kick for inactivity
 
-Como o servidor do painel trata jogador parado (11/12/2026).
+How the panel's server handles idle players (12/11/2026).
 
-## Regra atual
+## Current rule
 
-1. **5 min sem nenhuma atividade** → Essentials marca o jogador como `[AFK]` e
-   anuncia no chat (`broadcast-afk-message: true`). Qualquer movimento, chat,
-   comando ou interação cancela a contagem.
-2. **15 min sem atividade** → o jogador é **kickado** com a mensagem
+1. **5 min with no activity** → Essentials marks the player as `[AFK]` and
+   announces it in chat (`broadcast-afk-message: true`). Any movement, chat,
+   command, or interaction resets the count.
+2. **15 min without activity** → the player is **kicked** with the message
    `Você ficou AFK e foi desconectado. Volte quando estiver jogando.`
 
-O aviso de AFK existe justamente para servir de aviso antes do kick: são 10 min
-entre a mensagem e a desconexão. O primeiro valor (6 min) foi curto demais e
-gerou reclamação; vale a folga de 10 min.
+The AFK notice exists precisely to serve as a warning before the kick: there are
+10 min between the message and the disconnect. The first value (6 min) was too
+short and caused complaints; the 10 min margin is worth keeping.
 
-## Onde está configurado
+## Where it is configured
 
-`/plugins/Essentials/config.yml` (produção):
+`/plugins/Essentials/config.yml` (production):
 
 ```yaml
 auto-afk: 300
@@ -25,56 +25,57 @@ afk-timeout-commands:
   - kick {USERNAME} Você ficou AFK e foi desconectado. Volte quando estiver jogando.
 ```
 
-- O `auto-afk-timeout` **conta da última atividade**, não do aviso de AFK.
-  Precisa ser maior que `auto-afk` para o aviso aparecer antes do kick.
-- Com `afk-timeout-commands` preenchido, o Essentials dispara o comando (aqui,
-  `kick`) em vez do kick padrão em inglês. O `{USERNAME}` é substituído pelo
-  nome do jogador; o comando roda pelo console, uma vez só.
-- Aplicar sem restart: `/essentials reload` (foi o que valeu em 11/12 16:30).
-- `server.properties` continua com `player-idle-timeout=0` (kick por
-  ociosidade do vanilla desligado). O caminho é o Essentials.
+- `auto-afk-timeout` **counts from the last activity**, not from the AFK notice.
+  It must be greater than `auto-afk` for the notice to appear before the kick.
+- With `afk-timeout-commands` filled in, Essentials runs the command (here,
+  `kick`) instead of the default English kick. `{USERNAME}` is replaced by the
+  player's name; the command runs from the console, only once.
+- Apply without restart: `/essentials reload` (which is what took effect on 12/11
+  at 16:30).
+- `server.properties` still has `player-idle-timeout=0` (vanilla
+  idle kick disabled). The path is Essentials.
 
-## Quem é isento
+## Who is exempt
 
-`essentials.afk.kickexempt` — o Essentials checa essa permissão e também
-`essentials.kick.exempt` antes de kickar.
+`essentials.afk.kickexempt` — Essentials checks this permission and also
+`essentials.kick.exempt` before kicking.
 
-O grupo `default` **não** tem a permissão (foi removida em 11/12). Não existe
-grupo de staff no LuckPerms; a isenção é por usuário:
+The `default` group does **not** have the permission (it was removed on 12/11).
+There is no staff group in LuckPerms; exemption is per user:
 
-| jogador | por quê |
+| player | why |
 |---|---|
-| `TaldoJovis` | dono |
+| `TaldoJovis` | owner |
 | `UkesleyJ` | op |
 | `Thiagooxsila` | op |
-| `0a91fee1-941f-3769-9c14-add1716a74de` (`MedidorStats`) | op/conta de medição |
+| `0a91fee1-941f-3769-9c14-add1716a74de` (`MedidorStats`) | op/measurement account |
 
-Novo staff: `lp user <nome> permission set essentials.afk.kickexempt true`.
+New staff: `lp user <name> permission set essentials.afk.kickexempt true`.
 
-O plugin `NascerDoSol` (`anti-kick.minutes: 5`) continua ativo: ele dá um nudge
-em quem está parado para reduzir kick por **keepalive timeout** — que é outra
-coisa (cliente parou de responder) e não tem relação com esta regra.
+The `NascerDoSol` plugin (`anti-kick.minutes: 5`) is still active: it gives a
+nudge to idle players to reduce kicks for **keepalive timeout** — which is
+something else (the client stopped responding) and is unrelated to this rule.
 
-## Mudar o tempo
+## Changing the time
 
 ```yaml
-auto-afk: 300          # quando anuncia [AFK]
-auto-afk-timeout: 900  # quando kicka (contado da última atividade)
+auto-afk: 300          # when it announces [AFK]
+auto-afk-timeout: 900  # when it kicks (counted from last activity)
 ```
 
-- Kick no mesmo instante do aviso: `auto-afk-timeout: 300`.
-- Voltar ao valor de 11/12 (6 min): `auto-afk-timeout: 360`.
-- Só avisar, nunca kickar: `auto-afk-timeout: -1` e `afk-timeout-commands`
-  vazio.
-- Sempre `auto-afk-timeout` > `auto-afk`, senão o jogador é kickado sem ver o
-  aviso.
+- Kick at the same moment as the notice: `auto-afk-timeout: 300`.
+- Back to the 12/11 value (6 min): `auto-afk-timeout: 360`.
+- Only warn, never kick: `auto-afk-timeout: -1` and `afk-timeout-commands`
+  empty.
+- Always `auto-afk-timeout` > `auto-afk`, otherwise the player is kicked without
+  seeing the notice.
 
-Depois de editar: subir por `files/write` (corpo cru, `--data-binary`) e
-conferir com `cmp`, e então `/essentials reload`.
+After editing: upload via `files/write` (raw body, `--data-binary`) and verify
+with `cmp`, then `/essentials reload`.
 
 ## Rollback
 
-- Config anterior: `.nds-hotdeploy/Essentials-config.yml.bak-20261211-162903`
-- Permissão do `default` de volta: `lp group default permission set
+- Previous config: `.nds-hotdeploy/Essentials-config.yml.bak-20261211-162903`
+- Restore the `default` permission: `lp group default permission set
   essentials.afk.kickexempt true`
-- Documentação de operação do painel: [`minecraft-ops-painel.md`](minecraft-ops-painel.md)
+- Panel operations documentation: [`minecraft-ops-painel.md`](minecraft-ops-painel.md)

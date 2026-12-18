@@ -1,143 +1,147 @@
-> **Nota (2026-12):** este documento veio de `gio-random-projects` junto com o
-> stack Minecraft. Os caminhos foram reescritos para o layout deste repositório
-> (`deploy/`, `modules/`); trechos que contam incidentes antigos ainda podem usar
-> os nomes de então.
+> **Note (2026-12):** this document came from `gio-random-projects` along with
+> the Minecraft stack. Paths were rewritten for this repository's layout
+> (`deploy/`, `modules/`); passages recounting old incidents may still use the
+> names from back then.
 
-# Plano: enquetes + profissões em produção
+# Plan: polls + professions in production
 
-Escrito em 2026-11-17, depois de medir o cluster. **Não execute na ordem errada**: os
-dois primeiros passos são de leitura e não mudam nada.
+Written on 2026-11-17, after measuring the cluster. **Do not execute in the wrong
+order**: the first two steps are read-only and change nothing.
 
-## A ordem, em uma tela
+## The order, on one screen
 
-| # | o que | muda o quê | precisa de release? |
+| # | what | changes what | needs a release? |
 |---|---|---|---|
-| 0 | conferir `api-url` do pod | nada (leitura) | não |
-| 1 | `pg_dump` dos dois bancos | nada (arquivos locais) | não |
-| 2 | levar `elections`/`candidates`/`votes` de prod para `minecraft_dev` | banco vivo, tabelas ociosas | não |
-| 3 | rodar `transpose-elections.sql` | **a enquete aparece no menu dos jogadores** | não |
-| 4 | apagar as 2 enquetes de teste | menu dos jogadores | não |
-| 5 | merge `dev` → `main` | reinicia jogo + API de prod | **sim** |
-| 6 | conferir no jogo | nada | não |
-| 7 | dropar as tabelas velhas (outro dia) | banco vivo | não |
+| 0 | check the pod's `api-url` | nothing (read) | no |
+| 1 | `pg_dump` of both databases | nothing (local files) | no |
+| 2 | bring `elections`/`candidates`/`votes` from prod to `minecraft_dev` | live database, idle tables | no |
+| 3 | run `transpose-elections.sql` | **the poll appears in the players' menu** | no |
+| 4 | delete the 2 test polls | players' menu | no |
+| 5 | merge `dev` → `main` | restarts the game + prod API | **yes** |
+| 6 | check in game | nothing | no |
+| 7 | drop the old tables (another day) | live database | no |
 
-Os passos 2–4 funcionam **sem** o 5, porque a API de dev já roda o código novo e é
-ela que serve o menu. O 5 é independente: leva o mesmo código para a imagem de
-produção. Se der errado no 5, o banco está resolvido e o menu continua funcionando.
+Steps 2–4 work **without** step 5, because the dev API already runs the new code
+and it is the one serving the menu. Step 5 is independent: it brings the same code
+to the production image. If step 5 goes wrong, the database is settled and the menu
+keeps working.
 
-## O que a medição achou (e muda o plano)
+## What the measurement found (and changes the plan)
 
-### 1. O servidor dos jogadores NÃO usa o banco de produção
+### 1. The players' server does NOT use the production database
 
-O pod `applications-dev/minecraft` é o servidor de verdade (jogadores entram nele:
-`TaldoJovis`, `UkesleyJ` no log). O `config.yml` dele diz:
+The `applications-dev/minecraft` pod is the real server (players join it:
+`TaldoJovis`, `UkesleyJ` in the log). Its `config.yml` says:
 
 ```
 api-url: "http://minecraft-api-dev.applications-dev.svc.cluster.local:8099"
 ```
 
-E a chave do Secret `minecraft/MC_API_KEY` é **idêntica** à do Secret
-`minecraft-api-dev/API_KEY`. Ou seja: **o menu que os jogadores veem vem do banco
-`minecraft_dev`**.
+And the key in Secret `minecraft/MC_API_KEY` is **identical** to the one in
+Secret `minecraft-api-dev/API_KEY`. That is: **the menu the players see comes from
+the `minecraft_dev` database**.
 
-Isto foi decidido em `aa2dc00c` ("aponta servidor de jogo para minecraft-api-dev"),
-em 12/11. A doc `docs/minecraft-dev.md` ainda descreve o contrário — está
-desatualizada.
+This was decided in `aa2dc00c` ("points game server to minecraft-api-dev"), on
+12/11. The `docs/minecraft-dev.md` doc still describes the opposite — it is
+outdated.
 
-### 1b. A troca só passou a valer hoje, 21:29
+### 1b. The switch only took effect today, 21:29
 
-O `config.yml` dentro do PVC é reescrito a cada boot (`sed` do ConfigMap). O commit
-de 12/11 mudou o ConfigMap, mas **o pod não reiniciou até hoje**: o arquivo tem
-`mtime 2026-11-16 21:29 -0300`, e o pod começou em `2026-11-17T00:28:58Z`. Até
-21:29 de hoje o jogo ainda falava com a API de **produção**.
+The `config.yml` inside the PVC is rewritten on every boot (`sed` from the
+ConfigMap). The 12/11 commit changed the ConfigMap, but **the pod did not restart
+until today**: the file has `mtime 2026-11-16 21:29 -0300`, and the pod started at
+`2026-11-17T00:28:58Z`. Until 21:29 today the game was still talking to the
+**production** API.
 
-É isso que explica os 29 votos estarem em `minecraft`: **todos** foram gravados
-antes da troca — o último às 21:07. Não é uma eleição "antiga", é a eleição que
-acabou de acontecer.
+That is what explains the 29 votes being in `minecraft`: **all** of them were
+recorded before the switch — the last at 21:07. It is not an "old" election, it is
+the election that just happened.
 
-Um detalhe não fechado: a API de produção ainda registrou uma sequência de
-cliques às `00:54:42Z` (21:54 local), 26 minutos **depois** do restart do pod —
-resposta de 7465 bytes, tela inteira. Depois disso, zero. Ou foi o pod antigo
-terminando, ou existe um segundo cliente que não achei. O passo 0 reconfere isso
-no momento da execução; se a API de produção voltar a receber cliques, pare.
+One unresolved detail: the production API still recorded a sequence of clicks at
+`00:54:42Z` (21:54 local), 26 minutes **after** the pod restart — a 7465-byte
+response, the whole screen. After that, zero. Either it was the old pod finishing
+up, or there is a second client I did not find. Step 0 rechecks this at execution
+time; if the production API starts receiving clicks again, stop.
 
-Os UUIDs são `offline-mode` (`online-mode=false` no `server.properties`), então o
-mesmo jogador tem o mesmo UUID em qualquer servidor — a transposição casa com
-quem votou.
+The UUIDs are `offline-mode` (`online-mode=false` in `server.properties`), so the
+same player has the same UUID on any server — the transposition matches whoever
+voted.
 
-### 2. Onde está o estado real de cada banco
+### 2. Where the real state of each database is
 
-| dado | `minecraft` (produção) | `minecraft_dev` (o que os jogadores usam) |
+| data | `minecraft` (production) | `minecraft_dev` (what the players use) |
 |---|---|---|
-| votos da eleição de prefeito | **29** (12/11 a 16/11, últimos às 21:07) | 0 (tabelas nem existem) |
-| carteiras | 2 | 6 |
-| baú virtual (slots vivos) | 0 | 522 |
-| itens de tela | 615 | 2052 |
-| enquetes | 0 (sem tabela) | 2, ambas de teste |
-| `player_stats` | tabela não existe | 3 linhas |
+| mayor election votes | **29** (12/11 to 16/11, last at 21:07) | 0 (tables do not even exist) |
+| wallets | 2 | 6 |
+| virtual chest (live slots) | 0 | 522 |
+| screen items | 615 | 2052 |
+| polls | 0 (no table) | 2, both test ones |
+| `player_stats` | table does not exist | 3 rows |
 
-Conclusão: **o estado vivo está em `minecraft_dev`**. Os 29 votos da eleição estão
-no banco de produção, que nenhum pod lê hoje — são os votos reais de uma eleição
-que os jogadores votaram quando o servidor ainda apontava para a API de produção.
+Conclusion: **the live state is in `minecraft_dev`**. The 29 election votes are
+in the production database, which no pod reads today — they are the real votes of
+an election the players voted in when the server still pointed to the production
+API.
 
-Ninguém perdeu voto: eles estão parados no banco errado.
+Nobody lost a vote: they are sitting in the wrong database.
 
-### 3. Uma enquete de teste está na frente dos jogadores
+### 3. A test poll is in front of the players
 
-`minecraft_dev` tem:
+`minecraft_dev` has:
 
 ```
 eleicoes-para-prefeito | Eleições para prefeito | opções: TaldoJovis, a, enizim, tiokau | 1 voto
 qual-meu-nome          | qual meu nome          | 1 voto
 ```
 
-São testes. A primeira **parece** a eleição real e não é.
+They are tests. The first one **looks like** the real election and is not.
 
-## Decisão que o plano assume
+## Decision the plan assumes
 
-**Continuar com os jogadores no banco `minecraft_dev`** e trazer os 29 votos de
-produção para lá. Motivo: o oposto (apontar o jogo para o banco de produção)
-exigiria migrar 522 slots de baú, 6 carteiras, todos os itens de tela e as
-estatísticas — uma migração de estado vivo, com o servidor rodando. Trazer 33
-linhas (1 eleição + 3 candidatos + 29 votos) é ordens de grandeza menor.
+**Keep the players on the `minecraft_dev` database** and bring the 29 votes from
+production over to it. Reason: the opposite (pointing the game at the production
+database) would require migrating 522 chest slots, 6 wallets, all screen items,
+and the stats — a migration of live state with the server running. Bringing 33
+rows (1 election + 3 candidates + 29 votes) is orders of magnitude smaller.
 
-A dívida fica registrada no fim: um dia o servidor dos jogadores tem de apontar
-para a API de produção.
+The debt is recorded at the end: one day the players' server has to point to the
+production API.
 
 ---
 
-## Passo 0 — Confirmar o split-brain (2 min, não muda nada)
+## Step 0 — Confirm the split-brain (2 min, changes nothing)
 
 ```bash
 ssh ubuntu@168.138.135.6 '
   P=$(sudo k3s kubectl -n applications-dev get pods \
         -l app.kubernetes.io/name=minecraft -o jsonpath="{.items[0].metadata.name}")
-  echo "== para qual API o jogo fala"
+  echo "== which API the game talks to"
   sudo k3s kubectl -n applications-dev exec $P -c minecraft -- \
     grep "api-url" /data/plugins/NascerDoSol/config.yml
-  echo "== a API de producao ainda recebe clique? (deve ser 0)"
+  echo "== does the production API still receive clicks? (should be 0)"
   sudo k3s kubectl -n applications logs \
     $(sudo k3s kubectl -n applications get pods -l app.kubernetes.io/name=minecraft-api \
       -o jsonpath="{.items[0].metadata.name}") --since=10m 2>&1 | grep -c "v1/click" || true
 '
 ```
 
-O `|| true` no fim existe porque `grep -c` sai com 1 quando a contagem é `0` — sem
-ele o comando parece ter falhado justamente no caso bom.
+The `|| true` at the end exists because `grep -c` exits with 1 when the count is
+`0` — without it the command looks like it failed precisely in the good case.
 
-Se `api-url` contiver `minecraft-api-dev` e o contador de produção for `0`, o plano
-abaixo é o certo.
+If `api-url` contains `minecraft-api-dev` and the production counter is `0`, the
+plan below is the right one.
 
-**Pare e me avise** se:
+**Stop and let me know** if:
 
-- `api-url` contiver `minecraft-api` (produção) — o plano inverte: aí os jogadores
-  já estão no banco de produção e o que falta é o inverso;
-- o contador de produção for diferente de `0` — significa que existe outro cliente
-  falando com a API de produção, e o passo 2 estaria copiando votos de um banco que
-  **continua** recebendo votos novos. Nesse caso a transposição precisa ser refeita
-  na hora do corte, não antes.
+- `api-url` contains `minecraft-api` (production) — the plan flips: then the
+  players are already on the production database and what is missing is the
+  reverse;
+- the production counter is different from `0` — it means there is another client
+  talking to the production API, and step 2 would be copying votes from a database
+  that **keeps** receiving new votes. In that case the transposition needs to be
+  redone at cutover time, not before.
 
-## Passo 1 — Backup dos dois bancos
+## Step 1 — Backup of both databases
 
 ```bash
 ssh ubuntu@168.138.135.6 '
@@ -148,25 +152,26 @@ ssh ubuntu@168.138.135.6 '
     pg_dump -U minecraft -d minecraft' > prod-antes.sql
 ```
 
-Sem os dois arquivos, não siga. Os dois somam ~500 KB (medido: 473 KB o de dev).
+Without both files, do not proceed. The two together are ~500 KB (measured: 473 KB
+for the dev one).
 
-> Confira que o `prod-antes.sql` tem conteúdo: o `pg_dump` de produção escreve os
-> avisos em **stderr**, e com um `ssh` que engole o stderr um dump vazio parece um
-> dump bom. `grep -c "COPY public" prod-antes.sql` deve ser > 0.
+> Check that `prod-antes.sql` has content: the production `pg_dump` writes its
+> warnings to **stderr**, and with an `ssh` that swallows stderr an empty dump
+> looks like a good dump. `grep -c "COPY public" prod-antes.sql` must be > 0.
 
-## Passo 2 — Levar a eleição de produção para o banco vivo
+## Step 2 — Bring the production election to the live database
 
-Copiar SÓ as três tabelas antigas (não o banco inteiro, que sobrescreveria os 522
-slots de baú).
+Copy ONLY the three old tables (not the whole database, which would overwrite the
+522 chest slots).
 
-Sem `--data-only`: as tabelas ainda não existem em `minecraft_dev` (conferido: 0
-relações com esses nomes), então o dump precisa trazer o `CREATE TABLE` junto.
+Without `--data-only`: the tables do not exist yet in `minecraft_dev` (checked: 0
+relations with those names), so the dump needs to bring the `CREATE TABLE` along.
 
-Sem `--no-owner` o dump sai com `ALTER TABLE ... OWNER TO minecraft`, e o
-`minecraft_api` (quem conecta em `minecraft_dev`) **não é membro** do papel
-`minecraft` — o `psql` morre em `must be able to SET ROLE "minecraft"`. Com
-`--no-owner`, as tabelas nascem com o dono da conexão (`minecraft_api`), igual às
-tabelas vivas (`polls`, `wallets`, `screens`). Ensaiei os dois caminhos.
+Without `--no-owner` the dump comes out with `ALTER TABLE ... OWNER TO minecraft`,
+and `minecraft_api` (who connects to `minecraft_dev`) **is not a member** of the
+`minecraft` role — `psql` dies on `must be able to SET ROLE "minecraft"`. With
+`--no-owner`, the tables are born with the connection's owner (`minecraft_api`),
+just like the live tables (`polls`, `wallets`, `screens`). I rehearsed both paths.
 
 ```bash
 ssh ubuntu@168.138.135.6 '
@@ -175,16 +180,16 @@ ssh ubuntu@168.138.135.6 '
       --table=elections --table=candidates --table=votes' > eleicao.sql
 ```
 
-`--clean --if-exists` faz o passo ser re-executável: o dump começa com
-`DROP TABLE IF EXISTS votes/elections/candidates`. Ensaiei duas execuções seguidas
-e as duas passam. As três tabelas são justamente as que estão sendo restauradas, e
-nada além de `poll_votes` (que já é cópia) depende delas — então dropar e recriar
-não perde nada.
+`--clean --if-exists` makes the step re-executable: the dump starts with
+`DROP TABLE IF EXISTS votes/elections/candidates`. I rehearsed two runs in a row
+and both pass. The three tables are precisely the ones being restored, and nothing
+beyond `poll_votes` (which is already a copy) depends on them — so dropping and
+recreating loses nothing.
 
-O `pg_dump` sai com `\restrict`/`\unrestrict` e `SET transaction_timeout = 0` — os
-dois bancos são **PostgreSQL 17.11** (medido nos dois pods), então nada disso
-precisa ser filtrado. A nota antiga de "dev é PG 16" estava errada. Ensaiei o dump
-cru, sem filtro, e ele aplica limpo.
+`pg_dump` comes out with `\restrict`/`\unrestrict` and `SET transaction_timeout
+= 0` — both databases are **PostgreSQL 17.11** (measured in both pods), so none of
+that needs filtering. The old note "dev is PG 16" was wrong. I rehearsed the raw
+dump, unfiltered, and it applies cleanly.
 
 ```bash
 ssh ubuntu@168.138.135.6 '
@@ -192,8 +197,8 @@ ssh ubuntu@168.138.135.6 '
     psql -U minecraft_api -d minecraft_dev -v ON_ERROR_STOP=1' < eleicao.sql
 ```
 
-As tabelas `elections`/`candidates`/`votes` nascem junto com o dump (ele traz o
-`CREATE TABLE`). Conferir:
+The `elections`/`candidates`/`votes` tables are born along with the dump (it
+brings the `CREATE TABLE`). Check:
 
 ```bash
 ssh ubuntu@168.138.135.6 '
@@ -201,9 +206,9 @@ ssh ubuntu@168.138.135.6 '
     psql -U minecraft_api -d minecraft_dev -c "select count(*) from votes"'
 ```
 
-Esperado: **29**.
+Expected: **29**.
 
-## Passo 3 — Rodar a transposição
+## Step 3 — Run the transposition
 
 ```bash
 scp modules/api/ops/transpose-elections.sql ubuntu@168.138.135.6:/tmp/
@@ -212,28 +217,30 @@ ssh ubuntu@168.138.135.6 '
     psql -U minecraft_api -d minecraft_dev -v ON_ERROR_STOP=1' < /tmp/transpose-elections.sql
 ```
 
-Saída esperada:
+Expected output:
 
 ```
 NOTICE:  transpose: eleicao-do-prefeito -> poll Eleição do prefeito! (options=3, votes=29)
  eleicao-do-prefeito |        29 |        29 |       3
 ```
 
-`old_votes = new_votes = 29`. Ensaiado ponta a ponta contra o banco `minecraft_dev`
-real, num `BEGIN…ROLLBACK`: dump cru → script → apagar enquetes de teste → aplicar
-`schema.sql` + `seed.sql` (o que o boot da API faz) → os 29 votos continuam lá.
-Distribuição 18/9/2, timestamps preservados, segunda execução sem duplicar.
+`old_votes = new_votes = 29`. Rehearsed end to end against the real
+`minecraft_dev` database, in a `BEGIN…ROLLBACK`: raw dump → script → delete test
+polls → apply `schema.sql` + `seed.sql` (what the API boot does) → the 29 votes
+are still there. Distribution 18/9/2, timestamps preserved, second run without
+duplication.
 
-> O script precisa de `search_path` com `public`. O `psql` de um dump define
-> `search_path = ''`, e o `transpose-elections.sql` não qualifica os nomes das
-> tabelas. Rodado como arquivo solto (`psql -f`) o `search_path` é o padrão, então
-> funciona; concatenado com um dump, falha com `relation "elections" does not
-> exist`. Se for rodar junto com outra coisa, prefixe `SET search_path = public;`.
+> The script needs a `search_path` with `public`. The `psql` of a dump sets
+> `search_path = ''`, and `transpose-elections.sql` does not qualify the table
+> names. Run as a standalone file (`psql -f`), `search_path` is the default, so it
+> works; concatenated with a dump, it fails with `relation "elections" does not
+> exist`. If you are going to run it alongside something else, prefix it with
+> `SET search_path = public;`.
 
-## Passo 4 — Apagar as enquetes de teste
+## Step 4 — Delete the test polls
 
-Os jogadores não podem ver `qual-meu-nome` nem a `eleicoes-para-prefeito` (sem
-acento, com opções `a`, `enizim`).
+The players must not see `qual-meu-nome` or `eleicoes-para-prefeito` (without an
+accent, with options `a`, `enizim`).
 
 ```bash
 ssh ubuntu@168.138.135.6 '
@@ -243,11 +250,11 @@ ssh ubuntu@168.138.135.6 '
       -c "DELETE FROM polls WHERE slug = '"'"'qual-meu-nome'"'"'" '
 ```
 
-Uma `-c` por enquete: dentro de aspas simples do `ssh`, uma aspa simples é
-`'"'"'`, e duas delas na mesma string viram uma confusão que já errou uma vez.
-Separadas, cada linha é verificável sozinha.
+One `-c` per poll: inside `ssh` single quotes, a single quote is `'"'"'`, and two
+of them in the same string become a mess that has already gone wrong once.
+Separated, each line can be verified on its own.
 
-Conferir o que os jogadores vão ver:
+Check what the players will see:
 
 ```bash
 ssh ubuntu@168.138.135.6 '
@@ -258,24 +265,25 @@ ssh ubuntu@168.138.135.6 '
       group by 1,2,3,4 order by 1"'
 ```
 
-Esperado: **uma** linha, `eleicao-do-prefeito`, `hide_results = t`, `votos = 29`.
+Expected: **one** row, `eleicao-do-prefeito`, `hide_results = t`, `votos = 29`.
 
-## Passo 5 — Release do código (`dev` → `main`)
+## Step 5 — Code release (`dev` → `main`)
 
-Medi o que **já** está em `main` e o que falta:
+I measured what is **already** in `main` and what is missing:
 
-| peça | digest em `main` | digest em `dev` | precisa merge? |
+| piece | digest in `main` | digest in `dev` | needs merge? |
 |---|---|---|---|
-| `NascerDoSol` (jar do menu) | `22b2358` | `22b2358` | **sim**, só pelo fonte — o jar já está certo |
-| `NDSProfessions` | `2df2241` | `2df2241` | **sim** — fonte não existe em `main` **e** o digest é do código anterior ao `a6f341bd` |
-| `minecraft-api` | (main) | (dev) | **sim** — 83 arquivos, `polls`/`professions` |
+| `NascerDoSol` (menu jar) | `22b2358` | `22b2358` | **yes**, only for the source — the jar is already right |
+| `NDSProfessions` | `2df2241` | `2df2241` | **yes** — source does not exist in `main` **and** the digest is from code prior to `a6f341bd` |
+| `minecraft-api` | (main) | (dev) | **yes** — 83 files, `polls`/`professions` |
 
-O jar do menu já roda `nds`+`ndsa` no pod hoje (conferido lendo o `plugin.yml` de
-dentro do PVC). O de profissões **não**: o `plugin.yml` do jar que está no PVC ainda
-diz `aliases: [profissao, profissoes, jobs]`, ou seja, o digest `2df2241` é do código
-anterior ao `a6f341bd`. O que ainda não está em `main` é o **código-fonte** dos dois
-plugins e da API — o digest é igual ao de `dev` só por causa dos carries `ops(dev):`,
-e nenhum workflow consegue reconstruir dali.
+The menu jar already runs `nds`+`ndsa` in the pod today (checked by reading
+`plugin.yml` from inside the PVC). The professions one **does not**: the
+`plugin.yml` of the jar in the PVC still says `aliases: [profissao, profissoes,
+jobs]`, that is, digest `2df2241` is from code prior to `a6f341bd`. What is still
+not in `main` is the **source code** of the two plugins and the API — the digest is
+equal to `dev`'s only because of the `ops(dev):` carries, and no workflow can
+rebuild from there.
 
 ```bash
 git checkout main && git pull --rebase origin main
@@ -283,36 +291,36 @@ git merge --no-edit origin/dev
 git push origin main
 ```
 
-O merge é limpo: ensaiei num worktree, sem conflito, 114 arquivos.
+The merge is clean: rehearsed in a worktree, no conflict, 114 files.
 
-Como o `main` passa a ter `modules/professions/**` e `modules/plugin/**`
-pela primeira vez, os dois workflows de release disparam (~10 min). Resultado
-esperado:
+Since `main` gets `modules/professions/**` and `modules/plugin/**` for the first
+time, the two release workflows fire (~10 min). Expected result:
 
-- `Plugin de Profissões` → digest **novo** (`jobs`/`profissao`/`profissoes` fora do
-  tab-complete). O pod reinicia, porque o initContainer `professions` muda de imagem.
-- `Plugin do Minecraft` → digest provavelmente **igual** ao atual (o fonte não mudou
-  desde o carry); o `bump-digest.sh` sai com 0 e não commita nada.
-- `Go deploy` → `minecraft-api` de produção rebuilt e reiniciado (ver abaixo).
+- `Plugin de Profissões` → **new** digest (`jobs`/`profissao`/`profissoes` out of
+  tab-complete). The pod restarts, because the `professions` initContainer changes
+  image.
+- `Plugin do Minecraft` → digest probably **equal** to the current one (the source
+  has not changed since the carry); `bump-digest.sh` exits 0 and commits nothing.
+- `Go deploy` → production `minecraft-api` rebuilt and restarted (see below).
 
-O `deployment.yaml` do `minecraft-nds-dev` é **idêntico** entre `main` e `dev`
-(conferido com `git diff`) — o único diff em `k8s/` é um comentário no ConfigMap, e
-não há annotation de `checksum` no pod. Então o restart do jogo vem do digest de
-profissões, não do ConfigMap.
+The `minecraft-nds-dev` `deployment.yaml` is **identical** between `main` and
+`dev` (checked with `git diff`) — the only diff in `k8s/` is a comment in the
+ConfigMap, and there is no `checksum` annotation on the pod. So the game restart
+comes from the professions digest, not from the ConfigMap.
 
-**O merge reinicia o servidor de jogo.** Avise no chat antes. Não faça isso com
-gente online no meio de uma votação.
+**The merge restarts the game server.** Warn in chat beforehand. Do not do it with
+people online in the middle of a vote.
 
-O merge também rebuilda e reinicia a **API de produção** (`go-ci-cd.yml` dispara
-com `apps/**` no `main`). Ela sobe com o schema novo e, no boot, cria as tabelas
-`polls`/`poll_options`/`poll_votes` em `minecraft`, roda o seed (615 → 2052 itens
-de tela) e deixa `polls` **vazia**. Ensaiado num `BEGIN…ROLLBACK` contra o banco de
-produção de verdade: os 29 votos de `votes` sobrevivem, o schema só usa
-`CREATE TABLE IF NOT EXISTS` e `ADD COLUMN IF NOT EXISTS`, e não há mais `DROP`. A
-eleição de produção **não** é transposta automaticamente — ela migra pelo script
-do passo 3, e só para `minecraft_dev`.
+The merge also rebuilds and restarts the **production API** (`go-ci-cd.yml` fires
+with `apps/**` in `main`). It boots with the new schema and, on boot, creates the
+`polls`/`poll_options`/`poll_votes` tables in `minecraft`, runs the seed (615 →
+2052 screen items), and leaves `polls` **empty**. Rehearsed in a `BEGIN…ROLLBACK`
+against the real production database: the 29 votes in `votes` survive, the schema
+only uses `CREATE TABLE IF NOT EXISTS` and `ADD COLUMN IF NOT EXISTS`, and there
+is no more `DROP`. The production election is **not** transposed automatically —
+it migrates through the step 3 script, and only to `minecraft_dev`.
 
-Depois do CI, o ArgoCD aplica e o pod recria. Conferir:
+After CI, ArgoCD applies and the pod recreates. Check:
 
 ```bash
 ssh ubuntu@168.138.135.6 '
@@ -327,25 +335,25 @@ for jar in (\"/data/plugins/NascerDoSol.jar\", \"/data/plugins/NDSProfessions.ja
 '
 ```
 
-Esperado: `commands:` com `nds` + `ndsa` (nenhum `nascerdosol`) no primeiro jar, e
-`prof:` **sem** `aliases` no segundo.
+Expected: `commands:` with `nds` + `ndsa` (no `nascerdosol`) in the first jar, and
+`prof:` **without** `aliases` in the second.
 
-> A API de dev já roda o código novo (`polls`, `professions`). Se o passo 5 falhar,
-> os passos 2–4 continuam válidos — eles só mexem no banco.
+> The dev API already runs the new code (`polls`, `professions`). If step 5 fails,
+> steps 2–4 remain valid — they only touch the database.
 
-## O que foi executado em 2026-11-17 (01:38–01:50 UTC)
+## What was executed on 2026-11-17 (01:38–01:50 UTC)
 
-| passo | estado |
+| step | state |
 |---|---|
-| 1 — backups | `dist/backups-20261117/dev-antes.sql` (473 KB) e `prod-antes.sql` (82 KB, 29 votos conferidos) |
-| 5 — merge + release | **feito**: fast-forward `8e795253..2b5ea055`; 4 workflows verdes |
-| — API de produção | digest `6ac192aa`, pod `minecraft-api-6f7cc94f68-hsntw`, tabelas `polls` criadas no boot |
-| — plugins | `NascerDoSol` `c088473e` (já era o mesmo código), `NDSProfessions` `a9be87f6` (**sem** `/jobs`) |
-| — jogo | reiniciou às `01:44:28Z`, `Done (33.9s)`, os dois plugins carregados |
-| 2 e 3 — transposição **em produção** | **feito**: 29 → 29 votos, 3 opções (N3f4u 18, Ezinim 9, Tio_Kau 2), timestamps 12/11→16/11, prazo 19/11, `hide_results = t` |
-| 4 — apagar enquetes de teste | **não feito em dev**: as 2 continuam lá (foram restauradas depois de eu apagá-las por engano) |
+| 1 — backups | `dist/backups-20261117/dev-antes.sql` (473 KB) and `prod-antes.sql` (82 KB, 29 votes checked) |
+| 5 — merge + release | **done**: fast-forward `8e795253..2b5ea055`; 4 workflows green |
+| — production API | digest `6ac192aa`, pod `minecraft-api-6f7cc94f68-hsntw`, `polls` tables created on boot |
+| — plugins | `NascerDoSol` `c088473e` (already the same code), `NDSProfessions` `a9be87f6` (**without** `/jobs`) |
+| — game | restarted at `01:44:28Z`, `Done (33.9s)`, both plugins loaded |
+| 2 and 3 — transposition **in production** | **done**: 29 → 29 votes, 3 options (N3f4u 18, Ezinim 9, Tio_Kau 2), timestamps 12/11→16/11, deadline 19/11, `hide_results = t` |
+| 4 — delete test polls | **not done in dev**: the 2 are still there (they were restored after I deleted them by mistake) |
 
-Conferido pela API de produção, como o jogador TaldoJovis:
+Checked via the production API, as player TaldoJovis:
 
 ```
 title: &e&lEnquete &8› &e&lEnquetes
@@ -354,141 +362,148 @@ title: &e&lEnquete &8› &e&lEnquetes
 'N3f4u'   | &8Contagem em segredo / &a✔ Seu voto   (glow: true)
 ```
 
-## O que ficou em aberto — leia antes de anunciar a eleição
+## What remained open — read before announcing the election
 
-**A enquete está no banco de produção e o jogo lê o banco de dev.** Medi os dois
-lados depois de tudo:
+**The poll is in the production database and the game reads the dev database.** I
+measured both sides after everything:
 
 ```
-prod:  1 enquete (eleicao-do-prefeito, 29 votos)   <- API de producao serve
-dev:   2 enquetes (as duas de teste, 2 votos)      <- JOGO le
+prod:  1 poll (eleicao-do-prefeito, 29 votes)   <- production API serves it
+dev:   2 polls (the two test ones, 2 votes)      <- the GAME reads it
 ```
 
-Ou seja: quem entrar em `mc.giomartins.dev` **não vê a eleição** — vê as duas
-enquetes de teste. A transposição está certa e completa, mas o servidor dos
-jogadores ainda aponta para `minecraft-api-dev` (passo 0).
+That is: whoever joins `mc.giomartins.dev` **does not see the election** — they see
+the two test polls. The transposition is right and complete, but the players'
+server still points to `minecraft-api-dev` (step 0).
 
-Duas saídas, e a escolha é sua:
+Two ways out, and the choice is yours:
 
-1. **Apontar o jogo para a API de produção** — troca o `api-url` do ConfigMap
-   `nascerdosol-config` em `dev` + merge em `main` + rotacionar `MC_API_KEY` para a
-   chave de produção. É o caminho "certo", mas o banco de produção não tem as
-   carteiras/baú/estatísticas dos jogadores (2 carteiras contra 6; 0 slots de baú
-   contra 32). Perde o estado de jogo.
-2. **Transpor também em dev** — a mesma enquete com os mesmos 29 votos aparece no
-   menu que os jogadores já usam, sem mexer em `api-url`. As duas cópias divergem a
-   partir de um voto novo: quem votar em dev fica só em dev.
+1. **Point the game at the production API** — change the `api-url` of the
+   `nascerdosol-config` ConfigMap in `dev` + merge into `main` + rotate
+   `MC_API_KEY` to the production key. It is the "right" path, but the production
+   database does not have the players' wallets/chest/stats (2 wallets vs 6; 0 chest
+   slots vs 32). It loses game state.
+2. **Transpose in dev as well** — the same poll with the same 29 votes shows up in
+   the menu the players already use, without touching `api-url`. The two copies
+   diverge starting from a new vote: whoever votes in dev stays only in dev.
 
-A opção 2 é a única que mostra a eleição **hoje** sem migrar estado de jogo. Faço
-quando você disser.
+Option 2 is the only one that shows the election **today** without migrating game
+state. I will do it when you say so.
 
 
-Entrar em `mc.giomartins.dev` e:
+Join `mc.giomartins.dev` and:
 
-1. `/nds` abre o menu; `/nds @p` responde `Uso: /nds`.
-2. `/ndsa` abre a central do admin (só para OP).
-3. Profissões pelo menu (Escolher / Trocar / Sub); **`/prof` não existe mais** —
-   nem `/jobs`, nem `ndsprofessions:prof`. O staff usa `/ndsa profissao`.
-4. Enquetes → **Eleição do prefeito!** → prazo 19/11, e cada jogador que votou em
-   novembro vê "✔ Seu voto" na opção que escolheu. O placar fica **escondido até
-   19/11** (`hide_results = true`): aparece "Contagem em segredo", sem números —
-   é o suspense que a eleição já tinha, não um bug. Depois do prazo o total de cada
-   opção vira público sozinho.
+1. `/nds` opens the menu; `/nds @p` responds `Uso: /nds`.
+2. `/ndsa` opens the admin hub (OP only).
+3. Professions through the menu (Choose / Switch / Sub); **`/prof` no longer
+   exists** — neither `/jobs` nor `ndsprofessions:prof`. Staff use `/ndsa
+   profissao`.
+4. Polls → **Eleição do prefeito!** → deadline 19/11, and each player who voted in
+   November sees "✔ Seu voto" on the option they chose. The scoreboard stays
+   **hidden until 19/11** (`hide_results = true`): it shows "Contagem em segredo",
+   with no numbers — it is the suspense the election already had, not a bug. After
+   the deadline, the total for each option becomes public on its own.
 
-> Dá para verificar o voto de um jogador sem entrar no jogo: o painel mostra "✔ Seu
-> voto" comparando `poll_votes.voter_uuid`. `TaldoJovis` é
-> `2b38b6a0-6c5b-3345-8047-89d204865ba4` — o mesmo UUID nas duas tabelas
-> (`votes` e `poll_votes`), porque o servidor é `online-mode=false`.
+> You can verify a player's vote without entering the game: the panel shows "✔ Seu
+> voto" by comparing `poll_votes.voter_uuid`. `TaldoJovis` is
+> `2b38b6a0-6c5b-3345-8047-89d204865ba4` — the same UUID in both tables
+> (`votes` and `poll_votes`), because the server is `online-mode=false`.
 
-## Passo 7 — Só depois: dropar as tabelas velhas
+## Step 7 — Only later: drop the old tables
 
-Quando o passo 6 estiver confirmado, e de preferência em outro dia:
+When step 6 is confirmed, and preferably on another day:
 
 ```sql
--- no minecraft_dev
+-- in minecraft_dev
 DROP TABLE IF EXISTS votes CASCADE;
 DROP TABLE IF EXISTS candidates CASCADE;
 DROP TABLE IF EXISTS elections CASCADE;
 ```
 
-O `schema.sql` não faz mais isso no boot (mudou nesta rodada). E no banco de
-produção as tabelas ficam como estão — são o arquivo morto da eleição.
+`schema.sql` no longer does this on boot (changed in this round). And in the
+production database the tables stay as they are — they are the election's dead
+archive.
 
-> Atenção: com o banco de produção já tendo feito boot do código novo (passo 5), a
-> API de produção passa a servir o menu novo para quem chamar `minecraft-api`. Hoje
-> ninguém chama. Se você quiser que a produção também mostre a eleição — para o caso
-> de um dia o jogo voltar a apontar para lá — rode o mesmo `transpose-elections.sql`
-> no `minecraft`, onde as tabelas antigas já estão. Não é necessário agora, e as duas
-> cópias divergiriam: votos novos iriam só para um dos bancos.
+> Warning: with the production database having already booted the new code (step
+> 5), the production API starts serving the new menu to whoever calls
+> `minecraft-api`. Today nobody calls it. If you want production to also show the
+> election — in case the game one day points back there — run the same
+> `transpose-elections.sql` on `minecraft`, where the old tables already are. It is
+> not needed now, and the two copies would diverge: new votes would go to only one
+> of the databases.
 
 ---
 
-## Desfazer
+## Undoing
 
-O script não apaga nada. Se algo sair errado:
+The script deletes nothing. If something goes wrong:
 
 ```sql
--- no minecraft_dev
+-- in minecraft_dev
 DELETE FROM polls WHERE slug = 'eleicao-do-prefeito';
 ```
 
-Cascade leva opções e votos. As tabelas antigas continuam com os 29 votos
-originais, e é só corrigir e rodar o script de novo (idempotente).
+Cascade takes the options and votes. The old tables still have the 29 original
+votes, and you just fix it and run the script again (idempotent).
 
-## Dívida registrada (não resolver agora)
+## Recorded debt (do not resolve now)
 
-1. **O servidor dos jogadores aponta para a API de dev.** Um deploy de dev pode
-   reiniciar o pod dele, e um `DROP TABLE` de teste pode apagar o menu dos
-   jogadores. Corrigir exige mover o estado vivo (522 slots de baú, 6 carteiras,
-   itens de tela) para o banco de produção e então trocar `api-url` + rotacionar
-   `MC_API_KEY` (o `minecraft-secret.sh` regenera as duas chaves juntas).
-2. **`docs/minecraft-dev.md`** descreve o contrário do que o cluster faz hoje.
-3. **`prof` perdeu os aliases** (`profissao`, `profissoes`, `jobs`): só `prof`.
-   Se algum jogador usava `/jobs`, vai precisar do nome novo.
+1. **The players' server points to the dev API.** A dev deploy can restart its
+   pod, and a test `DROP TABLE` can wipe the players' menu. Fixing it requires
+   moving the live state (522 chest slots, 6 wallets, screen items) to the
+   production database and then swapping `api-url` + rotating `MC_API_KEY`
+   (`minecraft-secret.sh` regenerates both keys together).
+2. **`docs/minecraft-dev.md`** describes the opposite of what the cluster does
+   today.
+3. **`prof` lost the aliases** (`profissao`, `profissoes`, `jobs`): only `prof`.
+   If any player used `/jobs`, they will need the new name.
 
-## O que acontece quando a enquete fecha (implementado em 17/11)
+## What happens when the poll closes (implemented on 17/11)
 
-1. O prazo passa. Não há cron: "encerrada" é o relógio.
-2. O plugin (não a API) pergunta `GET /v1/announcements` a cada minuto e
-   **transmite no chat** uma linha por enquete encerrada ainda não anunciada:
-   `Enquete encerrada: <título> — Vencedor: <opção> (N votos)`, ou `Empate: A e B`,
-   ou `encerrada sem votos`.
-3. Depois do broadcast o plugin chama `POST /v1/announcements/{slug}`, que grava
-   `polls.announced_at`. A marca mora no Postgres porque o plugin reinicia em todo
-   deploy; memória replayaria o resultado de toda enquete que já fechou.
-4. A caixa de entrada de quem **votou** (e do dono) ganha a linha "Enquete
-   encerrada", com o nome de quem ganhou. Antes só o dono era avisado.
+1. The deadline passes. There is no cron: "closed" is the clock.
+2. The plugin (not the API) asks `GET /v1/announcements` every minute and
+   **broadcasts in chat** one line per closed poll not yet announced:
+   `Enquete encerrada: <título> — Vencedor: <opção> (N votos)`, or `Empate: A e B`,
+   or `encerrada sem votos`.
+3. After the broadcast the plugin calls `POST /v1/announcements/{slug}`, which
+   records `polls.announced_at`. The marker lives in Postgres because the plugin
+   restarts on every deploy; memory would replay the result of every poll that has
+   already closed.
+4. The inbox of whoever **voted** (and of the owner) gets the "Enquete encerrada"
+   line, with the name of the winner. Before, only the owner was notified.
 
-Duas propriedades que valem guardar:
+Two properties worth keeping:
 
-- **Estender uma enquete zera `announced_at`**: o novo fim é anunciado de novo.
-  Sem isso, reabrir uma enquete já anunciada silenciava o segundo resultado.
-- **A caixa não fica mais escura para sempre**: sem `inbox_reads` a janela é de 30
-  dias. Antes, quem nunca clicou "marcar como lidas" (que só existe DENTRO da
-  caixa) nunca via o sino acender — o bug que deixava `inbox_reads` vazio em
-  produção com 31 votos e 3 vendas acontecendo.
+- **Extending a poll zeroes `announced_at`**: the new end is announced again.
+  Without that, reopening an already-announced poll silenced the second result.
+- **The inbox no longer goes dark forever**: without `inbox_reads` the window is
+  30 days. Before, whoever never clicked "mark as read" (which only exists INSIDE
+  the inbox) never saw the bell light up — the bug that left `inbox_reads` empty in
+  production with 31 votes and 3 sales happening.
 
-## Dentro da enquete: quem votou e apagar (implementado em 18/11)
+## Inside the poll: who voted and deleting (implemented on 18/11)
 
-Duas coisas que faltavam na tela da enquete, ambas só de API — o plugin não
-muda e não precisa de release:
+Two things that were missing from the poll screen, both API-only — the plugin does
+not change and needs no release:
 
-- **Quem votou, no tooltip da opção.** Com os resultados visíveis (contagem
-  ligada, ou enquete já encerrada), o lore da opção lista os nomes em ordem
-  alfabética, até 10; acima disso fecha com `e mais N`. Opção sem voto diz
-  "Ninguém votou ainda." Com suspense ligado e a enquete aberta, o bloco inteiro
-  some — mostrar os nomes entregaria a contagem um nome de cada vez.
-- **Apagar enquete** no slot 49 da fileira do dono, entre os dois controles de
-  prazo. Não apaga no clique: abre o prompt `poll_delete` e exige a palavra
-  `confirmar` no chat. As opções e os votos vão junto por `ON DELETE CASCADE`, e
-  um anúncio ainda pendente deixa de existir (o teste cobre os dois).
+- **Who voted, in the option's tooltip.** With results visible (counting on, or
+  poll already closed), the option's lore lists the names in alphabetical order, up
+  to 10; beyond that it closes with `e mais N`. An option with no votes says
+  "Ninguém votou ainda." With suspense on and the poll open, the whole block
+  disappears — showing the names would give away the count one name at a time.
+- **Deleting a poll** in slot 49 of the owner's row, between the two deadline
+  controls. It does not delete on click: it opens the `poll_delete` prompt and
+  requires the word `confirmar` in chat. The options and votes go along via `ON
+  DELETE CASCADE`, and a still-pending announcement ceases to exist (the test
+  covers both).
 
-Quem apaga: o dono, ou um admin. A permissão é re-lida na resposta do prompt, não
-herdada da pergunta — entre as duas linhas de chat, o dono pode ter mudado.
+Who deletes: the owner, or an admin. The permission is re-read when the prompt is
+answered, not inherited from the question — between the two chat lines, the owner
+may have changed.
 
-Um detalhe que o teste de exclusão expôs e foi corrigido: abrir a tela de uma
-enquete já apagada respondia **404**. O renderizador já devolvia uma enquete
-vazia de propósito ("tela vazia é melhor que caixa de erro"), mas os
-placeholders (`{poll}`, `{deadline}`) consultavam o banco antes e derrubavam a
-requisição. Agora um `ErrNotFound` ali deixa os placeholders sem resolver, e a
-tela vazia chega ao cliente como o renderizador sempre quis.
+A detail that the deletion test exposed and that was fixed: opening the screen of
+an already-deleted poll responded **404**. The renderer already returned an empty
+poll on purpose ("an empty screen is better than an error box"), but the
+placeholders (`{poll}`, `{deadline}`) queried the database first and brought the
+request down. Now an `ErrNotFound` there leaves the placeholders unresolved, and
+the empty screen reaches the client as the renderer always wanted.

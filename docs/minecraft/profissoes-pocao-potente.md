@@ -1,76 +1,76 @@
-# Profissões — Poção Potente (Alquimista) no teto vanilla
+# Professions — Poção Potente (Alchemist) at the vanilla cap
 
-Corrigido em **13/12/2026**, no dev, por `tools/ndshot/nds-hotdeploy.sh --dev
-ndsprofessions` (`/plugman reload NDSProfessions`, sem restart e sem kick).
-Produção não foi tocada.
+Fixed on **12/13/2026**, in dev, via `tools/ndshot/nds-hotdeploy.sh --dev
+ndsprofessions` (`/plugman reload NDSProfessions`, no restart and no kick).
+Production was not touched.
 
-## O bug
+## The bug
 
-A habilidade de nível 15 do Alquimista ("Poção Potente", `BREW_STRONGER`) não
-fazia nada nas poções que o jogador ferve. `AbilityEngine.strengthen()` lia
-`PotionMeta.getCustomEffects()`, e poção vanilla **não tem** custom effects: o
-efeito mora no tipo base (`PotionMeta.getBasePotionType()`). A lista vinha
-vazia e a habilidade não pagava.
+The Alchemist's level 15 ability ("Poção Potente", `BREW_STRONGER`) did nothing on
+the potions the player brews. `AbilityEngine.strengthen()` read
+`PotionMeta.getCustomEffects()`, and a vanilla potion **has no** custom effects:
+the effect lives in the base type (`PotionMeta.getBasePotionType()`). The list came
+back empty and the ability did not pay out.
 
-Onde ela pagava (poção feita por plugin, com custom effects) ela subia
-`Math.min(10, amplifier + 1)`: dava para chegar a nível XI, coisa que o jogo
-nunca tem. Era o oposto do Encantador, que trava no teto vanilla.
+Where it did pay out (a plugin-made potion, with custom effects) it raised
+`Math.min(10, amplifier + 1)`: you could reach level XI, something the game never
+has. It was the opposite of the Enchanter, which caps at the vanilla ceiling.
 
-## O que passa a valer
+## What now applies
 
-O upgrade é o **item vanilla**, não um efeito montado à mão:
+The upgrade is the **vanilla item**, not a hand-built effect:
 
-| Antes | Agora |
+| Before | Now |
 |---|---|
-| `getCustomEffects()` vazio → nada acontece | lê o **tipo base** da poção |
-| `amplifier + 1` até 10 | troca para a variante `strong_*` da poção (`strength` → `strong_strength`) |
-| item com custom effects (não empilha com poção normal) | item 100% vanilla: empilha, Geyser/Bedrock entende, tooltip é o do jogo |
-| — | poção já no teto (qualquer `strong_*`) não tem `strong_strong_*` e fica como está |
-| +25% de duração | duração é a da variante forte (o +25% continua só para poção de plugin, que não tem tier vanilla acima) |
+| empty `getCustomEffects()` → nothing happens | reads the potion's **base type** |
+| `amplifier + 1` up to 10 | switches to the potion's `strong_*` variant (`strength` → `strong_strength`) |
+| item with custom effects (does not stack with a normal potion) | 100% vanilla item: stacks, Geyser/Bedrock understands it, the tooltip is the game's |
+| — | potion already at the cap (any `strong_*`) has no `strong_strong_*` and stays as is |
+| +25% duration | duration is the strong variant's (the +25% remains only for plugin potions, which have no vanilla tier above) |
 
-O teto é o do jogo, consultado no `Registry.POTION` pelo nome `strong_<base>`.
-É a mesma regra do Encantador — `min(teto vanilla, nível + 1)` — com a tabela
-que o próprio Minecraft já tem: poção nova numa versão futura entra sozinha.
+The cap is the game's own, looked up in `Registry.POTION` by the name
+`strong_<base>`. It is the same rule as the Enchanter's — `min(vanilla cap, level
++ 1)` — with the table Minecraft already has: a new potion in a future version
+joins on its own.
 
-## O que muda para o jogador
+## What changes for the player
 
-- 40% por fornada; quando o roll passa, **as três poções da mesa** saem na
-  variante forte (é a mesma fornada).
-- Força I → Força II, Velocidade I → II, Cura I → II, Tartaruga → Mestre
-  Tartaruga forte (Resistência IV, Lentidão VI) — exatamente o que uma
-  **glowstone dust** faria.
-- Poção que não tem variante forte no vanilla (Fraqueza, Água, Estranha) não
-  sobe; a habilidade não inventa nível.
-- A duração é a da variante forte (metade da normal), como no vanilla. A linha
-  "e 25% mais duração" saiu do card.
-- Custo: a habilidade virou "40% de chance de uma glowstone grátis" na fornada.
+- 40% per brew; when the roll passes, **the three potions at the table** come out
+  in the strong variant (it is the same brew).
+- Strength I → Strength II, Speed I → II, Healing I → II, Turtle → Strong Turtle
+  Master (Resistance IV, Slowness VI) — exactly what a **glowstone dust** would do.
+- A potion with no vanilla strong variant (Weakness, Water, Awkward) does not go
+  up; the ability does not invent a level.
+- The duration is the strong variant's (half the normal one), as in vanilla. The
+  "and 25% more duration" line left the card.
+- Cost: the ability became "40% chance of a free glowstone" per brew.
 
 ## Card
 
-O texto vem do `Catalog.java` do plugin (o menu desenha o que ele manda):
+The text comes from the plugin's `Catalog.java` (the menu draws what it sends):
 
 ```
 Antes: 40% de chance de preparar poções com +1 nível e 25% mais duração.
 Agora: 40% de chance de +1 nível na poção, até o teto vanilla.
 ```
 
-O fixture do renderer em `modules/api/tests/professions_steps_test.go` foi
-atualizado junto (é o que o teste da API compara).
+The renderer fixture in `modules/api/tests/professions_steps_test.go` was updated
+along with it (it is what the API test compares).
 
-## Verificação
+## Verification
 
-- `mvn -o test` — 8 classes, todas verdes; `ProfessionBalanceTest` fixa o card
-  novo e a regra de duração (`stretched`: 1800 → 2250, instantâneo segue 1).
-- `go test ./tests/ -count=1` — verde (fixture do menu).
-- Ao vivo no dev (`tools/mc-agent/live-potion.mjs`): bot nível 15 ao lado da
-  mesa, RCON enche as três garrafas `awkward` e põe blaze powder; a fornada
-  saiu com as três em `minecraft:strong_strength` e **sem** `custom_effects`.
-  4 PASS / 0 FAIL.
+- `mvn -o test` — 8 classes, all green; `ProfessionBalanceTest` pins the new card
+  and the duration rule (`stretched`: 1800 → 2250, instant stays 1).
+- `go test ./tests/ -count=1` — green (menu fixture).
+- Live in dev (`tools/mc-agent/live-potion.mjs`): level 15 bot next to the table,
+  RCON fills the three `awkward` bottles and adds blaze powder; the brew came out
+  with all three in `minecraft:strong_strength` and **without**
+  `custom_effects`. 4 PASS / 0 FAIL.
 
-## O que não foi feito
+## What was not done
 
-- Produção: o jar do dev **não** foi para o painel. Subir exige ordem explícita
-  do dono; o caminho é o mesmo (`--panel ndsprofessions --sim-eu-sei`) ou o
-  próximo restart de janela.
-- `BREW_SAVE` (Ingrediente Econômico) e a atribuição da mesa por proximidade
-  (`AbilityEngine.nearby`) não mudaram.
+- Production: the dev jar **did not** go to the panel. Uploading requires an
+  explicit order from the owner; the path is the same (`--panel ndsprofessions
+  --sim-eu-sei`) or the next window restart.
+- `BREW_SAVE` (Economic Ingredient) and attributing the table by proximity
+  (`AbilityEngine.nearby`) did not change.

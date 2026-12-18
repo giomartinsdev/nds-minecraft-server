@@ -1,219 +1,220 @@
-# Alterar o servidor sem derrubar: API, reload e restart
+# Changing the server without knocking it down: API, reload, and restart
 
-Este é o runbook de "mudar coisa no NDS sem tirar 20–30 jogadores do ar".
-Escrito depois de fechar o caminho de hot reload (2026-12-10), com o
-`NascerDoSol`, `NDSHearts`, `NDSProfessions` e `NDSCommon` reload-safe.
+This is the runbook for "changing something in NDS without taking 20–30 players
+offline". Written after closing the hot reload path (2026-12-10), with
+`NascerDoSol`, `NDSHearts`, `NDSProfessions`, and `NDSCommon` reload-safe.
 
-Quando a mudança **não** pode ficar no ar nem por 3 s (rollout de schema grande,
-importação, correção de dados), o caminho é parar o NDS inteiro com um clique e
-depois religar: [`minecraft-parada.md`](minecraft-parada.md).
+When the change **cannot** stay live even for 3 s (large schema rollout,
+import, data fix), the path is stopping all of NDS with one click and then
+bringing it back up: [`minecraft-parada.md`](minecraft-parada.md).
 
-## As três camadas
+## The three layers
 
-| Camada | Exemplos | Como entra | Derruba? |
+| Layer | Examples | How it enters | Knocks it down? |
 |---|---|---|---|
-| **1. Conteúdo e estado** | telas, slots, textos, ícones, toggles, enquetes, guildas, notificações, regras que a API renderiza | deploy da API (`dev` → `main`); seed roda no boot do pod | **não** — no máximo 2–3 s de erro para quem abrir o menu durante o rollout |
-| **2. Código dos nossos plugins** | `NascerDoSol.jar`, `NDSHearts.jar`, `NDSProfessions.jar`, `NDSCommon.jar` | build + `/plugman reload <Plugin>` | **não** — fecha o menu de quem estiver com ele aberto, nada de kick |
-| **3. Plataforma** | Paper, Geyser, Floodgate, ViaVersion, mundo, datapack | restart (~2 min) ou proxy | **sim** (ou zero com proxy) |
+| **1. Content and state** | screens, slots, texts, icons, toggles, polls, guilds, notifications, rules the API renders | API deploy (`dev` → `main`); seed runs on pod boot | **no** — at most 2–3 s of error for whoever opens the menu during the rollout |
+| **2. Our plugins' code** | `NascerDoSol.jar`, `NDSHearts.jar`, `NDSProfessions.jar`, `NDSCommon.jar` | build + `/plugman reload <Plugin>` | **no** — closes the menu of anyone who has it open, no kicks |
+| **3. Platform** | Paper, Geyser, Floodgate, ViaVersion, world, datapack | restart (~2 min) or proxy | **yes** (or zero with a proxy) |
 
-A regra que mantém isso saudável: **a API é dona dos dados e das regras; o
-plugin é dono da execução**. Ouvir dano para tirar coração, contar bloco para
-XP, abrir baú, desenhar sidebar e falar com o Simple Voice Chat precisam rodar
-dentro do servidor — isso não vira HTTP no meio do tick.
+The rule that keeps this healthy: **the API owns the data and rules; the plugin
+owns execution**. Listening for damage to take a heart, counting blocks for XP,
+opening a chest, drawing the sidebar, and talking to Simple Voice Chat have to
+run inside the server — that does not become HTTP in the middle of a tick.
 
-## Camada 1 — o que já é zero downtime
+## Layer 1 — what is already zero downtime
 
-Tudo que o `/nds` desenha é lido do Postgres a cada abertura. Mudar:
+Everything `/nds` draws is read from Postgres on every open. Changing:
 
-- texto, ícone, slot, ordem, lore de um botão;
-- ligar/desligar módulo (`module_flags`);
-- tela nova, enquete, notificação, tag de guilda;
-- seed de menu, inclusive correção de banco já semeado;
+- text, icon, slot, order, lore of a button;
+- turning a module on/off (`module_flags`);
+- new screen, poll, notification, guild tag;
+- menu seed, including fixing an already-seeded database;
 
-é **UPDATE/INSERT + deploy da API**, sem tocar no jogo. O deploy da API é o
-fluxo normal do repo (`dev` → PR → `main`), e o ArgoCD faz o rollout do pod; o
-banco continua de pé.
+is **UPDATE/INSERT + API deploy**, without touching the game. API deploy is the
+repo's normal flow (`dev` → PR → `main`), and ArgoCD rolls out the pod; the
+database stays up.
 
-## Camada 2 — hot reload dos nossos jars
+## Layer 2 — hot reload of our jars
 
-### Matriz de comandos
+### Command matrix
 
-| O que mudou | Comando | Escopo |
+| What changed | Command | Scope |
 |---|---|---|
-| código do NascerDoSol | `/plugman reload NascerDoSol` | jar inteiro |
-| código do NDSHearts | `/plugman reload NDSHearts` | jar inteiro |
-| código do NDSProfessions | `/plugman reload NDSProfessions` | jar inteiro |
-| código do NDSCommon (montarias, selas, doma) | `/plugman reload NDSCommon` | jar inteiro |
-| `config.yml` do NascerDoSol | `/ndsa recarregar` | settings do menu; módulos ligados no boot (sidebar, anti-kick, hide-armor) pedem reload do jar |
-| `config.yml` do NDSHearts (catálogo, vida, passivos, preços, selos) | `/ndsa coracoes recarregar` | estado reaplicado nos online |
-| `config.yml` do NDSProfessions | `/ndsa profissao recarregar` | HUD e mensagens (taxas são do banco, via `/ndsa profissao xp`) |
-| chances/selas/fôlego das montarias | `/ndsa` → Montarias (sem comando) | o plugin relê a cada 10 s; `/ndscommon recarregar` força na hora |
-| config do Geyser | `/geyser reload` | **só config**; versão do jar exige restart |
-| config do TAB | `/tab reload` | grupos, header, scoreboard |
-| expansões do PlaceholderAPI | `/papi reload` | recarrega expansions de disco |
-| datapack | restart (ou `/minecraft:reload`, com cuidado — ver abaixo) | receitas/loot tables |
-| plugin **novo** (jar que ainda não existia, ex. CoreProtect) | restart (`nds-coreprotect-install.sh`) | jar + pasta de dados; não é hot reload |
+| NascerDoSol code | `/plugman reload NascerDoSol` | whole jar |
+| NDSHearts code | `/plugman reload NDSHearts` | whole jar |
+| NDSProfessions code | `/plugman reload NDSProfessions` | whole jar |
+| NDSCommon code (mounts, saddles, taming) | `/plugman reload NDSCommon` | whole jar |
+| NascerDoSol `config.yml` | `/ndsa recarregar` | menu settings; modules enabled at boot (sidebar, anti-kick, hide-armor) require a jar reload |
+| NDSHearts `config.yml` (catalog, life, passives, prices, seals) | `/ndsa coracoes recarregar` | state reapplied to online players |
+| NDSProfessions `config.yml` | `/ndsa profissao recarregar` | HUD and messages (rates are from the database, via `/ndsa profissao xp`) |
+| mount chances/saddles/stamina | `/ndsa` → Montarias (no command) | the plugin rereads every 10 s; `/ndscommon recarregar` forces it immediately |
+| Geyser config | `/geyser reload` | **config only**; jar version requires restart |
+| TAB config | `/tab reload` | groups, header, scoreboard |
+| PlaceholderAPI expansions | `/papi reload` | reloads expansions from disk |
+| datapack | restart (or `/minecraft:reload`, carefully — see below) | recipes/loot tables |
+| **new** plugin (a jar that did not exist yet, e.g. CoreProtect) | restart (`nds-coreprotect-install.sh`) | jar + data folder; not hot reload |
 
-`api-url`/credenciais de banco do NDSHearts e o caminho do `professions.db` só
-são abertos no boot: mudar conexão é restart, não reload. Catálogo, preços e
-regras são reload; infraestrutura não.
+NDSHearts' `api-url`/database credentials and the path to `professions.db` are
+only opened at boot: changing the connection is a restart, not a reload. Catalog,
+prices, and rules are reload; infrastructure is not.
 
-### O contrato de disable que faz o reload funcionar
+### The disable contract that makes reload work
 
-Um reload é `onDisable()` → classloader velho sai → jar novo → `onEnable()`.
-O Bukkit **não** cancela tasks nem remove tudo sozinho, então cada jar agora
-faz, no disable:
+A reload is `onDisable()` → old classloader goes out → new jar → `onEnable()`.
+Bukkit does **not** cancel tasks or remove everything on its own, so each jar now
+does, on disable:
 
-- **flush** do que é estado: playtime, baú pendente, `professions.db`,
+- **flush** of what is state: playtime, pending chest, `professions.db`,
   `prices.yml`, `sealed.yml`;
-- **cancela as próprias tasks** (`Scheduler.cancelTasks(this)`) — feeds,
-  sidebar, varreduras, anti-kick, hide-armor, passivas;
-- **fecha executores próprios** (o `Store` do NDSHearts tem duas threads,
-  `writer`/`loader`): `shutdown` + `awaitTermination`, senão cada reload
-  deixaria duas threads segurando o classloader antigo;
-- **fecha só os inventários que ele abriu** (holders do próprio plugin);
-- **desregistra o que sobrevive ao disable**:
-  - expansão `%ndsguilds_tag%` e `%ndshearts_count%` do PlaceholderAPI
-    (`persist=true` não sai sozinha — sem isso a velha responde do
-    classloader morto);
-  - `HeartsApi` / `ProfessionService` do `ServicesManager`;
-  - receitas de coração (`removeRecipe`); no reload, kinds removidos do
-    `config.yml` também são apagados, não só reinscritos;
-- **não** roda operação destrutiva de boot: `normalizeHearts()` (selar/devolver
-  excedente do teto) continua sendo só de restart. Baixar `pvp.max-hearts` em
-  produção pede restart, de propósito. A separação é uma system property
-  (`nds.hearts.booted`) que sobrevive ao classloader: o primeiro `onEnable` da
-  JVM normaliza, qualquer `/plugman reload` depois só recarrega estado. Na
-  PRIMEIRA troca de jar para esta versão a marca ainda não existe (o código
-  antigo não a escrevia), então esse reload roda a normalização uma vez — é a
-  transição. Depois dela, nunca mais.
+- **cancels its own tasks** (`Scheduler.cancelTasks(this)`) — feeds, sidebar,
+  scans, anti-kick, hide-armor, passives;
+- **closes its own executors** (NDSHearts' `Store` has two threads,
+  `writer`/`loader`): `shutdown` + `awaitTermination`, otherwise every reload
+  would leave two threads holding the old classloader;
+- **closes only the inventories it opened** (the plugin's own holders);
+- **unregisters what survives disable**:
+  - PlaceholderAPI's `%ndsguilds_tag%` and `%ndshearts_count%` expansion
+    (`persist=true` does not go away on its own — without this the old one
+    answers from the dead classloader);
+  - `HeartsApi` / `ProfessionService` from `ServicesManager`;
+  - heart recipes (`removeRecipe`); on reload, kinds removed from `config.yml`
+    are also deleted, not just re-registered;
+- does **not** run a destructive boot operation: `normalizeHearts()` (sealing/
+  returning overflow above the cap) remains restart-only. Lowering
+  `pvp.max-hearts` in production requires a restart, on purpose. The separation
+  is a system property (`nds.hearts.booted`) that survives the classloader: the
+  JVM's first `onEnable` normalizes, any `/plugman reload` afterward only
+  reloads state. On the FIRST jar swap to this version the marker does not exist
+  yet (the old code did not write it), so that reload runs the normalization once
+  — that is the transition. After it, never again.
 
-O que o reload **não** conserta: estado estático novo. Evite `static` mutável
-nos jars; se precisar, limpe no disable. Cada reload deixa um pouco de classe
-velha na JVM (Metaspace). 20–50 reloads não doem; centenas sim — por isso o
-restart semanal (ou o proxy) continua recomendado.
+What reload does **not** fix: new static state. Avoid mutable `static` in the
+jars; if you need it, clear it on disable. Each reload leaves a bit of old class
+in the JVM (Metaspace). 20–50 reloads do not hurt; hundreds do — that is why the
+weekly restart (or the proxy) remains recommended.
 
-### Dev: testar o reload
+### Dev: testing reload
 
-Pré-requisito: `paper:plugmanx:j22EUw2Y` (3.2.1) no
-`configmap-addons.yaml` deste repo. O ArgoCD aplica no próximo boot do
-`minecraft-nds-dev`.
+Prerequisite: `paper:plugmanx:j22EUw2Y` (3.2.1) in this repo's
+`configmap-addons.yaml`. ArgoCD applies it on the next boot of `minecraft-nds-dev`.
 
 ```bash
-# builda, sobe, confere sha256 DENTRO do pod, recarrega e espera o "ready"
+# builds, uploads, checks sha256 INSIDE the pod, reloads, and waits for "ready"
 tools/ndshot/nds-hotdeploy.sh --dev nascerdosol
 
-# o mesmo, 20 vezes — é o teste de estado estático/vazamento
+# the same, 20 times — that is the static state/leak test
 tools/ndshot/nds-hotdeploy.sh --dev ndshearts --loop 20
 ```
 
-Sem kubeconfig do cluster na máquina do operador, aponte o binário (o script
-usa o mesmo wrapper `kube` do `minecraft-restore.sh`, então `sh -c` e
-redirecionamentos atravessam o ssh inteiros):
+Without the cluster kubeconfig on the operator's machine, point the binary (the
+script uses the same `kube` wrapper as `minecraft-restore.sh`, so `sh -c` and
+redirections pass through ssh intact):
 
 ```bash
 KUBECTL="ssh ubuntu@168.138.135.6 sudo -n k3s kubectl" \
   tools/ndshot/nds-hotdeploy.sh --dev nascerdosol
 ```
 
-O script usa `kubectl exec` no `deploy/minecraft-nds-dev` e `rcon-cli` com a
-senha lida de `/data/server.properties` **dentro do pod** (nunca passa pelo
-stdout local). Jogadores do dev não são expulsos.
+The script uses `kubectl exec` on `deploy/minecraft-nds-dev` and `rcon-cli` with
+the password read from `/data/server.properties` **inside the pod** (never passes
+through local stdout). Dev players are not kicked.
 
-O jar trocado no dev é **efêmero**: os initContainers do manifesto reescrevem
-`/data/plugins/*.jar` a partir da imagem a cada boot do pod. Isso é de
-propósito — o digest versionado continua sendo a verdade, e um restart do dev
-volta para o build do CI. Se o teste precisa sobreviver a um roll, faça o
-caminho normal (commit em `dev` → CI → ArgoCD).
+The jar swapped in dev is **ephemeral**: the manifest's initContainers rewrite
+`/data/plugins/*.jar` from the image on every pod boot. That is on purpose — the
+versioned digest remains the truth, and a dev restart goes back to the CI build.
+If the test needs to survive a roll, take the normal path (commit in `dev` → CI →
+ArgoCD).
 
-Smoke test manual, com um jogador online:
+Manual smoke test, with a player online:
 
 ```text
-/nds                 → abre e fecha o menu
-/ndsa                → painel staff
-/ndsa teste          → selftest do menu
+/nds                 → opens and closes the menu
+/ndsa                → staff panel
+/ndsa teste          → menu selftest
 /ndsa coracoes recarregar
-/plugman list        → os quatro plugins verdes
+/plugman list        → the four plugins green
 ```
 
-E no log: `NascerDoSol ready`, `NDSHearts pronto`, `NDSProfessions ready`,
-`NDSCommon ready`, sem
-`Exception` depois da linha do reload.
+And in the log: `NascerDoSol ready`, `NDSHearts pronto`, `NDSProfessions ready`,
+`NDSCommon ready`, with no `Exception` after the reload line.
 
-### Produção (painel EnxadaHost)
+### Production (EnxadaHost panel)
 
-Produção **não** roda no cluster. O jar novo entra pelo painel; o script faz
-backup local do jar atual, escreve o novo em `/plugins/<Jar>`, baixa de volta e
-compara byte a byte, troca por rename e só então recarrega:
+Production does **not** run in the cluster. The new jar enters through the panel;
+the script makes a local backup of the current jar, writes the new one to
+`/plugins/<Jar>`, downloads it back and compares byte by byte, swaps it by rename,
+and only then reloads:
 
 ```bash
 PANEL_TOKEN_FILE=~/.config/nds/panel-token \
   tools/ndshot/nds-hotdeploy.sh --panel nascerdosol --sim-eu-sei
 ```
 
-Regras que continuam valendo (ver `minecraft-ops-painel.md`):
+Rules that still apply (see `minecraft-ops-painel.md`):
 
-- **sem ordem explícita do dono na conversa atual, não roda**; o `--sim-eu-sei`
-  é o aceite, não uma formalidade;
-- `files/write` é corpo cru (`--data-binary`, `application/octet-stream`) —
-  o script já faz assim;
-- o backup do jar anterior fica em `.nds-hotdeploy/` local, e a cópia no
-  servidor termina em `.bak-<data>`;
-- falhou o reload? o script **restaura o jar anterior e recarrega**; se nem
-  isso voltar, o servidor fica como está e você reporta — não reinicia por
-  conta própria.
+- **without an explicit order from the owner in the current conversation, do not
+  run it**; `--sim-eu-sei` is the acknowledgment, not a formality;
+- `files/write` is a raw body (`--data-binary`, `application/octet-stream`) — the
+  script already does it that way;
+- the backup of the previous jar stays in local `.nds-hotdeploy/`, and the copy
+  on the server ends in `.bak-<date>`;
+- did the reload fail? the script **restores the previous jar and reloads**; if
+  not even that comes back, the server stays as it is and you report it — it does
+  not restart on its own.
 
-Se o reload devolver exceção, o caminho é: ler o log, corrigir no `dev`,
-repetir o script no `dev` até o `--loop 20` passar, e só então produção.
+If the reload returns an exception, the path is: read the log, fix it in `dev`,
+repeat the script in `dev` until `--loop 20` passes, and only then production.
 
-## O que NÃO recarrega (e por quê)
+## What does NOT reload (and why)
 
-| Peça | Por que não | Saída |
+| Piece | Why not | Way out |
 |---|---|---|
-| Paper | é o servidor; reload de verdade não existe | restart de ~2 min na janela |
-| Geyser (jar) | `/geyser reload` só relê config; classes não saem | restart |
-| Floodgate | idem | restart |
-| ViaVersion/Backroads | tradução de protocolo no boot | restart |
-| datapack | receitas/loot tables entram no boot | restart (ou `/minecraft:reload` com o servidor vazio) |
-| mundo | região carregada não é recarregável | restart |
+| Paper | it is the server; a real reload does not exist | ~2 min restart in the window |
+| Geyser (jar) | `/geyser reload` only rereads config; classes do not go out | restart |
+| Floodgate | same | restart |
+| ViaVersion/Backroads | protocol translation at boot | restart |
+| datapack | recipes/loot tables enter at boot | restart (or `/minecraft:reload` with the server empty) |
+| world | a loaded region is not reloadable | restart |
 
-**Nunca** use `/reload confirm` do Paper. Ele recarrega *todos* os plugins no
-mesmo classloader, inclusive os que não são reload-safe (Geyser, Floodgate,
-Grim, ExecutableItems) e é o caminho clássico para servidor zumbi. Para um
-plugin nosso, o comando é `/plugman reload <Plugin>`.
+**Never** use Paper's `/reload confirm`. It reloads *all* plugins in the same
+classloader, including the ones that are not reload-safe (Geyser, Floodgate,
+Grim, ExecutableItems) and is the classic path to a zombie server. For one of our
+plugins, the command is `/plugman reload <Plugin>`.
 
-### E o restart de 2 minutos?
+### And the 2-minute restart?
 
-Quando a mudança é de plataforma, o restart continua sendo o caminho. Para
-reduzir o custo:
+When the change is platform-level, the restart remains the path. To reduce the
+cost:
 
-1. **restart na janela** (06:15, schedule do painel) — é o que já existe;
-2. **restart quando vazio** — dá para disparar pelo painel quando não há
-   ninguém; não é zero downtime, é zero jogador afetado;
-3. **proxy** (fase 3, opcional): Velocity + Geyser/Floodgate no proxy +
-   `VelocityReconnect` (segura o jogador e reconecta) ou NanoLimbo. É o único
-   caminho para "restart sem kick" de verdade, e exige uma segunda alocação no
-   host. Enquanto não houver, 95% da dor já foi embora com as camadas 1 e 2.
+1. **restart in the window** (06:15, panel schedule) — that is what already
+   exists;
+2. **restart when empty** — you can trigger it from the panel when nobody is
+   online; it is not zero downtime, it is zero players affected;
+3. **proxy** (phase 3, optional): Velocity + Geyser/Floodgate on the proxy +
+   `VelocityReconnect` (holds the player and reconnects) or NanoLimbo. It is the
+   only path to a true "restart without kick", and it requires a second
+   allocation on the host. Until then, 95% of the pain is already gone with
+   layers 1 and 2.
 
-## Diagnóstico rápido
+## Quick diagnosis
 
-| Sintoma depois do reload | Causa provável | Correção |
+| Symptom after reload | Likely cause | Fix |
 |---|---|---|
-| `/nds` sumiu, `Unknown command` | jar inválido/sem `plugin.yml` | rollback do script; conferir o build |
-| `%ndsguilds_tag%` duplicado ou congelado | expansão velha do PAPI ainda registrada | o disable novo desregistra; se persistir, `/papi reload` |
-| receita de coração antiga ainda crafta | kind removido sem `removeRecipe` | reload de novo com o jar novo; restart limpa a tabela |
-| XP dobrado | `AdventureProfessions` ou dois jars escutando | conferir `plugins/`, remover o duplicado, reload |
-| TPS cai depois de vários reloads | tasks antigas vivas / Metaspace | restart de verdade; abrir issue com o log |
-| menu abre vazio | API fora ou `api-key` errada | `/ndsa recarregar`, conferir o pod da API |
+| `/nds` disappeared, `Unknown command` | invalid jar/no `plugin.yml` | script rollback; check the build |
+| `%ndsguilds_tag%` duplicated or frozen | old PAPI expansion still registered | the new disable unregisters it; if it persists, `/papi reload` |
+| old heart recipe still crafts | kind removed without `removeRecipe` | reload again with the new jar; restart clears the table |
+| doubled XP | `AdventureProfessions` or two jars listening | check `plugins/`, remove the duplicate, reload |
+| TPS drops after several reloads | old tasks still alive / Metaspace | real restart; open an issue with the log |
+| menu opens empty | API down or wrong `api-key` | `/ndsa recarregar`, check the API pod |
 
-## Arquivos relacionados
+## Related files
 
-- `tools/ndshot/nds-hotdeploy.sh` — o script dos dois alvos.
+- `tools/ndshot/nds-hotdeploy.sh` — the script for both targets.
 - `deploy/apps/applications-dev/minecraft-nds-dev/configmap-addons.yaml` —
-  PlugManX no dev.
+  PlugManX in dev.
 - `modules/plugin/.../NascerDoSolPlugin.java`, `HeartsBridge.java`,
-  `GuildTagExpansion.java` — lifecycle e ponte.
+  `GuildTagExpansion.java` — lifecycle and bridge.
 - `modules/hearts/.../NdsHeartsPlugin.java`, `Recipes.java`,
-  `HeartsApi.java` — reload do catálogo e receitas.
-- `modules/professions/.../NdsProfessionsPlugin.java` — flush e close.
-- `.claude/skills/nds-hot-reload/SKILL.md` — o resumo para agentes.
+  `HeartsApi.java` — catalog and recipe reload.
+- `modules/professions/.../NdsProfessionsPlugin.java` — flush and close.
+- `.claude/skills/nds-hot-reload/SKILL.md` — the summary for agents.

@@ -1,99 +1,101 @@
-> **Nota (2026-12):** este documento veio de `gio-random-projects` junto com o
-> stack Minecraft. Os caminhos foram reescritos para o layout deste repositório
-> (`deploy/`, `modules/`); trechos que contam incidentes antigos ainda podem usar
-> os nomes de então.
+> **Note (2026-12):** this document came from `gio-random-projects` along with
+> the Minecraft stack. Paths were rewritten for this repository's layout
+> (`deploy/`, `modules/`); passages recounting old incidents may still use the
+> names from back then.
 
-# Profissões — o que entrou no restart de 2026-12-08
+# Professions — what went into the 2026-12-08 restart
 
-Aplicado de madrugada, **sem tocar no servidor em execução**. O jar novo já está
-em `/plugins/NDSProfessions.jar` na Enxada; o plugin antigo continua rodando em
-memória até o restart automático. Às **06:00 BRT** o painel faz `power stop` e às
-**06:15** `power start` — não há restore de backup nesse horário (o backup roda
-05:00 e só cria arquivo). O jar entra no boot.
+Applied overnight, **without touching the running server**. The new jar is already
+at `/plugins/NDSProfessions.jar` on Enxada; the old plugin keeps running in memory
+until the automatic restart. At **06:00 BRT** the panel runs `power stop` and at
+**06:15** `power start` — there is no backup restore at that time (the backup runs
+at 05:00 and only creates a file). The jar enters on boot.
 
-## O que muda para o jogador
+## What changes for the player
 
-| Sistema | Antes | Agora |
+| System | Before | Now |
 |---|---|---|
-| Netherite (espada, machado, lança, picareta, armadura) | **zero XP** em toda profissão | paga a profissão dona do item, faixa `netherite` (200 XP) |
-| Alquimista — cana-de-açúcar | 50 XP (renovável por pilha) | **5 XP** |
-| Alquimista — fungo do Nether | 5 XP (porta de toda poção) | **50 XP** |
-| Machado | ferramenta (pagava Ferramenteiro) | **arma e ferramenta** (paga Ferreiro **e** Ferramenteiro, no craft e na mesa) |
-| Ferreiro — combate | só subia craftando | também sobe abatendo com arma (3/6/9 por dimensão) |
-| Bônus de craft (2ª habilidade, nível 15) | 30% de chance | **garantido** em toda peça craftada |
-| Curva de nível | travava no nível 8 (primeira habilidade é nível 10) | níveis 1–8 com o mesmo acumulado, 9–20 mais suave |
-| Jogador sem profissão | nada avisava | aviso no chat uma vez por sessão |
-| Vitrine do Ferreiro | card "Arma Reforçada" mostrava **machado** | mostra espada |
+| Netherite (sword, axe, spear, pickaxe, armor) | **zero XP** in any profession | pays the profession that owns the item, `netherite` tier (200 XP) |
+| Alchemist — sugar cane | 50 XP (renewable per stack) | **5 XP** |
+| Alchemist — Nether fungus | 5 XP (gateway to every potion) | **50 XP** |
+| Axe | tool (paid Toolsmith) | **weapon and tool** (pays Blacksmith **and** Toolsmith, on craft and at the table) |
+| Blacksmith — combat | only went up by crafting | also goes up by killing with a weapon (3/6/9 per dimension) |
+| Craft bonus (2nd ability, level 15) | 30% chance | **guaranteed** on every crafted piece |
+| Level curve | stuck at level 8 (first ability is level 10) | levels 1–8 with the same total, 9–20 smoother |
+| Player without a profession | nothing warned them | chat notice once per session |
+| Blacksmith showcase | "Reinforced Weapon" card showed **axe** | shows sword |
 
-Ninguém perde nível: a curva só ficou mais barata no meio, e o `load` normaliza
-para cima. Na base real, 3 jogadores que estavam no nível 4 subiram para o 5.
+Nobody loses a level: the curve only got cheaper in the middle, and `load`
+normalizes upward. On the real database, 3 players who were at level 4 went up to
+5.
 
-## O que foi feito no banco
+## What was done in the database
 
-No boot, o plugin:
-1. tira uma cópia `professions.db.bak-antes-remover-sub`;
-2. remove as colunas `sub_prof` / `sub_level` / `sub_xp` (a sub profissão volta na
-   v2, em tabela própria);
-3. apaga linhas fantasma (sem profissão **e** sem XP) e nomes duplicados.
+On boot, the plugin:
+1. takes a copy `professions.db.bak-antes-remover-sub`;
+2. removes the `sub_prof` / `sub_level` / `sub_xp` columns (the sub-profession
+   returns in v2, in its own table);
+3. deletes ghost rows (no profession **and** no XP) and duplicate names.
 
-Rodado contra a cópia real de produção: **53 → 39 linhas**, e as **39/39 com
-profissão foram preservadas**. Cada passo tem `catch` próprio: se a limpeza
-falhar, a tabela fica como está e o plugin sobe normal — uma arrumação nunca
-desabilita a feature.
+Run against the real production copy: **53 → 39 rows**, and the **39/39 with a
+profession were preserved**. Each step has its own `catch`: if the cleanup fails,
+the table stays as it is and the plugin boots normally — a tidy-up never disables
+the feature.
 
-## Como voltar atrás (se algo der errado)
+## How to roll back (if something goes wrong)
 
-O jar antigo está no servidor e foi conferido por hash:
+The old jar is on the server and was checked by hash:
 
 ```
 /plugins/NDSProfessions.jar.bak-20261208T0527Z   (md5 bb3e9c934279b0ac3474b6bfd5c093de)
 ```
 
-Para reverter: pare o servidor, copie esse `.bak-...` por cima de
-`NDSProfessions.jar`, suba. O banco **não precisa** ser revertido (o código
-antigo lê as 5 colunas que ficaram), mas se quiser, a cópia pré-migração está em
+To revert: stop the server, copy that `.bak-...` over `NDSProfessions.jar`, start
+it. The database **does not need** to be reverted (the old code reads the 5 columns
+that remained), but if you want to, the pre-migration copy is at
 `/plugins/NDSProfessions/professions.db.bak-antes-remover-sub`.
 
-## O que conferir depois das 06:15
+## What to check after 06:15
 
-1. `plugins/NDSProfessions/professions.db.bak-antes-remover-sub` existe.
-2. No log: `NDSProfessions ready: 15 professions...` e **nenhuma** linha
-   `migration skipped` (se aparecer, a limpeza não rodou — o jogo segue normal).
-3. `sqlite3 professions.db "select count(*) from player_data;"` → deve dar ~39 e
-   só crescer com quem escolher profissão.
-4. Menu de profissões: card do Ferreiro com espada; tabela do Alquimista com
-   fungo 50 / cana 5; Ferreiro com as linhas de abate.
-5. Teste real: jogador Ferreiro upa uma armadura de diamante para netherite e vê
-   XP entrar.
+1. `plugins/NDSProfessions/professions.db.bak-antes-remover-sub` exists.
+2. In the log: `NDSProfessions ready: 15 professions...` and **no**
+   `migration skipped` line (if it appears, the cleanup did not run — the game
+   continues normally).
+3. `sqlite3 professions.db "select count(*) from player_data;"` → should give ~39
+   and only grow with whoever chooses a profession.
+4. Professions menu: Blacksmith card with a sword; Alchemist table with fungus 50 /
+   cane 5; Blacksmith with the kill lines.
+5. Real test: a Blacksmith player upgrades a diamond armor piece to netherite and
+   sees XP come in.
 
-## O que NÃO foi feito (não estava na sua lista)
+## What was NOT done (it was not on your list)
 
-- **PR6** (custo/cooldown para trocar de profissão) — você apagou a linha.
-- **PR11** (habilidade de nível 25 inalcançável) — a segunda habilidade foi
-  movida de 25 para **15** na rodada seguinte (ver abaixo); 12.150 XP até lá.
+- **PR6** (cost/cooldown to switch professions) — you deleted the line.
+- **PR11** (unreachable level-25 ability) — the second ability was moved from 25
+  to **15** in the following round (see below); 12,150 XP up to there.
 
-## Rodada seguinte (mesma data, antes do restart)
+## Following round (same date, before the restart)
 
-Três ajustes pedidos depois da primeira rodada, todos no mesmo jar:
+Three adjustments requested after the first round, all in the same jar:
 
-1. **Machado paga os dois lados.** O craft de machado e o upgrade para netherite
-   creditam Ferreiro (`diamante`/`netherite`) **e** Ferramenteiro na mesma ação.
-   Nenhum outro item passou a pagar duas vezes.
-2. **Segunda habilidade no nível 15.** As 15 profissões tinham o segundo nó no
-   nível 25 (215.950 XP acumulados, ~8x o líder da época). Agora o topo abre no
-   **15** (12.150 XP acumulados), um alvo real para um jogador regular.
-3. **Netherite confirmado.** O XP de smithing (arma, ferramenta e armadura) já
-   estava no jar em produção desde os commits `8da513d8`/`1289b111`; não havia
-   nada faltando. O CSV marcava P3 como pendente por engano.
-- **PR9/PR10/PR14** já existiam no código (tabela de XP no menu, actionbar/som de
-  level-up, ranking de profissões) — não precisaram de mudança.
+1. **Axe pays both sides.** Crafting an axe and upgrading to netherite credit
+   Blacksmith (`diamante`/`netherite`) **and** Toolsmith in the same action. No
+   other item started paying twice.
+2. **Second ability at level 15.** All 15 professions had their second node at
+   level 25 (215,950 accumulated XP, ~8x the leader at the time). Now the top opens
+   at **15** (12,150 accumulated XP), a real target for a regular player.
+3. **Netherite confirmed.** Smithing XP (weapon, tool, and armor) was already in
+   the production jar since commits `8da513d8`/`1289b111`; nothing was missing. The
+   CSV marked P3 as pending by mistake.
+- **PR9/PR10/PR14** already existed in the code (XP table in the menu,
+   actionbar/level-up sound, profession ranking) — they needed no change.
 
-## Verificação feita antes de subir
+## Verification done before uploading
 
-- **36 testes** JUnit no plugin (regras puras: material → profissão, faixas de
-  XP, curva, migração, trim não paga).
-- Migração rodada contra **cópia do banco de produção**.
-- **Dois boots reais** de um Paper 26.3 local com o jar exato que está em
-  produção: plugin habilita, migração aplica e é idempotente no segundo boot,
-  zero exceções. Bytecode conferido idêntico ao arquivo em produção.
-- Testes do espelho da API (`modules/api/tests`) verdes.
+- **36 JUnit tests** in the plugin (pure rules: material → profession, XP tiers,
+  curve, migration, trim does not pay).
+- Migration run against a **copy of the production database**.
+- **Two real boots** of a local Paper 26.3 with the exact jar that is in production:
+  the plugin enables, the migration applies and is idempotent on the second boot,
+  zero exceptions. Bytecode checked identical to the file in production.
+- API mirror tests (`modules/api/tests`) green.

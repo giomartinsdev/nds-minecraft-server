@@ -1,42 +1,45 @@
-# Parar o NDS inteiro: a manutenção de um botão
+# Stopping all of NDS: one-button maintenance
 
-Existe um interruptor ACIMA dos módulos: `/ndsa` → **Módulos** → primeira linha,
-**"NDS no ar"**. Um clique para o NDS; o mesmo clique religa.
+There is a switch ABOVE the modules: `/ndsa` → **Modules** → first row,
+**"NDS online"**. One click stops NDS; the same click brings it back.
 
-## O que "parado" significa
+## What "stopped" means
 
-- Todo menu de jogador responde com a tela **"NDS em manutenção"** (uma barreira,
-  sem dados da tela pedida). Nenhuma linha de nenhum módulo é lida do banco.
-- Todo clique de jogador — inclusive de um menu que já estava aberto, e uma
-  resposta de prompt digitada no chat — responde
+- Every player menu responds with the **"NDS under maintenance"** screen (a
+  barrier, no data from the requested screen). No line from any module is read
+  from the database.
+- Every player click — including one from a menu that was already open, and a
+  prompt answer typed in chat — responds
   "&cO NDS está em manutenção. Volte em instantes.".
-- **O admin não é parado.** O painel (`/ndsa`) continua abrindo normalmente, e é
-  por ele que se religa. Trancar o admin junto com os jogadores transformaria
-  uma manutenção em outage que só um console SQL desfaria.
-- Nada é apagado: `module_flags` fica exatamente como estava, e religar devolve
-  todas as telas na próxima abertura.
+- **The admin is not stopped.** The panel (`/ndsa`) keeps opening normally, and
+  it is through it that you turn it back on. Locking the admin along with the
+  players would turn a maintenance into an outage that only an SQL console could
+  undo.
+- Nothing is deleted: `module_flags` stays exactly as it was, and turning it back
+  on restores all screens on the next open.
 
-## Onde mora o estado
+## Where the state lives
 
-`server_settings`, chave `maintenance`, valor `on` ou `off`. **Sem linha = no
-ar** — banco novo nunca nasce em manutenção. O audit journal registra a mudança
-(o trigger de `server_settings`), com o autor do evento.
+`server_settings`, key `maintenance`, value `on` or `off`. **No row = online** —
+a new database is never born in maintenance. The audit journal records the change
+(the `server_settings` trigger), with the event's author.
 
-## Quando usar
+## When to use it
 
-- **Rollout da API** (`dev` → `main`): parar → deixar a mensagem chegar aos
-  jogadores → push → conferir o pod novo → religar.
-- **Janela de manutenção** em que nenhum menu deve abrir (mudança de schema
-  grande, importação, correção de dados).
+- **API rollout** (`dev` → `main`): stop → let the message reach the players →
+  push → check the new pod → turn it back on.
+- **Maintenance window** in which no menu should open (large schema change,
+  import, data fix).
 
-## Parada numa versão ANTIGA da API
+## Stopping on an OLD version of the API
 
-O master (`server_settings.maintenance`) só vale depois que a API que o lê está
-no ar. Para parar antes disso — ou se o painel estiver inacessível — use o que a
-versão antiga já entende: **desligar todos os módulos em `module_flags`**:
+The master switch (`server_settings.maintenance`) only works after the API that
+reads it is live. To stop before that — or if the panel is unreachable — use what
+the old version already understands: **turn off all modules in
+`module_flags`**:
 
 ```sql
--- parar
+-- stop
 INSERT INTO module_flags (module, enabled)
 SELECT m, false
 FROM unnest(ARRAY['poll','shop','storage','shelf','voice','statistics',
@@ -44,18 +47,18 @@ FROM unnest(ARRAY['poll','shop','storage','shelf','voice','statistics',
                   'guilds','notifications']) AS m
 ON CONFLICT (module) DO UPDATE SET enabled = false, updated_at = now();
 
--- religar (restaura o estado que o admin tinha antes)
--- guarde o snapshot ANTES de parar: SELECT module, enabled FROM module_flags;
+-- turn back on (restores the state the admin had before)
+-- keep the snapshot BEFORE stopping: SELECT module, enabled FROM module_flags;
 ```
 
-A tela de módulos (`admin_modules`) continua acessível ao admin nos dois
-caminhos: ela é o módulo `toggles`, que não tem interruptor.
+The modules screen (`admin_modules`) remains accessible to the admin on both
+paths: it is the `toggles` module, which has no switch.
 
-## Diferença para "módulo desligado"
+## Difference from "module off"
 
-| | módulo desligado (`module_flags`) | NDS parado (`maintenance`) |
+| | module off (`module_flags`) | NDS stopped (`maintenance`) |
 |---|---|---|
-| Alcance | as telas e cliques DAQUELE módulo | todas as telas e cliques de jogador |
-| O que o jogador vê | a tela do módulo com "Módulo desligado" | a tela "NDS em manutenção" |
-| Admin | vê o mesmo aviso (pode religar em Módulos) | entra normalmente |
-| Estado guardado | por módulo | um só, acima de todos |
+| Scope | that module's screens and clicks | all player screens and clicks |
+| What the player sees | the module screen with "Module disabled" | the "NDS under maintenance" screen |
+| Admin | sees the same notice (can turn it back on in Modules) | enters normally |
+| State stored | per module | one, above all of them |

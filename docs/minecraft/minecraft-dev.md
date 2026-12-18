@@ -1,228 +1,234 @@
-> **Nota (2026-12):** este documento veio de `gio-random-projects` junto com o
-> stack Minecraft. Os caminhos foram reescritos para o layout deste repositório
-> (`deploy/`, `modules/`); trechos que contam incidentes antigos ainda podem usar
-> os nomes de então.
+> **Note (2026-12):** this document came from `gio-random-projects` along with
+> the Minecraft stack. Paths were rewritten for this repository's layout
+> (`deploy/`, `modules/`); passages recounting old incidents may still use the
+> names from back then.
 
-# O mapa do cluster, em três ambientes
+# The cluster map, in three environments
 
-Este documento descreve onde cada coisa mora depois da separação de ambientes.
-Ele substitui a versão anterior, que dizia "dev é a API e o banco, e o jogo fica
-em produção" — o jogo mudou de lugar.
+This document describes where each thing lives after the environment split. It
+replaces the previous version, which said "dev is the API and the database, and
+the game stays in production" — the game moved.
 
-## Os namespaces
+## The namespaces
 
 ```
-persistence/          o estado de produção: Postgres, MinIO, Redis, RabbitMQ, MySQL
-applications/         quem consome aquele estado: as APIs e SPAs de produção
-persistence-dev/      o estado de dev: postgres-dev (2Gi, sem backup)
-applications-dev/     o jogo e a API de dev
+persistence/          production state: Postgres, MinIO, Redis, RabbitMQ, MySQL
+applications/         what consumes that state: production APIs and SPAs
+persistence-dev/      dev state: postgres-dev (2Gi, no backup)
+applications-dev/     the dev game and API
 ```
 
-`persistence_dev` com underscore **não existe e não pode existir**: namespace no
-Kubernetes é RFC 1123 label (minúsculas, dígitos e `-`). O traço é o que a API
-aceita.
+`persistence_dev` with an underscore **does not exist and cannot exist**: a
+Kubernetes namespace is an RFC 1123 label (lowercase, digits, and `-`). The
+hyphen is what the API accepts.
 
-## Onde cada coisa está
+## Where each thing is
 
-| Peça | Namespace | Host / endereço | Branch que aplica |
+| Piece | Namespace | Host / address | Branch that applies it |
 |---|---|---|---|
-| Servidor de jogo (Paper 26.3) | `applications-dev` | `mc.giomartins.dev:25566` | `main` |
-| API de produção | `applications` | `minecraft-api.giomartins.dev` | `main` |
-| API de dev | `applications-dev` | `minecraft-api-dev.giomartins.dev` | `dev` |
-| Banco de produção | `persistence` | `postgres:5432/minecraft` | `main` |
-| Banco de dev | `persistence-dev` | `postgres-dev:5432/minecraft_dev` | `main` |
+| Game server (Paper 26.3) | `applications-dev` | `mc.giomartins.dev:25566` | `main` |
+| Production API | `applications` | `minecraft-api.giomartins.dev` | `main` |
+| Dev API | `applications-dev` | `minecraft-api-dev.giomartins.dev` | `dev` |
+| Production database | `persistence` | `postgres:5432/minecraft` | `main` |
+| Dev database | `persistence-dev` | `postgres-dev:5432/minecraft_dev` | `main` |
 
-## A regra que separa dev de produção: o branch, não o namespace
+## The rule that separates dev from production: the branch, not the namespace
 
-O nome do namespace engana. O que decide se um push derruba jogador é **qual
-ApplicationSet aplica o diretório**:
+The namespace name is misleading. What decides whether a push drops players is
+**which ApplicationSet applies the directory**:
 
 ```
-deploy/apps/applications-dev/minecraft-nds-dev   ← main   (servidor de jogo)
-deploy/apps/applications-dev/minecraft-api-dev   ← dev    (código em teste)
-deploy/apps/persistence-dev/postgres-dev         ← main   (infraestrutura)
+deploy/apps/applications-dev/minecraft-nds-dev   ← main   (game server)
+deploy/apps/applications-dev/minecraft-api-dev   ← dev    (code under test)
+deploy/apps/persistence-dev/postgres-dev         ← main   (infrastructure)
 ```
 
-`minecraft-nds-dev` mora num namespace chamado "dev" porque o ambiente de dev
-precisava do par completo num lugar só. Ele é o único servidor de jogo desde
-2026-11-30, quando o antigo `minecraft-live` (deploy `minecraft`, `replicas: 0`
-desde 12/nov) foi removido junto com o PVC `minecraft-data`. Um backup do PVC
-(818M) foi tirado antes: `~/minecraft-live-final-20261130.tar.gz` no host.
+`minecraft-nds-dev` lives in a namespace called "dev" because the dev
+environment needed the complete pair in one place. It has been the only game
+server since 2026-11-30, when the old `minecraft-live` (deploy `minecraft`,
+`replicas: 0` since 11/nov) was removed along with the `minecraft-data` PVC. A
+backup of the PVC (818M) was taken beforehand: `~/minecraft-live-final-20261130.tar.gz`
+on the host.
 
-O `minecraft-api-dev` segue o branch `dev`. É o único diretório que muda sem
-revisão, e o único cujo pod pode reiniciar a qualquer momento.
+`minecraft-api-dev` follows the `dev` branch. It is the only directory that
+changes without review, and the only one whose pod can restart at any time.
 
-Se o jogo seguisse `dev`, cada push de trabalho reiniciaria o servidor dos
-jogadores — exatamente o problema que este ambiente existe para resolver.
+If the game followed `dev`, every work push would restart the players' server —
+exactly the problem this environment exists to solve.
 
-## Por que o banco de dev é um servidor separado
+## Why the dev database is a separate server
 
-A primeira versão punha `minecraft_dev` **dentro** do `persistence/postgres`.
-Funcionava, mas dev e prod dividiam processo, `shared_buffers` e `pg_hba`: um
-teste de carga ou um `DROP DATABASE` no banco errado alcançava os jogadores.
+The first version put `minecraft_dev` **inside** `persistence/postgres`. It
+worked, but dev and prod shared the process, `shared_buffers`, and `pg_hba`: a
+load test or a `DROP DATABASE` on the wrong database reached the players.
 
-`persistence-dev/postgres-dev` é processo, PVC e senha próprios. O que continua
-igual é a imagem (mesmo digest) — se o dev rodasse outro Postgres, um bug de
-versão apareceria em produção e não aqui.
+`persistence-dev/postgres-dev` has its own process, PVC, and password. What stays
+the same is the image (same digest) — if dev ran a different Postgres, a version
+bug would show up in production and not here.
 
-Duas decisões dentro dele:
+Two decisions inside it:
 
-- **Role da API não é o `POSTGRES_USER`.** O `initdb` cria o `POSTGRES_USER` como
-  SUPERUSUÁRIO por definição. A API conecta com `minecraft_api`: só `LOGIN`,
-  `NOSUPERUSER`, `NOCREATEDB`, `NOCREATEROLE`. Criar tabela vem de `GRANT`, não
-  de ser poderosa.
-- **`ALTER SCHEMA public OWNER`** é necessário no Postgres 15+. Desde a 15 o
-  schema `public` não é mais gravável por `PUBLIC`, e ser dono do database não
-  dá o schema. Sem essa linha a API sobe, tenta migrar e falha com
-  `permission denied for schema public` — que parece rede.
+- **The API role is not `POSTGRES_USER`.** `initdb` creates `POSTGRES_USER` as
+  SUPERUSER by definition. The API connects as `minecraft_api`: only `LOGIN`,
+  `NOSUPERUSER`, `NOCREATEDB`, `NOCREATEROLE`. Creating a table comes from
+  `GRANT`, not from being powerful.
+- **`ALTER SCHEMA public OWNER`** is required on Postgres 15+. Since 15, the
+  `public` schema is no longer writable by `PUBLIC`, and owning the database does
+  not grant the schema. Without that line the API boots, tries to migrate, and
+  fails with `permission denied for schema public` — which looks like the
+  network.
 
-## O mundo mudou de PVC
+## The world moved PVC
 
-O servidor de teste roda o mundo restaurado do backup de produção. `level.dat` é
-o mesmo; o PVC é `minecraft-test-data` (nome mantido do diretório antigo — é o
-PVC que tem os 8Gi de dado, renomear PVC é apagar e recriar).
+The test server runs the world restored from the production backup. `level.dat` is
+the same; the PVC is `minecraft-test-data` (name kept from the old directory — it
+is the PVC that has the 8Gi of data, renaming a PVC is deleting and recreating).
 
-### A armadilha que a cópia exigiu evitar
+### The trap the copy had to avoid
 
-O entrypoint do itzg, ao encontrar `/data/world` sem `level.dat`, **gera um mundo
-novo** — que responde `mc-health`, sobe `1/1 Running` e passa em todos os
-healthchecks. O mundo real seria substituído por um vazio, em silêncio. Por isso:
+The itzg entrypoint, upon finding `/data/world` without `level.dat`, **generates a
+new world** — which answers `mc-health`, comes up `1/1 Running`, and passes all
+healthchecks. The real world would be silently replaced by an empty one. So:
 
-1. `replicas: 0` nos dois lados durante a cópia
-2. cópia com o pod parado, conferida por tamanho e contagem de `playerdata`
-3. só então `replicas: 1`
+1. `replicas: 0` on both sides during the copy
+2. copy with the pod stopped, checked by size and `playerdata` count
+3. only then `replicas: 1`
 
-`deploy/bootstrap/minecraft-move-dev.sh` faz os passos 1–2 e recusa rodar se houver
-pod `Running` ou se o destino não estiver vazio.
+`deploy/bootstrap/minecraft-move-dev.sh` does steps 1–2 and refuses to run if
+there is a `Running` pod or if the destination is not empty.
 
-## A API de dev serve o servidor de teste
+## The dev API serves the test server
 
-O `configmap-nascerdosol.yaml` do `minecraft-nds-dev` aponta para a API de
-**dev** (`minecraft-api-dev.applications-dev.svc.cluster.local`), porque o
-NSDHearts deste pod já grava no Postgres de dev. Apontar para a API de produção
-faria o teste escrever no banco dos jogadores.
+`minecraft-nds-dev`'s `configmap-nascerdosol.yaml` points to the **dev** API
+(`minecraft-api-dev.applications-dev.svc.cluster.local`), because this pod's
+NDSHearts already writes to the dev Postgres. Pointing to the production API
+would make the test write to the players' database.
 
-## Chaves
+## Keys
 
-| | Produção | Dev |
+| | Production | Dev |
 |---|---|---|
-| API | `API_KEY` em `applications/minecraft-api` | `API_KEY` em `applications-dev/minecraft-api-dev` |
+| API | `API_KEY` in `applications/minecraft-api` | `API_KEY` in `applications-dev/minecraft-api-dev` |
 
-A chave de dev não abre a produção, e a de produção não abre o dev — testado com
-`curl` nas quatro combinações. Rotacionar a de dev:
+The dev key does not open production, and the production key does not open dev —
+tested with `curl` in all four combinations. Rotating the dev one:
 
 ```bash
 sudo /usr/local/sbin/minecraft-dev-secret.sh
 ```
 
-Isso regera a `API_KEY` e a senha do role `minecraft_api`, preservando o banco.
-O Paper de teste precisa ser atualizado junto, senão leva `401`.
+This regenerates the `API_KEY` and the `minecraft_api` role password, preserving
+the database. The test Paper needs to be updated along with it, otherwise it gets
+`401`.
 
-## Fluxo de trabalho
+## Workflow
 
 ```bash
 git checkout dev
-# ... mexe no código ...
+# ... change the code ...
 git push origin dev
 ```
 
-O workflow `minecraft-api dev` testa, builda `minecraft-api-dev` e commita o
-digest no próprio branch. O ArgoCD aplica em `applications-dev`. Nada toca o
-servidor de jogo, que segue `main`.
+The `minecraft-api dev` workflow tests, builds `minecraft-api-dev`, and commits
+the digest to the branch itself. ArgoCD applies it in `applications-dev`. Nothing
+touches the game server, which follows `main`.
 
-Gostou? PR de `dev` para `main`. O merge é o que builda a imagem de produção — e
-o merge que tocar em `minecraft-nds-dev` reinicia o servidor.
+Like it? PR from `dev` to `main`. The merge is what builds the production image
+— and the merge that touches `minecraft-nds-dev` restarts the server.
 
-Quando o release envolve dado que existe em produção (a eleição de prefeito, por
-exemplo), a ordem dos passos importa mais que o merge:
+When the release involves data that exists in production (the mayor election, for
+example), the order of steps matters more than the merge:
 [`minecraft-polls-release.md`](minecraft-polls-release.md).
 
-## Métricas e logs: quem está chamando a API
+## Metrics and logs: who is calling the API
 
-A API não registrava nada até 2026-11-12. Um menu que não abria deixava como
-único rastro a ausência de resposta — sem status, sem rota, sem duração, sem
-jogador. "Estão chamando a API?" era irrespondível, e o pod seguia `1/1 Running`
-o tempo todo.
+The API recorded nothing until 2026-11-12. A menu that failed to open left only
+the absence of a response as its trace — no status, no route, no duration, no
+player. "Are they calling the API?" was unanswerable, and the pod kept `1/1
+Running` the whole time.
 
-Hoje cada requisição vira **um contador** e **uma linha de log**:
+Today every request becomes **a counter** and **a log line**:
 
-| | Nome | O que responde |
+| | Name | What it answers |
 |---|---|---|
-| Contador | `minecraft_api_http_requests_total{method,route,status}` | *se* chamaram, e *com que resultado* |
-| Histograma | `minecraft_api_http_request_duration_seconds{method,route}` | *quão lento* |
-| Log | `msg=request method=… route=… status=… duration_ms=… bytes=…` | o que sobrevive ao restart do pod |
+| Counter | `minecraft_api_http_requests_total{method,route,status}` | *whether* they called, and *with what result* |
+| Histogram | `minecraft_api_http_request_duration_seconds{method,route}` | *how slow* |
+| Log | `msg=request method=… route=… status=… duration_ms=… bytes=…` | what survives a pod restart |
 
-O contador volta a zero quando o pod reinicia; a linha de log não. Por isso os
-dois: o painel mostra o agora, o Loki mostra ontem.
+The counter goes back to zero when the pod restarts; the log line does not. That
+is why both: the panel shows now, Loki shows yesterday.
 
-### A porta 9090, e por que não a 8099
+### Port 9090, and why not 8099
 
-O Ingress publica `path: /` para `minecraft-api.giomartins.dev`. Um `/metrics`
-na 8099 estaria **na internet**, publicando contagem de requisição, nome de rota
-e latência para qualquer scanner que achasse o host.
+The Ingress publishes `path: /` for `minecraft-api.giomartins.dev`. A `/metrics`
+on 8099 would be **on the internet**, publishing request counts, route names,
+and latency to any scanner that found the host.
 
-A 9090 é uma segunda porta do Service, ClusterIP puro: o Ingress nunca aponta
-para ela e só o Prometheus a alcança, pelo nome do Service dentro do cluster.
-`METRICS_ADDR=""` desliga o listener.
+9090 is a second port on the Service, pure ClusterIP: the Ingress never points
+to it and only Prometheus reaches it, by the Service name inside the cluster.
+`METRICS_ADDR=""` turns off the listener.
 
-### O rótulo da rota é o padrão do chi, não o caminho
+### The route label is chi's pattern, not the path
 
-`/v1/screens/main` e `/v1/screens/elections` são a mesma rota. Rotular pelo
-caminho cru criaria uma série por id de tela e por id de venda — cardinalidade
-que cresce com o jogo, no único banco onde cardinalidade não se compra de volta.
-`chi.RouteContext().RoutePattern()` dá `/v1/screens/{id}`.
+`/v1/screens/main` and `/v1/screens/elections` are the same route. Labeling by
+the raw path would create one series per screen id and per sale id —
+cardinality that grows with the game, in the one database where cardinality
+cannot be bought back. `chi.RouteContext().RoutePattern()` gives
+`/v1/screens/{id}`.
 
-O middleware é registrado com `router.Use`, **dentro** do router. Envolvido por
-fora, o contexto da requisição é o original, `RoutePattern()` vem vazio e toda
-série sai como `unmatched` — um painel que parece funcionar e não mostra nada.
+The middleware is registered with `router.Use`, **inside** the router. Wrapped
+from outside, the request context is the original one, `RoutePattern()` comes
+back empty, and every series goes out as `unmatched` — a panel that looks like it
+works and shows nothing.
 
-### `/healthz` não conta e não loga
+### `/healthz` does not count and does not log
 
-O kubelet chama a cada 15s, para sempre. Contado, seria a rota mais movimentada
-do painel e achataria a escala das que importam.
+The kubelet calls every 15s, forever. If counted, it would be the busiest route
+on the panel and would flatten the scale of the ones that matter.
 
-### O que o log NÃO guarda
+### What the log does NOT store
 
-A query string carrega o UUID do jogador e as estatísticas `st_*`; o header
-carrega o `X-Api-Key`. Nenhum dos dois chega ao log — um é dado pessoal, o outro
-é a chave vazada. Há um cenário de teste afirmando exatamente isso.
+The query string carries the player UUID and the `st_*` stats; the header carries
+the `X-Api-Key`. Neither reaches the log — one is personal data, the other is a
+leaked key. There is a test scenario asserting exactly that.
 
-### Onde ver
+### Where to see it
 
-Grafana → pasta **Minecraft**: `Minecraft — Produção` e `Minecraft — Dev`. Cada
-um lê só o seu `env`, com as três primeiras linhas de painéis iguais (tráfego,
-status, latência) e o resto específico do ambiente.
+Grafana → **Minecraft** folder: `Minecraft — Produção` and `Minecraft — Dev`. Each
+one reads only its `env`, with the first three panel rows identical (traffic,
+status, latency) and the rest specific to the environment.
 
-Os painéis só passam a ter dado depois que a imagem com a instrumentação é
-publicada: o Service já expõe a 9090, então até o digest novo chegar o alvo fica
-`down` em `up{job="minecraft-api-dev"}` — visível, não silencioso.
+The panels only get data after the image with the instrumentation is published:
+the Service already exposes 9090, so until the new digest arrives the target is
+`down` in `up{job="minecraft-api-dev"}` — visible, not silent.
 
-**O `prometheus-config` e o `grafana-provisioning` têm nome fixo.** Editar o
-ConfigMap não recria o pod, então mudança de scrape job ou de provider exige
-`kubectl -n observability rollout restart deploy/prometheus` (ou `deploy/grafana`).
-Sem isso o ArgoCD fica verde e o cluster continua com a config velha.
+**`prometheus-config` and `grafana-provisioning` have fixed names.** Editing the
+ConfigMap does not recreate the pod, so changing a scrape job or provider
+requires `kubectl -n observability rollout restart deploy/prometheus` (or
+`deploy/grafana`). Without that ArgoCD stays green and the cluster keeps the old
+config.
 
-## Armadilhas
+## Traps
 
-**O gerador de diretórios do ArgoCD casa glob.** Uma entrada `path:` sem
-curinga não produz Application nenhuma, e o controller registra
-`generated 0 applications` **sem erro**. Foi assim que a API de dev ficou sem pod
-por 20 minutos durante esta migração. Use `deploy/apps/<ns>/*` com `exclude`.
+**ArgoCD's directory generator matches globs.** A `path:` entry without a
+wildcard produces no Application at all, and the controller logs `generated 0
+applications` **without an error**. That is how the dev API ended up without a pod
+for 20 minutes during this migration. Use `deploy/apps/<ns>/*` with `exclude`.
 
-**Nome do diretório é nome de Application.** Dois diretórios com o mesmo
-basename colidiriam no ArgoCD (o `valida-layout.sh` proíbe). Por isso o servidor
-de teste se chama `minecraft-nds-dev` e não `minecraft`.
+**The directory name is the Application name.** Two directories with the same
+basename would collide in ArgoCD (`valida-layout.sh` forbids it). That is why the
+test server is called `minecraft-nds-dev` and not `minecraft`.
 
-**O `exclude` do appset de produção é por caminho**, não por namespace: só
-`applications-dev/minecraft-api-dev` é excluído. `minecraft-nds-dev` e
-`persistence-dev` continuam sendo aplicados por `main`.
+**The production appset's `exclude` is by path**, not by namespace: only
+`applications-dev/minecraft-api-dev` is excluded. `minecraft-nds-dev` and
+`persistence-dev` continue to be applied by `main`.
 
-**Digest é por repositório.** `minecraft-api-dev@sha256:<digest do
-minecraft-api>` não existe no registry. O que se copia entre ambientes é o
-código, não o digest.
+**A digest is per repository.** `minecraft-api-dev@sha256:<digest of
+minecraft-api>` does not exist in the registry. What is copied between
+environments is the code, not the digest.
 
-**`bump-digest.sh` casa o nome exato.** Um nome que apenas comece com
-`minecraft-api` seria reescrito pelo build de produção.
+**`bump-digest.sh` matches the exact name.** A name that merely starts with
+`minecraft-api` would be rewritten by the production build.
 
-**Se o PVC do jogo for recriado**, `replicas` tem que voltar a `0` antes do
-primeiro boot. Senão o itzg gera um mundo vazio e passa em todos os testes.
+**If the game's PVC is recreated**, `replicas` has to go back to `0` before the
+first boot. Otherwise itzg generates an empty world and passes all tests.

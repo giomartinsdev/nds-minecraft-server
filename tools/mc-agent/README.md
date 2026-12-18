@@ -1,212 +1,210 @@
-# mc-agent — o agente que testa as profissões de verdade
+# mc-agent — the agent that actually tests professions
 
-Um cliente Minecraft real (mineflayer) que entra no servidor de dev, vira staff,
-constrói a própria arena e **joga**: quebra parede, derruba árvore, cai de 10
-blocos, bebe poção. As asserções são sobre o mundo (bloco, vida, durabilidade,
-item no inventário) — nunca sobre o relatório do próprio plugin.
+A real Minecraft client (mineflayer) that joins the dev server, becomes staff,
+builds its own arena and **plays**: breaks a wall, fells a tree, falls 10 blocks,
+drinks a potion. The assertions are about the world (block, health, durability,
+item in inventory) — never about the plugin's own report.
 
-## Por que existe
+## Why it exists
 
-Um teste unitário chama o `AbilityEngine` e prova que o método roda. Não prova
-que um `BlockBreakEvent` de um jogador de verdade abre 3×3, nem que o atributo
-de alcance aparece sem relogar. Foi assim que os bugs anteriores passaram: o
-código compilava, o catálogo prometia, e ninguém tinha entrado para conferir.
+A unit test calls `AbilityEngine` and proves the method runs. It does not prove
+that a real player's `BlockBreakEvent` opens a 3×3, nor that the reach attribute
+appears without relogging. That is how previous bugs got through: the code compiled,
+the catalog promised, and nobody had logged in to check.
 
-## Como rodar
+## How to run
 
 ```bash
 cd tools/mc-agent
 npm install
-node agent.mjs              # todos os cenários
-node agent.mjs catalog       # um cenário
-node agent.mjs --list        # nomes
+node agent.mjs              # all scenarios
+node agent.mjs catalog       # one scenario
+node agent.mjs --list        # names
 ```
 
-| variável | padrão | para quê |
+| variable | default | what for |
 | --- | --- | --- |
-| `MC_HOST` | `mc.giomartins.dev` | host do servidor |
-| `MC_PORT` | `25566` | porta do dev |
-| `MC_USER` | `nds-agent` | nome do bot (precisa estar na whitelist) |
-| `MC_VERSION` | `1.21.4` | **protocolo do cliente**; o dev tem ViaBackwards traduzindo 1.21.4 → 26.3 |
-| `MC_PASSWORD` | — | quando o servidor está em `online-mode=true` |
+| `MC_HOST` | `mc.giomartins.dev` | server host |
+| `MC_PORT` | `25566` | dev port |
+| `MC_USER` | `nds-agent` | bot name (must be on the whitelist) |
+| `MC_VERSION` | `1.21.4` | **client protocol**; dev has ViaBackwards translating 1.21.4 → 26.3 |
+| `MC_PASSWORD` | — | when the server is in `online-mode=true` |
 
-O bot precisa de `whitelist add nds-agent` e `op nds-agent` (nível 4): ele usa
-`/fill`, `/gamemode`, `/effect` e `/ndsa profissao` — as mesmas portas do staff,
-sem tocar em SQLite.
+The bot needs `whitelist add nds-agent` and `op nds-agent` (level 4): it uses
+`/fill`, `/gamemode`, `/effect` and `/ndsa profissao` — the same staff doors,
+without touching SQLite.
 
-Com o **GrimAC** instalado o bot se autoconcede `grim.exempt` no login
-(`lp user <uuid> permission set grim.exempt true`). Sem isso o Grim devolve o
-bot para o chão no meio de um cenário (setback da simulação) e cliques como
-"abrir a bancada" chegam fora de alcance. A permissão é por **UUID** porque
-`nds-agent` tem hífen e o LuckPerms recusa esse nome como username.
+With **GrimAC** installed the bot self-grants `grim.exempt` on login
+(`lp user <uuid> permission set grim.exempt true`). Without that, Grim sends the bot
+back to the ground in the middle of a scenario (simulation setback) and clicks like
+"open the crafting table" arrive out of reach. The permission is by **UUID** because
+`nds-agent` has a hyphen and LuckPerms refuses that name as a username.
 
-No fim do suite o agent apaga as 26 arenas (plataformas de pedra em `y=250`,
-`x=200..1700`). Elas ficam em chunks **não carregados**, então cada uma leva um
-`forceload` antes do `fill air` — sem isso o `/fill` responde "not loaded" e a
-plataforma fica no mundo para quem entrar depois.
+At the end of the suite the agent deletes the 26 arenas (stone platforms at `y=250`,
+`x=200..1700`). They sit in **unloaded** chunks, so each one gets a `forceload`
+before the `fill air` — without that `/fill` answers "not loaded" and the platform
+stays in the world for whoever joins later.
 
-## O que cada cenário prova
+## What each scenario proves
 
-| cenário | prova |
+| scenario | proves |
 | --- | --- |
-| `backpack` | crafta 8 couros + 1 baú, confere PDC/`item_model` e o clique direito abre o baú virtual |
-| `catalog` | cada uma das 10 profissões, nível 1→10→25→40→50, reporta exatamente os efeitos do catálogo; `resetar` zera |
-| `miner-3x3` | 3×3 vertical na parede, 3×3 no chão olhando para baixo, picareta de ferro **não** abre, agachado desliga |
-| `tree-fell` | um golpe derruba o tronco inteiro |
-| `reach` | `+3` de `block_interaction_range` aplicado na hora, sem relogar |
-| `fall-damage` | queda de 10 blocos dói menos no nível 25 |
-| `durability-save` | 25% menos durabilidade em ~60 blocos |
-| `extra-drop` | 66 minérios de ferro isolados: nível 1 rende 66, nível 40 rende ~76 (15% de extra) |
-| `compact` | nível 50 às vezes dropa `raw_iron_block` |
-| `scaffold` | shift+clique ergue 3 blocos e cobra 3 |
-| `architect` | shift+clique assenta 3×3 e cobra 9 |
-| `potion-long` | poção dura ~1,5× no nível 40 |
-| `growth` | farinha de osso amadurece o trigo a 2 blocos |
+| `backpack` | crafts 8 leather + 1 chest, checks PDC/`item_model` and right-click opens the virtual chest |
+| `catalog` | each of the 10 professions, level 1→10→25→40→50, reports exactly the catalog's effects; `resetar` zeroes them |
+| `miner-3x3` | vertical 3×3 on the wall, 3×3 on the floor looking down, iron pickaxe **does not** open, sneaking turns it off |
+| `tree-fell` | one hit fells the entire trunk |
+| `reach` | `+3` `block_interaction_range` applied on the spot, without relogging |
+| `fall-damage` | a 10-block fall hurts less at level 25 |
+| `durability-save` | 25% less durability on ~60 blocks |
+| `extra-drop` | 66 isolated iron ores: level 1 yields 66, level 40 yields ~76 (15% extra) |
+| `compact` | level 50 sometimes drops `raw_iron_block` |
+| `scaffold` | shift+click raises 3 blocks and charges 3 |
+| `architect` | shift+click places 3×3 and charges 9 |
+| `potion-long` | potion lasts ~1.5× at level 40 |
+| `growth` | bone meal ripens wheat at 2 blocks |
 
-O servidor manda o resource pack do CraftEngine na **fase de configuração** e
-só conclui o login quando o cliente responde; o `installTickEnd` responde
-`accepted`/`loaded` por ele (o `acceptResourcePack` do mineflayer cobre só o
-pacote da fase de jogo). Sem isso o bot fica preso em `keep_alive` e nunca
-chega ao spawn.
+The server sends the CraftEngine resource pack in the **configuration phase** and
+only completes login when the client responds; `installTickEnd` answers
+`accepted`/`loaded` for it (mineflayer's `acceptResourcePack` only covers the
+game-phase packet). Without that the bot gets stuck in `keep_alive` and never
+reaches spawn.
 
-O `/ce reload all` no CraftEngine 26.11 responde **por RCON**; em versões mais
-antigas o comando era só de jogador (entre como op e rode no jogo).
+`/ce reload all` in CraftEngine 26.11 answers **via RCON**; in older versions the
+command was player-only (log in as op and run it in game).
 
-A arena é flutuante em `y=250`, uma coluna por cenário, e é limpa com `/fill …
-air` no começo de cada um. O mundo de teste fica como estava.
+The arena floats at `y=250`, one column per scenario, and is cleaned with `/fill …
+air` at the start of each one. The test world stays as it was.
 
-## Montarias (`live-mounts.mjs`)
+## Mounts (`live-mounts.mjs`)
 
-Teste ponta a ponta do `NDSCommon` (doma por item, selas, montaria). Roda
-separado do `agent.mjs` porque precisa de outro protocolo:
-
-```bash
-node live-mounts.mjs   # 54 asserções; sai != 0 em falha
-```
-
-- **Cliente `26.1`, não `1.21.4`.** O ViaVersion engole o `use_entity` de um
-  cliente 1.21.4: nem o plugin nem o vanilla veem o clique direito (ordenha,
-  tosquia e doma ficam mudas; ataque continua). De 26.1 para cima o clique
-  chega.
-- **Plataforma antes do teleporte.** `waitForChunksToLoad` leva mais de um
-  segundo e um jogador teleportado para o ar cai ~34 blocos nesse tempo,
-  ficando fora de alcance de tudo summonado em `y=121`.
-- **`data get entity <e>` completo vem truncado** (~130 chars) pelo feedback
-  do comando: leia um caminho por consulta (`... Tame`, `... BukkitValues`) e
-  a velocidade com `attribute <e> minecraft:movement_speed base get`.
-- **`bot.dismount()` não desmonta no 26.x** (manda `player_input{jump}`, o
-  cavalo pula) e `bot.vehicle` não é limpo quando o servidor manda
-  `set_passengers: []`. O teste verifica o desmonte no servidor
-  (`RootVehicle`) e o provoca pelo caminho do plugin (sela sai do slot →
-  "A sela saiu: desmontando") ou matando a montaria (`stopForMount`).
-- **Sneak sintético não marca `isSneaking()`** no servidor, então "remover
-  sela agachado" fica como N/A; a remoção da sela em si é coberta pelo slot.
-- Em creative o `consume` do plugin não baixa a pilha; a doma é provada pela
-  mensagem + dono no PDC.
-
-## Poção Potente (`live-potion.mjs`)
-
-Teste ponta a ponta da habilidade de brew do Alquimista (nível 15). O bot
-apenas **fica ao lado** da mesa — quem enche e dispara a fornada é o RCON
-(`/item replace block`), então não depende de clique nem de menu:
+End-to-end test of `NDSCommon` (taming by item, saddles, riding). It runs separately
+from `agent.mjs` because it needs another protocol:
 
 ```bash
-node live-potion.mjs   # sai != 0 em falha
+node live-mounts.mjs   # 54 assertions; exits != 0 on failure
 ```
 
-- **Os slots do container não são os do menu:** `0..2` garrafas, `3`
-  ingrediente, `4` combustível. Ingrediente em `0` é pólvora de blaze dentro de
-  um slot de garrafa e a mesa nunca ferve (medido: oito fornadas de 30 s sem
-  sair de `awkward`).
-- **Vanilla só inicia se TODAS as garrafas aceitarem a mesma receita.** Uma
-  poção `strong_strength` parada ao lado de garrafas `awkward` trava a mesa
-  para sempre. Por isso o teste usa três `awkward` e lê a saída.
-- **A habilidade atribui a mesa ao jogador mais próximo em 4 blocos**
-  (`AbilityEngine.nearby`), não a quem clicou — sem o bot ao lado, nada roda.
-- **O roll é 40% por fornada**: uma tentativa seca é resultado legítimo, então o
-  script repete (12 tentativas ≈ 0,2% de falso negativo). O `BREW_SAVE` (25%,
-  ingrediente devolvido ao slot 3) é o sinal de que o handler rodou naquela
-  fornada, independente do roll.
-- **`data get block … Items` vem truncado** (~130 chars): leia o caminho
-  exato, `Items[{Slot:0b}].components."minecraft:potion_contents".potion`.
+- **`26.1` client, not `1.21.4`.** ViaVersion swallows a 1.21.4 client's
+  `use_entity`: neither the plugin nor vanilla sees the right-click (milking,
+  shearing and taming go silent; attacking continues). From 26.1 up the click
+  arrives.
+- **Platform before teleport.** `waitForChunksToLoad` takes more than a second and
+  a player teleported into the air falls ~34 blocks in that time, ending up out of
+  reach of everything summoned at `y=121`.
+- **`data get entity <e>` in full comes back truncated** (~130 chars) by the command
+  feedback: read one path per query (`... Tame`, `... BukkitValues`) and the speed
+  with `attribute <e> minecraft:movement_speed base get`.
+- **`bot.dismount()` does not dismount on 26.x** (sends `player_input{jump}`, the
+  horse jumps) and `bot.vehicle` is not cleared when the server sends
+  `set_passengers: []`. The test checks dismounting on the server (`RootVehicle`)
+  and triggers it through the plugin path (saddle leaves the slot → "A sela saiu:
+  desmontando") or by killing the mount (`stopForMount`).
+- **Synthetic sneak does not mark `isSneaking()`** on the server, so "remove saddle
+  while sneaking" stays as N/A; removing the saddle itself is covered by the slot.
+- In creative the plugin's `consume` does not lower the stack; taming is proven by
+  the message + owner in the PDC.
 
-## Coração na bancada (`live-heart-star.mjs`)
+## Powerful Potion (`live-potion.mjs`)
 
-Teste ponta a ponta do buraco "coração vale como nether star" (13/12/2026).
-Crafta o coração numa bancada de verdade, pega o resultado e tenta usá-lo na
-grade do beacon:
+End-to-end test of the Alchemist's brew ability (level 15). The bot only **stands
+next to** the table — RCON fills and triggers the batch (`/item replace block`), so
+it depends on neither a click nor a menu:
 
 ```bash
-node live-heart-star.mjs   # sai != 0 em falha
+node live-potion.mjs   # exits != 0 on failure
 ```
 
-- **Três provas, uma bancada**: o craft do coração continua saindo
-  `nether_star`; o mesmo item na grade do beacon deixa o resultado vazio; uma
-  nether star vanilla ainda crafta beacon (controle).
-- **Vários corações, em ordem**: se o coração do jardineiro já tem dono no dev,
-  o resultado some (`onPrepare`) e o teste passa para o próximo craftável
-  (`traveler`, `creeper`). Só se todos tiverem dono o craft fica N/A — é dado,
-  não regressão.
-- **Mão vazia antes de abrir a bancada**: com bússola na hotbar selecionada o
-  right-click na mesa é interceptado pelo servidor e **nenhum** `windowOpen`
-  chega (medido: `hand=compass`, zero janelas; mão vazia abre 3/3). O sintoma
-  parece "a bancada não abriu" e o bot ainda leva `forcedMove` para cima da
-  mesa — `emptyHand()` resolve antes de cada tentativa.
-- **`agent.clear()` não recebe resposta neste servidor** (medido: o
-  `minecraft:clear` do jogador volta sem linha nenhuma); o setup limpa pelo
+- **Container slots are not the menu's slots:** `0..2` bottles, `3` ingredient, `4`
+  fuel. An ingredient at `0` is blaze powder inside a bottle slot and the table
+  never boils (measured: eight 30 s batches without leaving `awkward`).
+- **Vanilla only starts if ALL bottles accept the same recipe.** A
+  `strong_strength` potion sitting next to `awkward` bottles locks the table forever.
+  That is why the test uses three `awkward` bottles and reads the output.
+- **The ability assigns the table to the nearest player within 4 blocks**
+  (`AbilityEngine.nearby`), not to whoever clicked — without the bot next to it,
+  nothing runs.
+- **The roll is 40% per batch**: a dry attempt is a legitimate result, so the script
+  repeats (12 attempts ≈ 0.2% false negative). `BREW_SAVE` (25%, ingredient returned
+  to slot 3) is the sign that the handler ran on that batch, regardless of the roll.
+- **`data get block … Items` comes back truncated** (~130 chars): read the exact
+  path, `Items[{Slot:0b}].components."minecraft:potion_contents".potion`.
+
+## Heart at the crafting table (`live-heart-star.mjs`)
+
+End-to-end test of the "heart works as a nether star" hole (12/13/2026).
+Crafts the heart at a real crafting table, takes the result and tries to use it in
+the beacon grid:
+
+```bash
+node live-heart-star.mjs   # exits != 0 on failure
+```
+
+- **Three proofs, one crafting table**: the heart craft still comes out
+  `nether_star`; the same item in the beacon grid leaves the result empty; a vanilla
+  nether star still crafts a beacon (control).
+- **Several hearts, in order**: if the gardener's heart already has an owner on dev,
+  the result vanishes (`onPrepare`) and the test moves to the next craftable
+  (`traveler`, `creeper`). Only if all have an owner does the craft become N/A — it
+  is data, not a regression.
+- **Empty hand before opening the table**: with a compass selected on the hotbar the
+  right-click on the table is intercepted by the server and **no** `windowOpen`
+  arrives (measured: `hand=compass`, zero windows; empty hand opens 3/3). The symptom
+  looks like "the table did not open" and the bot even gets a `forcedMove` onto the
+  table — `emptyHand()` resolves it before each attempt.
+- **`agent.clear()` gets no response on this server** (measured: the player's
+  `minecraft:clear` comes back with no line at all); the setup clears through the
   console (`minecraft:clear <bot>` via RCON).
-- **`bot.blockAt` quer `Vec3`**: `agent.blockAt({x,y,z})` existe justamente
-  para não estourar `pos.floored is not a function` com objeto cru.
-- **Clique de janela, não `bot.craft`**: o mineflayer guarda a mesa entre
-  chamadas e um clique numa janela fechada falha em silêncio (mesmo motivo do
-  `craftManual` dos cenários).
-- **`ssh` pendurado vira "a bancada não abriu"**: o `q()` do harness é
-  `ssh + kubectl exec`; sem `ConnectTimeout`/`ServerAliveInterval` um TCP morto
-  segura o processo por minutos e o `/tp` nunca chega. O transporte sai com
-  `timeout` de 150 s e erro explícito quando falta resposta de algum comando.
+- **`bot.blockAt` wants a `Vec3`**: `agent.blockAt({x,y,z})` exists precisely to
+  avoid blowing up with `pos.floored is not a function` on a raw object.
+- **Window click, not `bot.craft`**: mineflayer keeps the table between calls and a
+  click on a closed window fails silently (same reason as the `craftManual` of the
+  scenarios).
+- **A hung `ssh` becomes "the table did not open"**: the harness's `q()` is `ssh + kubectl exec`; without `ConnectTimeout`/`ServerAliveInterval` a dead TCP holds the
+  process for minutes and `/tp` never arrives. The transport exits with a 150 s
+  `timeout` and an explicit error when some command gets no response.
 
-## Armadilhas do dev que já custaram um teste
+## Dev traps that have already cost a test
 
-- **Coleta é a ~1 bloco dos pés** (`getNearestPlayer(item, 1.0)`), não do corpo
-  inteiro. Uma parede de 3 de altura só entrega a fileira de baixo: varra
-  também as alturas, senão o teste lê "0 drops" com o plugin dropando certo.
-- **`COBBLESTONE` é "lixo" no TickFlow** (`fast-trash-despawn` + a lista de
-  materiais do jar). A drop de `stone` morre antes de alguém pegar; por isso o
-  teste de drop usa `iron_ore`.
-- **`/data get` e respostas de selectors não chegam ao cliente traduzido**
-  (ViaBackwards 1.21.4 → 26.3): meça pelo mundo, ou pelas *effect packets*
-  (`bot.entity.effects`) no caso de poção.
-- **`waitForTicks` depende de pacotes de tick que o 26.3 atrás do ViaBackwards
-  nem sempre manda** — o harness conta tempo de parede.
-- **Com o Grim, o `tick_end` precisa fechar dos dois lados do move** e os
-  pacotes de posição são espaçados em ~80ms (`installTickEnd`): o PacketEvents
-  relocado do Grim agrupa um burst e o Paper vê dois moves no mesmo tick, o que
-  derruba a conexão com `invalid_player_movement`. Moves extras são coalescidos
-  (o último vence), nunca descartados.
-- Renomear um jar para `.off` **é desfeito no boot** (o deploy restaura o
-  arquivo); para desligar um plugin de verdade tem que sair da imagem/manifesto.
-- **`/clear` é interceptado pelo SIR** ("Chat has been cleared") e não limpa
-  inventário; use `minecraft:clear` (idem `/give` → `minecraft:give`).
-- **`/tp` sem namespace tem cooldown** (anuncia "Teleporting..." e ignora
-  teleportes seguidos — medido: a posição parava de mudar no meio de uma
-  varredura). Use `minecraft:tp`, que aplica toda chamada.
-- **Só um bot por nome**. Dois processos com `nds-agent` ao mesmo tempo se
-  derrubam ("You logged in from another location") e o que sobrevive fica sem
-  resposta a tudo. O agente agora aborta o suite com a razão em vez de relatar
-  13 falhas falsas — mas a causa é sempre dois clientes iguais.
-- **Veinminer encadeia `#c:ores` sem sneak** (`mustSneak: false`,
-  `searchRadius: 1`). Uma parede sólida de `iron_ore` é uma veia só e some com
-  um golpe; qualquer teste que conte drops por bloco precisa de minérios com
-  2 blocos de distância em todos os eixos (`oreWall` no `scenarios.mjs`).
-- **`bot.dig()` mente sobre o sucesso** quando o servidor recusa (fora de
-  alcance): ele marca ar no cliente e devolve `true`. O único veredito é o
-  mundo do servidor (`fill … air replace <bloco>` ⇒ "Successfully filled N").
-  Foi assim que uma parede de 21 blocos "quebrou 22" com 12 ainda de pé.
-- **Sobra de drop contamina contagem**. Um run abortado deixa `raw_iron` no
-  chão; o próximo `collectDrops` recolhe e o cenário "rende mais que o
-  possível". `resetArena` mata `@e[type=item]` (não afeta `item_display`) e
-  cada fase mata de novo antes de contar.
-- **Pickup é por AABB**: teleportar em cima (às vezes) pega, varrer na frente
-  não. `collectDrops` teleporta no item mais próximo (filtrado por
-  `nbt={Item:{id:"minecraft:raw_iron"}}`) até o servidor dizer que não há mais
-  — varrer `@e[type=item]` sem filtro gasta a volta inteira em flora caída.
+- **Collection is ~1 block from the feet** (`getNearestPlayer(item, 1.0)`), not from
+  the whole body. A wall 3 blocks high only delivers the bottom row: scan the heights
+  too, or the test reads "0 drops" while the plugin drops correctly.
+- **`COBBLESTONE` is "trash" in TickFlow** (`fast-trash-despawn` + the jar's material
+  list). The `stone` drop dies before anyone picks it up; that is why the drop test
+  uses `iron_ore`.
+- **`/data get` and selector responses do not reach the client translated**
+  (ViaBackwards 1.21.4 → 26.3): measure through the world, or through the *effect
+  packets* (`bot.entity.effects`) in the potion case.
+- **`waitForTicks` depends on tick packets that 26.3 behind ViaBackwards does not
+  always send** — the harness counts wall time.
+- **With Grim, `tick_end` needs to close on both sides of the move** and position
+  packets are spaced ~80ms (`installTickEnd`): Grim's relocated PacketEvents groups
+  a burst and Paper sees two moves in the same tick, which drops the connection with
+  `invalid_player_movement`. Extra moves are coalesced (the last one wins), never
+  discarded.
+- Renaming a jar to `.off` **is undone on boot** (the deploy restores the file); to
+  actually turn a plugin off it has to leave the image/manifest.
+- **`/clear` is intercepted by SIR** ("Chat has been cleared") and does not clear the
+  inventory; use `minecraft:clear` (same for `/give` → `minecraft:give`).
+- **`/tp` without a namespace has a cooldown** (announces "Teleporting..." and
+  ignores consecutive teleports — measured: the position stopped changing in the
+  middle of a scan). Use `minecraft:tp`, which applies every call.
+- **Only one bot per name**. Two processes with `nds-agent` at the same time kick
+  each other ("You logged in from another location") and the survivor stops
+  answering everything. The agent now aborts the suite with the reason instead of
+  reporting 13 false failures — but the cause is always two identical clients.
+- **Veinminer chains `#c:ores` without sneak** (`mustSneak: false`,
+  `searchRadius: 1`). A solid `iron_ore` wall is a single vein and disappears with
+  one hit; any test that counts drops per block needs ores with 2 blocks of distance
+  on all axes (`oreWall` in `scenarios.mjs`).
+- **`bot.dig()` lies about success** when the server refuses (out of reach): it marks
+  air on the client and returns `true`. The only verdict is the server world (`fill …
+air replace <bloco>` ⇒ "Successfully filled N"). That is how a 21-block wall
+  "broke 22" with 12 still standing.
+- **Leftover drops contaminate the count**. An aborted run leaves `raw_iron` on the
+  ground; the next `collectDrops` picks it up and the scenario "yields more than
+  possible". `resetArena` kills `@e[type=item]` (does not affect `item_display`) and
+  each phase kills them again before counting.
+- **Pickup is by AABB**: teleporting on top (sometimes) picks it up, scanning in
+  front does not. `collectDrops` teleports to the nearest item (filtered by
+  `nbt={Item:{id:"minecraft:raw_iron"}}`) until the server says there is no more —
+  scanning `@e[type=item]` without a filter wastes the whole loop on fallen flora.

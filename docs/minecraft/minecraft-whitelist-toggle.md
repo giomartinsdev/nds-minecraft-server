@@ -1,80 +1,83 @@
-> **Nota (2026-12):** este documento veio de `gio-random-projects` junto com o
-> stack Minecraft. Os caminhos foram reescritos para o layout deste repositório
-> (`deploy/`, `modules/`); trechos que contam incidentes antigos ainda podem usar
-> os nomes de então.
+> **Note (2026-12):** this document came from `gio-random-projects` along with
+> the Minecraft stack. Paths were rewritten for this repository's layout
+> (`deploy/`, `modules/`); passages recounting old incidents may still use the
+> names from back then.
 
-# Whitelist do Minecraft: liberar todo mundo às 20:30
+# Minecraft whitelist: opening it to everyone at 20:30
 
-Runbook para o servidor de produção (painel da Enxada, server `f0431aea`).
-Horários no fuso dos logs do servidor (BRT, UTC-3).
+Runbook for the production server (Enxada panel, server `f0431aea`). Times are
+in the server logs' timezone (BRT, UTC-3).
 
-## A whitelist que vale NÃO é a vanilla
+## The whitelist that counts is NOT the vanilla one
 
-Há duas listas, e só uma bloqueia:
+There are two lists, and only one blocks:
 
-| | onde | estado em 2026-12-07 21:45Z |
+| | where | state on 2026-12-07 21:45Z |
 |---|---|---|
-| vanilla | `white-list=false` em `server.properties` | **desligada** |
-| plugin | `plugins/PeyajWhitelist/whitelist.yml`, `enabled: true` | **ligada, 2 nomes** |
+| vanilla | `white-list=false` in `server.properties` | **off** |
+| plugin | `plugins/PeyajWhitelist/whitelist.yml`, `enabled: true` | **on, 2 names** |
 
-O plugin `peyajwhitelist-4.2.jar` declara os comandos `whitelist` e `pwhitelist`
-no `plugin.yml` e é ele quem chuta (`kick-message` / `kick-message-bedrock`).
-Ou seja: quem manda é o `whitelist.yml`, **não** o `whitelist.json`.
+The `peyajwhitelist-4.2.jar` plugin declares the `whitelist` and `pwhitelist`
+commands in `plugin.yml` and it is the one that kicks (`kick-message` /
+`kick-message-bedrock`). That is: what governs is `whitelist.yml`, **not**
+`whitelist.json`.
 
-- `/whitelist add <nome>` — como você já faz.
-- `/pwhitelist add <nome>` — o mesmo comando, sem ambiguidade com a vanilla.
-  Se algum dia o `/whitelist` cair na vanilla, este continua sendo o plugin.
-- Config relevante: `enabled: true`, `maintenance: false`,
-  `op-bypass: true` (os 10 OPs entram sempre), `auto-detect-bedrock-prefix: true`.
+- `/whitelist add <name>` — as you already do.
+- `/pwhitelist add <name>` — the same command, without ambiguity with vanilla. If
+  one day `/whitelist` falls through to vanilla, this one is still the plugin's.
+- Relevant config: `enabled: true`, `maintenance: false`,
+  `op-bypass: true` (the 10 OPs always get in), `auto-detect-bedrock-prefix: true`.
 
-## Estado de referência
+## Reference state
 
-- `plugins/PeyajWhitelist/whitelist.yml`: **2 nomes** (a lista está enxuta para
-  bloquear até 20:30).
-- `whitelist.json.bak-20261204-160426` (whitelist vanilla antiga): **81 entradas
-  → 79 nomes únicos** (a fonte de "todo mundo").
-- Dos 81: **74 UUIDs offline corretos** + **7 Floodgate** (Bedrock). Nenhum UUID
-  inválido. O banco (`player_stats`) só tem 4 jogadores, porque o reset do v2
-  limpou o histórico — a lista de 81 é o que existe de mais completo.
-- `taldojovis` e `thxlz2114` já estão na lista; os outros **77** entram agora.
+- `plugins/PeyajWhitelist/whitelist.yml`: **2 names** (the list is short in order
+  to block until 20:30).
+- `whitelist.json.bak-20261204-160426` (old vanilla whitelist): **81 entries →
+  79 unique names** (the source of "everyone").
+- Of the 81: **74 correct offline UUIDs** + **7 Floodgate** (Bedrock). No invalid
+  UUIDs. The database (`player_stats`) has only 4 players, because the v2 reset
+  cleared the history — the list of 81 is the most complete thing that exists.
+- `taldojovis` and `thxlz2114` are already on the list; the other **77** go in
+  now.
 
-## Às 20:30 — liberar todo mundo
+## At 20:30 — open it to everyone
 
-Arquivos prontos (fora do git, porque o repo é público e a lista tem nomes):
+Ready-made files (outside git, because the repo is public and the list has
+names):
 
 ```
-~/Backups/minecraft/whitelist/comandos-20h30.txt            # 81 linhas: list + 79 add + list
-~/Backups/minecraft/whitelist/comandos-20h30.json           # mesmo lote, p/ o helper de console
-~/Backups/minecraft/whitelist/comandos-20h30-pwhitelist.*   # idem, usando /pwhitelist
-~/Backups/minecraft/whitelist/whitelist-everyone.yml        # os 79 nomes p/ upload direto
+~/Backups/minecraft/whitelist/comandos-20h30.txt            # 81 lines: list + 79 add + list
+~/Backups/minecraft/whitelist/comandos-20h30.json           # same batch, for the console helper
+~/Backups/minecraft/whitelist/comandos-20h30-pwhitelist.*   # same, using /pwhitelist
+~/Backups/minecraft/whitelist/whitelist-everyone.yml        # the 79 names for direct upload
 ~/Backups/minecraft/whitelist/pwhitelist-antes-<ts>.yml     # rollback
 ```
 
-### Caminho 1 — colar no console (o que você pediu)
+### Path 1 — paste into the console (what you asked for)
 
-O lote começa e termina com `whitelist list`:
+The batch starts and ends with `whitelist list`:
 
-- **Primeira linha é a sentinela.** A resposta tem que ser no formato do plugin
-  (`PeyajWhitelist »`). Se vier o formato da vanilla (uma lista seca de nomes),
-  **pare**: o `/whitelist` caiu na vanilla e nada foi adicionado. Use o arquivo
-  `-pwhitelist`.
-- 81 comandos, um por linha. No console do painel, colar o conteúdo de
+- **The first line is the sentinel.** The response must be in the plugin's format
+  (`PeyajWhitelist »`). If the vanilla format comes back (a bare list of names),
+  **stop**: `/whitelist` fell through to vanilla and nothing was added. Use the
+  `-pwhitelist` file.
+- 81 commands, one per line. In the panel console, paste the contents of
   `comandos-20h30.txt`.
 
-### Caminho 2 — mandar o lote pelo helper (se quiser que eu dispare)
+### Path 2 — send the batch via the helper (if you want me to trigger it)
 
 ```bash
 WAIT=65000 node /tmp/enx_cmd.mjs \
   ~/Backups/minecraft/whitelist/comandos-20h30.json
 ```
 
-O helper espaça 700 ms entre comandos (81 × 0,7 s ≈ 57 s); sem `WAIT` maior a
-saída é cortada no meio.
+The helper spaces commands 700 ms apart (81 × 0.7 s ≈ 57 s); without a larger
+`WAIT` the output is cut off midway.
 
-### Caminho 3 — o mais rápido (1 passo em vez de 81)
+### Path 3 — the fastest (1 step instead of 81)
 
-Subir `whitelist-everyone.yml` como `plugins/PeyajWhitelist/whitelist.yml` e
-recarregar:
+Upload `whitelist-everyone.yml` as `plugins/PeyajWhitelist/whitelist.yml` and
+reload:
 
 ```bash
 curl -X POST \
@@ -89,30 +92,31 @@ curl -X POST \
 /pwhitelist list
 ```
 
-## Verificação (os três caminhos terminam igual)
+## Verification (all three paths end the same way)
 
-1. Último `whitelist list` mostra **79**.
-2. Entrar no jogo com **uma conta Java** e **uma Bedrock** que estejam na lista.
-3. Conferir que quem não está na lista continua levando o kick do plugin.
+1. The last `whitelist list` shows **79**.
+2. Enter the game with **a Java account** and **a Bedrock account** that are on
+   the list.
+3. Check that whoever is not on the list still gets kicked by the plugin.
 
 ## Rollback
 
 ```text
-# volta a lista anterior (2 nomes)
-<painel> files/write -> plugins/PeyajWhitelist/whitelist.yml  (= pwhitelist-antes-<ts>.yml)
+# restore the previous list (2 names)
+<panel> files/write -> plugins/PeyajWhitelist/whitelist.yml  (= pwhitelist-antes-<ts>.yml)
 /pwhitelist reload
 ```
 
-O plugin também grava snapshots próprios em `plugins/PeyajWhitelist/backups/`
-a cada alteração.
+The plugin also writes its own snapshots to `plugins/PeyajWhitelist/backups/` on
+every change.
 
-## Detalhes que costumam morder
+## Details that tend to bite
 
-- **OPs entram mesmo com a lista ligada** (`op-bypass: true`) — não use OP como
-  teste de whitelist.
-- **Bedrock entra por nome** (ou XUID); `auto-detect-bedrock-prefix` cobre
-  prefixo `.` ou `*` do Geyser.
-- **Nome mudou** = precisa ser re-adicionado: a lista é por nome/UUID/XUID.
-- **Não precisa reiniciar** o servidor: `reload` basta.
-- **Não mexer no `whitelist.json`**: ele não é consultado.
-- `enforce-whitelist=false` na vanilla é irrelevante aqui (vanilla desligada).
+- **OPs get in even with the list on** (`op-bypass: true`) — do not use OP as a
+  whitelist test.
+- **Bedrock gets in by name** (or XUID); `auto-detect-bedrock-prefix` covers the
+  `.` or `*` prefix from Geyser.
+- **Name changed** = it needs to be re-added: the list is by name/UUID/XUID.
+- **No need to restart** the server: `reload` is enough.
+- **Do not touch `whitelist.json`**: it is not consulted.
+- `enforce-whitelist=false` in vanilla is irrelevant here (vanilla is off).
