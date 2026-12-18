@@ -10,8 +10,8 @@
 # digitado no banco errado ou um restart de troubleshooting alcançavam os
 # jogadores. Este script separa o SERVIDOR:
 #
-#   persistence-dev/postgres-dev     ← o processo, o PVC, a senha
-#   applications-dev/minecraft-api-dev  ← quem consome
+#   dev/gio-postgres              ← o processo, o PVC, a senha
+#   dev/nds-minecraft-api-dev     ← quem consome
 #
 # ## Idempotência, e onde ela PARA
 #
@@ -43,9 +43,9 @@
 set -euo pipefail
 
 K="sudo k3s kubectl"
-DEV_NS=applications-dev
-PG_NS=persistence-dev
-API_NAME=minecraft-api-dev
+DEV_NS=dev
+PG_NS=dev
+API_NAME=nds-minecraft-api-dev
 DB=minecraft_dev
 # O role que a API usa NÃO é o `POSTGRES_USER` do initdb.
 #
@@ -55,29 +55,26 @@ DB=minecraft_dev
 # produção se um dia os dois compartilharem servidor. `minecraft_api` é um role
 # comum, dono do schema, sem `SUPERUSER` e sem `CREATEDB`.
 ROLE=minecraft_api
-PG_POD=deploy/postgres-dev
+PG_POD=deploy/gio-postgres
+PG_SECRET=gio-postgres
 
-echo "=== namespaces ==="
-for ns in "$PG_NS" "$DEV_NS"; do
-  if $K create ns "$ns" >/dev/null 2>&1; then
-    echo "  criado: $ns"
-  else
-    echo "  já existe: $ns"
-  fi
-  $K label ns "$ns" app.kubernetes.io/part-of=giomartins --overwrite >/dev/null 2>&1
-done
+echo "=== namespace ==="
+if $K create ns "$DEV_NS" >/dev/null 2>&1; then
+  echo "  criado: $DEV_NS"
+else
+  echo "  já existe: $DEV_NS"
+fi
+$K label ns "$DEV_NS" app.kubernetes.io/part-of=giomartins --overwrite >/dev/null 2>&1
 
 echo
 echo "=== imagePullSecret ==="
 # O Secret é o MESMO conteúdo, por namespace. Sem ele o pod fica em
 # `ImagePullBackOff` num registry privado que responde 200 no `curl` do host.
-for ns in "$PG_NS" "$DEV_NS"; do
-  if $K -n "$ns" get secret registry-credentials >/dev/null 2>&1; then
-    echo "  registry-credentials já existe em $ns"
-    continue
-  fi
-  $K get secret registry-credentials -n applications -o json > /tmp/dev-regcred.json
-  python3 - "$ns" > /tmp/dev-regcred-ns.json <<'PY'
+if $K -n "$DEV_NS" get secret registry-credentials >/dev/null 2>&1; then
+  echo "  registry-credentials já existe em $DEV_NS"
+else
+  $K get secret registry-credentials -n prd -o json > /tmp/dev-regcred.json
+  python3 - "$DEV_NS" > /tmp/dev-regcred-ns.json <<'PY'
 import json, sys
 d = json.load(open("/tmp/dev-regcred.json"))
 d["metadata"] = {"name": "registry-credentials", "namespace": sys.argv[1]}
@@ -87,36 +84,18 @@ json.dump(d, sys.stdout)
 PY
   $K apply -f /tmp/dev-regcred-ns.json >/dev/null
   rm -f /tmp/dev-regcred.json /tmp/dev-regcred-ns.json
-  echo "  registry-credentials copiado para $ns"
-done
-
-echo
-echo "=== senha do Postgres de dev ==="
-# `openssl rand -hex 24` = 48 caracteres, o mesmo formato da senha do role de
-# produção — para os dois Secrets serem comparáveis lado a lado.
-if $K -n "$PG_NS" get secret postgres-dev >/dev/null 2>&1; then
-  echo "  Secret postgres-dev já existe (senha preservada — o banco já a gravou)"
-else
-  PG_PW=$(openssl rand -hex 24)
-  # `POSTGRES_USER: minecraft` e não `domain`: aqui o banco pertence a um
-  # serviço só, então o superusuário do cluster É o dono do banco. O de
-  # produção usa `domain` porque serve nove consumidores.
-  $K -n "$PG_NS" create secret generic postgres-dev \
-    --from-literal=POSTGRES_USER=minecraft \
-    --from-literal=POSTGRES_PASSWORD="$PG_PW" \
-    --dry-run=client -o yaml | $K apply -f -
-  echo "  Secret postgres-dev criado"
+  echo "  registry-credentials copiado para $DEV_NS"
 fi
 
 echo
-echo "=== esperando o postgres-dev subir ==="
-# O Deployment vem do ArgoCD (`deploy/apps/persistence-dev/postgres-dev`). Se o
-# namespace acabou de nascer, a Application pode ainda não ter sincronizado —
-# daí a espera em vez de um erro de "role não criado".
+echo "=== esperando o gio-postgres subir ==="
+# O Deployment vem do ArgoCD (`gio-postgres-dev`). Se o namespace acabou de
+# nascer, a Application pode ainda não ter sincronizado — daí a espera em vez
+# de um erro de "role não criado".
 $K -n "$PG_NS" rollout status "$PG_POD" --timeout=180s
 
-PG_USER=$($K -n "$PG_NS" get secret postgres-dev -o jsonpath='{.data.POSTGRES_USER}' | base64 -d)
-PG_PW=$($K -n "$PG_NS" get secret postgres-dev -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d)
+PG_USER=$($K -n "$PG_NS" get secret "$PG_SECRET" -o jsonpath='{.data.POSTGRES_USER}' | base64 -d)
+PG_PW=$($K -n "$PG_NS" get secret "$PG_SECRET" -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d)
 
 echo
 echo "=== banco e role do serviço ==="
@@ -124,7 +103,7 @@ echo "=== banco e role do serviço ==="
 # ROLE que o `DATABASE_URL` usa — separado do superusuário para que a API não
 # conecte com poder de DROP DATABASE.
 EXISTE=$($K -n "$PG_NS" exec "$PG_POD" -- \
-  psql -U "$PG_USER" -d "$DB" -tAc "SELECT 1 FROM pg_roles WHERE rolname = '$ROLE'")
+  env PGPASSWORD="$PG_PW" psql -U "$PG_USER" -d "$DB" -tAc "SELECT 1 FROM pg_roles WHERE rolname = '$ROLE'")
 
 API_PW=$(openssl rand -hex 24)
 
@@ -132,11 +111,11 @@ API_PW=$(openssl rand -hex 24)
 # `LOGIN` é o único privilégio que ela tem — criar tabela vem do `GRANT` abaixo,
 # não de ser poderosa.
 if [ -n "$EXISTE" ]; then
-  $K -n "$PG_NS" exec "$PG_POD" -- psql -U "$PG_USER" -d "$DB" -v ON_ERROR_STOP=1 \
+  $K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" psql -U "$PG_USER" -d "$DB" -v ON_ERROR_STOP=1 \
     -c "ALTER ROLE $ROLE LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '$API_PW'"
   echo "  role $ROLE já existia (senha rotacionada, privilégios reafirmados)"
 else
-  $K -n "$PG_NS" exec "$PG_POD" -- psql -U "$PG_USER" -d "$DB" -v ON_ERROR_STOP=1 \
+  $K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" psql -U "$PG_USER" -d "$DB" -v ON_ERROR_STOP=1 \
     -c "CREATE ROLE $ROLE LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '$API_PW'"
   echo "  role $ROLE criado (sem superusuário)"
 fi
@@ -148,11 +127,11 @@ fi
 # `ALTER SCHEMA public OWNER` é necessário no Postgres 15+: desde a 15 o schema
 # `public` não é mais gravável por `PUBLIC`, e o dono do database não ganha o
 # schema de graça. Foi medido: sem esta linha o `goose` do serviço falha.
-$K -n "$PG_NS" exec "$PG_POD" -- psql -U "$PG_USER" -d "$DB" -v ON_ERROR_STOP=1 \
+$K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" psql -U "$PG_USER" -d "$DB" -v ON_ERROR_STOP=1 \
   -c "GRANT ALL ON DATABASE $DB TO $ROLE"
-$K -n "$PG_NS" exec "$PG_POD" -- psql -U "$PG_USER" -d "$DB" -v ON_ERROR_STOP=1 \
+$K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" psql -U "$PG_USER" -d "$DB" -v ON_ERROR_STOP=1 \
   -c "ALTER SCHEMA public OWNER TO $ROLE"
-$K -n "$PG_NS" exec "$PG_POD" -- psql -U "$PG_USER" -d "$DB" -v ON_ERROR_STOP=1 \
+$K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" psql -U "$PG_USER" -d "$DB" -v ON_ERROR_STOP=1 \
   -c "GRANT ALL ON SCHEMA public TO $ROLE"
 
 echo
@@ -160,12 +139,29 @@ echo "=== Secret da API de dev ==="
 # `-n 32`: 32 bytes em hex = 64 caracteres, o MESMO formato do `X-Api-Key` do
 # plugin. Regerada a cada execução — é a rotação.
 API_KEY=$(openssl rand -hex 32)
-# O host é `postgres-dev`, no namespace `persistence-dev`. Não há alias
-# `postgres` aqui de propósito: o nome diz QUAL banco é, e um dev que fala com
-# `postgres` (sem sufixo) seria indistinguível de produção no `DATABASE_URL`.
+# Preserva as chaves externas já existentes (AI_KEY, PANEL_TOKEN, REDIS_URL,
+# CRAUDE_API_KEY) para não desligar o /craude nem a integração com o gio-redis.
+EXTRA_ARGS=()
+HAS_REDIS=0
+for key in AI_KEY PANEL_TOKEN REDIS_URL CRAUDE_API_KEY; do
+  raw=$($K -n "$DEV_NS" get secret "$API_NAME" -o jsonpath="{.data.$key}" 2>/dev/null || true)
+  if [ -n "$raw" ]; then
+    val=$(printf '%s' "$raw" | base64 -d)
+    if [ -n "$val" ]; then
+      EXTRA_ARGS+=("--from-literal=$key=$val")
+      [ "$key" = REDIS_URL ] && HAS_REDIS=1
+    fi
+  fi
+done
+if [ "$HAS_REDIS" = 0 ]; then
+  REDIS_PW=$($K -n "$DEV_NS" get secret gio-redis -o jsonpath='{.data.REDIS_PASSWORD}' | base64 -d)
+  EXTRA_ARGS+=("--from-literal=REDIS_URL=redis://:$REDIS_PW@gio-redis.dev.svc.cluster.local:6379/13")
+fi
+# O host é o `gio-postgres` do namespace `dev`, banco `minecraft_dev`.
 $K -n "$DEV_NS" create secret generic "$API_NAME" \
-  --from-literal="DATABASE_URL=postgres://$ROLE:$API_PW@postgres-dev.persistence-dev.svc.cluster.local:5432/$DB?sslmode=disable" \
+  --from-literal="DATABASE_URL=postgres://$ROLE:$API_PW@gio-postgres.dev.svc.cluster.local:5432/$DB?sslmode=disable" \
   --from-literal="API_KEY=$API_KEY" \
+  "${EXTRA_ARGS[@]}" \
   --dry-run=client -o yaml | $K apply -f -
 
 $K -n "$DEV_NS" rollout restart "deploy/$API_NAME" >/dev/null 2>&1 || true
@@ -174,7 +170,7 @@ cat <<EOF
 
 Pronto.
 
-  postgres-dev         $PG_NS   (banco $DB, role $ROLE)
+  gio-postgres         $PG_NS   (banco $DB, role $ROLE)
   $API_NAME   $DEV_NS   DATABASE_URL + API_KEY
 
 A chave de dev (NÃO abre produção):

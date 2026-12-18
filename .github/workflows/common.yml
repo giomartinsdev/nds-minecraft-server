@@ -73,7 +73,7 @@ jobs:
         if: github.ref_name == 'main'
         run: |
           set -euo pipefail
-          image="registry.support.svc.cluster.local:5000/ndscommon:${GITHUB_SHA}"
+          image="gio-registry.prd.svc.cluster.local:5000/ndscommon:${GITHUB_SHA}"
           docker create --name jar "${image}" >/dev/null
           docker cp jar:/NDSCommon.jar NDSCommon.jar
           docker rm jar >/dev/null

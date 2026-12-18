@@ -16,7 +16,7 @@
 # O arquivo é gerado no servidor a partir do Secret do cluster, nunca commitado
 # com valor real. É a mesma `API_KEY` que o menu usa.
 
-api-url: "http://minecraft-api-dev.applications-dev.svc.cluster.local:8099"
+api-url: "http://nds-minecraft-api.dev.svc.cluster.local:8099"
 api-key: "__API_KEY__"
 
 # Tempo máximo de qualquer chamada à API. A leitura roda numa thread
