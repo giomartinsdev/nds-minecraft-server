@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: nds-minecraft-api
+  labels:
+    app.kubernetes.io/name: nds-minecraft-api
+spec:
+  selector:
+    app.kubernetes.io/name: nds-minecraft-api
+  ports:
+    - name: http
+      port: 8099
+      targetPort: http
+    - name: metrics
+      port: 9090
+      targetPort: metrics

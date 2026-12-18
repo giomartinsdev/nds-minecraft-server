@@ -1,0 +1,920 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nds-minecraft-data
+  labels:
+    app.kubernetes.io/name: nds-minecraft-server
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 8Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nds-minecraft-server
+  labels:
+    app.kubernetes.io/name: nds-minecraft-server
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nds-minecraft-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nds-minecraft-server
+    spec:
+      imagePullSecrets:
+        - name: registry-credentials
+      terminationGracePeriodSeconds: 120
+
+      initContainers:
+        - name: ndshearts
+          image: registry.giomartins.dev:5000/ndshearts@sha256:3120cf10fcb8e4cee2c04d0de42a363d0332810ad9b0e3ac7a8a86d5a98fcec2
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              jar=/data/plugins/NDSHearts.jar
+              cfg=/data/plugins/NDSHearts/config.yml
+              mkdir -p /data/plugins/NDSHearts
+              cp -L /NDSHearts.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+              if [ -f /config.yml ]; then
+                cp -L /config.yml "$cfg.tmp"
+                mv "$cfg.tmp" "$cfg"
+              fi
+              rm -f /data/plugins/NascerDoSol.jar.old 2>/dev/null || true
+              chown 1000:1000 "$jar" 2>/dev/null || true
+              if [ -f "$cfg" ]; then chown 1000:1000 "$cfg" 2>/dev/null || true; fi
+              chown -R 1000:1000 /data/plugins/NDSHearts 2>/dev/null || true
+              chmod 640 "$jar"
+              if [ -f "$cfg" ]; then chmod 640 "$cfg"; fi
+              echo "NDSHearts ready: $(wc -c < "$jar") bytes, config $(wc -c < "$cfg" 2>/dev/null || echo 0) bytes"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+
+        - name: nascerdosol
+          image: registry.giomartins.dev:5000/nascerdosol@sha256:b6511d2f66936cb01b5633ed7e9e48eba2dbcbb1be40dcf6069b2ed2e6558ecb
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              jar=/data/plugins/NascerDoSol.jar
+              dir=/data/plugins/NascerDoSol
+              mkdir -p "$dir"
+              cp -L /NascerDoSol.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+              sed -e "s|__API_KEY__|$API_KEY|" \
+                  /config-template/config.yml > "$dir/config.yml.tmp"
+              mv "$dir/config.yml.tmp" "$dir/config.yml"
+              rm -f "$dir"/config.yml.old "$dir"/config.yml.bak 2>/dev/null || true
+              chown 1000:1000 "$jar" "$dir/config.yml" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar" "$dir/config.yml"
+              echo "NascerDoSol ready: $(wc -c < "$jar") bytes, DEV api in config"
+
+              for stale in \
+                /data/plugins/PlasmoVoice*.jar \
+                /data/plugins/pv-addon-groups*.jar; do
+                if [ -e "$stale" ]; then
+                  rm -f "$stale" 2>/dev/null || true
+                  echo "removed (duplicate voice): $(basename "$stale")"
+                fi
+              done
+              rm -rf /data/plugins/PlasmoVoice /data/plugins/pv-addon-groups 2>/dev/null || true
+
+              mkdir -p /data/plugins/voicechat-discord
+              if [ -f /voicechat-discord.jar ]; then
+                cp -L /voicechat-discord.jar /data/plugins/voicechat-discord.jar.tmp
+                mv /data/plugins/voicechat-discord.jar.tmp /data/plugins/voicechat-discord.jar
+
+                sed -e "s|__DVC_BOT_TOKEN__|${DVC_BOT_TOKEN:-}|" \
+                    -e "s|__DVC_VOICE_CHANNEL__|${DVC_VOICE_CHANNEL:-0}|" \
+                    /dvc-config-template/config.yml > /data/plugins/voicechat-discord/config.yml
+
+                chown 1000:1000 /data/plugins/voicechat-discord.jar 2>/dev/null || true
+                chown -R 1000:1000 /data/plugins/voicechat-discord 2>/dev/null || true
+                chmod 640 /data/plugins/voicechat-discord.jar /data/plugins/voicechat-discord/config.yml
+                echo "dvc ready: $(wc -c < /data/plugins/voicechat-discord.jar) bytes"
+              else
+                echo "WARNING: DVC missing from image; the Discord bridge is unavailable"
+              fi
+          env:
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: nds-minecraft-api-dev
+                  key: API_KEY
+                  optional: true
+            - name: DVC_BOT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: nds-minecraft
+                  key: DVC_BOT_TOKEN
+                  optional: true
+            - name: DVC_VOICE_CHANNEL
+              valueFrom:
+                secretKeyRef:
+                  name: nds-minecraft
+                  key: DVC_VOICE_CHANNEL
+                  optional: true
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: nds-minecraft-server-nascerdosol-config
+              mountPath: /config-template
+              readOnly: true
+            - name: nds-minecraft-server-dvc-config
+              mountPath: /dvc-config-template
+              readOnly: true
+
+        - name: professions
+          image: registry.giomartins.dev:5000/ndsprofessions@sha256:0e022200ccf6b914307f71e4c1411b0fe26709155f579cf60aba60abf21d4074
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              jar=/data/plugins/NDSProfessions.jar
+              dir=/data/plugins/NDSProfessions
+              mkdir -p "$dir"
+
+              cp -L /NDSProfessions.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+
+              chown 1000:1000 "$jar" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar"
+
+              echo "professions ready: $(wc -c < "$jar") bytes (image digest)"
+
+              for stale in /data/plugins/AdventureProfessions*.jar; do
+                if [ -e "$stale" ]; then
+                  mv "$stale" "$stale.disabled" 2>/dev/null || true
+                  echo "disabled (would grant double XP): $(basename "$stale")"
+                fi
+              done
+          volumeMounts:
+            - name: data
+              mountPath: /data
+
+        - name: ndscommon
+          image: registry.giomartins.dev:5000/ndscommon@sha256:0e69ab516667ed6649c49337bfdcc34bbbb72e2ba63b2b92f851bb168574b822
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              jar=/data/plugins/NDSCommon.jar
+              dir=/data/plugins/NDSCommon
+              mkdir -p "$dir"
+
+              cp -L /NDSCommon.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+
+              sed -e "s|__API_KEY__|$API_KEY|" \
+                  /config-template/config.yml > "$dir/config.yml.tmp"
+              mv "$dir/config.yml.tmp" "$dir/config.yml"
+              rm -f "$dir"/config.yml.old "$dir"/config.yml.bak 2>/dev/null || true
+
+              chown 1000:1000 "$jar" "$dir/config.yml" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar" "$dir/config.yml"
+              echo "NDSCommon ready: $(wc -c < "$jar") bytes, DEV api in config"
+          env:
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: nds-minecraft-api-dev
+                  key: API_KEY
+                  optional: true
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: nds-minecraft-server-ndscommon-config
+              mountPath: /config-template
+              readOnly: true
+
+        - name: pack-config
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              f=/data/plugins/ExecutableItems/config.yml
+              if [ -f "$f" ]; then
+                sed -i 's/^texturesPackRequired: true/texturesPackRequired: false/' "$f"
+                echo "optional pack: $f -> $(grep -E '^texturesPackRequired:' "$f" || echo 'missing key')"
+              fi
+
+              tf=/data/plugins/TickFlow/config.yml
+              if [ -f "$tf" ]; then
+                sed -i '/^  fast-trash-despawn:/,/^  [a-z-]*:/ s/^    enabled: true/    enabled: false/' "$tf"
+                echo "TickFlow fast-trash-despawn: $(grep -A1 '^  fast-trash-despawn:' "$tf" | tail -1 | tr -d ' ')"
+              fi
+
+              pg=/data/config/paper-global.yml
+              if [ -f "$pg" ]; then
+                sed -i 's/^  enable-nether: true$/  enable-nether: false/' "$pg"
+                echo "nether: $(grep '^  enable-nether:' "$pg" | tr -d ' ')"
+              fi
+              bk=/data/bukkit.yml
+              if [ -f "$bk" ]; then
+                sed -i 's/^  allow-end: true$/  allow-end: false/' "$bk"
+                echo "end: $(grep '^  allow-end:' "$bk" | tr -d ' ')"
+              fi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+
+        - name: gui-pack
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              dir=/data/plugins/CraftEngine/resources/nds-gui
+              rm -rf "$dir"
+              mkdir -p "$dir/resourcepack"
+              cp -L /gui-pack/pack.yml "$dir/pack.yml"
+              cp -RL /gui-pack/assets "$dir/resourcepack/"
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              echo "gui pack ready: $(find "$dir" -type f | wc -l) files in $dir"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: gui-pack
+              mountPath: /gui-pack
+              readOnly: true
+
+        - name: mounts-pack
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              dir=/data/plugins/CraftEngine/resources/nds-mounts
+              rm -rf "$dir"
+              mkdir -p "$dir/resourcepack"
+              cp -L /mounts-pack/pack.yml "$dir/pack.yml"
+              cp -RL /mounts-pack/assets "$dir/resourcepack/"
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              echo "mounts pack ready: $(find "$dir" -type f | wc -l) files in $dir"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: mounts-pack
+              mountPath: /mounts-pack
+              readOnly: true
+
+        - name: bedrock-ui-pack
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              packdir=/data/plugins/Geyser-Spigot/packs
+              mapdir=/data/plugins/Geyser-Spigot/custom_mappings
+              mkdir -p "$packdir" "$mapdir"
+              rm -f "$packdir/nds-ui.mcpack" "$mapdir/nds-ui.json"
+              cp -f /bedrock-ui-pack/nds-ui.mcpack "$packdir/nds-ui.mcpack"
+              cp -f /bedrock-ui-pack/nds-ui.json "$mapdir/nds-ui.json"
+              chown 1000:1000 "$packdir/nds-ui.mcpack" "$mapdir/nds-ui.json" 2>/dev/null || true
+              echo "bedrock ui pack ready: $(wc -c < "$packdir/nds-ui.mcpack") bytes in $packdir"
+              echo "Geyser mapping ready: $(wc -c < "$mapdir/nds-ui.json") bytes in $mapdir"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: bedrock-ui-pack
+              mountPath: /bedrock-ui-pack
+              readOnly: true
+
+        - name: bedrock-mounts-pack
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              packdir=/data/plugins/Geyser-Spigot/packs
+              mapdir=/data/plugins/Geyser-Spigot/custom_mappings
+              mkdir -p "$packdir" "$mapdir"
+              rm -f "$packdir/nds-mounts.mcpack" "$mapdir/nds-mounts.json"
+              cp -f /bedrock-mounts-pack/nds-mounts.mcpack "$packdir/nds-mounts.mcpack"
+              cp -f /bedrock-mounts-pack/nds-mounts.json "$mapdir/nds-mounts.json"
+              chown 1000:1000 "$packdir/nds-mounts.mcpack" "$mapdir/nds-mounts.json" 2>/dev/null || true
+              echo "bedrock mounts pack ready: $(wc -c < "$packdir/nds-mounts.mcpack") bytes"
+              echo "mounts mapping ready: $(wc -c < "$mapdir/nds-mounts.json") bytes"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: bedrock-mounts-pack
+              mountPath: /bedrock-mounts-pack
+              readOnly: true
+
+        - name: dataprep
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+
+              rm -f /data/plugins/voicechat-bukkit-2.6.25.jar 2>/dev/null || true
+              for d in LagFixer RoseGarden MagmaCore MyPet SongodaCore; do
+                if [ -d "/data/plugins/$d" ]; then
+                  rm -rf "/data/plugins/$d" 2>/dev/null || true
+                  echo "orphan directory removed: $d"
+                fi
+              done
+
+              ei=/data/plugins/ExecutableItems
+              q="$ei/items-quarantine-2026-12-03"
+              if [ -d "$ei/items" ]; then
+                mkdir -p "$q"
+                for d in Crates Fun Misc Potions Projectiles Tools Pvp Fanstasy_Pack/Config; do
+                  if [ -d "$ei/items/$d" ]; then
+                    mkdir -p "$q/$(dirname "$d")"
+                    mv "$ei/items/$d" "$q/$d"
+                    echo "ExecutableItems quarantined: $d"
+                  fi
+                done
+              fi
+
+              ec=/data/plugins/ExecutableCrafting
+              if [ -f "$ec/recipes/test_crate.yml" ]; then
+                mkdir -p "$ec/recipes-disabled-2026-12-03"
+                mv "$ec/recipes/test_crate.yml" "$ec/recipes-disabled-2026-12-03/test_crate.yml"
+                echo "recipe disabled: test_crate (nether star)"
+              fi
+
+              mkdir -p /data/.datapacks
+              cp -f /balance-pack/nds_balance.zip /data/.datapacks/nds_balance.zip
+              chown 1000:1000 /data/.datapacks/nds_balance.zip 2>/dev/null || true
+
+              cp -f /world-pack/nds_world.zip /data/.datapacks/nds_world.zip
+              chown 1000:1000 /data/.datapacks/nds_world.zip 2>/dev/null || true
+
+              marker=/data/.world-reset-2026-12-04-2
+              if [ -f "$marker" ]; then
+                mkdir -p /data/world/datapacks
+                cp -f /balance-pack/nds_balance.zip /data/world/datapacks/nds_balance.zip
+                chown 1000:1000 /data/world/datapacks/nds_balance.zip 2>/dev/null || true
+                cp -f /world-pack/nds_world.zip /data/world/datapacks/nds_world.zip
+                chown 1000:1000 /data/world/datapacks/nds_world.zip 2>/dev/null || true
+                echo "world already reset ($marker); balance datapacks and world synchronized"
+                exit 0
+              fi
+
+              if [ -d /data/world ]; then
+                mkdir -p /data/backups
+                backup=/data/backups/world-before-seed-2026-12-04-2.tar.gz
+                if [ ! -f "$backup" ]; then
+                  echo "backup of current world at $backup"
+                  tar czf "$backup" -C /data world
+                fi
+                ls -lh "$backup"
+              fi
+
+              stash=/data/.datapacks
+              if [ ! -d "$stash" ] && [ -d /data/world/datapacks ]; then
+                cp -a /data/world/datapacks "$stash"
+              fi
+              if [ ! -d "$stash" ]; then
+                echo "ERROR: no datapacks (neither $stash nor world/datapacks)" >&2
+                exit 1
+              fi
+              echo "datapacks in stash: $(ls -1 "$stash" | wc -l)"
+
+              if [ -n "${SEED:-}" ] && [ -f /data/server.properties ]; then
+                sed -i "s/^level-seed=.*/level-seed=$SEED/" /data/server.properties
+                echo "new world seed: $(grep '^level-seed=' /data/server.properties)"
+              fi
+
+              rm -rf /data/world /data/world_nether /data/world_the_end
+              mkdir -p /data/world/datapacks
+              cp -a "$stash"/. /data/world/datapacks/
+
+              chown -R 1000:1000 /data/world
+
+              touch "$marker"
+              echo "world reset; $(ls -1 /data/world/datapacks | wc -l) datapacks restored"
+          env:
+            - name: SEED
+              value: "3510971015912252450"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: balance-pack
+              mountPath: /balance-pack
+              readOnly: true
+            - name: world-pack
+              mountPath: /world-pack
+              readOnly: true
+
+        - name: trim-packs
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              if ! command -v python3 >/dev/null 2>&1; then
+                echo "WARNING: python3 missing from image; trims skipped"
+                exit 0
+              fi
+              python3 /trim-packs/merge.py
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: trim-packs
+              mountPath: /trim-packs
+              readOnly: true
+
+      containers:
+        - name: nds-minecraft
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          stdin: true
+          tty: true
+          ports:
+            - name: game
+              containerPort: 25566
+              hostPort: 25566
+            - name: geyser-tcp
+              containerPort: 26600
+              hostPort: 26600
+              protocol: TCP
+            - name: geyser-udp
+              containerPort: 26600
+              hostPort: 26600
+              protocol: UDP
+            - name: voicechat
+              containerPort: 10076
+              hostPort: 26395
+              protocol: UDP
+          env:
+            - name: EULA
+              value: "TRUE"
+            - name: TYPE
+              value: PAPER
+            - name: VERSION
+              value: "26.3"
+            - name: PAPER_BUILD
+              value: "248"
+            - name: SERVER_PORT
+              value: "25566"
+            - name: SEED
+              value: "3510971015912252450"
+            - name: MEMORY
+              value: 4G
+            - name: INIT_MEMORY
+              value: 2G
+            - name: USE_AIKAR_FLAGS
+              value: "true"
+            - name: ONLINE_MODE
+              value: "false"
+            - name: ENFORCE_SECURE_PROFILE
+              value: "false"
+            - name: VIEW_DISTANCE
+              value: "10"
+            - name: SIMULATION_DISTANCE
+              value: "5"
+            - name: MODE
+              value: survival
+            - name: DIFFICULTY
+              value: hard
+            - name: MAX_PLAYERS
+              value: "100"
+            - name: MOTD
+              value: "§aMinecraft §7§l26.3§r §7- servidor dos amigos"
+            - name: TZ
+              value: America/Sao_Paulo
+            - name: ENABLE_QUERY
+              value: "false"
+            - name: PAUSE_WHEN_EMPTY_SECONDS
+              value: "0"
+            - name: NDS_HEARTS_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: nds-minecraft-api-dev
+                  key: DATABASE_URL
+                  optional: true
+            - name: MODRINTH_PROJECTS
+              value: "@/templates-addons/addons.txt"
+            - name: SYNC_SKIP_NEWER_IN_DESTINATION
+              value: "false"
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                  - /bin/sh
+                  - -c
+                  - |
+                    i=0
+                    while [ "$i" -lt 60 ]; do
+                      mc-health >/dev/null 2>&1 && break
+                      i=$((i + 1))
+                      sleep 5
+                    done
+                    pw=$(sed -n 's/^rcon.password=//p' /data/server.properties 2>/dev/null)
+                    if [ -n "$pw" ]; then
+                      rcon-cli --host 127.0.0.1 --port 25575 --password "$pw" \
+                        "ce reload all" >/dev/null 2>&1 || true
+                    fi
+                    exit 0
+          readinessProbe:
+            exec:
+              command: ["mc-health"]
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            failureThreshold: 40
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["mc-health"]
+            initialDelaySeconds: 300
+            periodSeconds: 30
+            failureThreshold: 10
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 500m
+              memory: 2Gi
+            limits:
+              memory: 6Gi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: addons
+              mountPath: /templates-addons
+              readOnly: true
+            - name: paper-config
+              mountPath: /config
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: nds-minecraft-data
+        - name: nds-minecraft-server-nascerdosol-config
+          configMap:
+            name: nds-minecraft-server-nascerdosol-config
+        - name: nds-minecraft-server-dvc-config
+          configMap:
+            name: nds-minecraft-server-dvc-config
+        - name: nds-minecraft-server-ndscommon-config
+          configMap:
+            name: nds-minecraft-server-ndscommon-config
+        - name: addons
+          configMap:
+            name: nds-minecraft-server-addons
+        - name: paper-config
+          configMap:
+            name: nds-minecraft-server-paper-config
+        - name: balance-pack
+          configMap:
+            name: nds-minecraft-server-balance-pack
+        - name: world-pack
+          configMap:
+            name: nds-minecraft-server-world-pack
+        - name: bedrock-ui-pack
+          configMap:
+            name: nds-minecraft-server-bedrock-ui-pack
+        - name: gui-pack
+          configMap:
+            name: nds-minecraft-server-gui-pack
+            items:
+              - key: pack.yml
+                path: pack.yml
+              - key: gui.json
+                path: assets/nascerdosol/font/gui.json
+              - key: menu.png
+                path: assets/nascerdosol/textures/gui/menu.png
+              - key: icon-coracao_allay.png
+                path: assets/nascerdosol/textures/item/icons/coracao_allay.png
+              - key: icon-coracao_allay.item
+                path: assets/nascerdosol/items/icons/coracao_allay.json
+              - key: icon-coracao_allay.model
+                path: assets/nascerdosol/models/item/icons/coracao_allay.json
+              - key: icon-coracao_aranha.png
+                path: assets/nascerdosol/textures/item/icons/coracao_aranha.png
+              - key: icon-coracao_aranha.item
+                path: assets/nascerdosol/items/icons/coracao_aranha.json
+              - key: icon-coracao_aranha.model
+                path: assets/nascerdosol/models/item/icons/coracao_aranha.json
+              - key: icon-coracao_arpao.png
+                path: assets/nascerdosol/textures/item/icons/coracao_arpao.png
+              - key: icon-coracao_arpao.item
+                path: assets/nascerdosol/items/icons/coracao_arpao.json
+              - key: icon-coracao_arpao.model
+                path: assets/nascerdosol/models/item/icons/coracao_arpao.json
+              - key: icon-coracao_bibliotecario.png
+                path: assets/nascerdosol/textures/item/icons/coracao_bibliotecario.png
+              - key: icon-coracao_bibliotecario.item
+                path: assets/nascerdosol/items/icons/coracao_bibliotecario.json
+              - key: icon-coracao_bibliotecario.model
+                path: assets/nascerdosol/models/item/icons/coracao_bibliotecario.json
+              - key: icon-coracao_bruxa.png
+                path: assets/nascerdosol/textures/item/icons/coracao_bruxa.png
+              - key: icon-coracao_bruxa.item
+                path: assets/nascerdosol/items/icons/coracao_bruxa.json
+              - key: icon-coracao_bruxa.model
+                path: assets/nascerdosol/models/item/icons/coracao_bruxa.json
+              - key: icon-coracao_coelho.png
+                path: assets/nascerdosol/textures/item/icons/coracao_coelho.png
+              - key: icon-coracao_coelho.item
+                path: assets/nascerdosol/items/icons/coracao_coelho.json
+              - key: icon-coracao_coelho.model
+                path: assets/nascerdosol/models/item/icons/coracao_coelho.json
+              - key: icon-coracao_central.png
+                path: assets/nascerdosol/textures/item/icons/coracao_central.png
+              - key: icon-coracao_central.item
+                path: assets/nascerdosol/items/icons/coracao_central.json
+              - key: icon-coracao_central.model
+                path: assets/nascerdosol/models/item/icons/coracao_central.json
+              - key: icon-coracao_creeper.png
+                path: assets/nascerdosol/textures/item/icons/coracao_creeper.png
+              - key: icon-coracao_creeper.item
+                path: assets/nascerdosol/items/icons/coracao_creeper.json
+              - key: icon-coracao_creeper.model
+                path: assets/nascerdosol/models/item/icons/coracao_creeper.json
+              - key: icon-coracao_ender_dragon.png
+                path: assets/nascerdosol/textures/item/icons/coracao_ender_dragon.png
+              - key: icon-coracao_ender_dragon.item
+                path: assets/nascerdosol/items/icons/coracao_ender_dragon.json
+              - key: icon-coracao_ender_dragon.model
+                path: assets/nascerdosol/models/item/icons/coracao_ender_dragon.json
+              - key: icon-coracao_enderman.png
+                path: assets/nascerdosol/textures/item/icons/coracao_enderman.png
+              - key: icon-coracao_enderman.item
+                path: assets/nascerdosol/items/icons/coracao_enderman.json
+              - key: icon-coracao_enderman.model
+                path: assets/nascerdosol/models/item/icons/coracao_enderman.json
+              - key: icon-coracao_endermite.png
+                path: assets/nascerdosol/textures/item/icons/coracao_endermite.png
+              - key: icon-coracao_endermite.item
+                path: assets/nascerdosol/items/icons/coracao_endermite.json
+              - key: icon-coracao_endermite.model
+                path: assets/nascerdosol/models/item/icons/coracao_endermite.json
+              - key: icon-coracao_engenheiro.png
+                path: assets/nascerdosol/textures/item/icons/coracao_engenheiro.png
+              - key: icon-coracao_engenheiro.item
+                path: assets/nascerdosol/items/icons/coracao_engenheiro.json
+              - key: icon-coracao_engenheiro.model
+                path: assets/nascerdosol/models/item/icons/coracao_engenheiro.json
+              - key: icon-coracao_esqueleto.png
+                path: assets/nascerdosol/textures/item/icons/coracao_esqueleto.png
+              - key: icon-coracao_esqueleto.item
+                path: assets/nascerdosol/items/icons/coracao_esqueleto.json
+              - key: icon-coracao_esqueleto.model
+                path: assets/nascerdosol/models/item/icons/coracao_esqueleto.json
+              - key: icon-coracao_fogo.png
+                path: assets/nascerdosol/textures/item/icons/coracao_fogo.png
+              - key: icon-coracao_fogo.item
+                path: assets/nascerdosol/items/icons/coracao_fogo.json
+              - key: icon-coracao_fogo.model
+                path: assets/nascerdosol/models/item/icons/coracao_fogo.json
+              - key: icon-coracao_garimpeiro.png
+                path: assets/nascerdosol/textures/item/icons/coracao_garimpeiro.png
+              - key: icon-coracao_garimpeiro.item
+                path: assets/nascerdosol/items/icons/coracao_garimpeiro.json
+              - key: icon-coracao_garimpeiro.model
+                path: assets/nascerdosol/models/item/icons/coracao_garimpeiro.json
+              - key: icon-coracao_ghast.png
+                path: assets/nascerdosol/textures/item/icons/coracao_ghast.png
+              - key: icon-coracao_ghast.item
+                path: assets/nascerdosol/items/icons/coracao_ghast.json
+              - key: icon-coracao_ghast.model
+                path: assets/nascerdosol/models/item/icons/coracao_ghast.json
+              - key: icon-coracao_golem_de_ferro.png
+                path: assets/nascerdosol/textures/item/icons/coracao_golem_de_ferro.png
+              - key: icon-coracao_golem_de_ferro.item
+                path: assets/nascerdosol/items/icons/coracao_golem_de_ferro.json
+              - key: icon-coracao_golem_de_ferro.model
+                path: assets/nascerdosol/models/item/icons/coracao_golem_de_ferro.json
+              - key: icon-coracao_guardian.png
+                path: assets/nascerdosol/textures/item/icons/coracao_guardian.png
+              - key: icon-coracao_guardian.item
+                path: assets/nascerdosol/items/icons/coracao_guardian.json
+              - key: icon-coracao_guardian.model
+                path: assets/nascerdosol/models/item/icons/coracao_guardian.json
+              - key: icon-coracao_jardineiro.png
+                path: assets/nascerdosol/textures/item/icons/coracao_jardineiro.png
+              - key: icon-coracao_jardineiro.item
+                path: assets/nascerdosol/items/icons/coracao_jardineiro.json
+              - key: icon-coracao_jardineiro.model
+                path: assets/nascerdosol/models/item/icons/coracao_jardineiro.json
+              - key: icon-coracao_lula.png
+                path: assets/nascerdosol/textures/item/icons/coracao_lula.png
+              - key: icon-coracao_lula.item
+                path: assets/nascerdosol/items/icons/coracao_lula.json
+              - key: icon-coracao_lula.model
+                path: assets/nascerdosol/models/item/icons/coracao_lula.json
+              - key: icon-coracao_raposa.png
+                path: assets/nascerdosol/textures/item/icons/coracao_raposa.png
+              - key: icon-coracao_raposa.item
+                path: assets/nascerdosol/items/icons/coracao_raposa.json
+              - key: icon-coracao_raposa.model
+                path: assets/nascerdosol/models/item/icons/coracao_raposa.json
+              - key: icon-coracao_retorno.png
+                path: assets/nascerdosol/textures/item/icons/coracao_retorno.png
+              - key: icon-coracao_retorno.item
+                path: assets/nascerdosol/items/icons/coracao_retorno.json
+              - key: icon-coracao_retorno.model
+                path: assets/nascerdosol/models/item/icons/coracao_retorno.json
+              - key: icon-coracao_slime.png
+                path: assets/nascerdosol/textures/item/icons/coracao_slime.png
+              - key: icon-coracao_slime.item
+                path: assets/nascerdosol/items/icons/coracao_slime.json
+              - key: icon-coracao_slime.model
+                path: assets/nascerdosol/models/item/icons/coracao_slime.json
+              - key: icon-coracao_strider.png
+                path: assets/nascerdosol/textures/item/icons/coracao_strider.png
+              - key: icon-coracao_strider.item
+                path: assets/nascerdosol/items/icons/coracao_strider.json
+              - key: icon-coracao_strider.model
+                path: assets/nascerdosol/models/item/icons/coracao_strider.json
+              - key: icon-coracao_tartaruga.png
+                path: assets/nascerdosol/textures/item/icons/coracao_tartaruga.png
+              - key: icon-coracao_tartaruga.item
+                path: assets/nascerdosol/items/icons/coracao_tartaruga.json
+              - key: icon-coracao_tartaruga.model
+                path: assets/nascerdosol/models/item/icons/coracao_tartaruga.json
+              - key: icon-coracao_viajante.png
+                path: assets/nascerdosol/textures/item/icons/coracao_viajante.png
+              - key: icon-coracao_viajante.item
+                path: assets/nascerdosol/items/icons/coracao_viajante.json
+              - key: icon-coracao_viajante.model
+                path: assets/nascerdosol/models/item/icons/coracao_viajante.json
+              - key: icon-coracao_warden.png
+                path: assets/nascerdosol/textures/item/icons/coracao_warden.png
+              - key: icon-coracao_warden.item
+                path: assets/nascerdosol/items/icons/coracao_warden.json
+              - key: icon-coracao_warden.model
+                path: assets/nascerdosol/models/item/icons/coracao_warden.json
+              - key: icon-coracao_wither.png
+                path: assets/nascerdosol/textures/item/icons/coracao_wither.png
+              - key: icon-coracao_wither.item
+                path: assets/nascerdosol/items/icons/coracao_wither.json
+              - key: icon-coracao_wither.model
+                path: assets/nascerdosol/models/item/icons/coracao_wither.json
+              - key: icon-coracao_zumbi.png
+                path: assets/nascerdosol/textures/item/icons/coracao_zumbi.png
+              - key: icon-coracao_zumbi.item
+                path: assets/nascerdosol/items/icons/coracao_zumbi.json
+              - key: icon-coracao_zumbi.model
+                path: assets/nascerdosol/models/item/icons/coracao_zumbi.json
+              - key: icon-fechar.png
+                path: assets/nascerdosol/textures/item/icons/fechar.png
+              - key: icon-fechar.item
+                path: assets/nascerdosol/items/icons/fechar.json
+              - key: icon-fechar.model
+                path: assets/nascerdosol/models/item/icons/fechar.json
+              - key: icon-formulario.png
+                path: assets/nascerdosol/textures/item/icons/formulario.png
+              - key: icon-formulario.item
+                path: assets/nascerdosol/items/icons/formulario.json
+              - key: icon-formulario.model
+                path: assets/nascerdosol/models/item/icons/formulario.json
+              - key: icon-lojinha.png
+                path: assets/nascerdosol/textures/item/icons/lojinha.png
+              - key: icon-lojinha.item
+                path: assets/nascerdosol/items/icons/lojinha.json
+              - key: icon-lojinha.model
+                path: assets/nascerdosol/models/item/icons/lojinha.json
+              - key: icon-backpack.png
+                path: assets/nascerdosol/textures/item/icons/backpack.png
+              - key: icon-backpack.item
+                path: assets/nascerdosol/items/icons/backpack.json
+              - key: icon-backpack.model
+                path: assets/nascerdosol/models/item/icons/backpack.json
+              - key: icon-moeda_sol.png
+                path: assets/nascerdosol/textures/item/icons/moeda_sol.png
+              - key: icon-moeda_sol.item
+                path: assets/nascerdosol/items/icons/moeda_sol.json
+              - key: icon-moeda_sol.model
+                path: assets/nascerdosol/models/item/icons/moeda_sol.json
+              - key: icon-profissoes.png
+                path: assets/nascerdosol/textures/item/icons/profissoes.png
+              - key: icon-profissoes.item
+                path: assets/nascerdosol/items/icons/profissoes.json
+              - key: icon-profissoes.model
+                path: assets/nascerdosol/models/item/icons/profissoes.json
+              - key: icon-ranking.png
+                path: assets/nascerdosol/textures/item/icons/ranking.png
+              - key: icon-ranking.item
+                path: assets/nascerdosol/items/icons/ranking.json
+              - key: icon-ranking.model
+                path: assets/nascerdosol/models/item/icons/ranking.json
+              - key: icon-voltar.png
+                path: assets/nascerdosol/textures/item/icons/voltar.png
+              - key: icon-voltar.item
+                path: assets/nascerdosol/items/icons/voltar.json
+              - key: icon-voltar.model
+                path: assets/nascerdosol/models/item/icons/voltar.json
+        - name: mounts-pack
+          configMap:
+            name: nds-minecraft-server-mounts-pack
+            items:
+              - key: pack.yml
+                path: pack.yml
+              - key: item-diamond_saddle.png
+                path: assets/ndscommon/textures/item/diamond_saddle.png
+              - key: item-diamond_saddle.item
+                path: assets/ndscommon/items/diamond_saddle.json
+              - key: item-diamond_saddle.model
+                path: assets/ndscommon/models/item/diamond_saddle.json
+              - key: item-gold_saddle.png
+                path: assets/ndscommon/textures/item/gold_saddle.png
+              - key: item-gold_saddle.item
+                path: assets/ndscommon/items/gold_saddle.json
+              - key: item-gold_saddle.model
+                path: assets/ndscommon/models/item/gold_saddle.json
+              - key: item-golden_bone.png
+                path: assets/ndscommon/textures/item/golden_bone.png
+              - key: item-golden_bone.item
+                path: assets/ndscommon/items/golden_bone.json
+              - key: item-golden_bone.model
+                path: assets/ndscommon/models/item/golden_bone.json
+              - key: item-golden_honeycomb.png
+                path: assets/ndscommon/textures/item/golden_honeycomb.png
+              - key: item-golden_honeycomb.item
+                path: assets/ndscommon/items/golden_honeycomb.json
+              - key: item-golden_honeycomb.model
+                path: assets/ndscommon/models/item/golden_honeycomb.json
+              - key: item-golden_kelp.png
+                path: assets/ndscommon/textures/item/golden_kelp.png
+              - key: item-golden_kelp.item
+                path: assets/ndscommon/items/golden_kelp.json
+              - key: item-golden_kelp.model
+                path: assets/ndscommon/models/item/golden_kelp.json
+              - key: item-golden_seed.png
+                path: assets/ndscommon/textures/item/golden_seed.png
+              - key: item-golden_seed.item
+                path: assets/ndscommon/items/golden_seed.json
+              - key: item-golden_seed.model
+                path: assets/ndscommon/models/item/golden_seed.json
+              - key: item-golden_wheat.png
+                path: assets/ndscommon/textures/item/golden_wheat.png
+              - key: item-golden_wheat.item
+                path: assets/ndscommon/items/golden_wheat.json
+              - key: item-golden_wheat.model
+                path: assets/ndscommon/models/item/golden_wheat.json
+              - key: item-star_membrane.png
+                path: assets/ndscommon/textures/item/star_membrane.png
+              - key: item-star_membrane.item
+                path: assets/ndscommon/items/star_membrane.json
+              - key: item-star_membrane.model
+                path: assets/ndscommon/models/item/star_membrane.json
+              - key: item-supreme_apple.png
+                path: assets/ndscommon/textures/item/supreme_apple.png
+              - key: item-supreme_apple.item
+                path: assets/ndscommon/items/supreme_apple.json
+              - key: item-supreme_apple.model
+                path: assets/ndscommon/models/item/supreme_apple.json
+        - name: bedrock-mounts-pack
+          configMap:
+            name: nds-minecraft-server-bedrock-mounts-pack
+        - name: trim-packs
+          configMap:
+            name: nds-minecraft-server-trim-packs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nds-minecraft-server
+  labels:
+    app.kubernetes.io/name: nds-minecraft-server
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: nds-minecraft-server
+  ports:
+    - name: game
+      port: 25566
+      targetPort: game
+    - name: geyser-tcp
+      port: 10074
+      targetPort: geyser-tcp
+      protocol: TCP
+    - name: geyser-udp
+      port: 10074
+      targetPort: geyser-udp
+      protocol: UDP
+    - name: voicechat
+      port: 10076
+      targetPort: voicechat
+      protocol: UDP

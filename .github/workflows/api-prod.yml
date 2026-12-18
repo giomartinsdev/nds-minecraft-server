@@ -1,9 +1,9 @@
 name: API prod
 
-# Publica `minecraft-api` a partir do branch `main`.
+# Publica `nds-minecraft-api` a partir do branch `main`.
 #
 # `main` é PRODUÇÃO: o digest reescrito aqui é o que o servidor de jogo ao vivo
-# usa (`deploy/apps/applications/minecraft-api/`). O build de dev usa outro nome
+# usa (`deploy/apps/prd/nds-minecraft-api/`). O build de dev usa outro nome
 # de imagem (api-dev.yml), então os dois nunca se alcançam.
 #
 # O deploy NÃO reinicia o servidor de jogo: o jogo roda fora do cluster, no
@@ -38,21 +38,21 @@ jobs:
     needs: test
     runs-on: vps-arm64
     concurrency:
-      group: minecraft-api-build-${{ github.ref }}
+      group: nds-minecraft-api-build-${{ github.ref }}
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
-      - name: Build and push minecraft-api (arm64)
+      - name: Build and push nds-minecraft-api (arm64)
         id: build
         uses: ./.github/actions/build-push-cluster
         with:
-          app: minecraft-api
+          app: nds-minecraft-api
           context: modules/api
           dockerfile: modules/api/Dockerfile
       - run: echo "${{ steps.build.outputs.digest }}" > "$RUNNER_TEMP/digest.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: digest-minecraft-api
+          name: digest-nds-minecraft-api
           path: ${{ runner.temp }}/digest.txt
           retention-days: 1
 
@@ -76,7 +76,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/download-artifact@v4
         with:
-          name: digest-minecraft-api
+          name: digest-nds-minecraft-api
           path: ${{ runner.temp }}
       - name: Record the digest in git
         run: |
@@ -85,11 +85,11 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           digest=$(tr -d '\r\n' < "$RUNNER_TEMP/digest.txt")
           [ -n "$digest" ] || { echo "::error::digest vazio"; exit 1; }
-          .github/scripts/bump-digest.sh minecraft-api "$digest"
+          .github/scripts/bump-digest.sh nds-minecraft-api "$digest"
           if git diff --cached --quiet; then
             echo "nenhum manifesto mudou"; exit 0
           fi
-          git commit -m "deploy: minecraft-api ($(date -u +%Y-%m-%dT%H:%MZ))"
+          git commit -m "deploy: nds-minecraft-api ($(date -u +%Y-%m-%dT%H:%MZ))"
       - name: Push the digest commit
         run: |
           set -euo pipefail

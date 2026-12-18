@@ -5,7 +5,7 @@ name: Plugin de Profissões
 # ## dev → imagem + digest no manifesto
 #
 # Push em `dev` publica `ndsprofessions` no registry do cluster e grava o digest em
-# `deploy/apps/applications-dev/minecraft-nds-dev/deployment.yaml`. O ArgoCD
+# `deploy/apps/dev/nds-minecraft-server/deployment.yaml`. O ArgoCD
 # aplica, o initContainer troca o jar no PVC, o servidor de teste roda o código
 # do branch de trabalho.
 #

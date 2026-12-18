@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nds-minecraft-server-ndscommon-config
+  labels:
+    app.kubernetes.io/name: nds-minecraft-server
+data:
+  config.yml: |
+
+    api-url: "http://nds-minecraft-api.dev.svc.cluster.local:8099"
+    api-key: "__API_KEY__"
+
+    timeout-seconds: 5
+
+    sync-seconds: 10

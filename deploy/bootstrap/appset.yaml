@@ -1,104 +1,35 @@
-# appset.yaml — o ApplicationSet do stack Minecraft do NDS.
+# ApplicationSet for the NDS Minecraft stack.
 #
-# É o único manifesto que se aplica à mão, uma vez por cluster. Depois disso
-# nada mais é `kubectl apply`: o ArgoCD reconcilia tudo a partir deste
-# repositório.
+# All five current Applications are declared in deploy/bootstrap/applications/
+# because they were adopted in place and own live resources (the world PVC and
+# the production backup CronJob). They are excluded below so this generator
+# never creates a duplicate Application with the same name.
 #
-# ## Por que ele mora no repositório da aplicação
+# The name is `nds-minecraft` (not `root`) to avoid clobbering the legacy
+# cluster-wide `root`/`root-dev` ApplicationSets during a manual bootstrap.
 #
-# O stack saiu do `gio-random-projects` (monorepo de tudo) para cá, junto do
-# código que ele descreve: um deploy é um commit só, e o CI que builda a imagem
-# é o mesmo que grava o digest do manifesto.
-#
-# ## Como o caminho vira namespace e nome
-#
-# O gerador varre `deploy/apps/<namespace>/<serviço>`. `{{ index .path.segments
-# 2 }}` é o namespace e `{{ .path.basename }}` é o nome da Application.
-#
-# O nome é o do DIRETÓRIO, e a Application precisa continuar se chamando
-# exatamente como antes da migração (`minecraft-api`, `minecraft-api-dev`,
-# `minecraft-nds-dev`, `minecraft-backup-whatsapp`). Renomear uma Application
-# faz o ArgoCD apagar (finalizer de cascata + prune) tudo o que ela gerenciava —
-# inclusive PVC. É por isso que `deploy/apps/` reproduz os mesmos basenames do
-# repositório antigo, e é por isso que o cutover foi feito com as Applications
-# existentes adotando este repo em vez de serem recriadas.
-#
-# ## As quatro Applications que NÃO são geradas aqui
-#
-# `minecraft-api`, `minecraft-api-dev`, `minecraft-nds-dev` e
-# `minecraft-backup-whatsapp` já existiam no cluster e são donas de recursos que
-# não podem ser recriados (o mundo no PVC, o CronJob de backup em produção).
-# Recriá-las pelo ApplicationSet significaria deletar para criar, e deletar
-# Application apaga recursos. Elas são declaradas à mão em
-# `deploy/bootstrap/applications/` — mesma Application, mesmo UID,
-# `spec.source` trocado no lugar — e por isso aparecem como `exclude: true`
-# abaixo. Sem o `exclude`, o gerador tentaria criar um objeto com o mesmo nome e
-# brigaria com o arquivo que é dono dele.
-#
-# ## O que foi medido no cutover (2026-12-09) — leia antes de mexer
-#
-# O ApplicationSet do cluster antigo APAGA toda Application que já gerou e que
-# deixa de aparecer no gerador. "Deixa de aparecer" vale nas duas direções:
-#
-#   - o diretório some do branch que o gerador lê  → apaga;
-#   - o diretório continua existindo mas ganha (ou perde) `exclude` → apaga.
-#
-# Foram três perdas no mesmo dia, todas por isso: o `minecraft-api` e o
-# `minecraft-backup-whatsapp` sumiram quando os `exclude` foram REMOVIDOS, e o
-# `minecraft-nds-dev` + `minecraft-api-dev` sumiram quando os `exclude` foram
-# RE-ADICIONADOS (o branch `dev` do monorepo ainda tinha os diretórios). O PVC
-# `minecraft-test-data` foi junto em ambos os casos e teve de ser restaurado do
-# backup.
-#
-# A consequência prática:
-#
-#   - `exclude` só protege enquanto ele JÁ existe no reconcile anterior; não dá
-#     para "adicionar depois" sem pagar uma recriação;
-#   - quem for adotar um serviço deve limpar os diretórios de TODOS os branches
-#     que algum appset lê antes de brincar com a lista, e ter o PVC em backup;
-#   - como rede de segurança, os dois appsets do cluster antigo agora têm
-#     `syncPolicy.preserveResourcesOnDeletion: true`: a Application pode sumir,
-#     mas pod e PVC ficam, e reaplicar `applications/<nome>.yaml` adota de novo.
-#
-# O estado final é sempre: a Application não é gerada aqui e é declarada em
-# `deploy/bootstrap/applications/`.
-#
-# ## Nenhum segredo vive no git
-#
-# O ArgoCD clona via HTTPS com as credenciais de repo dele (Secret
-# `repo-github-giomartinsdev` no namespace `argocd`). A credencial do registry
-# entra por `imagePullSecret` criado manualmente em cada namespace.
+# Generator contract: deploy/apps/<namespace>/<service>. The namespace segment
+# becomes the destination namespace and the directory basename becomes the
+# Application name. Production manifests live in deploy/apps/prd/* on `main`;
+# development Apps target the `dev` branch through their bootstrap manifest.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
-  name: root
+  name: nds-minecraft
   namespace: argocd
 spec:
   goTemplate: true
-  # `missingkey=error` faz o sync falhar alto se o template referenciar um
-  # campo inexistente, em vez de renderizar um nome vazio e criar um
-  # Application órfão.
   goTemplateOptions:
     - missingkey=error
   generators:
     - git:
         repoURL: https://github.com/giomartinsdev/nds-minecraft-server.git
-        # `main` de propósito: o GitOps segue o mesmo branch que o CI de
-        # produção publica. Dev é um Application separado, com
-        # `targetRevision: dev` no próprio manifesto (ver `applications/`).
         revision: main
         directories:
-          # Dois níveis: `<namespace>/<serviço>`. O diretório do namespace
-          # (`deploy/apps/<ns>/`) não casa com o glob.
-          - path: deploy/apps/*/*
-          # Ver o cabeçalho: declaradas à mão porque já existem no cluster.
-          - path: deploy/apps/applications/minecraft-api
+          - path: deploy/apps/prd/*
+          - path: deploy/apps/prd/nds-minecraft-api
             exclude: true
-          - path: deploy/apps/applications-dev/minecraft-api-dev
-            exclude: true
-          - path: deploy/apps/applications-dev/minecraft-nds-dev
-            exclude: true
-          - path: deploy/apps/persistence/minecraft-backup-whatsapp
+          - path: deploy/apps/prd/nds-minecraft-backup-whatsapp
             exclude: true
   template:
     metadata:
@@ -106,6 +37,7 @@ spec:
       labels:
         giomartins.dev/managed-by: argocd
         giomartins.dev/layer: workloads
+        giomartins.dev/environment: prd
     spec:
       project: default
       source:
@@ -117,12 +49,6 @@ spec:
         namespace: '{{ index .path.segments 2 }}'
       syncPolicy:
         automated:
-          # `prune` apaga do cluster o que foi removido do git — é o que torna
-          # o git a fonte da verdade.
-          #
-          # CONSEQUÊNCIA A RESPEITAR: remover um diretório de serviço apaga o
-          # PVC junto. Neste repositório os PVCs são o mundo do servidor de
-          # jogo e o banco; nenhum diretório sai daqui sem `Retain` no PV.
           prune: true
           selfHeal: true
         syncOptions:

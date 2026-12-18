@@ -1,0 +1,112 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nds-minecraft-backup-whatsapp
+  labels:
+    app.kubernetes.io/name: nds-minecraft-backup-whatsapp
+spec:
+  schedule: "0 0 * * *"
+  timeZone: America/Sao_Paulo
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: nds-minecraft-backup-whatsapp
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: backup
+              image: postgres@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -u
+
+                  RELAY="http://alert-relay.observability.svc.cluster.local:8080"
+
+                  falhar() {
+                    echo "FAILED: $1" >&2
+                    printf '%s' "Minecraft daily backup FAILED: $1. Job: ${HOSTNAME:-?} (namespace dev). The attachment was NOT sent." > /tmp/failure.txt
+                    wget -q -O /dev/null -T 20 \
+                      --header='Content-Type: text/plain; charset=utf-8' \
+                      --post-file=/tmp/failure.txt "$RELAY/text" || true
+                    exit 1
+                  }
+
+                  stamp=$(date -u +%Y%m%dT%H%M%SZ)
+                  file="/backup/minecraft-$stamp.dump"
+                  nome="minecraft-v2-$stamp.dump"
+
+                  echo "== dump: $file"
+                  pg_dump -Fc -Z 9 -d minecraft \
+                    --exclude-table-data=public.audit_journal \
+                    --exclude-schema=backup_v1 \
+                    -f "$file" || falhar "pg_dump"
+
+                  pg_restore --list "$file" > /dev/null || falhar "dump ilegivel (pg_restore --list)"
+
+                  bytes=$(wc -c < "$file" | tr -d '[:space:]')
+                  [ "${bytes:-0}" -ge 1024 ] || falhar "dump implausivel ($bytes bytes)"
+
+                  base64 < "$file" > "$file.b64" || falhar "base64"
+                  echo "== ok: $bytes bytes ($(wc -c < "$file.b64" | tr -d '[:space:]') in base64)"
+
+                  resp=$(wget -q -O - -T 180 \
+                    --header='Content-Type: text/plain; charset=utf-8' \
+                    --header="X-Backup-Filename: $name" \
+                    --header="X-Backup-Size: $bytes" \
+                    --post-file="$file.b64" "$RELAY/backup") \
+                    || falhar "envio ao alert-relay"
+
+                  case "$resp" in
+                    *'"ok":true'*) ;;
+                    *) falhar "resposta inesperada do relay: $resp" ;;
+                  esac
+
+                  echo "== sent: $name"
+              env:
+                - name: PGHOST
+                  value: postgres-dev.persistence-dev.svc.cluster.local
+                - name: PGUSER
+                  valueFrom:
+                    secretKeyRef:
+                      name: nds-postgres-backup
+                      key: POSTGRES_USER
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: nds-postgres-backup
+                      key: POSTGRES_PASSWORD
+                - name: PGDATABASE
+                  value: postgres
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: backup
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}
