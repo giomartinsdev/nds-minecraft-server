@@ -251,19 +251,11 @@ apps/anvil/internal/httpapi/dist/*
 # tsc -b emits this next to tsconfig.json
 *.tsbuildinfo
 
-# O zip do datapack de balanceamento é artefato versionado: é a fonte do
-# ConfigMap que o ArgoCD aplica (kustomization do minecraft-nds-dev).
-!k8s/apps/applications-dev/minecraft-nds-dev/balance-pack/dist/
-!k8s/apps/applications-dev/minecraft-nds-dev/balance-pack/dist/nds_balance.zip
-
-# ## Os `dist/` deste repositório NÃO são build local
-#
-# `deploy/apps/applications-dev/minecraft-nds-dev/{balance,world,bedrock-ui}-pack/dist/`
-# são os artefatos versionados que o initContainer do servidor de teste copia
-# para o PVC (e que o kustomize transforma em `binaryData`). O `dist/` acima
-# ignora build de Python em geral; estes quatro entram com `git add -f` e a
-# regra de baixo os reabilita.
-!deploy/apps/applications-dev/minecraft-nds-dev/*/dist/
-!deploy/apps/applications-dev/minecraft-nds-dev/*/dist/*.zip
-!deploy/apps/applications-dev/minecraft-nds-dev/*/dist/*.mcpack
-!deploy/apps/applications-dev/minecraft-nds-dev/*/dist/*.json
+# The pack dist artifacts under deploy/apps/dev/nds-minecraft-server are
+# versioned inputs to the kustomize ConfigMaps consumed by the server
+# initContainers. The generic dist/ rule above ignores Python build output;
+# these negations keep the committed artifacts tracked.
+!deploy/apps/dev/nds-minecraft-server/*/dist/
+!deploy/apps/dev/nds-minecraft-server/*/dist/*.zip
+!deploy/apps/dev/nds-minecraft-server/*/dist/*.mcpack
+!deploy/apps/dev/nds-minecraft-server/*/dist/*.json

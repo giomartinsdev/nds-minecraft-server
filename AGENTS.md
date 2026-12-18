@@ -1,39 +1,48 @@
-# Regras para agentes neste repositório
+# AGENTS.md — rules for agents in this repository
 
-Leia antes de qualquer operação em servidor de verdade.
+Read before touching a real server.
 
-1. **Servidor do painel (produção) não reinicia sem ordem explícita do dono na
-   conversa atual.** Nem "restart rápido", nem "religar para conferir". Falhou
-   um passo? O servidor fica parado e você reporta.
-2. **`/plugins/<Plugin>/`, mundos e `.db`/`.json` são dado de jogador.** Não
-   apague, mova nem "limpe" achando que é sobra de tentativa anterior. Só jar
-   pode ser trocado, e com cópia do que saiu.
-3. **Jar só com servidor `offline`, e só liga depois de baixar de volta e
-   comparar `sha256`.** A exceção é o hot reload documentado
-   (`tools/ndshot/nds-hotdeploy.sh`): servidor online, backup do jar anterior,
-   jar conferido por sha256/cmp **dentro do servidor**, `/plugman reload` e
-   rollback automático. Fora desse fluxo, jar continua exigindo servidor
-   offline.
-4. **`files/write` é corpo cru** (`--data-binary`, `application/octet-stream`);
-   JSON no corpo grava o JSON dentro do arquivo. Sempre baixe e compare com
-   `cmp`.
-5. **Backup só vale com `is_successful: true`** e iniciado antes do incidente.
-6. **Segredo não vai para stdout** — leia de arquivo, compare por hash.
-7. **Não commite/push sem pedido**, e não faça deploy de API fora do fluxo
-   `dev` → `main`.
+1. **The production panel server never restarts without an explicit order from
+   the owner in the current conversation.** Not "quick restart", not "bring it
+   back to check". If a step fails, the server stays down and you report it.
+2. **`/plugins/<Plugin>/`, worlds and `.db`/`.json` files are player data.** Do
+   not delete, move, or "clean up" them assuming they are leftovers. Only jars
+   may be replaced, and only after keeping a copy of the previous one.
+3. **A jar is replaced only with the server offline, and started only after
+   downloading it back and comparing `sha256`.** The exception is the documented
+   hot-reload flow (`tools/ndshot/nds-hotdeploy.sh`): server online, backup of
+   the previous jar, jar verified by sha256/cmp inside the server,
+   `/plugman reload`, and automatic rollback. Outside that flow, a jar still
+   requires an offline server.
+4. **`files/write` receives raw bytes** (`--data-binary`,
+   `application/octet-stream`); JSON in the body writes JSON into the file.
+   Always download the file back and compare with `cmp`.
+5. **A backup only counts with `is_successful: true`** and started before the
+   incident.
+6. **Secrets never go to stdout** — read from a file, compare by hash.
+7. **Do not commit or push without a request**, and do not deploy the API
+   outside the `dev` → `main` flow.
+8. **Environments:** `dev` branch = development namespace `dev`; `main` branch =
+   production namespace `prd`. Production Applications target `main`; dev
+   Applications target `dev`. Managed resource names use the `nds-` prefix.
+9. **Deploy only by digest** in the GitOps manifests; never use `:latest` in a
+   Deployment. The cluster CI records digests on the environment branch.
+10. **Adopted Applications keep their names and UIDs.** Never delete and
+    recreate an ArgoCD Application that owns the world PVC or backup CronJob;
+    update `spec.source` in place with `kubectl apply`.
 
-Runbook completo, fluxos de upload/download e o pós-incidente de 2026-12-10:
+Full runbook, upload/download flows and the 2026-12-10 post-incident notes:
 [`docs/minecraft/minecraft-ops-painel.md`](docs/minecraft/minecraft-ops-painel.md).
 
-## Alterar sem derrubar (leia antes de mexer em plugin/menu)
+## Changing without downtime (read before touching plugins/menus)
 
-O NDS é API-first: menu, telas, textos e regras são deploy da API, sem restart.
-Código dos três jars (`NascerDoSol`, `NDSHearts`, `NDSProfessions`) entra por
-hot reload (`/plugman reload`, ~1 s, sem kick). Paper/Geyser/Floodgate só com
-restart de janela.
+NDS is API-first: menu, screens, texts and rules deploy through the API with no
+restart. The three plugin jars (NascerDoSol, NDSHearts, NDSProfessions) enter via
+hot reload (`/plugman reload`, ~1 s, no kick). Paper/Geyser/Floodgate only with
+a restart window.
 
 - Runbook: [`docs/minecraft/minecraft-hot-reload.md`](docs/minecraft/minecraft-hot-reload.md)
-- Skill para agentes: [`.claude/skills/nds-hot-reload/SKILL.md`](.claude/skills/nds-hot-reload/SKILL.md)
-- Ferramenta: `tools/ndshot/nds-hotdeploy.sh` (`--dev`, `--panel`, `--loop N`)
+- Agent skill: [`.claude/skills/nds-hot-reload/SKILL.md`](.claude/skills/nds-hot-reload/SKILL.md)
+- Tool: `tools/ndshot/nds-hotdeploy.sh` (`--dev`, `--panel`, `--loop N`)
 
-Nunca use `/reload confirm` do Paper.
+Never use Paper's `/reload confirm`.

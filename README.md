@@ -1,115 +1,118 @@
 # nds-minecraft-server
 
-Stack Minecraft do NDS: a API dos menus, os três plugins (NascerDoSol,
-NDSProfessions, NDSHearts), os packs e os manifestos do cluster.
+NDS Minecraft stack: the menu API, the Paper plugins (NascerDoSol,
+NDSProfessions, NDSHearts, NDSCommon), the resource packs, and the Kubernetes
+GitOps manifests for the cluster workloads.
 
-Este repositório nasceu de um recorte do `gio-random-projects`: o código e os
-manifestos foram copiados **inteiros**, com os mesmos basenames de diretório,
-para que o ArgoCD adotasse as Applications existentes em vez de recriá-las. O
-repositório antigo deixou de conter qualquer coisa de Minecraft depois que este
-virou autoritativo.
+This repository is the source of truth for both the code and the manifests.
+The monorepo `gio-monorepo` keeps the Roboteco workload; Minecraft lives here.
 
 ## Layout
 
 ```
-modules/            código que vira imagem ou jar
-  api/              API dos menus (Go) — /v1/*
+modules/            code that becomes an image or jar
+  api/              menu API (Go) — /v1/*
   plugin/           NascerDoSol.jar (Paper)
   professions/      NDSProfessions.jar
   hearts/           NDSHearts.jar
-  expansions/       fontes de referência das expansões (não builda)
-deploy/             GitOps (ArgoCD aplica a partir daqui)
+  common/           NDSCommon.jar (mounts and taming items)
+  expansions/       reference sources for expansions (not built)
+deploy/             GitOps (ArgoCD reconciles from here)
   bootstrap/
-    appset.yaml               ApplicationSet `root` (main) — varre deploy/apps/*/*
-    applications/*.yaml       Applications que já existiam no cluster (adotadas)
+    appset.yaml                 ApplicationSet `nds-minecraft` for future prod services
+    applications/*.yaml         five hand-declared Applications (adopted in place)
   apps/
-    applications/minecraft-api/            API de produção
-    applications-dev/minecraft-api-dev/    API de dev
-    applications-dev/minecraft-nds-dev/    servidor de jogo + plugins
-    persistence/minecraft-backup-whatsapp/ backup do mundo por WhatsApp
-  components/minecraft-redis/             cache do agregado de carteiras
+    dev/nds-minecraft-api-dev/            development API
+    dev/nds-minecraft-server/             development Paper server + plugins + packs
+    dev/nds-minecraft-backup-whatsapp-dev/ suspended dev backup CronJob
+    prd/nds-minecraft-api/                production API
+    prd/nds-minecraft-backup-whatsapp/    production backup CronJob
+docs/minecraft/     operational runbooks and design notes
+tools/              local helpers (mc-agent, ndshot)
 ```
 
-## Branches
+## Environments and branches
 
-| branch | onde aplica | o que é |
-| ------ | ----------- | ------- |
-| `main` | ArgoCD `root` (`deploy/apps/*/*`, menos as três adotadas) | produção |
-| `dev`  | Applications `*-dev` | servidor de jogo e API de teste |
-
-O servidor que os jogadores usam é o `minecraft-nds-dev` (namespace
-`applications-dev`): ele segue `dev`, como a API de dev. "Testar antes de
-publicar" é o desenho, não um acidente.
+- Production Applications (`nds-minecraft-api`, `nds-minecraft-backup-whatsapp`)
+  target `main` and deploy to namespace `prd`.
+- Development Applications (`nds-minecraft-api-dev`,
+  `nds-minecraft-backup-whatsapp-dev`, `nds-minecraft-server-dev`) target `dev`
+  and deploy to namespace `dev`.
+- The live production Paper server that players join is **outside the cluster**
+  on the EnxadaHost panel. The cluster Paper pod `nds-minecraft-server` is the
+  disposable development clone in namespace `dev`.
+- Resource names use the `nds-` prefix; only `dev` and `prd` are used for
+  managed workloads.
 
 ## CI/CD
 
-Tudo roda no runner self-hosted do cluster (`runs-on: vps-arm64`), porque o
-registry é `registry.support.svc.cluster.local:5000` — HTTP puro, sem DNS
-público, alcançável só de dentro.
+All workflows run on the self-hosted cluster runner (`runs-on: vps-arm64`),
+because the registry is `registry.support.svc.cluster.local:5000`, reachable
+only from inside the cluster.
 
-| workflow | gatilho | resultado |
-| -------- | ------- | --------- |
-| `api-dev.yml` | push em `dev`, `modules/api/**` | testa (testcontainers) → publica `minecraft-api-dev` → grava o digest em `deploy/apps/applications-dev/minecraft-api-dev/` |
-| `api-prod.yml` | push em `main`, `modules/api/**` | testa → publica `minecraft-api` → grava o digest em `deploy/apps/applications/minecraft-api/` |
-| `plugin.yml` | push em `dev`/`main`, `modules/plugin/**` | publica `nascerdosol`; em `dev` grava o digest, em `main` publica o jar (artifact + release) |
+| workflow | trigger | result |
+| -------- | ------- | ------ |
+| `api-dev.yml` | push to `dev`, `modules/api/**` | test → push `nds-minecraft-api-dev` → commit digest to `deploy/apps/dev/nds-minecraft-api-dev/` |
+| `api-prod.yml` | push to `main`, `modules/api/**` | test → push `nds-minecraft-api` → commit digest to `deploy/apps/prd/nds-minecraft-api/` |
+| `plugin.yml` | push to `dev`/`main`, `modules/plugin/**` | push `nascerdosol`; on `dev` commit digest to `deploy/apps/dev/nds-minecraft-server/`; on `main` publish the jar as artifact + release |
 | `professions.yml` | idem, `modules/professions/**` | `ndsprofessions` |
 | `hearts.yml` | idem, `modules/hearts/**` | `ndshearts` |
-| `gitops-validate.yml` | pull request e push em `deploy/**` | renderiza todo kustomization e valida com kubeconform |
+| `common.yml` | idem, `modules/common/**` | `ndscommon` |
+| `gitops-validate.yml` | PR and push to `deploy/**`, `.github/**` | render every kustomization and validate with kubeconform |
 
-Gravar o digest é o deploy: o manifesto fixa `@sha256:` e o ArgoCD (auto-sync +
-selfHeal) aplica. Nada de `kubectl apply` no dia a dia.
+Recording the digest is the deploy: the manifest pins `@sha256:`, and ArgoCD
+auto-sync + selfHeal applies it. Day-to-day deploys do not use `kubectl apply`.
 
-### Produção dos plugins (o jar no painel)
+### Plugin releases (production outside the cluster)
 
-O servidor ao vivo **não roda no cluster**: é um painel (EnxadaHost) com upload
-de arquivo. O caminho de uma mudança de plataforma é:
+The live Paper server does not run in the cluster; it is managed manually in
+the EnxadaHost panel.
 
-1. merge em `main` → `plugin.yml`/`professions.yml`/`hearts.yml` publicam o jar
-   como release (`nascerdosol-<data>-<sha>`, `ndsprofessions-…`, `ndshearts-…`);
+1. merge to `main` → plugin workflows publish the jar as a GitHub release;
 2. `gh release download <tag> -p '*.jar'`;
-3. subir em `/plugins/<Jar>.jar` no painel, com backup do anterior;
-4. reiniciar o servidor **somente com 0 jogadores** (`list` pelo console).
+3. upload to `/plugins/<Jar>.jar` in the panel, keeping a backup of the old jar;
+4. restart Paper only with zero players online (checked through the console).
 
-Para **código dos três jars** existe o caminho sem restart:
-`tools/ndshot/nds-hotdeploy.sh --panel <plugin> --sim-eu-sei` faz backup,
-confere o jar byte a byte e chama `/plugman reload`. O reload de config é
-`/ndsa recarregar`, `/ndsa coracoes recarregar` e `/ndsa profissao recarregar`.
-Runbook completo: [`docs/minecraft/minecraft-hot-reload.md`](docs/minecraft/minecraft-hot-reload.md).
+For plugin code there is a no-restart path:
+`tools/ndshot/nds-hotdeploy.sh --panel <plugin> --sim-eu-sei` backs up the
+previous jar, verifies the new jar byte-for-byte, and calls `/plugman reload`.
+Config reload is `/ndsa recarregar`, `/ndsa coracoes recarregar`, and
+`/ndsa profissoes recarregar` (literal in-game commands). Full runbook:
+[`docs/minecraft/minecraft-hot-reload.md`](docs/minecraft/minecraft-hot-reload.md).
 
-O passo 3/4 continua manual de propósito: reiniciar um servidor de jogo com
-gente online (ou hot-reloadar produção) não é uma decisão que um push deva
-tomar sozinho. Paper, Geyser, Floodgate e ViaVersion **só** por restart.
+Paper, Geyser, Floodgate and ViaVersion **only** change through a restart.
 
-## Bootstrap do cluster (uma vez)
+## Cluster bootstrap (once, manually)
 
-```sh
-# 1. credencial de clone do ArgoCD (repo privado)
-kubectl -n argocd get secret repo-github-giomartinsdev   # já existe; confira o repoURL
+```bash
+# 1. ArgoCD clone credential for this private repository (already exists)
+kubectl -n argocd get secret repo-github-giomartinsdev
 
-# 2. ApplicationSet raiz
-kubectl apply -f deploy/bootstrap/appset.yaml
-
-# 3. as três Applications adotadas
+# 2. five adopted Applications, updated in place (same UID, no data loss)
 kubectl apply -f deploy/bootstrap/applications/
+
+# 3. optional: ApplicationSet for future production services
+kubectl apply -f deploy/bootstrap/appset.yaml
 ```
 
-As Applications de `deploy/bootstrap/applications/` existem porque já eram donas
-de recursos com PVC no cluster: aplicar o arquivo troca `spec.source` na MESMA
-Application (mesmo UID) e nada é apagado. O cabeçalho de cada arquivo descreve o
-procedimento completo.
+The five files in `deploy/bootstrap/applications/` are intentionally not
+generated by the ApplicationSet: updating `spec.source` on the existing
+Applications keeps the same UID and therefore preserves the PVC, CronJobs, and
+other live resources.
 
-## Segredos (nunca no git)
+## Secrets (never in git)
 
-- `support/registry-credentials` — pull/push do registry;
-- `argocd/repo-github-giomartinsdev` — clone deste repositório;
-- `applications/minecraft-api` — `API_KEY` da API de produção;
-- `applications-dev/minecraft-api-dev` — `API_KEY` da API de dev;
-- `applications-dev/minecraft` — `MC_API_KEY`, `RCON_PASSWORD` e
-  `CRAUDE_API_KEY` (chave do 9router usada pelo `/craude`).
+- `support/registry-credentials` — registry pull/push;
+- `argocd/repo-github-giomartinsdev` — clone of this repository;
+- `prd/nds-minecraft-api` — production API keys (`API_KEY`, `CRAUDE_API_KEY`, `AI_KEY`, `PANEL_TOKEN`, ...);
+- `dev/nds-minecraft-api-dev` — development API keys;
+- `dev/nds-minecraft` — `DVC_BOT_TOKEN`, `DVC_VOICE_CHANNEL` and game secrets;
+- `prd/nds-postgres-backup`, `dev/nds-postgres-backup` — backup database credentials;
+- `prd/registry-credentials`, `dev/registry-credentials` — namespace-local imagePullSecrets.
 
-## Rodando local
+## Local development
 
-```sh
-cd modules/api && go test ./...      # testcontainers: precisa de Docker
+```bash
+cd modules/api && go test ./...      # testcontainers: requires Docker
 cd modules/plugin && mvn -q package  # target/NascerDoSol.jar
 ```

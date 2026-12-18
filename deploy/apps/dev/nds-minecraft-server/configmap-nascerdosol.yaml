@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nds-minecraft-server-nascerdosol-config
+  labels:
+    app.kubernetes.io/name: nds-minecraft-server
+data:
+  config.yml: |
+
+    api-url: "http://nds-minecraft-api.dev.svc.cluster.local:8099"
+    api-key: "__API_KEY__"
+
+    root-screen: "nds"
+
+    timeout-seconds: 5
+    error-message: "&cO menu está indisponível agora. Tente de novo em instantes."
+    permission-message: "&cVocê não tem permissão para isso."
+
+    shop-enabled: true
+    shop-closed-message: "&eA loja está fechada agora. Os NDSCoins estão guardados."
+
+    sidebar-enabled: false
+    sidebar-title: "&6☀ &e&lNDSCoins"
+
+    stats-sweep-minutes: 15
+
+    balance:
+      iron-golem-spawn-chance: 0.35
+      iron-golem-limit: 2
+      iron-golem-radius: 16
+
+    anti-kick:
+      minutes: 5
+
+    hidearmor:
+      enabled: true
+
+    craude:
+      enabled: true
+      cost: 2
+      cooldown-seconds: 12

@@ -69,11 +69,10 @@ jobs:
             fi
           done
 
-          # Os componentes são renderizados indiretamente pelos apps, mas um
-          # deles quebrado só apareceria no dia do deploy — a não ser que a
-          # gente renderize aqui também.
+          # Components are optional in this repo; validate each one when present.
           for dir in deploy/components/*/; do
-            kubectl kustomize "$dir" > /dev/null || { echo "::error::componente quebrado: $dir"; failed=1; }
+            [ -d "$dir" ] || continue
+            kubectl kustomize "$dir" > /dev/null || { echo "::error::broken component: $dir"; failed=1; }
           done
 
           [ "$failed" -eq 0 ] || exit 1

@@ -1,0 +1,30 @@
+# nds-minecraft-backup-whatsapp-dev — Development backup CronJob; suspended until needed.
+#
+# Hand-declared because the Application already exists in the cluster and owns
+# live resources (PVCs or CronJobs). Applying this file updates spec.source on
+# the same Application (same name and UID) without deleting anything.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nds-minecraft-backup-whatsapp-dev
+  namespace: argocd
+  labels:
+    giomartins.dev/managed-by: argocd
+    giomartins.dev/layer: workloads
+    giomartins.dev/environment: dev
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/giomartinsdev/nds-minecraft-server.git
+    targetRevision: dev
+    path: deploy/apps/dev/nds-minecraft-backup-whatsapp-dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

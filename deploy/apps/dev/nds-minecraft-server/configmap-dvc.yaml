@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nds-minecraft-server-dvc-config
+  labels:
+    app.kubernetes.io/name: nds-minecraft-server
+data:
+  config.yml: |
+    bots:
+      - token: "__DVC_BOT_TOKEN__"
+        vc_id: __DVC_VOICE_CHANNEL__
+    alert_ops_of_updates: true
+    debug_level: 0
