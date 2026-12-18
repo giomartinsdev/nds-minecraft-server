@@ -47,7 +47,7 @@ tools/              local helpers (mc-agent, ndshot)
 ## CI/CD
 
 All workflows run on the self-hosted cluster runner (`runs-on: vps-arm64`),
-because the registry is `registry.support.svc.cluster.local:5000`, reachable
+because the registry is `gio-registry.prd.svc.cluster.local:5000`, reachable
 only from inside the cluster.
 
 | workflow | trigger | result |
@@ -102,7 +102,7 @@ other live resources.
 
 ## Secrets (never in git)
 
-- `support/registry-credentials` — registry pull/push;
+- `prd/registry-credentials` / `dev/registry-credentials` — registry pull/push;
 - `argocd/repo-github-giomartinsdev` — clone of this repository;
 - `prd/nds-minecraft-api` — production API keys (`API_KEY`, `CRAUDE_API_KEY`, `AI_KEY`, `PANEL_TOKEN`, ...);
 - `dev/nds-minecraft-api-dev` — development API keys;

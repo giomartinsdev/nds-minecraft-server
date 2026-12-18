@@ -2,8 +2,10 @@
 # minecraft-secret.sh — cria/atualiza o role `minecraft`, o database `minecraft`
 # no Postgres do cluster, e os DOIS Secrets que o par minecraft-api + plugin lê:
 #
-#   applications/minecraft-api  DATABASE_URL, API_KEY
-#   applications/minecraft      MC_API_KEY, RCON_PASSWORD
+#   prd/nds-minecraft-api  DATABASE_URL, API_KEY
+#
+# O Paper de produção roda fora do cluster (painel EnxadaHost); a API_KEY
+# precisa ser copiada para o plugin no painel quando este script rotacionar.
 #
 # O `/craude` lê duas chaves OPCIONAIS no Secret da API, que este script NÃO
 # gera (são externas):
@@ -28,25 +30,12 @@
 #
 # ## A API_KEY e o plugin
 #
-# A mesma chave vai nos dois lados: `API_KEY` no Secret da API, e `MC_API_KEY`
-# no Secret do servidor. O initContainer do Deployment `minecraft` reescreve
-# `plugins/NascerDoSol/config.yml` a cada boot com o valor corrente, então uma
-# chave rotacionada aqui chega no próximo restart — sem editar arquivo no PVC.
+# A mesma chave vai nos dois lados: `API_KEY` no Secret da API e no config do
+# plugin no painel. Ela é REGERADA a cada execução, como no
+# `bytebase-secret.sh`: rodar de novo invalida a chave antiga. Depois de rodar,
+# a API precisa reler:
 #
-# Ela é REGERADA a cada execução, como no `bytebase-secret.sh`: rodar de novo
-# invalida a chave antiga. Depois de rodar, os dois pods precisam reler:
-#
-#   sudo k3s kubectl -n applications rollout restart deploy/minecraft-api
-#   sudo k3s kubectl -n applications rollout restart deploy/minecraft
-#
-# ## RCON_PASSWORD
-#
-# Usado pelo servidor de jogo (`ENABLE_RCON`). Não vai para lugar nenhum fora do
-# cluster — o RCON escuta em `localhost` dentro do pod.
-#
-# Ela também é REGERADA a cada execução. Se só a API_KEY fosse rotacionada, o
-# servidor ficaria com a senha antiga e o `kubectl exec` de administração
-# passaria a falhar em silêncio.
+#   sudo k3s kubectl -n prd rollout restart deploy/nds-minecraft-api
 #
 # ## Como rodar
 #
@@ -57,23 +46,26 @@
 set -euo pipefail
 
 K="sudo k3s kubectl"
-NS=applications
-PG_NS=persistence
-API_NAME=minecraft-api
-SERVER_NAME=minecraft
+NS=prd
+PG_NS=prd
+PG_POD=deploy/gio-postgres
+PG_SECRET=gio-postgres
+API_NAME=nds-minecraft-api
 DB=minecraft
 ROLE=minecraft
 
+PG_USER=$($K -n "$PG_NS" get secret "$PG_SECRET" -o jsonpath='{.data.POSTGRES_USER}' | base64 -d)
+PG_PW=$($K -n "$PG_NS" get secret "$PG_SECRET" -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d)
+
 API_KEY=$(openssl rand -hex 32)
 DB_PW=$(openssl rand -hex 24)
-RCON_PW=$(openssl rand -hex 24)
 
 # `CREATE DATABASE` não roda dentro de bloco `DO` (não é transacional no
 # Postgres), então a checagem e o `CREATE` são comandos separados.
-EXISTE=$($K -n "$PG_NS" exec deploy/postgres -- \
-  psql -U domain -d domain -tAc "SELECT 1 FROM pg_database WHERE datname = '$DB'")
-$K -n "$PG_NS" exec deploy/postgres -- \
-  psql -U domain -d domain -v ON_ERROR_STOP=1 \
+EXISTE=$($K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" \
+  psql -U "$PG_USER" -d domain -tAc "SELECT 1 FROM pg_database WHERE datname = '$DB'")
+$K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" \
+  psql -U "$PG_USER" -d domain -v ON_ERROR_STOP=1 \
     -c "DO \$\$ BEGIN
           IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$ROLE') THEN
             CREATE ROLE $ROLE LOGIN PASSWORD '$DB_PW';
@@ -81,40 +73,52 @@ $K -n "$PG_NS" exec deploy/postgres -- \
             ALTER ROLE $ROLE PASSWORD '$DB_PW';
           END IF;
         END \$\$;"
-[ -n "$EXISTE" ] || $K -n "$PG_NS" exec deploy/postgres -- \
-  psql -U domain -d domain -v ON_ERROR_STOP=1 \
+[ -n "$EXISTE" ] || $K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" \
+  psql -U "$PG_USER" -d domain -v ON_ERROR_STOP=1 \
     -c "CREATE DATABASE $DB OWNER $ROLE"
 
 # O banco é do serviço: ele aplica o próprio DDL no boot. O role só precisa
 # poder criar tabela no database dele — não precisa superusuário.
-$K -n "$PG_NS" exec deploy/postgres -- \
-  psql -U domain -d domain -v ON_ERROR_STOP=1 \
+$K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" \
+  psql -U "$PG_USER" -d domain -v ON_ERROR_STOP=1 \
     -c "GRANT ALL ON DATABASE $DB TO $ROLE"
 
-$K -n "$NS" create secret generic "$API_NAME" \
-  --from-literal="DATABASE_URL=postgres://$ROLE:$DB_PW@postgres:5432/$DB?sslmode=disable" \
-  --from-literal="API_KEY=$API_KEY" \
-  --dry-run=client -o yaml | $K apply -f -
+# Preserva as chaves externas já existentes (AI_KEY, PANEL_TOKEN, REDIS_URL,
+# CRAUDE_API_KEY) para não desligar o /craude nem a integração com o gio-redis.
+EXTRA_ARGS=()
+HAS_REDIS=0
+for key in AI_KEY PANEL_TOKEN REDIS_URL CRAUDE_API_KEY; do
+  raw=$($K -n "$NS" get secret "$API_NAME" -o jsonpath="{.data.$key}" 2>/dev/null || true)
+  if [ -n "$raw" ]; then
+    val=$(printf '%s' "$raw" | base64 -d)
+    if [ -n "$val" ]; then
+      EXTRA_ARGS+=("--from-literal=$key=$val")
+      [ "$key" = REDIS_URL ] && HAS_REDIS=1
+    fi
+  fi
+done
+if [ "$HAS_REDIS" = 0 ]; then
+  REDIS_PW=$($K -n "$NS" get secret gio-redis -o jsonpath='{.data.REDIS_PASSWORD}' | base64 -d)
+  EXTRA_ARGS+=("--from-literal=REDIS_URL=redis://:$REDIS_PW@gio-redis.prd.svc.cluster.local:6379/12")
+fi
 
-$K -n "$NS" create secret generic "$SERVER_NAME" \
-  --from-literal="MC_API_KEY=$API_KEY" \
-  --from-literal="RCON_PASSWORD=$RCON_PW" \
+$K -n "$NS" create secret generic "$API_NAME" \
+  --from-literal="DATABASE_URL=postgres://$ROLE:$DB_PW@gio-postgres.prd.svc.cluster.local:5432/$DB?sslmode=disable" \
+  --from-literal="API_KEY=$API_KEY" \
+  "${EXTRA_ARGS[@]}" \
   --dry-run=client -o yaml | $K apply -f -
 
 cat <<EOF
 
-Secrets aplicados em $NS:
+Secret aplicado em $NS:
   $API_NAME    DATABASE_URL, API_KEY
-  $SERVER_NAME MC_API_KEY, RCON_PASSWORD
 
 Database + role \`$DB\` prontos em $PG_NS.
 
-Para os dois lados relerem as chaves novas:
+Para a API reler a chave nova:
 
   sudo k3s kubectl -n $NS rollout restart deploy/$API_NAME
-  sudo k3s kubectl -n $NS rollout restart deploy/$SERVER_NAME
 
-Se o servidor ainda não tem PVC restaurado, rode ANTES o restore:
-
-  ./minecraft-restore.sh <backup.tar.gz>
+O Paper de produção roda no painel EnxadaHost; copie o novo API_KEY de
+`$NS/$API_NAME` para o config do plugin no painel, sem imprimir o valor.
 EOF

@@ -33,8 +33,8 @@
 set -euo pipefail
 
 K="sudo k3s kubectl"
-NS=applications-dev
-SECRET=minecraft
+NS=dev
+SECRET=nds-minecraft
 
 if [ "$#" -ne 2 ]; then
   echo "uso: $0 <TOKEN_DO_BOT> <ID_DO_CANAL_DE_VOZ>" >&2
@@ -63,12 +63,19 @@ fi
 # `MC_API_KEY` e o servidor inteiro perderia o menu.
 MC_API_KEY=$($K -n "$NS" get secret "$SECRET" -o jsonpath='{.data.MC_API_KEY}' | base64 -d)
 RCON_PASSWORD=$($K -n "$NS" get secret "$SECRET" -o jsonpath='{.data.RCON_PASSWORD}' | base64 -d)
+CRAUDE_API_KEY=$($K -n "$NS" get secret "$SECRET" -o jsonpath='{.data.CRAUDE_API_KEY}' | base64 -d 2>/dev/null || true)
+
+EXTRA_ARGS=()
+if [ -n "$CRAUDE_API_KEY" ]; then
+  EXTRA_ARGS+=("--from-literal=CRAUDE_API_KEY=$CRAUDE_API_KEY")
+fi
 
 $K -n "$NS" create secret generic "$SECRET" \
   --from-literal="MC_API_KEY=$MC_API_KEY" \
   --from-literal="RCON_PASSWORD=$RCON_PASSWORD" \
   --from-literal="DVC_BOT_TOKEN=$TOKEN" \
   --from-literal="DVC_VOICE_CHANNEL=$CHANNEL" \
+  "${EXTRA_ARGS[@]}" \
   --dry-run=client -o yaml | $K apply -f -
 
 cat <<EOF
@@ -82,11 +89,11 @@ As outras chaves (MC_API_KEY, RCON_PASSWORD) foram preservadas.
 O initContainer reescreve \`plugins/voicechat-discord/config.yml\` no próximo
 boot, então reinicie o pod para valer:
 
-  sudo k3s kubectl -n $NS rollout restart deploy/minecraft
+  sudo k3s kubectl -n $NS rollout restart deploy/nds-minecraft-server
 
 O log do DVC deve mostrar o bot entrando no canal:
 
-  sudo k3s kubectl -n $NS logs deploy/minecraft -c minecraft | grep -i voicechat-discord
+  sudo k3s kubectl -n $NS logs deploy/nds-minecraft-server -c minecraft | grep -i voicechat-discord
 
 Se aparecer "Failed to load a bot", o token ou o canal estão errados — não o
 plugin.

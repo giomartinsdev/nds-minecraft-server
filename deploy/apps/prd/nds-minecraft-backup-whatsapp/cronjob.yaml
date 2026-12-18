@@ -33,7 +33,7 @@ spec:
                 - |
                   set -u
 
-                  RELAY="http://alert-relay.observability.svc.cluster.local:8080"
+                  RELAY="http://gio-alert-relay.prd.svc.cluster.local:8080"
 
                   falhar() {
                     echo "FAILED: $1" >&2
@@ -64,7 +64,7 @@ spec:
 
                   resp=$(wget -q -O - -T 180 \
                     --header='Content-Type: text/plain; charset=utf-8' \
-                    --header="X-Backup-Filename: $name" \
+                    --header="X-Backup-Filename: $nome" \
                     --header="X-Backup-Size: $bytes" \
                     --post-file="$file.b64" "$RELAY/backup") \
                     || falhar "envio ao alert-relay"
@@ -74,10 +74,10 @@ spec:
                     *) falhar "resposta inesperada do relay: $resp" ;;
                   esac
 
-                  echo "== sent: $name"
+                  echo "== sent: $nome"
               env:
                 - name: PGHOST
-                  value: postgres.persistence.svc.cluster.local
+                  value: gio-postgres.prd.svc.cluster.local
                 - name: PGUSER
                   valueFrom:
                     secretKeyRef:

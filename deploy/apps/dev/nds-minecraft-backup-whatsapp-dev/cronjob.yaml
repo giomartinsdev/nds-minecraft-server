@@ -33,7 +33,7 @@ spec:
                 - |
                   set -u
 
-                  RELAY="http://alert-relay.observability.svc.cluster.local:8080"
+                  RELAY="http://gio-alert-relay.dev.svc.cluster.local:8080"
 
                   falhar() {
                     echo "FAILED: $1" >&2
@@ -49,7 +49,7 @@ spec:
                   nome="minecraft-v2-$stamp.dump"
 
                   echo "== dump: $file"
-                  pg_dump -Fc -Z 9 -d minecraft \
+                  pg_dump -Fc -Z 9 -d minecraft_dev \
                     --exclude-table-data=public.audit_journal \
                     --exclude-schema=backup_v1 \
                     -f "$file" || falhar "pg_dump"
@@ -64,7 +64,7 @@ spec:
 
                   resp=$(wget -q -O - -T 180 \
                     --header='Content-Type: text/plain; charset=utf-8' \
-                    --header="X-Backup-Filename: $name" \
+                    --header="X-Backup-Filename: $nome" \
                     --header="X-Backup-Size: $bytes" \
                     --post-file="$file.b64" "$RELAY/backup") \
                     || falhar "envio ao alert-relay"
@@ -74,10 +74,10 @@ spec:
                     *) falhar "resposta inesperada do relay: $resp" ;;
                   esac
 
-                  echo "== sent: $name"
+                  echo "== sent: $nome"
               env:
                 - name: PGHOST
-                  value: postgres-dev.persistence-dev.svc.cluster.local
+                  value: gio-postgres.dev.svc.cluster.local
                 - name: PGUSER
                   valueFrom:
                     secretKeyRef:

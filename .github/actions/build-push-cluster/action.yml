@@ -17,11 +17,11 @@ description: >
 # Agora o runner É um pod no cluster (`support/actions-runner`), com um daemon
 # Docker (dind) ao lado. Consequências, todas removendo passos:
 #
-#   1. **Sem túnel.** `registry.support.svc.cluster.local:5000` é o nome do
+#   1. **Sem túnel.** `gio-registry.prd.svc.cluster.local:5000` é o nome do
 #      Service. O registry já era alcançável de dentro do cluster; o túnel
 #      existia só porque o CI estava fora dele.
 #   2. **Sem `docker login`.** O Secret `registry-credentials` (o mesmo
-#      `imagePullSecrets` de metade do namespace `support`) é montado como
+#      `imagePullSecrets` dos namespaces `dev`/`prd`) é montado como
 #      `~/.docker/config.json` no container do runner. O CLI do `docker` o lê
 #      sozinho — nenhum valor de senha precisa existir em variável.
 #   3. **Sem `cluster-secret-env.sh`.** A credencial já está no lugar.
@@ -90,7 +90,7 @@ runs:
     # O Docker casa credencial por HOST LITERAL. O `registry-credentials` foi
     # criado a partir de `/root/.docker/config.json` do host, então a única
     # chave em `auths` é `registry.giomartins.dev:5000` — o nome público. O push
-    # daqui vai para `registry.support.svc.cluster.local:5000`, que é outro
+    # daqui vai para `gio-registry.prd.svc.cluster.local:5000`, que é outro
     # host, e o resultado é `no basic auth credentials` DEPOIS de um build de
     # dois minutos. O Secret não tem como ganhar essa chave sem ser recriado com
     # segredo novo no git.
@@ -103,14 +103,14 @@ runs:
     - name: Make the registry credential usable from the cluster name
       shell: bash
       env:
-        REGISTRY: registry.support.svc.cluster.local:5000
+        REGISTRY: gio-registry.prd.svc.cluster.local:5000
       run: |
         set -euo pipefail
         src="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
         if [ ! -s "$src" ]; then
-          echo "::error::Sem credencial do registry. O Secret support/registry-credentials"
+          echo "::error::Sem credencial do registry. O Secret prd/registry-credentials"
           echo "::error::precisa estar montado em /root/.docker/config.json no pod do runner"
-          echo "::error::(k8s/apps/support/actions-runner/deployment.yaml)."
+          echo "::error::(runner pod self-hosted do cluster)."
           exit 1
         fi
 
@@ -149,7 +149,7 @@ runs:
     - name: Build ${{ inputs.app }} (arm64)
       shell: bash
       env:
-        REGISTRY: registry.support.svc.cluster.local:5000
+        REGISTRY: gio-registry.prd.svc.cluster.local:5000
         APP: ${{ inputs.app }}
         CONTEXT: ${{ inputs.context }}
         DOCKERFILE: ${{ inputs.dockerfile }}
@@ -170,7 +170,7 @@ runs:
       id: build
       shell: bash
       env:
-        REGISTRY: registry.support.svc.cluster.local:5000
+        REGISTRY: gio-registry.prd.svc.cluster.local:5000
         APP: ${{ inputs.app }}
       run: |
         set -euo pipefail
