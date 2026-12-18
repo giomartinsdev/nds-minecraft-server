@@ -1,51 +1,53 @@
-# Operar o servidor do painel (EnxadaHost) sem perder dado
+# Operating the panel server (EnxadaHost) without losing data
 
-Runbook e regras para mexer no servidor de **produção** que roda no painel
-(EnxadaHost, `server f0431aea`), não no cluster. O cluster (`minecraft-nds-dev`)
-segue `dev` e é descartável; o painel **não é** — o mundo, os bancos dos plugins
-e as configs lá são o estado real dos jogadores.
+Runbook and rules for touching the **production** server that runs on the panel
+(EnxadaHost, `server f0431aea`), not in the cluster. The cluster
+(`minecraft-nds-dev`) follows `dev` and is disposable; the panel **is not** — the
+world, the plugin databases, and the configs there are the players' real state.
 
-Escrito depois do incidente de 2026-12-10 (ver o fim do documento).
+Written after the 2026-12-10 incident (see the end of the document).
 
-## Regras (não são sugestões)
+## Rules (they are not suggestions)
 
-1. **Nada de parar/reiniciar sem ordem explícita do dono na conversa atual.**
-   Nem "só um restart rápido", nem "vou religar para conferir". Se um deploy
-   falhar no meio, o servidor fica **parado** e você reporta; não liga com
-   arquivo não verificado para "voltar logo".
-2. **`/plugins/<Plugin>/` é dado de jogador, não lixo.** Proibido apagar, mover
-   ou "limpar" diretório de plugin, mundo, `pending_storage/`, `.db`, `.json`.
-   Só `.jar` (e `.jar.bak-<data>` que você mesmo criou) pode ser trocado.
-   Antes de tocar em qualquer arquivo de dado: baixar uma cópia.
-3. **Jar só sobe com o servidor `offline`**, e só é aceito depois de baixar de
-   volta e comparar `sha256` com o build local. Hash diferente = não liga.
-   A única exceção é o hot reload de plugin (`tools/ndshot/nds-hotdeploy.sh`),
-   que exige ordem explícita, backup do jar anterior e verificação byte a byte
-   antes do `/plugman reload`; ver `minecraft-hot-reload.md`.
-4. **`files/write` recebe corpo cru.** Mandar JSON grava o JSON dentro do
-   arquivo (foi assim que o `config.yml` virou lixo em 10/12). Use
-   `--data-binary` + `Content-Type: application/octet-stream` e `?file=...` na
-   query; depois baixe e compare com `cmp`.
-5. **Backup só vale com `is_successful: true`.** Backup com 0 bytes é falha; e
-   confira o **horário de início**: backup disparado depois do incidente não
-   contém o que você perdeu.
-6. **Não seguir redirect das rotas do painel.** O painel está atrás de
-   Cloudflare: `-L` numa rota de API cai no "Just a moment...". `-L` só na URL
-   assinada (Wings/S3) que a API devolve.
-7. **Segredo não vai para stdout.** Chave de API/Craude se lê de arquivo
-   (`chmod 600`) e se compara por `sha256`; nunca `print` do valor.
-8. **Restaurar SQLite é janela de manutenção.** Parar, apagar `-wal`/`-shm` do
-   banco velho (senão o SQLite tenta reaplicar journal de outro banco), subir o
-   novo, conferir `PRAGMA integrity_check` e a contagem de linhas; só então
-   start.
+1. **No stopping/restarting without an explicit order from the owner in the
+   current conversation.** Not even "just a quick restart", nor "I'll bring it
+   back up to check". If a deploy fails midway, the server stays **stopped** and
+   you report it; you do not start it with an unverified file to "get back up
+   quickly".
+2. **`/plugins/<Plugin>/` is player data, not trash.** Deleting, moving, or
+   "cleaning" a plugin directory, world, `pending_storage/`, `.db`, `.json` is
+   forbidden. Only `.jar` (and `.jar.bak-<date>` that you yourself created) may
+   be swapped. Before touching any data file: download a copy.
+3. **A jar only goes up with the server `offline`**, and is only accepted after
+   downloading it back and comparing `sha256` with the local build. Different
+   hash = do not start it. The only exception is plugin hot reload
+   (`tools/ndshot/nds-hotdeploy.sh`), which requires an explicit order, a backup
+   of the previous jar, and byte-by-byte verification before `/plugman reload`;
+   see `minecraft-hot-reload.md`.
+4. **`files/write` takes a raw body.** Sending JSON writes the JSON inside the
+   file (that is how `config.yml` turned into garbage on 12/10). Use
+   `--data-binary` + `Content-Type: application/octet-stream` and `?file=...` in
+   the query; then download it and compare with `cmp`.
+5. **A backup only counts with `is_successful: true`.** A 0-byte backup is a
+   failure; and check the **start time**: a backup triggered after the incident
+   does not contain what you lost.
+6. **Do not follow redirects from the panel routes.** The panel is behind
+   Cloudflare: `-L` on an API route lands on "Just a moment...". `-L` only on the
+   signed URL (Wings/S3) that the API returns.
+7. **Secrets do not go to stdout.** An API/Craude key is read from a file
+   (`chmod 600`) and compared by `sha256`; never `print` the value.
+8. **Restoring SQLite is a maintenance window.** Stop, delete the `-wal`/`-shm`
+   of the old database (otherwise SQLite tries to reapply the journal from another
+   database), upload the new one, check `PRAGMA integrity_check` and the row count;
+   only then start.
 
-## Fluxo verificado do painel
+## Verified panel flow
 
 `B=https://painel.enxadahost.com/api/client/servers/f0431aea`, header
-`Authorization: Bearer $PANEL_TOKEN` e `User-Agent: Mozilla/5.0`. Comandos
-respondem `204` e a saída aparece em `/logs/latest.log`.
+`Authorization: Bearer $PANEL_TOKEN` and `User-Agent: Mozilla/5.0`. Commands
+respond `204` and the output appears in `/logs/latest.log`.
 
-### Mandar comando
+### Sending a command
 
 ```bash
 curl -sS -X POST "$B/command" -H "Authorization: Bearer $PANEL_TOKEN" \
@@ -53,21 +55,21 @@ curl -sS -X POST "$B/command" -H "Authorization: Bearer $PANEL_TOKEN" \
   --data '{"command":"list"}'
 ```
 
-### Subir jar (servidor parado)
+### Uploading a jar (server stopped)
 
 ```bash
-# 1. URL assinada do Wings
+# 1. signed URL from Wings
 U=$(curl -sS "$B/files/upload" -H "Authorization: Bearer $PANEL_TOKEN" \
       -H "User-Agent: Mozilla/5.0" | jq -r .attributes.url)
-# 2. o upload cai na RAIZ "/", o ?directory= é ignorado
+# 2. the upload lands in the ROOT "/", ?directory= is ignored
 curl -sS -X POST "$U" -H "User-Agent: Mozilla/5.0" -F "files=@NascerDoSol.jar"
-# 3. mover para /plugins (a lista é de OBJETOS, não de strings)
+# 3. move to /plugins (the list is of OBJECTS, not strings)
 curl -sS -X PUT "$B/files/rename" -H "Authorization: Bearer $PANEL_TOKEN" \
   -H "Content-Type: application/json" -H "User-Agent: Mozilla/5.0" \
   --data '{"root":"/","files":[{"from":"NascerDoSol.jar","to":"/plugins/NascerDoSol.jar"}]}'
 ```
 
-### Escrever texto (config, yml, json)
+### Writing text (config, yml, json)
 
 ```bash
 curl -sS -X POST \
@@ -77,7 +79,7 @@ curl -sS -X POST \
   --data-binary @config.yml
 ```
 
-### Ler e baixar
+### Reading and downloading
 
 ```bash
 curl -sS "$B/files/contents?file=/logs/latest.log" \
@@ -88,54 +90,55 @@ URL=$(curl -sS "$B/files/download?file=/plugins/NDSProfessions/professions.db" \
 curl -sS -L "$URL" -o professions.db
 ```
 
-### Extrair um arquivo de um backup (sem baixar 5,9 GB)
+### Extracting a file from a backup (without downloading 5.9 GB)
 
 ```bash
-UUID=... # só de backup com is_successful: true
+UUID=... # only from a backup with is_successful: true
 URL=$(curl -sS "$B/backups/$UUID/download" -H "Authorization: Bearer $PANEL_TOKEN" \
         -H "User-Agent: Mozilla/5.0" | jq -r .attributes.url)
 curl -sSL "$URL" | tar -xzf - -C /tmp/recover --fast-read \
   plugins/NDSProfessions/professions.db plugins/NascerDoSol/config.yml
 ```
 
-`--fast-read` para no primeiro acerto; dá para interromper o `curl` (SIGTERM)
-assim que o `tar` terminar — o pipe não precisa baixar o resto.
+`--fast-read` stops at the first hit; you can interrupt `curl` (SIGTERM) as soon
+as `tar` finishes — the pipe does not need to download the rest.
 
-## Onde mora o estado dos plugins
+## Where plugin state lives
 
-| caminho | conteúdo | perder significa |
+| path | contents | losing it means |
 |---|---|---|
-| `/plugins/NDSProfessions/professions.db` | nível/XP de todo mundo | **progresso de profissão zerado** |
-| `/plugins/NascerDoSol/config.yml` | `api-key`, loja, sidebar, Craude | menus param (401) até reconfigurar |
-| `/plugins/NascerDoSol/playtime.json` | tempo de jogo | placar de horas zera |
-| `/plugins/NascerDoSol/hidearmor.json` | quem esconde a armadura | cada um roda `/hidearmor` de novo |
-| `/plugins/NascerDoSol/pending_storage/` | journal de baú | save pendente daquele instante se perde |
-| `/plugins/CoreProtect/database.db` | histórico de blocos, baús, mortes e chat | investigação antiga e rollback ficam só no backup |
-| `/plugins/CoreProtect/config.yml` | config do log de blocos | volta ao default no próximo boot |
-| `/plugins/*/` em geral | config e dados de cada plugin | trate como dado de jogador |
+| `/plugins/NDSProfessions/professions.db` | everyone's level/XP | **profession progress wiped** |
+| `/plugins/NascerDoSol/config.yml` | `api-key`, shop, sidebar, Craude | menus stop (401) until reconfigured |
+| `/plugins/NascerDoSol/playtime.json` | playtime | hours leaderboard wiped |
+| `/plugins/NascerDoSol/hidearmor.json` | who hides armor | each player runs `/hidearmor` again |
+| `/plugins/NascerDoSol/pending_storage/` | chest journal | pending save from that instant is lost |
+| `/plugins/CoreProtect/database.db` | history of blocks, chests, deaths, and chat | old investigations and rollback remain only in the backup |
+| `/plugins/CoreProtect/config.yml` | block log config | reverts to default on next boot |
+| `/plugins/*/` in general | each plugin's config and data | treat as player data |
 
-O CoreProtect é plugin novo (não entra no hot reload). Instalação, permissão,
-retenção e receitas de investigação: [`minecraft-auditoria.md`](minecraft-auditoria.md).
+CoreProtect is a new plugin (it does not go into hot reload). Installation,
+permission, retention, and investigation recipes:
+[`minecraft-auditoria.md`](minecraft-auditoria.md).
 
-## Pós-incidente 2026-12-10
+## Post-incident 2026-12-10
 
-O que aconteceu, para não repetir:
+What happened, so it does not repeat:
 
-- Duas pastas de dados (`NascerDoSol/`, `NDSProfessions/`) foram apagadas como
-  se fossem resto de um upload que falhou. Custou `config.yml`, `playtime.json`,
-  `hidearmor.json`, `pending_storage/` e o `professions.db`.
-- O `config.yml` foi reescrito com o payload JSON inteiro (regra 4).
-- Quatro restarts em ~20 minutos, dois deles para consertar erro meu.
-- Recuperação: `professions.db` + configs extraídos do backup de **00:31**
-  (`is_successful: true`); perdeu-se só o XP entre 00:31 e 01:17.
+- Two data folders (`NascerDoSol/`, `NDSProfessions/`) were deleted as if they
+  were leftovers of a failed upload. It cost `config.yml`, `playtime.json`,
+  `hidearmor.json`, `pending_storage/`, and `professions.db`.
+- `config.yml` was overwritten with the entire JSON payload (rule 4).
+- Four restarts in ~20 minutes, two of them to fix my own mistake.
+- Recovery: `professions.db` + configs extracted from the **00:31** backup
+  (`is_successful: true`); only the XP between 00:31 and 01:17 was lost.
 
-## Ajuste de nível pelo staff (sem restart)
+## Staff level adjustment (no restart)
 
 ```text
-/ndsa profissao nivel <jogador> <1..30>   # zera o XP do nível novo
-/ndsa profissao darxp <jogador> <quantia> # devolve o XP se for o caso
-/ndsa profissao ver <jogador>
+/ndsa profissao nivel <player> <1..30>   # zeroes the XP for the new level
+/ndsa profissao darxp <player> <amount> # gives the XP back if needed
+/ndsa profissao ver <player>
 ```
 
-Funciona com o jogador offline (UUID offline-mode é estável) e grava no flush
-seguinte (`save-seconds`, 300 s) ou quando ele sai.
+It works with the player offline (offline-mode UUID is stable) and writes on the
+next flush (`save-seconds`, 300 s) or when they leave.

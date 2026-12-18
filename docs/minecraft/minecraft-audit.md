@@ -1,56 +1,57 @@
-> **Nota (2026-12):** este documento veio de `gio-random-projects` junto com o
-> stack Minecraft. Os caminhos foram reescritos para o layout deste repositório
-> (`deploy/`, `modules/`); trechos que contam incidentes antigos ainda podem usar
-> os nomes de então.
+> **Note (2026-12):** this document came from `gio-random-projects` along with
+> the Minecraft stack. Paths were rewritten for this repository's layout
+> (`deploy/`, `modules/`); passages recounting old incidents may still use the
+> names from back then.
 
-# Diário de auditoria
+# Audit journal
 
-Toda mutação de **custódia** (`storage_slots`, `shop_shelf`, `shop_listings`),
-**dinheiro** (`wallets`, `treasury`, `treasury_payouts`, `daily_claims`,
-`special_purchases`), **voto** (`poll_votes`) e **estado de operação**
-(`module_flags`, `sales`) grava uma linha em `audit_journal`. Todo evento de
-domínio publicado no bus grava na MESMA tabela, com `source = 'event'`.
+Every **custody** mutation (`storage_slots`, `shop_shelf`, `shop_listings`),
+**money** (`wallets`, `treasury`, `treasury_payouts`, `daily_claims`,
+`special_purchases`), **vote** (`poll_votes`), and **operational state**
+(`module_flags`, `sales`) mutation writes a row to `audit_journal`. Every domain
+event published on the bus writes to the SAME table, with `source = 'event'`.
 
-Nada disso depende de o código lembrar: quem escreve é o Postgres, por trigger.
+None of this depends on the code remembering: Postgres is the writer, via
+trigger.
 
-## Por que no banco
+## Why in the database
 
-`storage.Repo.Trim` corrige um depósito com
+`storage.Repo.Trim` corrects a deposit with
 
 ```sql
 UPDATE storage_slots SET qty = $2 WHERE id = $1
 ```
 
-Isso **sobrescreve** a quantidade. Um log escrito pela aplicação precisaria
-registrar o valor anterior em cada um dos quatro caminhos (depositar, retirar,
-restaurar, corrigir) e um caminho novo que esquecesse ficaria invisível. O
-trigger vê a linha inteira antes e depois, então o `64` que o `UPDATE`
-descartou continua no diário.
+This **overwrites** the quantity. An application-written log would need to
+record the previous value in each of the four paths (deposit, withdraw, restore,
+correct), and a new path that forgot would stay invisible. The trigger sees the
+whole row before and after, so the `64` that the `UPDATE` discarded stays in the
+journal.
 
-## Uma tabela, três origens
+## One table, three origins
 
-| pergunta | `source` | o que a linha guarda |
+| question | `source` | what the row stores |
 |---|---|---|
-| como a linha estava às 3h05 | `trigger` | `before` / `after` completos |
-| quem fez o quê, e quando | `event` | `actor_uuid`, `payload` |
-| um fluxo que não é nem linha nem evento | `app` | `actor_uuid`, `payload` |
+| what the row looked like at 3:05 | `trigger` | complete `before` / `after` |
+| who did what, and when | `event` | `actor_uuid`, `payload` |
+| a flow that is neither row nor event | `app` | `actor_uuid`, `payload` |
 
-`entity` diz sobre o quê: a tabela (`trigger`), o nome do evento (`event`) ou a
-ação (`app` — `SYNC`, `SHELF_SYNC`, `set`, `reset`, `reset_all`).
+`entity` says what it is about: the table (`trigger`), the event name (`event`),
+or the action (`app` — `SYNC`, `SHELF_SYNC`, `set`, `reset`, `reset_all`).
 
-Antes eram QUATRO tabelas (`audit_journal`, `event_journal`,
-`storage_audit_log`, `ui_icons_audit`). As três menores foram copiadas para
-`audit_journal` no boot que as derrubou. Quatro respostas para "o que
-aconteceu" é uma a mais do que alguém consegue reconciliar: no dia em que duas
-discordassem, ninguém saberia qual vale.
+Previously there were FOUR tables (`audit_journal`, `event_journal`,
+`storage_audit_log`, `ui_icons_audit`). The three smaller ones were copied into
+`audit_journal` in the boot that dropped them. Four answers to "what happened"
+is one more than anyone can reconcile: on the day two disagreed, nobody would
+know which one counts.
 
-`before`/`after` guardam a linha inteira em JSONB, incluindo `item_data` (o
-payload opaco do item). Dá para reconstruir o item, não só contá-lo.
+`before`/`after` store the whole row in JSONB, including `item_data` (the
+opaque item payload). It is possible to reconstruct the item, not just count it.
 
-## Reconstruir o baú de um jogador num instante
+## Reconstructing a player's chest at an instant
 
 ```sql
--- Estado de cada slot às 03:47 de 17/11, reconstruído do diário.
+-- State of each slot at 03:47 on 11/17, reconstructed from the journal.
 SELECT row_key,
        after->>'slot'      AS slot,
        after->>'material'  AS material,
@@ -62,7 +63,7 @@ SELECT row_key,
       FROM audit_journal
      WHERE source = 'trigger'
        AND entity = 'storage_slots'
-       AND actor_uuid = '<uuid-do-jogador>'
+       AND actor_uuid = '<player-uuid>'
        AND at <= '2026-11-17 03:47:00-03'
   ) t
  WHERE pos = 1
@@ -70,10 +71,10 @@ SELECT row_key,
  ORDER BY (after->>'slot')::int;
 ```
 
-`qty` é o valor **daquele instante**, mesmo quando um `Trim` posterior o
-sobrescreveu na tabela viva.
+`qty` is the value **at that instant**, even when a later `Trim` overwrote it in
+the live table.
 
-## Achar quem depositou
+## Finding who deposited
 
 ```sql
 SELECT at, entity AS event, payload->>'ItemName' AS item, payload->>'Qty' AS qty,
@@ -81,60 +82,62 @@ SELECT at, entity AS event, payload->>'ItemName' AS item, payload->>'Qty' AS qty
   FROM audit_journal
  WHERE source = 'event'
    AND entity = 'storage.item_stored'
-   AND actor_uuid = '<uuid-do-jogador>'
+   AND actor_uuid = '<player-uuid>'
  ORDER BY at DESC;
 ```
 
-## Reverter uma mutação
+## Reverting a mutation
 
 ```sql
--- O que a transação mudou junto (mesmo commit = mesmo txid).
+-- What the transaction changed together (same commit = same txid).
 SELECT id, source, entity, op, row_key, before, after
   FROM audit_journal
  WHERE txid = <txid>
  ORDER BY id;
 ```
 
-Para desfazer, `after` → `before` naquela tabela. O diário é append-only: a
-correção entra como linha nova, com `op = 'UPDATE'` e o `before` igual ao
-`after` que você está desfazendo.
+To undo, `after` → `before` in that table. The journal is append-only: the fix
+enters as a new row, with `op = 'UPDATE'` and `before` equal to the `after` you
+are undoing.
 
-## Limites conhecidos
+## Known limits
 
-- **Ator.** `audit_journal.actor_uuid` é o dono da linha nas linhas de
-  `trigger`, não quem clicou. Uma tabela sem coluna de jogador (`module_flags`)
-  registra a mudança sem autor; o autor está na linha de `source = 'event'`,
-  quando o fluxo publica evento. Nas linhas de `app` o ator é quem executou o
-  fluxo (o admin que trocou o ícone, o jogador que sincronizou o baú).
+- **Actor.** `audit_journal.actor_uuid` is the row's owner in `trigger` rows,
+  not who clicked. A table without a player column (`module_flags`) records the
+  change without an author; the author is in the `source = 'event'` row, when
+  the flow publishes an event. In `app` rows the actor is whoever ran the flow
+  (the admin who changed the icon, the player who synced the chest).
 - **Volume.** `screens`, `screen_items`, `special_shop_items`,
-  `special_shop_overrides` (reescritos pelo seed a cada boot),
-  `player_stats` e `inbox_reads` **não** são auditados: encheriam o diário com
-  boot e perfil, escondendo o que importa.
-- **`poll_votes` sem `row_key`.** A linha não tem `id` nem `player_uuid`: a
-  cadeia de chaves do trigger não acha nada e grava `row_key = ''`. A linha
-  ainda diz **quem** (`voter_uuid`/`voter_name`), o que muda e quando; só não
-  dá para agrupar por chave sem `(before->>'poll_slug', before->>'voter_uuid')`.
-- **`poll.vote_cast` sem nome.** O evento carrega `VoterUUID` e não
-  `VoterName`, então `audit_journal.actor_name` fica vazio nele. O nome existe
-  na linha de `trigger` do mesmo voto (`source = 'trigger'`, `entity =
-  'poll_votes'`) — medido: 6 eventos, 6 sem nome; 3 linhas de auditoria com nome.
-- **PITR.** `archive_mode=off`. O diário cobre o que passou pelo banco; um
-  desastre que perca o banco ainda perde até 24h (backup diário 03:00 UTC).
-- **Imutável por trigger.** `UPDATE`/`DELETE` em `audit_journal` são recusados
-  para as três origens. Em produção, nada remove linha. Os testes usam
-  `TRUNCATE`, que não passa pelo trigger de linha.
+  `special_shop_overrides` (rewritten by the seed on every boot), `player_stats`,
+  and `inbox_reads` are **not** audited: they would fill the journal with boot
+  and profile noise, hiding what matters.
+- **`poll_votes` without `row_key`.** The row has no `id` or `player_uuid`: the
+  trigger's key chain finds nothing and writes `row_key = ''`. The row still
+  says **who** (`voter_uuid`/`voter_name`), what changed, and when; you just
+  cannot group by key without `(before->>'poll_slug', before->>'voter_uuid')`.
+- **`poll.vote_cast` without a name.** The event carries `VoterUUID` and not
+  `VoterName`, so `audit_journal.actor_name` is empty for it. The name exists in
+  the `trigger` row for the same vote (`source = 'trigger'`, `entity =
+  'poll_votes'`) — measured: 6 events, 6 without a name; 3 audit rows with a
+  name.
+- **PITR.** `archive_mode=off`. The journal covers what went through the
+  database; a disaster that loses the database still loses up to 24h (daily
+  backup at 03:00 UTC).
+- **Immutable by trigger.** `UPDATE`/`DELETE` on `audit_journal` are refused for
+  all three origins. In production, nothing removes rows. Tests use `TRUNCATE`,
+  which does not go through the row trigger.
 
-## Onde está no código
+## Where it is in the code
 
-- `modules/api/internal/postgres/schema.sql` — a tabela, a migração das
-  três antigas, a função `audit_journal_write()` e os triggers.
-- `modules/api/internal/domain/journal/journal.go` — observador do bus
-  que grava `source = 'event'`.
-- `modules/api/internal/shared/cqrs/bus.go` — `Observe`, o gancho que vê
-  todo evento sem lista por tipo.
+- `modules/api/internal/postgres/schema.sql` — the table, the migration of the
+  three old ones, the `audit_journal_write()` function, and the triggers.
+- `modules/api/internal/domain/journal/journal.go` — bus observer that writes
+  `source = 'event'`.
+- `modules/api/internal/shared/cqrs/bus.go` — `Observe`, the hook that sees
+  every event without a per-type list.
 - `modules/api/internal/domain/storage/repo.go`,
-  `internal/domain/shelf/repo.go`, `internal/domain/icon/repo.go` — as escritas
-  de `source = 'app'`.
-- `modules/api/tests/features/audit.feature` — 16 cenários.
-- `modules/api/tests/features/audit_single_table.feature` — 9 cenários
-  da tabela única.
+  `internal/domain/shelf/repo.go`, `internal/domain/icon/repo.go` — the
+  `source = 'app'` writes.
+- `modules/api/tests/features/audit.feature` — 16 scenarios.
+- `modules/api/tests/features/audit_single_table.feature` — 9 scenarios for the
+  single table.

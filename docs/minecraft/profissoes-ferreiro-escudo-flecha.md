@@ -1,111 +1,108 @@
-> **Nota (2026-12):** este documento veio de `gio-random-projects` junto com o
-> stack Minecraft. Os caminhos foram reescritos para o layout deste repositório
-> (`deploy/`, `modules/`); trechos que contam incidentes antigos ainda podem usar
-> os nomes de então.
+> **Note (2026-12):** this document came from `gio-random-projects` along with
+> the Minecraft stack. Paths were rewritten for this repository's layout
+> (`deploy/`, `modules/`); passages recounting old incidents may still use the
+> names from back then.
 
-# Ferreiro: escudo e flechas pagam XP no craft
+# Blacksmith: shields and arrows pay XP on craft
 
-Mudança no `NDSProfessions` (plugin Java), aplicada em 2026-12-08. Não toca em
-banco, não muda XP acumulado de ninguém e não exige migração: são listas de
-`Material` no código.
+Change in `NDSProfessions` (Java plugin), applied on 2026-12-08. It does not touch
+the database, does not change anyone's accumulated XP, and needs no migration: they
+are `Material` lists in the code.
 
-## O buraco
+## The hole
 
-O XP de craft decidia a profissão por três listas fechadas:
+Craft XP decided the profession through three closed lists:
 
-| lista | casa com | paga |
+| list | matches | pays |
 |---|---|---|
-| `isArmor` | `_HELMET`, `_CHESTPLATE`, `_LEGGINGS`, `_BOOTS`, `WOLF_ARMOR` | Armeiro |
-| `isWeapon` | `_SWORD`, `_SPEAR`, `_AXE`, `BOW`, `CROSSBOW`, `TRIDENT`, `MACE` | Ferreiro |
-| `isTool` | `_PICKAXE`, `_SHOVEL`, `_HOE`, `SHEARS`, `FISHING_ROD`, `FLINT_AND_STEEL`, `BRUSH` | Ferramenteiro |
+| `isArmor` | `_HELMET`, `_CHESTPLATE`, `_LEGGINGS`, `_BOOTS`, `WOLF_ARMOR` | Armorer |
+| `isWeapon` | `_SWORD`, `_SPEAR`, `_AXE`, `BOW`, `CROSSBOW`, `TRIDENT`, `MACE` | Blacksmith |
+| `isTool` | `_PICKAXE`, `_SHOVEL`, `_HOE`, `SHEARS`, `FISHING_ROD`, `FLINT_AND_STEEL`, `BRUSH` | Toolsmith |
 
-`SHIELD`, `ARROW`, `TIPPED_ARROW` e `SPECTRAL_ARROW` não casam com nenhuma. O
-resultado era silencioso: craftar escudo (6 tábuas + 1 ferro) ou um maço de
-flechas não pagava XP em profissão nenhuma — enquanto o **arco**, que a flecha
-alimenta, pagava Ferreiro.
+`SHIELD`, `ARROW`, `TIPPED_ARROW`, and `SPECTRAL_ARROW` match none. The result was
+silent: crafting a shield (6 planks + 1 iron) or a bundle of arrows did not pay XP
+in any profession — while the **bow**, which the arrow feeds, paid Blacksmith.
 
-Não havia mensagem de erro, então ninguém reclamou: o XP simplesmente não caía.
+There was no error message, so nobody complained: the XP simply did not drop in.
 
-## A armadilha que a correção tinha que evitar
+## The trap the fix had to avoid
 
-O jeito óbvio — pôr `SHIELD` e `ARROW` dentro de `isWeapon` — estaria errado,
-porque `isWeapon` responde a **duas outras perguntas** além do craft:
+The obvious way — putting `SHIELD` and `ARROW` inside `isWeapon` — would be wrong,
+because `isWeapon` answers **two other questions** besides crafting:
 
-1. **XP por abate** (`XpListener.onMonsterKill`): matar um monstro com arma na mão
-   paga a linha de abate do Ferreiro. Uma flecha não é arma corpo a corpo.
-2. **Habilidades de craft** (`AbilityEngine.onCraft`): `WEAPON_SAVE` reembolsa
-   **a matriz inteira** (25% de chance) e `WEAPON_BONUS` dá +20% de dano. Uma
-   flecha custa 3 itens; classificá-la como arma transformaria o craft de flecha
-   num reembolso quase infinito de pena, graveto e pedra.
+1. **Kill XP** (`XpListener.onMonsterKill`): killing a monster with a weapon in
+   hand pays the Blacksmith's kill line. An arrow is not a melee weapon.
+2. **Craft abilities** (`AbilityEngine.onCraft`): `WEAPON_SAVE` refunds **the whole
+   grid** (25% chance) and `WEAPON_BONUS` gives +20% damage. An arrow costs 3 items;
+   classifying it as a weapon would turn arrow crafting into an almost infinite
+   refund of feather, stick, and flint.
 
-Por isso a correção **separa os dois conceitos** em vez de alargar `isWeapon`:
+That is why the fix **separates the two concepts** instead of widening `isWeapon`:
 
 ```java
-// paga o Ferreiro quando CRAFTADO, sem virar arma de abate
+// pays Blacksmith when CRAFTED, without becoming a kill weapon
 static boolean craftsForFerreiro(Material type)  // isWeapon || SHIELD || ARROW*
-static String  craftTier(Material type)          // faixa do craft (ferro p/ escudo/flecha)
+static String  craftTier(Material type)          // craft tier (iron for shield/arrow)
 static String  craftProfession(Material type)    // armeiro | ferreiro | ferramenteiro | null
 ```
 
-O listener de craft passou a perguntar `craftsForFerreiro`/`craftTier`;
-`isWeapon` continua **falso** para escudo e flechas, então abate e habilidades
-não mudam.
+The craft listener now asks `craftsForFerreiro`/`craftTier`; `isWeapon` remains
+**false** for shields and arrows, so kills and abilities do not change.
 
-## O que paga agora
+## What pays now
 
-| item | profissão | faixa | XP |
+| item | profession | tier | XP |
 |---|---|---|---|
-| `SHIELD` | Ferreiro | ferro | 20 |
-| `ARROW` | Ferreiro | ferro | 20 |
-| `TIPPED_ARROW` | Ferreiro | ferro | 20 |
-| `SPECTRAL_ARROW` | Ferreiro | ferro | 20 |
+| `SHIELD` | Blacksmith | iron | 20 |
+| `ARROW` | Blacksmith | iron | 20 |
+| `TIPPED_ARROW` | Blacksmith | iron | 20 |
+| `SPECTRAL_ARROW` | Blacksmith | iron | 20 |
 
-Escudo e flechas não têm prefixo de material (`SHIELD`, `ARROW`), então
-`gearTier` não consegue nomear a faixa. `craftTier` devolve `ferro` — a mesma
-faixa da besta, o craft mais próximo que já estava nessa linha.
+Shield and arrows have no material prefix (`SHIELD`, `ARROW`), so `gearTier` cannot
+name the tier. `craftTier` returns `ferro` — the same tier as the crossbow, the
+nearest craft that was already on that line.
 
-## O rótulo do menu
+## The menu label
 
-A linha `ferro` da tabela do Ferreiro dizia **"por arma de ferro"**. Depois da
-mudança ela cobre arma, escudo e flecha, então o texto passou a mentir. O rótulo
-virou **"por arma, escudo ou flecha"** (`XpTable`), e o espelho da API
-(`modules/api/tests/professions_steps_test.go`) foi atualizado junto — é
-ele que prova que o menu mostra o que o plugin manda.
+The `ferro` row of the Blacksmith table said **"por arma de ferro"**. After the
+change it covers weapon, shield, and arrow, so the text started to lie. The label
+became **"por arma, escudo ou flecha"** (`XpTable`), and the API mirror
+(`modules/api/tests/professions_steps_test.go`) was updated along with it — it is
+what proves the menu shows what the plugin sends.
 
-## Verificação
+## Verification
 
 ```bash
-cd modules/professions && mvn -o test       # 38 testes, 1 skip
+cd modules/professions && mvn -o test       # 38 tests, 1 skip
 cd modules/api && go test ./tests -run TestProfessions
 ```
 
-Os dois testes novos em `ProfessionRulesTest` fixam os dois lados da decisão:
+The two new tests in `ProfessionRulesTest` pin down both sides of the decision:
 
-- `combatCraftPaysFerreiro` — escudo e as três flechas pagam `ferreiro`/`ferro`;
-- `combatCraftIsNotAHuntWeapon` — `isWeapon` continua **falso** para eles e
-  `gearTier(SHIELD)` continua `null` (a armadilha do reembolso não volta).
+- `combatCraftPaysFerreiro` — shield and the three arrows pay `ferreiro`/`ferro`;
+- `combatCraftIsNotAHuntWeapon` — `isWeapon` remains **false** for them and
+  `gearTier(SHIELD)` remains `null` (the refund trap does not come back).
 
 ## Deploy
 
-O jar entra pelo workflow `professions.yml` (o mesmo que
-publica o `NDSProfessions.jar`), e o servidor pega o jar novo **no próximo
-restart** — não há PlugMan. Até lá, o plugin em memória continua com o
-comportamento antigo (escudo e flecha sem XP).
+The jar enters through the `professions.yml` workflow (the same one that publishes
+`NDSProfessions.jar`), and the server picks up the new jar **on the next restart** —
+there is no PlugMan. Until then, the in-memory plugin keeps the old behavior
+(shield and arrow without XP).
 
-Estado em 2026-12-08 17:54Z (servidor em execução, **sem restart**):
+State on 2026-12-08 17:54Z (server running, **no restart**):
 
-| item | valor |
+| item | value |
 |---|---|
-| `/plugins/NDSProfessions.jar` | 93.635 bytes, `md5 a4d17ff692f587fda4eaafd2ef660c27` |
-| backup do anterior | `/plugins/NDSProfessions.jar.bak-20261208T1753Z` (93.448 bytes) |
-| digest publicado pelo CI | `sha256:9280b79daf60ba40fcf723ff5980f37f068fe5e28b92d953cfe7f62bc004d9be` |
+| `/plugins/NDSProfessions.jar` | 93,635 bytes, `md5 a4d17ff692f587fda4eaafd2ef660c27` |
+| backup of the previous one | `/plugins/NDSProfessions.jar.bak-20261208T1753Z` (93,448 bytes) |
+| digest published by CI | `sha256:9280b79daf60ba40fcf723ff5980f37f068fe5e28b92d953cfe7f62bc004d9be` |
 
-Conferido no jar que ficou no servidor: `Activities.craftsForFerreiro` e
-`craftTier` existem, `XpListener.onCraft` chama `craftsForFerreiro` na
-`invokestatic`, e o `XpTable` carrega a string `por arma, escudo ou flecha`.
+Checked in the jar that stayed on the server: `Activities.craftsForFerreiro` and
+`craftTier` exist, `XpListener.onCraft` calls `craftsForFerreiro` via `invokestatic`,
+and `XpTable` carries the string `por arma, escudo ou flecha`.
 
 ## Rollback
 
-Copie o `.bak-20261208T1753Z` por cima de `NDSProfessions.jar` (com o servidor
-parado ou antes do boot) e suba. Não há banco envolvido.
-
+Copy `.bak-20261208T1753Z` over `NDSProfessions.jar` (with the server stopped or
+before boot) and start it. No database involved.

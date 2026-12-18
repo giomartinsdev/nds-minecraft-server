@@ -1,75 +1,77 @@
-# A cor da tag de guilda
+# The guild tag color
 
-A cor pertence à **guilda**, não ao jogador: o dono (ou um co-líder) pinta a tag
-uma vez, e todo membro que escolhe mostrar aquela tag no perfil vê a mesma cor —
-no baú das telas e no TAB.
+The color belongs to the **guild**, not to the player: the owner (or a co-leader)
+paints the tag once, and every member who chooses to display that tag on their
+profile sees the same color — in the screen chest and in the TAB.
 
-## Quem pinta
+## Who can paint
 
-| quem abre a tela | "Cor da tag" |
+| who opens the screen | "Tag color" |
 |---|---|
-| dono da guilda | pinta |
-| co-líder | pinta |
-| membro comum | vê a cor; a tela explica "Só o dono ou um co-líder pinta a tag da guilda" |
-| tag de admin (grant individual, sem guilda) | sempre branca; a tela explica "Tag de admin é sempre branca" |
-| admin (`/ndsa`) | age como o dono, como no resto das ações de guilda |
+| guild owner | paints |
+| co-leader | paints |
+| regular member | sees the color; the screen explains "Only the owner or a co-leader paints the guild tag" |
+| admin tag (individual grant, no guild) | always white; the screen explains "Admin tag is always white" |
+| admin (`/ndsa`) | acts as the owner, as in the rest of guild actions |
 
-O fluxo de telas é o que já existia: `/nds` → **Guildas** → **Tags** → **Cor da
-tag** (tela `tag_colors`, 13 cores curadas). A paleta nasce marcando a cor atual
-da guilda; a ação continua sendo `tags_color`, com os itens `tags.color.<nome>`.
+The screen flow is the one that already existed: `/nds` → **Guilds** → **Tags** →
+**Tag color** (screen `tag_colors`, 13 curated colors). The palette opens
+marking the guild's current color; the action is still `tags_color`, with items
+`tags.color.<name>`.
 
-## Onde mora
+## Where it lives
 
-- `guilds.color` — **nome** da paleta (`red`, `gold`, …), nunca um código do
-  Minecraft. **Vazio = branco**, o padrão que a tag tinha antes da paleta.
-- A paleta (`white`, `gray`, `black`, `red`, `gold`, `yellow`, `green`,
-  `dark_green`, `aqua`, `dark_aqua`, `blue`, `light_purple`, `dark_purple`) vive
-  em `modules/api/internal/domain/guilds/tags.go`; nome fora dela é branco.
-- `guild_tag_choices.color` é **histórico**: era a cor por jogador (commit
-  `e21cacb`). Não é mais escrita nem lida na renderização; o backfill do boot a
-  usa uma vez para dar cor inicial às guildas.
+- `guilds.color` — **name** from the palette (`red`, `gold`, …), never a
+  Minecraft code. **Empty = white**, the default the tag had before the palette.
+- The palette (`white`, `gray`, `black`, `red`, `gold`, `yellow`, `green`,
+  `dark_green`, `aqua`, `dark_aqua`, `blue`, `light_purple`, `dark_purple`) lives
+  in `modules/api/internal/domain/guilds/tags.go`; a name outside it is white.
+- `guild_tag_choices.color` is **historical**: it used to be the per-player color
+  (commit `e21cacb`). It is no longer written or read during rendering; the boot
+  backfill uses it once to give guilds their initial color.
 
-## Como a cor efetiva é resolvida
+## How the effective color is resolved
 
-Em todo lugar que desenha a tag — mapa do TAB (`GET /v1/guilds/tags` com
-`colors=1`), tela de Tags, placeholder `{guild_tag}`, card/listas de guildas —
-o valor sai de uma regra só:
+Everywhere the tag is drawn — TAB map (`GET /v1/guilds/tags` with
+`colors=1`), Tags screen, `{guild_tag}` placeholder, guild card/lists — the
+value comes from a single rule:
 
-1. a tag escolhida bate com `upper(guilds.tag)` (a mesma comparação do índice
-   único `guilds_tag_unique`)? então usa `guilds.color`;
-2. senão (tag de admin, sem guilda), branco.
+1. Does the chosen tag match `upper(guilds.tag)` (the same comparison as the
+   unique index `guilds_tag_unique`)? Then use `guilds.color`;
+2. otherwise (admin tag, no guild), white.
 
-`colors=1` devolve `&<código><TAG>` (`&cLOB`); sem `colors=1` a tag viaja crua
-(`LOB`), como um plugin antigo espera. A expansão do PlaceholderAPI traduz `&`
-para `§` antes de desenhar.
+`colors=1` returns `&<code><TAG>` (`&cLOB`); without `colors=1` the tag travels
+raw (`LOB`), as an old plugin expects. The PlaceholderAPI expansion translates
+`&` to `§` before drawing.
 
-## Migração e backfill
+## Migration and backfill
 
-Tudo em `modules/api/internal/postgres/schema.sql`, na ordem em que o DDL sobe
-(a migração fica **depois** de `guilds`, `guild_members` e `guild_tag_choices`,
-que o backfill lê):
+All in `modules/api/internal/postgres/schema.sql`, in the order the DDL runs
+(the migration comes **after** `guilds`, `guild_members`, and `guild_tag_choices`,
+which the backfill reads):
 
 ```sql
 ALTER TABLE guilds ADD COLUMN IF NOT EXISTS color TEXT NOT NULL DEFAULT '';
 ```
 
-e um `UPDATE` idempotente que roda em todo boot: para cada guilda com
-`color = ''`, conta `guild_tag_choices.color` dos **membros** cuja tag
-escolhida bate `upper(guilds.tag)` e grava a cor **mais usada**. Empate cai no
-nome da cor (ordem determinística — a paleta não é duplicada no SQL). Guilda que
-já tem cor **nunca** é sobrescrita, então pintar à mão no banco é definitivo.
+and an idempotent `UPDATE` that runs on every boot: for each guild with
+`color = ''`, it counts `guild_tag_choices.color` of the **members** whose
+chosen tag matches `upper(guilds.tag)` and writes the **most used** color. A tie
+falls back to the color name (deterministic order — the palette is not
+duplicated in SQL). A guild that already has a color is **never** overwritten,
+so painting by hand in the database is definitive.
 
-Se o backfill encontrar zero votos (guilda nova, ou sem cor antiga), a guilda
-continua `''` = branco.
+If the backfill finds zero votes (a new guild, or no old color), the guild stays
+`''` = white.
 
-## Eventos
+## Events
 
-Pintar publica `guild.tag_color_chosen` (`GuildTagColorChosen`: guild, tag, cor,
-autor, instante) no journal de auditoria. O antigo `guild.tag_color_chosen` por
-jogador (`TagColorChosen`) foi removido: nenhum consumidor o lia, e a cor por
-jogador deixou de existir como regra.
+Painting publishes `guild.tag_color_chosen` (`GuildTagColorChosen`: guild, tag,
+color, author, timestamp) to the audit journal. The old per-player
+`guild.tag_color_chosen` (`TagColorChosen`) was removed: no consumer read it,
+and per-player color ceased to exist as a rule.
 
-## Testes
+## Tests
 
 ```bash
 cd modules/api
@@ -77,7 +79,8 @@ go test ./tests/ -run 'TestGuildTags$' -count=1 -v
 go test ./tests/ -run 'TestGuilds$'    -count=1
 ```
 
-`guild_tags.feature` cobre: dono pinta e todos os membros veem, co-líder pinta,
-membro comum é recusado (tela e ação), tag de admin branca mesmo com a linha
-histórica do jogador dizendo outra cor, troca de tag mostrando a cor da guilda
-nova, e o backfill (o cenário reaplica o schema, como o boot faz).
+`guild_tags.feature` covers: owner paints and all members see it, co-leader
+paints, regular member is refused (screen and action), admin tag is white even
+when the player's historical row says another color, changing tag shows the new
+guild's color, and the backfill (the scenario reapplies the schema, as boot
+does).

@@ -1,112 +1,115 @@
-# Auditoria do mundo (CoreProtect)
+# World auditing (CoreProtect)
 
-Runbook do log de blocos do servidor do painel. Escrito depois do incidente de
-2026-12-10: duas TNTs na igreja do spawn, a noiva morta e a aliança roubada de
-um baú — e **nenhuma** dessas coisas era respondível com o `latest.log`, porque
-o log do Paper não registra bloco nem transação de baú.
+Runbook for the panel server's block log. Written after the 2026-12-10 incident:
+two TNTs in the spawn church, the bride killed, and the ring stolen from a chest
+— and **none** of those things was answerable with `latest.log`, because the
+Paper log does not record blocks or chest transactions.
 
-O CoreProtect fecha esse buraco: registra quem colocou/quebrou cada bloco, quem
-acendeu TNT, quem abriu baú e o que tirou/colocou, morte com assassino, chat,
-comando e sessão. E permite desfazer (`/co rollback`) — a parte que o log do
-Paper nunca deu.
+CoreProtect closes that gap: it records who placed/broke each block, who lit
+TNT, who opened a chest and what they took/put in it, deaths with killer, chat,
+commands, and sessions. And it allows undo (`/co rollback`) — the part the Paper
+log never provided.
 
-## 1. Decisões (e por quê)
+## 1. Decisions (and why)
 
-| Decisão | Valor | Motivo |
+| Decision | Value | Reason |
 |---|---|---|
-| Plugin | **CoreProtect CE 25.0** | Suporta Paper 26.3; é o padrão de log de bloco, com rollback |
-| Banco | **SQLite** (`database.db`) | O heap do servidor **é** o limite do container: sem folga para o buffer nativo do DuckDB (ver 1.1) |
-| Instalação | **servidor parado** | Plugin novo não entra no hot reload dos nossos jars |
-| Retenção | **60 dias**, purge semanal | `auto-purge` do CoreProtect é exclusivo de build Patreon; no CE o purge é manual/agendado |
-| Permissão | `op` (default do plugin) | Só os 4 ops veem histórico; staff novo entra por LuckPerms |
+| Plugin | **CoreProtect CE 25.0** | Supports Paper 26.3; it is the standard block log, with rollback |
+| Database | **SQLite** (`database.db`) | The server's heap **is** the container limit: no room for DuckDB's native buffer (see 1.1) |
+| Installation | **server stopped** | A new plugin does not go into our jars' hot reload |
+| Retention | **60 days**, weekly purge | CoreProtect's `auto-purge` is exclusive to the Patreon build; in CE the purge is manual/scheduled |
+| Permission | `op` (plugin default) | Only the 4 ops see history; new staff come in via LuckPerms |
 
-### 1.1 Por que SQLite e não DuckDB
+### 1.1 Why SQLite and not DuckDB
 
-O CoreProtect 25 usa DuckDB por default, com `duckdb-memory-limit: 512MB` de
-memória **nativa**, fora do heap da JVM. Neste servidor isso não cabe:
+CoreProtect 25 uses DuckDB by default, with `duckdb-memory-limit: 512MB` of
+**native** memory, outside the JVM heap. On this server that does not fit:
 
 ```
 /spark health (2026-12-10 21:13)
   heap:        used 4.9 GB / max 7.0 GiB
   non-heap:    used 0.7 GB
   container:   memory limit 7168 MB = 7516192768 bytes
-  heap max:                         = 7516192768 bytes   ← mesmo número
+  heap max:                         = 7516192768 bytes   ← same number
 ```
 
-O egg passa `-Xmx7G` e o limite do cgroup também é 7 GiB: o heap máximo ocupa
-o container inteiro. Qualquer biblioteca nativa (DuckDB, JNI, compression) tira
-memória de um lugar onde não há sobra — e `oom_disabled: true` quer dizer que o
-container não é morto pelo OOM killer, e sim que a alocação falha dentro da JVM.
+The egg passes `-Xmx7G` and the cgroup limit is also 7 GiB: the max heap takes
+up the whole container. Any native library (DuckDB, JNI, compression) takes
+memory from a place where there is no slack — and `oom_disabled: true` means the
+container is not killed by the OOM killer, but rather that allocation fails
+inside the JVM.
 
-SQLite usa poucos MB nativos, o banco fica em um arquivo só e para 20–30
-jogadores o volume é tranquilo. O preço: arquivo maior e lookup mais lento que
-DuckDB — aceitável. Se um dia o plano subir de memória (ou o `-Xmx` descer),
-`/co migrate-db duckdb` migra com validação, sem perder histórico.
+SQLite uses a few native MB, the database stays in a single file, and for 20–30
+players the volume is comfortable. The price: a larger file and slower lookups
+than DuckDB — acceptable. If one day the plan gets more memory (or `-Xmx` goes
+down), `/co migrate-db duckdb` migrates with validation, without losing history.
 
-## 2. Instalar
+## 2. Installing
 
-Só em janela com o dono mandando na conversa (regra 1 do
-`minecraft-ops-painel.md`). O script faz a parte chata e verifica cada passo.
+Only in a window with the owner directing the conversation (rule 1 of
+`minecraft-ops-painel.md`). The script does the tedious part and checks every
+step.
 
 ```bash
-# 1. conferência: estado, jar, sha256, backup recente. NÃO altera nada.
+# 1. check: state, jar, sha256, recent backup. Changes NOTHING.
 tools/ndshot/nds-coreprotect-install.sh --check
 
-# 2. instalação de verdade (para e sobe o servidor)
+# 2. actual installation (stops and starts the server)
 tools/ndshot/nds-coreprotect-install.sh --install --sim-eu-sei --announce 120
 ```
 
-O `--install` faz, nesta ordem:
+`--install` does, in this order:
 
-1. exige backup `is_successful: true` com menos de 120 min (senão aborta);
-2. avisa no chat (`--announce 120` = 2 min de contagem);
-3. para o servidor e espera `offline` (4 min de limite);
-4. sobe o jar e a config **com o servidor parado**;
-5. baixa os dois de volta e compara `cmp` byte a byte; diferente = servidor
-   fica parado e o script sai com erro;
-6. sobe o servidor, espera `Done (`, confere as linhas do CoreProtect no log e
-   o `database.db` em `/plugins/CoreProtect/`;
-7. roda `co status` no console e mostra a resposta.
+1. requires a backup with `is_successful: true` less than 120 min old (otherwise
+   aborts);
+2. announces in chat (`--announce 120` = 2 min countdown);
+3. stops the server and waits for `offline` (4 min limit);
+4. uploads the jar and the config **with the server stopped**;
+5. downloads both back and compares byte by byte with `cmp`; different = server
+   stays stopped and the script exits with an error;
+6. starts the server, waits for `Done (`, checks the CoreProtect lines in the
+   log and the `database.db` in `/plugins/CoreProtect/`;
+7. runs `co status` in the console and shows the response.
 
-O jar vem **pinado** no script (`CoreProtect-CE-25.0.jar`,
-sha256 `830ae2ed…c06fed`, do Modrinth) e é baixado se não estiver em
-`~/Downloads/nds-coreprotect/`. Trocar de versão = trocar as 3 constantes do
-topo do script, nunca `curl` solto no servidor.
+The jar comes **pinned** in the script (`CoreProtect-CE-25.0.jar`, sha256
+`830ae2ed…c06fed`, from Modrinth) and is downloaded if not present in
+`~/Downloads/nds-coreprotect/`. Changing versions = changing the 3 constants at
+the top of the script, never a stray `curl` on the server.
 
-### 2.1 Teste de fumaça (2 min, logo depois do boot)
+### 2.1 Smoke test (2 min, right after boot)
 
-Como op, no spawn:
+As an op, at spawn:
 
 ```text
-coloque um bloco qualquer            # tem que aparecer "placed" no /co l
-/quebre o bloco
-/co l r:5 t:2m                      # o seu nome nas duas linhas
-/co i                               # inspetor ligado; clique num baú e veja o histórico
+place any block                      # must show up as "placed" in /co l
+/break the block
+/co l r:5 t:2m                      # your name on both lines
+/co i                               # inspector on; click a chest and see the history
 ```
 
-Se o `/co l` voltar vazio com o servidor rodando, confira `/co status` e o log:
-`plugins/CoreProtect/config.yml` pode ter ficado com `block-place: false`
-(edição manual) — default é `true`.
+If `/co l` comes back empty with the server running, check `/co status` and the
+log: `plugins/CoreProtect/config.yml` may have ended up with `block-place: false`
+(manual edit) — the default is `true`.
 
-### Desfazer a instalação
+### Undoing the installation
 
 ```bash
 tools/ndshot/nds-coreprotect-install.sh --rollback --sim-eu-sei
 ```
 
-Ele para o servidor, **renomeia** o jar para `/plugins/CoreProtect-CE-25.0.jar.failed-<data>`
-e sobe de novo. `plugins/CoreProtect/` (config + banco) **não** é tocado: é dado
-de jogador, e voltar atrás é só renomear o jar de volta.
+It stops the server, **renames** the jar to `/plugins/CoreProtect-CE-25.0.jar.failed-<date>`
+and starts again. `plugins/CoreProtect/` (config + database) is **not** touched:
+it is player data, and going back is just renaming the jar back.
 
-## 3. Permissão
+## 3. Permission
 
-O plugin já nasce com `coreprotect.lookup`, `coreprotect.inspect`,
-`coreprotect.rollback` etc. em `default: op`. Os ops atuais (`CAP_y_`,
-`UkesleyJ`, `Thiagooxsila`, `MedidorStats`) já podem usar.
+The plugin ships with `coreprotect.lookup`, `coreprotect.inspect`,
+`coreprotect.rollback`, etc. at `default: op`. The current ops (`CAP_y_`,
+`UkesleyJ`, `Thiagooxsila`, `MedidorStats`) can already use it.
 
-O `/co` em si (`coreprotect.co`) é `default: true` — todo mundo pode digitar,
-mas sem `coreprotect.lookup` a resposta é "sem permissão". Se quiser um staff
-sem rollback:
+`/co` itself (`coreprotect.co`) is `default: true` — anyone can type it, but
+without `coreprotect.lookup` the answer is "no permission". If you want staff
+without rollback:
 
 ```text
 /lp group moderador permission set coreprotect.lookup true
@@ -114,82 +117,84 @@ sem rollback:
 /lp group moderador permission set coreprotect.lookup.container true
 /lp group moderador permission set coreprotect.lookup.block true
 /lp group moderador permission set coreprotect.lookup.chat true
-# NÃO dê coreprotect.rollback / coreprotect.restore / coreprotect.purge
+# DO NOT grant coreprotect.rollback / coreprotect.restore / coreprotect.purge
 ```
 
-## 4. Como investigar (o caso de 10/12 respondido agora)
+## 4. How to investigate (the 12/10 case answered now)
 
-No jogo, como op:
+In game, as an op:
 
 ```text
-/co i                              # liga o inspetor: clique no bloco e veja o histórico
-/co l r:20 t:2h a:block            # blocos colocados/quebrados nos últimos 2h num raio de 20
+/co i                              # turns on the inspector: click a block and see its history
+/co l r:20 t:2h a:block            # blocks placed/broken in the last 2h within a radius of 20
 /co l u:Jherson13 a:block r:30 t:3h
-/co l i:tnt t:1d                   # tudo que envolveu TNT no último dia (bloco e item)
-/co l a:container u:nalaura_vet t:3h   # o que a noiva tirou/colocou em baús
-/co l a:container r:10 t:2h #summary   # resumo por jogador perto de você
-/co l u:Tio_Kau t:1h a:kill        # mortes causadas
-/co l u:Tio_Kau t:1h a:command     # comandos (inclui /msg)
+/co l i:tnt t:1d                   # everything involving TNT in the last day (block and item)
+/co l a:container u:nalaura_vet t:3h   # what the bride took/put in chests
+/co l a:container r:10 t:2h #summary   # summary by player near you
+/co l u:Tio_Kau t:1h a:kill        # deaths caused
+/co l u:Tio_Kau t:1h a:command     # commands (includes /msg)
 ```
 
-Para desfazer um grief:
+To undo a grief:
 
 ```text
-/co rb u:Fulano t:1h r:30 #preview   # mostra o que seria revertido, sem tocar no mundo
-/co rb u:Fulano t:1h r:30            # aplica
-/co rs u:Fulano t:1h r:30            # desfaz o rollback, se errou
-/co undo                             # inverte o último rollback/restore
+/co rb u:Fulano t:1h r:30 #preview   # shows what would be reverted, without touching the world
+/co rb u:Fulano t:1h r:30            # applies
+/co rs u:Fulano t:1h r:30            # undoes the rollback, if you made a mistake
+/co undo                             # reverses the last rollback/restore
 ```
 
-`#tnt` como usuário aparece em `u:`: explosão de TNT tem autor `#tnt`, e o
-ignitor (quem usou isqueiro) aparece como `a:click`. Cruzando os dois, o "quem
-armou" deixa de ser dedução.
+`#tnt` as a user shows up in `u:`: a TNT explosion has author `#tnt`, and the
+igniter (who used flint and steel) shows up as `a:click`. Crossing the two, the
+"who set it off" stops being a guess.
 
-## 5. Retenção e disco
+## 5. Retention and disk
 
-- Limite do painel: **30 GB**, uso em 10/12 21:00: **10,8 GB**.
-- CoreProtect CE **não tem** `auto-purge` (é Patreon). O purge é agendado.
-- Estimativa com a config atual (fluxo de água/lava, folha, sculk, hopper→hopper
-  desligados): **10–30 MB/dia**; 60 dias ≈ **0,6–1,8 GB**. Medir de verdade com
-  `/co status` depois de uma semana e ajustar.
-- Backup horário do painel cresce junto (o banco entra no tar). Se virar
-  problema, `duckdb-file`/`sqlite-file` movem o banco para fora de
-  `plugins/CoreProtect/` — **não fazer sem decidir antes**, porque aí o
-  histórico deixa de acompanhar o backup do mundo.
+- Panel limit: **30 GB**, usage on 12/10 21:00: **10.8 GB**.
+- CoreProtect CE **does not have** `auto-purge` (that is Patreon). The purge is
+  scheduled.
+- Estimate with the current config (water/lava flow, leaves, sculk, hopper→hopper
+  disabled): **10–30 MB/day**; 60 days ≈ **0.6–1.8 GB**. Measure for real with
+  `/co status` after a week and adjust.
+- The panel's hourly backup grows along with it (the database goes into the
+  tar). If it becomes a problem, `duckdb-file`/`sqlite-file` move the database
+  out of `plugins/CoreProtect/` — **do not do it without deciding first**,
+  because then the history stops following the world backup.
 
-Agendamento (segunda, 05:00 BRT):
+Schedule (Monday, 05:00 BRT):
 
 ```text
 co purge t:60d
 ```
 
-Já existe uma automação criada e **pausada** — `CoreProtect purge 60d (seg 05:00
-BRT)`. Ativar (`automation resume`) só depois que o plugin estiver instalado e
-respondendo. Ela manda o comando pelo `POST /command` do painel, sem modelo e
-sem imprimir token.
+There is already an automation created and **paused** — `CoreProtect purge 60d (seg 05:00
+BRT)`. Activate it (`automation resume`) only after the plugin is installed and
+responding. It sends the command via the panel's `POST /command`, with no model
+and without printing the token.
 
-Rodar do console (o painel aceita `POST /command`). Só apaga dado com mais de
-24h quando vem do console, então 05:00 com o servidor vazio é seguro. O comando
-roda em background e não trava o tick.
+Run it from the console (the panel accepts `POST /command`). It only deletes
+data older than 24h when it comes from the console, so 05:00 with an empty
+server is safe. The command runs in the background and does not stall the tick.
 
-## 6. Limites (o que o CoreProtect não vê)
+## 6. Limits (what CoreProtect does not see)
 
-- **Edição por pacote** (Axiom, `/setblock` de plugins que não disparam evento)
-  pode não ser logada. WorldEdit é suportado (`softdepend`), inclusive bulk.
-- **Antes da instalação** não existe histórico: o banco começa vazio.
-- **Rollback não é backup**: `#preview` antes, e o backup horário continua sendo
-  a rede de segurança de verdade.
-- Chat e comandos ficam gravados (é o que permitiu reconstruir o plano da TNT).
-  Avise os jogadores; se um dia isso incomodar, `player-messages: false` /
-  `player-commands: false` no `config.yml` + `/co reload`.
+- **Packet editing** (Axiom, `/setblock` from plugins that do not fire events)
+  may not be logged. WorldEdit is supported (`softdepend`), including bulk.
+- **Before installation** there is no history: the database starts empty.
+- **Rollback is not backup**: `#preview` first, and the hourly backup remains the
+  real safety net.
+- Chat and commands are recorded (that is what made it possible to reconstruct
+  the TNT plan). Warn the players; if one day that becomes a problem,
+  `player-messages: false` / `player-commands: false` in `config.yml` + `/co
+  reload`.
 
-## 7. Arquivos
+## 7. Files
 
-| caminho | conteúdo | perder significa |
+| path | contents | losing it means |
 |---|---|---|
-| `/plugins/CoreProtect-CE-25.0.jar` | o plugin | sem log novo até reinstalar |
-| `/plugins/CoreProtect/config.yml` | config (cópia versionada em `tools/ndshot/coreprotect/config.yml`) | volta ao default no próximo boot |
-| `/plugins/CoreProtect/database.db` | **o histórico** | investigações antigas e rollbacks perdidos |
+| `/plugins/CoreProtect-CE-25.0.jar` | the plugin | no new log until reinstalling |
+| `/plugins/CoreProtect/config.yml` | config (versioned copy at `tools/ndshot/coreprotect/config.yml`) | reverts to default on next boot |
+| `/plugins/CoreProtect/database.db` | **the history** | old investigations and rollbacks lost |
 
-`config.yml` e `database.db` entram no backup horário do painel como qualquer
-outro dado de jogador.
+`config.yml` and `database.db` go into the panel's hourly backup like any other
+player data.
