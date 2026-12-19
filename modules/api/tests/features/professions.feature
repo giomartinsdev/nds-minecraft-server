@@ -49,7 +49,7 @@ Feature: Profissões no menu
     And o lore do item "Minerador" menciona "Nível: 12"
     # A barra é o que o jogador lê de relance: 1.500 de 4.472 não é óbvio.
     And o lore do item "Minerador" menciona "|"
-    And o lore do item "Minerador" menciona "Habilidades: 1 de 2"
+    And o lore do item "Minerador" menciona "Habilidades: 1 de 3"
     And o lore do item "Minerador" menciona "Veio Mine"
     And o lore do item "Minerador" menciona "Clique na sua cabeça para trocar"
 
@@ -131,10 +131,10 @@ Feature: Profissões no menu
 
   # --- a trilha -------------------------------------------------------------
 
-  # A trilha é a resposta a "o que eu ganho no nível 25?". Quem está no 12 vê o nó
-  # de nível 25 como o PRÓXIMO (amarelo, "a próxima") e o de 10 como aberto.
+  # A trilha é a resposta a "o que eu ganho no nível 15?". Quem está no 12 vê o nó
+  # de nível 15 como o PRÓXIMO (amarelo, "a próxima") e o de 10 como aberto.
   #
-  # Os dois nós moram no HUB, junto da ficha: clicar num nó não abre uma
+  # Os três nós moram no HUB, junto da ficha: clicar num nó não abre uma
   # segunda tela com a mesma informação — ele é leitura, não botão.
   Scenario: a trilha do minerador mora no hub, sem segunda tela
     When o jogador "Alex" abre o menu "professions" como minerador nível 12
@@ -159,6 +159,35 @@ Feature: Profissões no menu
     And o jogador "Alex" abre a trilha "pescador"
     Then o lore do item "Águas Raras" menciona "bloqueada"
 
+  # Os quinze nós de nível 30 têm arte própria no pack. O modelo é o que o
+  # cliente Java desenha no lugar do material; no Bedrock o mesmo nome vira
+  # `textures/items/hab_<kind>` no pack de ícones. Se um dos três arquivos do
+  # pack sumir, o jogador vê o cubo roxo — por isso o teste confere o disco.
+  Scenario: a habilidade de nível 30 usa o ícone próprio no hub e na trilha
+    When o jogador "Alex" abre o menu "professions" como minerador nível 30
+    Then o item chamado "Visão de Minério" usa o modelo "icons/hab_ore_vision"
+    When o jogador "Alex" abre a trilha "lenhador"
+    Then o item chamado "Viveiro de Diamante" usa o modelo "icons/hab_diamond_nursery"
+    And o modelo "icons/hab_ore_vision" existe no resource pack
+    And o modelo "icons/hab_diamond_nursery" existe no resource pack
+
+  Scenario: os quinze ícones de nível 30 existem no resource pack
+    Then o modelo "icons/hab_diamond_furnace" existe no resource pack
+    And o modelo "icons/hab_diamond_greenhouse" existe no resource pack
+    And o modelo "icons/hab_tide_trap" existe no resource pack
+    And o modelo "icons/hab_ore_vision" existe no resource pack
+    And o modelo "icons/hab_extraction_altar" existe no resource pack
+    And o modelo "icons/hab_knife" existe no resource pack
+    And o modelo "icons/hab_diamond_stable" existe no resource pack
+    And o modelo "icons/hab_mix_cauldron" existe no resource pack
+    And o modelo "icons/hab_plating_table" existe no resource pack
+    And o modelo "icons/hab_tool_bench" existe no resource pack
+    And o modelo "icons/hab_forge_table" existe no resource pack
+    And o modelo "icons/hab_watch_tower" existe no resource pack
+    And o modelo "icons/hab_diamond_nursery" existe no resource pack
+    And o modelo "icons/hab_eat_flower" existe no resource pack
+    And o modelo "icons/hab_hunt_altar" existe no resource pack
+
   # Um id que o plugin não conhece não abre uma grade vazia, que parece defeito.
   Scenario: trilha desconhecida diz que é desconhecida
     When o jogador "Alex" abre a trilha "dentista"
@@ -174,7 +203,7 @@ Feature: Profissões no menu
     And o menu aberto tem o item "Trilha de TaldoJovis"
     And o lore do item "Trilha de TaldoJovis" menciona "Nível: 6"
     And o lore do item "Trilha de TaldoJovis" menciona "Faltam"
-    And o lore do item "Trilha de TaldoJovis" menciona "0 de 2"
+    And o lore do item "Trilha de TaldoJovis" menciona "0 de 3"
     And o lore do item "Colheita Farta" menciona "a próxima"
     And o lore do item "Replantio" menciona "bloqueada"
 
@@ -210,7 +239,7 @@ Feature: Profissões no menu
     Then o menu aberto tem o item "Alex"
     And o menu aberto tem o item "TaldoJovis"
     And o lore do item "TaldoJovis" menciona "Profissão: Agricultor"
-    And o lore do item "TaldoJovis" menciona "Habilidades: 0 de 2"
+    And o lore do item "TaldoJovis" menciona "Habilidades: 0 de 3"
 
   Scenario: comparar com quem não está no ranking diz isso
     When o jogador "Alex" abre o comparador de "Alex" com "ZéNinguém"

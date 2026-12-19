@@ -29,8 +29,9 @@
 // The sub profession and the abstract `bonuses` are gone. A sub existed to give a
 // second profession half the carisma towards a shop that no longer sells
 // anything, and a bonus ("chance de minério adicional") was a number nobody could
-// feel. A level now unlocks a MECHANIC from a two-node trail, and the trail is
-// per profession: level 25 of the minerador is the 3×3, and it never goes away.
+// feel. A level now unlocks a MECHANIC from a three-node trail (10, 15 and 30),
+// and the trail is per profession: level 30 of the minerador is the ore glow,
+// and it never goes away.
 package professions
 
 import (
@@ -459,7 +460,7 @@ func capText(cap int) string {
 //
 // The card is the player's FACE, and it is the only door: clicking it opens the
 // catalog (first choice) or the change list (already has a profession), where
-// the loss is confirmed. The two nodes of the current trade are drawn right
+// the loss is confirmed. The three nodes of the current trade are drawn right
 // there, so the screen answers "what does my next level give?" without a
 // second click. The carisma ranking lives in the Placar, not here.
 func (m *Module) renderHub(_ context.Context, req menu.Request) (menu.Fragment, error) {
@@ -503,13 +504,14 @@ func (m *Module) renderHub(_ context.Context, req menu.Request) (menu.Fragment, 
 		if !open {
 			lore = append(lore, "", fmt.Sprintf("&7Faltam &f%d&7 níveis.", node.Level-self.MainLevel))
 		}
-		// No Key on purpose: the two nodes are the ANSWER ("what does level 25
-		// give?"), and the hub is already the screen. A key here opened a second
-		// screen with the same two nodes — one click to read what was on the
-		// table.
+		// No Key on purpose: the three nodes are the ANSWER ("what does level
+		// 30 give?"), and the hub is already the screen. A key here opened a
+		// second screen with the same three nodes — one click to read what was
+		// on the table.
 		items = append(items, ui.Item{
 			Slot:     slots[i],
 			Material: material,
+			Model:    ui.TraitModel(node.ID),
 			Name:     "&f&l" + node.Name,
 			Lore:     lore,
 			Amount:   1,
@@ -531,7 +533,7 @@ func card(self ui.ProfessionState, catalog []ui.Profession) ui.Item {
 				"&7Sem profissão por enquanto.",
 				"",
 				"&7Escolha uma e trabalhe: os níveis",
-				"&710 e 25 abrem uma habilidade.",
+				"&710, 15 e 30 abrem uma habilidade.",
 				"",
 				"&eClique na sua cabeça para escolher.",
 			},
@@ -659,7 +661,7 @@ func (m *Module) renderChoose(change bool) menu.Renderer {
 	}
 }
 
-// renderTrail draws a player's trail — the two nodes of their trade — and the
+// renderTrail draws a player's trail — the three nodes of their trade — and the
 // summary that turns the numbers into a direction: level, carisma inside it,
 // what is missing for the next level and how many abilities are open.
 //
@@ -723,7 +725,7 @@ func (m *Module) renderTrail(_ context.Context, req menu.Request) (menu.Fragment
 			"&7"+who,
 			"",
 			"&7Escolha uma: as habilidades",
-			"&7abrem nos níveis 10 e 25.")}}, nil
+			"&7abrem nos níveis 10, 15 e 30.")}}, nil
 	}
 
 	// The numbers belong to the OWNER of the trail. Reading another trade's
@@ -776,6 +778,7 @@ func (m *Module) renderTrail(_ context.Context, req menu.Request) (menu.Fragment
 		items = append(items, ui.Item{
 			Slot:     slots[i],
 			Material: material,
+			Model:    ui.TraitModel(node.ID),
 			Name:     "&f&l" + node.Name,
 			Lore:     lore,
 			Amount:   1,
