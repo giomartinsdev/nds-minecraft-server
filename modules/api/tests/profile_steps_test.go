@@ -67,6 +67,7 @@ func (s stats) body() map[string]any {
 		// PVP: how many PLAYERS this player took down. Separate from `deaths`,
 		// which counts his own deaths.
 		"players_killed": s.playersKilled,
+		"fish_caught":    s.fishCaught,
 	}
 	if s.topMob != "" {
 		out["top_mob"] = s.topMob
