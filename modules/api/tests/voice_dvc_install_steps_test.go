@@ -20,7 +20,7 @@ import (
 // state.
 
 const (
-	liveDir     = "../../../deploy/apps/applications-dev/minecraft-nds-dev"
+	liveDir     = "../../../deploy/apps/dev/nds-minecraft-server"
 	pluginImage = "../../plugin/Dockerfile"
 )
 
@@ -70,7 +70,7 @@ func registerDVCSteps(sc *godog.ScenarioContext, w *world) {
 	// The server is the product; voice is a feature of it. A missing DVC must
 	// degrade to "the bridge is unavailable", never to "the game does not boot".
 	sc.Step(`^o initContainer avisa em vez de falhar quando falta o DVC$`, func() error {
-		if !strings.Contains(deployment, "AVISO: DVC ausente") {
+		if !strings.Contains(deployment, "WARNING: DVC missing from image") {
 			return fmt.Errorf("deployment has no warning path for a missing DVC")
 		}
 		return nil

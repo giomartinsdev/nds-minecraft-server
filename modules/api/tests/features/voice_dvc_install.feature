@@ -38,8 +38,8 @@ Feature: A ponte do Discord está instalada no servidor de jogo
   # ------------------------------------------------ o segredo não vai ao git
 
   Scenario: o token do bot vem do Secret e não do manifesto
-    Then o manifesto lê "DVC_BOT_TOKEN" do Secret "minecraft"
-    And o manifesto lê "DVC_VOICE_CHANNEL" do Secret "minecraft"
+    Then o manifesto lê "DVC_BOT_TOKEN" do Secret "nds-minecraft"
+    And o manifesto lê "DVC_VOICE_CHANNEL" do Secret "nds-minecraft"
     And nenhum manifesto contém um token de bot do Discord
 
   Scenario: o pod sobe mesmo sem o token preenchido
