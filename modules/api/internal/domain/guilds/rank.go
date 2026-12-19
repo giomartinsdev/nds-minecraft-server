@@ -91,6 +91,16 @@ func (m *Module) renderRankGuild(axis string) menu.Renderer {
 		if req.Slug != "" && !pageIsNumber(req.Slug) {
 			return m.renderRankMembers(ctx, req, axis)
 		}
+		// Guild ids are hex, so a guild can randomly be all digits. The page
+		// check alone would then draw the guild list instead of its members;
+		// only treat a numeric slug as a page when it is not a guild id.
+		if pageIsNumber(req.Slug) {
+			if _, err := m.repo.Get(ctx, req.Slug); err == nil {
+				return m.renderRankMembers(ctx, req, axis)
+			} else if !errors.Is(err, errs.ErrNotFound) {
+				return menu.Fragment{}, err
+			}
+		}
 
 		rows, err := m.repo.RankGuilds(ctx, axis, rankCap)
 		if err != nil {
