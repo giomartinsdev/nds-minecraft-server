@@ -71,6 +71,16 @@ const (
 	// `/dvc` the server does not know.
 	NoDVCKey = "voice.no_dvc"
 	JoinKey  = "voice.join"
+	// DVCListKey and DVCInfoKey are the raw `/dvc` helpers. The visual group
+	// list below is richer (it shows people and joins by UUID), but a player who
+	// already knows the DVC deserves the same commands the chat would run —
+	// including the friendly IDs that `/dvc group list` prints.
+	DVCListKey = "voice.dvc_list"
+	DVCInfoKey = "voice.dvc_info"
+	// RefreshKey re-renders the current voice screen after a command changed
+	// the session or the group. The API only answers the line; the plugin runs
+	// it and asks for the screen again with a fresh snapshot.
+	RefreshKey = "voice.refresh"
 	// ModKey is the player's own client having the mod. It REPLACES the start
 	// button: somebody with the mod does not need the Discord bridge, and
 	// offering "start the bridge" to them is telling them to configure what they
@@ -82,6 +92,13 @@ const (
 	// PromptPassword asks the player for a group password. The password never
 	// reaches the API: the plugin sends the command and the voice chat compares.
 	PromptPassword = "voice_password"
+)
+
+// Slots of the extra `/dvc` helpers, below the main controls. They stay inside
+// the content band and are drawn over the glass, like the other controls.
+const (
+	DVCListSlot = 20
+	DVCInfoSlot = 22
 )
 
 // controlActions is the action of each derived key.
@@ -97,7 +114,11 @@ var controlActions = map[string]ui.Action{
 	// same leave (it dispatches `LeaveGroupEvent`) while keeping that link up to
 	// date. A raw `voicechat leave` would leave the DVC thinking the group still
 	// has that player.
-	LeaveKey:       {Type: "command", Text: "dvc group leave"},
+	LeaveKey: {Type: "command", Text: "dvc group leave"},
+	// The raw DVC helpers: same commands a player would type in chat. The DVC
+	// decides whether groups are enabled and answers in its own words.
+	DVCListKey:     {Type: "command", Text: "dvc group list"},
+	DVCInfoKey:     {Type: "command", Text: "dvc group info"},
 	UnavailableKey: {Type: "message", Text: "&7O plugin de voz não está instalado neste servidor."},
 	NoDVCKey: {Type: "message",
 		Text: "&cA ponte do Discord não está instalada: sem ela o áudio não chega ao celular."},
@@ -114,7 +135,16 @@ type Module struct{}
 // NewModule returns the module.
 func NewModule() *Module { return &Module{} }
 
-func (*Module) Name() string { return "voice" }
+const Name = "voice"
+
+// HiddenKeys hides the home door while the voice module is off. The row stays
+// in the database, so turning the module back on restores the button and its
+// icon.
+func HiddenKeys() map[string][]string {
+	return map[string][]string{"nds": {"main.voice"}}
+}
+
+func (*Module) Name() string { return Name }
 
 func (m *Module) Renderers() map[string]menu.Renderer {
 	return map[string]menu.Renderer{
@@ -133,8 +163,16 @@ func (*Module) renderHome(_ context.Context, req menu.Request) (menu.Fragment, e
 		return menu.Fragment{Items: []ui.Item{unavailable()}}, nil
 	}
 
-	items := make([]ui.Item, 0, 3)
-	if state.Session {
+	items := make([]ui.Item, 0, 6)
+	hasAudio := state.Session || (state.Mod && state.Connected)
+	switch {
+	case state.Mod:
+		// The player's OWN client already has the mod: there is no bridge to
+		// start. This comes FIRST because it is the strongest signal the screen
+		// can have — telling somebody with audio to set up audio is the bug
+		// this screen had.
+		items = append(items, modDetected(state.Connected))
+	case state.Session:
 		items = append(items, ui.Item{
 			Slot:     ActionSlot,
 			Key:      StopKey,
@@ -149,6 +187,44 @@ func (*Module) renderHome(_ context.Context, req menu.Request) (menu.Fragment, e
 			},
 			Amount: 1,
 		})
+	default:
+		start := ui.Item{
+			Slot:     ActionSlot,
+			Key:      StartKey,
+			Material: "GOAT_HORN",
+			Name:     "&a&lIniciar voice",
+			Lore: []string{
+				"&7Abre a sua sessão na ponte",
+				"&7do Discord: sem o mod instalado",
+				"&7no celular, é por aqui que você",
+				"&7fala e ouve.",
+				"",
+				"&eClique para iniciar.",
+			},
+			Amount: 1,
+			Glow:   true,
+		}
+		// Without the Discord bridge the button cannot promise anything:
+		// `/dvc start` does not even exist. The item stays (hiding it would
+		// make the screen look broken), but it WARNS and the click returns the
+		// message instead of dispatching a command the server does not know.
+		if !state.DVC {
+			start.Key = NoDVCKey
+			start.Material = "BARRIER"
+			start.Glow = false
+			start.Lore = []string{
+				"&cA ponte do Discord não está instalada.",
+				"",
+				"&7Sem ela, o áudio não chega",
+				"&7ao celular.",
+				"",
+				"&8Fale com um admin.",
+			}
+		}
+		items = append(items, start)
+	}
+
+	if hasAudio {
 		items = append(items, ui.Item{
 			Slot:     GroupsSlot,
 			Key:      GroupsKey,
@@ -181,51 +257,45 @@ func (*Module) renderHome(_ context.Context, req menu.Request) (menu.Fragment, e
 				Amount: 1,
 			})
 		}
-		return menu.Fragment{Items: items}, nil
 	}
 
-	start := ui.Item{
-		Slot:     ActionSlot,
-		Key:      StartKey,
-		Material: "GOAT_HORN",
-		Name:     "&a&lIniciar voice",
-		Lore: []string{
-			"&7Abre a sua sessão na ponte",
-			"&7do Discord: sem o mod instalado",
-			"&7no celular, é por aqui que você",
-			"&7fala e ouve.",
-			"",
-			"&eClique para iniciar.",
-		},
-		Amount: 1,
-		Glow:   true,
+	// The raw `/dvc` helpers exist only when the bridge is installed. They
+	// complement the visual group list: listing prints the DVC's friendly IDs,
+	// and info repeats the group the player is in. No session is needed to ask
+	// the DVC for the list.
+	if state.DVC {
+		items = append(items, ui.Item{
+			Slot:     DVCListSlot,
+			Key:      DVCListKey,
+			Material: "WRITABLE_BOOK",
+			Name:     "&b&lListar grupos no DVC",
+			Lore: []string{
+				"&7Manda &f/dvc group list&7 no chat.",
+				"&7Mostra os grupos e os IDs que",
+				"&7o comando &f/dvc group join&7 usa.",
+				"",
+				"&eClique para listar.",
+			},
+			Amount: 1,
+		})
 	}
-
-	// The player's OWN client already has the mod: there is no bridge to start.
-	// This comes FIRST because it is the strongest signal the screen can have —
-	// telling somebody with audio to set up audio is the bug this screen had.
-	if state.Mod {
-		return menu.Fragment{Items: []ui.Item{modDetected(state.Connected)}}, nil
+	if state.DVC && state.Group != "" {
+		items = append(items, ui.Item{
+			Slot:     DVCInfoSlot,
+			Key:      DVCInfoKey,
+			Material: "NAME_TAG",
+			Name:     "&e&lInfo do grupo",
+			Lore: []string{
+				"&7Manda &f/dvc group info&7 no chat.",
+				"&7Mostra o tipo, a senha e quem",
+				"&7está no seu grupo agora.",
+				"",
+				"&eClique para ver.",
+			},
+			Amount: 1,
+		})
 	}
-
-	// Without the Discord bridge the button cannot promise anything: `/dvc start`
-	// does not even exist. The item stays (hiding it would make the screen look
-	// broken), but it WARNS and the click returns the message instead of
-	// dispatching a command the server does not know.
-	if !state.DVC {
-		start.Key = NoDVCKey
-		start.Material = "BARRIER"
-		start.Glow = false
-		start.Lore = []string{
-			"&cA ponte do Discord não está instalada.",
-			"",
-			"&7Sem ela, o áudio não chega",
-			"&7ao celular.",
-			"",
-			"&8Fale com um admin.",
-		}
-	}
-	return menu.Fragment{Items: []ui.Item{start}}, nil
+	return menu.Fragment{Items: items}, nil
 }
 
 // modDetected is the "your client already has voice" item.
@@ -435,7 +505,10 @@ func (m *Module) Prompts() map[string]menu.ActionHandler {
 
 // ResolveKey recognizes the derived voice keys before the database is consulted:
 // a group that was born after the deploy has no row in `screen_items`.
-func (*Module) ResolveKey(_ context.Context, key string, _ menu.Request) (ui.Action, bool) {
+func (*Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui.Action, bool) {
+	if key == RefreshKey {
+		return ui.Action{Type: "open", Screen: req.Screen}, true
+	}
 	if id, ok := strings.CutPrefix(key, GroupKeyPrefix); ok {
 		// The key carries the group UUID, and the click opens that group's
 		// detail: `voice_group:<uuid>`.
@@ -470,7 +543,7 @@ func (*Module) join(_ context.Context, req menu.Request, _ ui.Action) (ui.Result
 	if !state.Available {
 		return denied("&cO plugin de voz não está disponível."), nil, nil
 	}
-	if !state.Session {
+	if !state.Session && !(state.Mod && state.Connected) {
 		return denied("&cAtive o voice primeiro: sem sessão você não tem áudio para falar no grupo."), nil, nil
 	}
 

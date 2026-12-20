@@ -14,7 +14,7 @@ Feature: Lista de enquetes
     # não vê mais coisa de admin no menu.
     And o menu aberto não tem o item "Painel do admin"
     And o menu aberto não tem o item "Minha loja"
-    And o menu aberto não tem o item "Voice Mobile"
+    And o menu aberto tem o item "Voice Mobile"
     And o menu aberto tem o item "Baú virtual"
     And o menu aberto tem o item "Profissões"
     And o menu aberto tem o item "Meu perfil"

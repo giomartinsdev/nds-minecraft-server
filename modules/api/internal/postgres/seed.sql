@@ -596,7 +596,7 @@ WHERE screen_id IN ('voice', 'voice_groups', 'voice_group')
 
 INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('voice', 4, 'voice.info', 'NOTE_BLOCK', '&b&lVoice Mobile',
-     '["&7Sem o mod instalado, é por aqui","&7que você fala e ouve no celular.","","&8O áudio passa pela ponte","&8do Discord."]'::jsonb, 1,
+     '["&7Sem o mod instalado, é por aqui","&7que você fala e ouve no celular.","","&8Inicie, pare e entre em grupos","&8de voz pelos botões abaixo."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
     ('voice', 45, 'voice.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta ao menu principal."]'::jsonb, 1,
@@ -1296,10 +1296,11 @@ WHERE key = 'admin.hearts';
 --
 -- Um baú não desenha texto, então não existem títulos de seção: o que separa
 -- os grupos é o ESPAÇO. São duas fileiras, 3 e 4, cada uma com CINCO colunas
--- (3..7): em cima a CONTA (perfil, placar, ·, corações, profissões) — a coluna
--- do meio ficou vazia quando o Pix saiu da home; embaixo o SERVIDOR (enquetes,
--- loja, NDSCoin, baú, caixa de entrada). As fileiras 1 e 2 e as colunas 1, 2, 8
--- e 9 ficam vazias: a arte já desenha o card, e o menu respira como uma página.
+-- (3..7): em cima a CONTA (perfil, placar, guildas, corações, profissões);
+-- embaixo o SERVIDOR (enquetes, loja, NDSCoin, baú, notificações). O Voice
+-- Mobile ocupa uma linha própria, centralizado no slot 40. As fileiras 1 e 2 e
+-- as colunas 1, 2, 8 e 9 ficam vazias: a arte já desenha o card, e o menu
+-- respira como uma página.
 --
 -- ## Por que DO NOTHING e não DO UPDATE
 --
@@ -1391,6 +1392,7 @@ WHERE screen_id = 'nds'
     OR (key = 'main.ndscoin'     AND slot <> 31)
     OR (key = 'main.guilds'      AND slot <> 22)
     OR (key = 'main.notifications' AND slot <> 33)
+    OR (key = 'main.voice'       AND slot <> 40)
   );
 -- A caixa de entrada não tem mais porta própria na home: ela mora DENTRO da
 -- tela de notificações. O DELETE por chave remove a linha de um banco já
@@ -1465,6 +1467,13 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('nds', 33, 'main.notifications', 'BELL', '&e&lNotificações',
      '["&7O que chega para você:","&7avisos na tela e a caixa","&7de entrada.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"notifications"}'::jsonb),
+    -- O Voice Mobile fecha a home numa fileira única, centralizada: o jogador
+    -- sem mod no celular entra aqui e a tela devolve os comandos do /dvc
+    -- (iniciar, parar, listar e entrar em grupos). O módulo `voice` esconde a
+    -- linha quando desligado, sem apagar nada.
+    ('nds', 40, 'main.voice', 'NOTE_BLOCK', '&b&lVoice Mobile',
+     '["&7Fale e ouça no celular pela","&7ponte do Discord. Inicie, pare","&7e entre em grupos de voz.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"voice"}'::jsonb),
 
     -- A moldura da raiz da NDSCoin. O cabeçalho e as missões são desenhados
     -- pelo renderer; aqui vivem o Pix e as saídas. O Pix fica no slot 22, a

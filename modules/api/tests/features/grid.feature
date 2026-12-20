@@ -111,7 +111,7 @@ Feature: Uma grade só em todas as telas
     When o jogador "Alex" abre o menu "nds"
     Then o menu aberto tem o item "Meu perfil"
     And o menu aberto tem o item "Enquetes"
-    And o menu aberto não tem o item "Voice Mobile"
+    And o menu aberto tem o item "Voice Mobile"
     # O admin também saiu: ele mora em /ndsa, não na home do jogador.
     And o menu aberto não tem o item "Painel do admin"
     And o menu aberto tem o item "Loja"
@@ -123,11 +123,12 @@ Feature: Uma grade só em todas as telas
     And o menu aberto não tem o item "Minha loja"
     And o menu aberto não tem dois itens no mesmo slot
 
-  Scenario: a home fica nas fileiras 3 e 4
+  Scenario: a home fica nas fileiras 3 e 4, com o Voice Mobile centralizado abaixo
     # Duas fileiras de ícones (colunas 3..7): em cima a conta (perfil, placar,
     # guildas, corações, profissões), embaixo o servidor (enquetes, loja,
     # NDSCoin, baú, notificações). A caixa de entrada mora DENTRO das
-    # notificações: um sino só. As colunas 1, 2, 8, 9 e as fileiras 1 e 2 ficam
+    # notificações: um sino só. O Voice Mobile ocupa uma linha própria,
+    # centralizado no slot 40. As colunas 1, 2, 8, 9 e as fileiras 1 e 2 ficam
     # em branco para o menu respirar como uma página.
     Given o módulo "hearts" está ligado
     When o jogador "Alex" abre o menu "nds"
@@ -141,6 +142,7 @@ Feature: Uma grade só em todas as telas
     And o item do slot 31 é "NDSCoin"
     And o item do slot 32 é "Baú Virtual"
     And o item do slot 33 é "Notificações"
+    And o item do slot 40 é "Voice Mobile"
     And o slot 25 está vazio
     And o slot 18 está vazio
     And o slot 19 está vazio

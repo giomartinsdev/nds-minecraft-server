@@ -24,11 +24,24 @@ Feature: Voice Mobile (DVC)
 
   # -------------------------------------------------------- o item na home
 
-  Scenario: a home não tem mais o atalho de voz
+  Scenario: a home tem o atalho do Voice Mobile
     When o jogador "Alex" abre o menu "nds"
     Then a resposta é 200
-    And o menu aberto não tem o item "Voice Mobile"
+    And o menu aberto tem o item "Voice Mobile"
+    And o menu aberto tem a chave "main.voice"
     And o menu aberto não tem o item "Ranking de jogadores"
+
+  Scenario: clicar no Voice Mobile abre a tela de voz
+    When o jogador "Alex" abre o menu "nds"
+    And o jogador "Alex" clica no item "Voice Mobile"
+    Then a resposta é ok
+    And o menu aberto é "voice"
+
+  Scenario: desligar o módulo de voz esconde a porta da home
+    Given o módulo "voice" está desligado
+    When o jogador "Alex" abre o menu "nds"
+    Then o menu aberto não tem o item "Voice Mobile"
+    And o menu aberto não tem a chave "main.voice"
 
   # ------------------------------------------------------- a tela de voz
 
@@ -83,6 +96,15 @@ Feature: Voice Mobile (DVC)
     And o jogador "Alex" clica no item "Mod detectado"
     Then a resposta é ok
     And a resposta não executa nenhum comando
+
+  Scenario: com o mod conectado, entra no grupo sem iniciar a ponte
+    When o jogador "Alex" abre a tela de voz com o mod conectado
+    And o jogador "Alex" clica no item "Juntar a um grupo"
+    Then o menu aberto é "voice_groups"
+    And o jogador "Alex" clica no item "Sala do café"
+    And o jogador "Alex" clica no item "Juntar-se"
+    Then a resposta é ok
+    And a resposta junta o jogador ao grupo "aaaaaaaa-0000-0000-0000-000000000001"
 
   Scenario: o mod instalado mas ainda desconectado pede para conectar
     When o jogador "Alex" abre a tela de voz com o mod instalado mas desconectado
@@ -202,6 +224,34 @@ Feature: Voice Mobile (DVC)
     And o jogador "Alex" tenta juntar-se ao grupo sem sessão de voz
     Then a resposta não é ok
     And a mensagem menciona "ative"
+
+  # ------------------------------------------------- os comandos crus do DVC
+
+  Scenario: listar grupos no DVC manda o comando do DVC
+    When o jogador "Alex" abre a tela de voz sem sessão ativa
+    And o jogador "Alex" clica no item "Listar grupos no DVC"
+    Then a resposta é ok
+    And a resposta executa o comando "dvc group list"
+
+  Scenario: sem a ponte do Discord não oferece os comandos crus
+    When o jogador "Alex" abre a tela de voz sem a ponte do Discord
+    Then o menu aberto não tem o item "Listar grupos no DVC"
+    And o menu aberto não tem a chave "voice.dvc_list"
+
+  Scenario: info do grupo só aparece para quem está num grupo
+    When o jogador "Alex" abre a tela de voz com sessão ativa
+    Then o menu aberto não tem o item "Info do grupo"
+    When o jogador "Alex" abre a tela de voz com sessão ativa em um grupo
+    And o jogador "Alex" clica no item "Info do grupo"
+    Then a resposta é ok
+    And a resposta executa o comando "dvc group info"
+
+  Scenario: a chave de refresh reabre a tela de voz com retrato novo
+    When o jogador "Alex" abre a tela de voz com sessão ativa
+    And o jogador "Alex" tenta clicar na chave "voice.refresh" do menu "voice"
+    Then a resposta é ok
+    And o menu aberto é "voice"
+    And o menu aberto tem o item "Parar voice"
 
   Scenario: um grupo que fechou entre o clique e a abertura dá 404
     When o jogador "Alex" abre a tela do grupo "aaaaaaaa-0000-0000-0000-000000000099" sem esse grupo
