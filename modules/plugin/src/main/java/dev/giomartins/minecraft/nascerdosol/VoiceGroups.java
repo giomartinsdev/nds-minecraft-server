@@ -63,6 +63,13 @@ final class VoiceGroups implements VoiceSource, VoicechatPlugin {
     /** DVC class and field holding the bot list. */
     private static final String DVC_CORE = "dev.amsam0.voicechatdiscord.Core";
     private static final String DVC_BOTS_FIELD = "bots";
+    /**
+     * DVC class and field mapping group UUID to the friendly integer id its
+     * {@code /dvc group join} command accepts. Public static in the DVC; read by
+     * reflection for the same reason as the bot list.
+     */
+    private static final String DVC_GROUP_MANAGER = "dev.amsam0.voicechatdiscord.GroupManager";
+    private static final String DVC_FRIENDLY_IDS_FIELD = "groupFriendlyIds";
 
     /**
      * Bot accessors, cached once they are found. They are NOT marked "resolved"
@@ -232,6 +239,7 @@ final class VoiceGroups implements VoiceSource, VoicechatPlugin {
         }
 
         List<Dto.VoiceGroup> out = new ArrayList<>();
+        Map<UUID, Integer> dvcIds = dvcInstalled() ? dvcFriendlyIds() : Map.of();
         for (Group group : server.getGroups()) {
             if (group == null || group.isHidden()) {
                 // A hidden group is one the player must not see: the API marks it
@@ -245,9 +253,36 @@ final class VoiceGroups implements VoiceSource, VoicechatPlugin {
                     group.getName(),
                     typeName(group.getType()),
                     group.hasPassword(),
+                    dvcIds.getOrDefault(group.getId(), 0),
                     members == null ? List.of() : members));
         }
         return out;
+    }
+
+    /**
+     * Group UUID to DVC friendly id, as the DVC keeps it in
+     * {@code GroupManager.groupFriendlyIds}. Empty when the DVC is absent or
+     * changed shape: the join then reports that the group has no DVC id instead
+     * of dispatching a command that cannot work.
+     */
+    private static Map<UUID, Integer> dvcFriendlyIds() {
+        try {
+            Object raw = Class.forName(DVC_GROUP_MANAGER)
+                    .getField(DVC_FRIENDLY_IDS_FIELD)
+                    .get(null);
+            if (!(raw instanceof Map<?, ?> entries)) {
+                return Map.of();
+            }
+            Map<UUID, Integer> out = new HashMap<>();
+            for (Map.Entry<?, ?> entry : entries.entrySet()) {
+                if (entry.getKey() instanceof UUID id && entry.getValue() instanceof Number n) {
+                    out.put(id, n.intValue());
+                }
+            }
+            return out;
+        } catch (Throwable absentOrChanged) {
+            return Map.of();
+        }
     }
 
     /**

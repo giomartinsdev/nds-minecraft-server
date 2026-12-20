@@ -30,7 +30,10 @@ type voiceGroup struct {
 	name     string
 	typ      string
 	password bool
-	members  []voiceMember
+	// dvcId is the friendly integer id the DVC's /dvc group join accepts. Zero
+	// means the DVC has no id for this group.
+	dvcId   int
+	members []voiceMember
 }
 
 type voiceMember struct {
@@ -69,9 +72,10 @@ func audioOK() voiceState {
 		dvc:       true,
 		groups: []voiceGroup{
 			{
-				id:   groupCafe,
-				name: "Sala do café",
-				typ:  "NORMAL",
+				id:    groupCafe,
+				name:  "Sala do café",
+				typ:   "NORMAL",
+				dvcId: 1,
 				members: []voiceMember{
 					{name: "Bia", uuid: uuidBia},
 				},
@@ -81,6 +85,7 @@ func audioOK() voiceState {
 				name:     "Sala trancada",
 				typ:      "NORMAL",
 				password: true,
+				dvcId:    2,
 			},
 		},
 	}
@@ -120,6 +125,9 @@ func (v voiceState) rawGroups() []map[string]any {
 		}
 		if g.typ != "" {
 			raw["type"] = g.typ
+		}
+		if g.dvcId > 0 {
+			raw["dvcId"] = g.dvcId
 		}
 		if len(g.members) > 0 {
 			members := make([]map[string]string, 0, len(g.members))
@@ -165,6 +173,20 @@ func registerVoiceSteps(sc *godog.ScenarioContext, w *world) {
 		func(player string) error {
 			v := withSession()
 			v.group = groupCafe
+			return w.openVoice("voice", player, v)
+		})
+
+	// The DVC did not assign a friendly id to this group (absent or changed
+	// plugin): the API must refuse instead of returning a command that cannot
+	// join.
+	sc.Step(`^o jogador "([^"]*)" abre a tela de voz com sessão ativa sem ID do DVC para o grupo "([^"]*)"$`,
+		func(player, id string) error {
+			v := withSession()
+			for i := range v.groups {
+				if v.groups[i].id == id {
+					v.groups[i].dvcId = 0
+				}
+			}
 			return w.openVoice("voice", player, v)
 		})
 

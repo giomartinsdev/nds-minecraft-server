@@ -382,10 +382,16 @@ depends on the Discord bridge.
 - The API returns a `command` and the **plugin** dispatches it as the player,
   going through every permission and plugin of the server. `start`/`stop` are the
   DVC's; leaving is `dvc group leave` (the DVC is what keeps the group-to-bot link
-  up to date); joining is `voicechat join <uuid>` because the DVC's `/dvc group
-  join` only accepts the friendly id it invents, which does not exist for a group
-  created before the DVC came up. The raw `/dvc group list` and `/dvc group info`
-  helpers are also exposed for players who want the DVC's own IDs and output.
+  up to date). Joining has two paths because Simple Voice Chat's own
+  `/voicechat join` starts with `checkNoVoicechat` (`isCompatible`): it refuses
+  any client without the mod, so a Bedrock/DVC player never reaches `joinGroup`.
+  A player with the mod gets `voicechat join <uuid>`; a DVC-only player gets
+  `dvc group join <friendly id> [password]`, the only path the bridge accepts.
+  The friendly id is not derivable from the UUID, so the plugin reads it from the
+  DVC's `GroupManager.groupFriendlyIds` and sends it in the snapshot as `dvcId`;
+  without it the API refuses honestly instead of returning a command that cannot
+  work. The raw `/dvc group list` and `/dvc group info` helpers are also exposed
+  for players who want the DVC's own IDs and output.
 - The home (`nds`) has the **Voice Mobile** door at slot 40, opening `voice`.
   The module switch hides that row when `voice` is off; the row and its icon stay
   in the database for when it returns.
@@ -395,7 +401,8 @@ depends on the Discord bridge.
   one rendered before the command ran. The raw list/info helpers only print in
   chat and leave the screen alone.
 - A group password is asked for in chat and **never reaches the API** as a stored
-  value: the plugin sends the command and Simple Voice Chat compares.
+  value: the plugin sends the command and Simple Voice Chat (or the DVC on the
+  bridge path) compares.
 - The DVC bot limit appears **nowhere**: it is the size of the `bots` list in
   `config.yml` and changes without a deploy. Hard-coding "3" would lie the next
   day; the DVC is the one that refuses, with its own message.

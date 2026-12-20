@@ -349,12 +349,16 @@ public final class Dto {
             String group,
             List<VoiceGroup> groups) {}
 
-    /** A voice group and who is in it. */
+    /** A voice group and who is in it. {@code dvcId} is the friendly integer id
+     * the DVC's {@code /dvc group join} accepts, or 0 when the DVC has none for
+     * this group. Simple Voice Chat's {@code /voicechat join} refuses a client
+     * without the mod, so a Bedrock player can only enter through this id. */
     public record VoiceGroup(
             String id,
             String name,
             String type,
             boolean password,
+            int dvcId,
             List<VoiceMember> members) {}
 
     /** A group member. The UUID is what draws the head. */

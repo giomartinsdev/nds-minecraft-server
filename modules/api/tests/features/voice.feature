@@ -104,7 +104,7 @@ Feature: Voice Mobile (DVC)
     And o jogador "Alex" clica no item "Sala do café"
     And o jogador "Alex" clica no item "Juntar-se"
     Then a resposta é ok
-    And a resposta junta o jogador ao grupo "aaaaaaaa-0000-0000-0000-000000000001"
+    And a resposta executa o comando "voicechat join aaaaaaaa-0000-0000-0000-000000000001"
 
   Scenario: o mod instalado mas ainda desconectado pede para conectar
     When o jogador "Alex" abre a tela de voz com o mod instalado mas desconectado
@@ -178,13 +178,34 @@ Feature: Voice Mobile (DVC)
     And o menu aberto é "voice_group:aaaaaaaa-0000-0000-0000-000000000001"
     And o menu de voz mostra o membro "Bia"
 
+  Scenario: clicar num membro do grupo responde quem é, não "Slot vazio"
+    When o jogador "Alex" abre a tela de voz com sessão ativa
+    And o jogador "Alex" clica no item "Juntar a um grupo"
+    And o jogador "Alex" clica no item "Sala do café"
+    And o jogador "Alex" clica no item "Bia"
+    Then a resposta é ok
+    And a mensagem menciona "Bia"
+    And a mensagem não menciona "Slot vazio"
+
+  # O /voicechat join recusa quem não tem o mod no cliente (isCompatible). Quem
+  # joga no celular pelo DVC só entra pelo comando do DVC, com o ID amigável que
+  # o plugin manda no retrato.
   Scenario: juntar-se a um grupo sem senha não pede nada
     When o jogador "Alex" abre a tela de voz com sessão ativa
     And o jogador "Alex" clica no item "Juntar a um grupo"
     And o jogador "Alex" clica no item "Sala do café"
     And o jogador "Alex" clica no item "Juntar-se"
     Then a resposta é ok
-    And a resposta junta o jogador ao grupo "aaaaaaaa-0000-0000-0000-000000000001"
+    And a resposta executa o comando "dvc group join 1"
+
+  Scenario: grupo sem ID do DVC não devolve comando que não funciona
+    When o jogador "Alex" abre a tela de voz com sessão ativa sem ID do DVC para o grupo "aaaaaaaa-0000-0000-0000-000000000001"
+    And o jogador "Alex" clica no item "Juntar a um grupo"
+    And o jogador "Alex" clica no item "Sala do café"
+    And o jogador "Alex" clica no item "Juntar-se"
+    Then a resposta não é ok
+    And a mensagem menciona "DVC"
+    And a resposta não executa nenhum comando
 
   Scenario: grupo com senha pede a senha antes de entrar
     When o jogador "Alex" abre a tela de voz com sessão ativa
@@ -203,7 +224,7 @@ Feature: Voice Mobile (DVC)
     And o jogador "Alex" clica no item "Juntar-se"
     And o jogador "Alex" responde a senha "abacaxi"
     Then a resposta é ok
-    And a resposta junta o jogador ao grupo "aaaaaaaa-0000-0000-0000-000000000002" com a senha "abacaxi"
+    And a resposta executa o comando "dvc group join 2 abacaxi"
 
   Scenario: cancelar a senha não entra em nada
     When o jogador "Alex" abre a tela de voz com sessão ativa
