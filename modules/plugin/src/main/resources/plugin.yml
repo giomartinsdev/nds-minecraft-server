@@ -11,6 +11,10 @@ api-version: '26.3'
 # A ordem importa (o NDSHearts tem que registrar a API antes do primeiro clique),
 # e é o `softdepend` que garante isso.
 softdepend: [NDSProfessions, NDSHearts, floodgate, PlaceholderAPI]
+# Em boot normal registramos antes do voicechat ler o registro no onEnable dele.
+# No /plugman reload o voicechat já está ligado e não chama initialize() de
+# novo; VoiceGroups recupera a API singleton por reflection nesse caso.
+loadbefore: [voicechat]
 description: Menu genérico servido pela minecraft-api (votações do Nascer do Sol).
 author: gio
 website: https://github.com/giomartinsdev/nds-minecraft-server

@@ -109,6 +109,12 @@ final class VoiceGroups implements VoiceSource, VoicechatPlugin {
             }
             service.registerPlugin(this);
             plugin.getLogger().info("Registered with the Simple Voice Chat API.");
+            // On a cold start voicechat has not enabled yet and will call
+            // initialize() when it scans the registry. After /plugman reload
+            // it is already running and will never call initialize() for us.
+            if (voicechat.isEnabled()) {
+                serverApi();
+            }
         } catch (Throwable t) {
             // Throwable, not Exception: a voice chat jar from another version may
             // be missing a class and raise NoClassDefFoundError. The voting menu
@@ -125,6 +131,52 @@ final class VoiceGroups implements VoiceSource, VoicechatPlugin {
         }
     }
 
+    /**
+     * The server API of a voicechat that is already running.
+     *
+     * <p>Simple Voice Chat calls {@link #initialize(VoicechatApi)} only while
+     * its own {@code onEnable} scans the registry. A {@code /plugman reload
+     * NascerDoSol} registers us after that scan, so the callback never fires
+     * and every snapshot would report {@code available=false} ("Voice
+     * indisponível" even on a healthy server). The server API is a singleton in
+     * the implementation; reading it by reflection is the same compatibility
+     * boundary used for the DVC below — voicechat is optional and never a build
+     * dependency.
+     */
+    private static VoicechatServerApi recoverServerApi() {
+        try {
+            Class<?> impl = Class.forName(
+                    "de.maxhenkel.voicechat.plugins.impl.VoicechatServerApiImpl");
+            Object instance = impl.getMethod("instance").invoke(null);
+            if (instance instanceof VoicechatServerApi server) {
+                return server;
+            }
+        } catch (Throwable ignored) {
+            // Different voicechat version or API not ready: on a cold start
+            // initialize() still arrives normally.
+        }
+        return null;
+    }
+
+    /** Returns the initialized API, recovering it after a plugin reload if needed. */
+    private VoicechatServerApi serverApi() {
+        VoicechatServerApi current = api;
+        if (current != null) {
+            return current;
+        }
+        Plugin voicechat = Bukkit.getPluginManager().getPlugin(VOICECHAT);
+        if (voicechat == null || !voicechat.isEnabled()) {
+            return null;
+        }
+        VoicechatServerApi recovered = recoverServerApi();
+        if (recovered != null) {
+            api = recovered;
+            plugin.getLogger().info(
+                    "Simple Voice Chat was already running; recovered its API after reload.");
+        }
+        return recovered;
+    }
+
     @Override
     public String getPluginId() {
         return "nascerdosol";
@@ -132,7 +184,7 @@ final class VoiceGroups implements VoiceSource, VoicechatPlugin {
 
     @Override
     public Dto.Voice snapshot(Player player) {
-        VoicechatServerApi server = api;
+        VoicechatServerApi server = serverApi();
         boolean dvc = dvcInstalled();
         if (server == null) {
             return new Dto.Voice(false, dvc, false, false, false, null, List.of());
