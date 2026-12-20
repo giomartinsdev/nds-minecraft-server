@@ -384,7 +384,16 @@ depends on the Discord bridge.
   DVC's; leaving is `dvc group leave` (the DVC is what keeps the group-to-bot link
   up to date); joining is `voicechat join <uuid>` because the DVC's `/dvc group
   join` only accepts the friendly id it invents, which does not exist for a group
-  created before the DVC came up.
+  created before the DVC came up. The raw `/dvc group list` and `/dvc group info`
+  helpers are also exposed for players who want the DVC's own IDs and output.
+- The home (`nds`) has the **Voice Mobile** door at slot 40, opening `voice`.
+  The module switch hides that row when `voice` is off; the row and its icon stay
+  in the database for when it returns.
+- After a command that changes voice state (`start`/`stop`/`leave`/join) the
+  plugin reopens the current voice screen one second later with a fresh
+  snapshot (`voice.refresh`), so the screen shows the new state instead of the
+  one rendered before the command ran. The raw list/info helpers only print in
+  chat and leave the screen alone.
 - A group password is asked for in chat and **never reaches the API** as a stored
   value: the plugin sends the command and Simple Voice Chat compares.
 - The DVC bot limit appears **nowhere**: it is the size of the `bots` list in

@@ -325,6 +325,11 @@ func hiddenKeys() map[string][]menu.Hidden {
 			out[base] = append(out[base], menu.Hidden{Key: key, Module: notifications.Name})
 		}
 	}
+	for base, keys := range voice.HiddenKeys() {
+		for _, key := range keys {
+			out[base] = append(out[base], menu.Hidden{Key: key, Module: voice.Name})
+		}
+	}
 	return out
 }
 

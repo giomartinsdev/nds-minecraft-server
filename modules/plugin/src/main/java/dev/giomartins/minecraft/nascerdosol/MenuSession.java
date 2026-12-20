@@ -450,6 +450,25 @@ final class MenuSession {
     }
 
     /**
+     * Voice commands that change Simple Voice Chat / DVC state and therefore
+     * need a fresh snapshot afterwards. The raw `/dvc group list` and
+     * `/dvc group info` helpers only print in chat; reopening the screen would
+     * get in the way of reading the answer.
+     */
+    private static boolean changesVoiceState(String command) {
+        if (command == null) {
+            return false;
+        }
+        String line = command.startsWith("/") ? command.substring(1) : command;
+        return line.equals("dvc start")
+                || line.equals("dvc stop")
+                || line.equals("dvc group leave")
+                || line.startsWith("dvc group join")
+                || line.startsWith("voicechat join ")
+                || line.equals("voicechat leave");
+    }
+
+    /**
      * Sends a prompt answer. The listener already removed the pending request,
      * so one answer cannot become two requests.
      *
@@ -608,6 +627,22 @@ final class MenuSession {
         // after would draw the state BEFORE the command.
         if (result.command() != null && !result.command().isBlank() && !heartSold) {
             dispatch(player, result.command());
+            // Voice commands change memory in Simple Voice Chat / the DVC. The
+            // screen that came with this answer was built BEFORE the command,
+            // so it still says "Iniciar" after starting or "Juntar-se" after
+            // joining. Reopen it a moment later with a fresh snapshot; the
+            // delay lets `/dvc start` register the bot before we read it.
+            if (result.open() == null && changesVoiceState(result.command())) {
+                String voiceScreen = pending.lastScreen(player.getUniqueId());
+                if (voiceScreen != null && voiceScreen.startsWith("voice")) {
+                    Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                        if (player.isOnline()
+                                && voiceScreen.equals(pending.lastScreen(player.getUniqueId()))) {
+                            refresh(player, voiceScreen, "voice.refresh");
+                        }
+                    }, 20L);
+                }
+            }
         }
         if (heartSold) {
             // The listing is gone and the player owns the heart (or the money
@@ -1439,7 +1474,14 @@ final class MenuSession {
      * `voice_group:<uuid>` all start with "voice".
      */
     Dto.Voice voiceIfNeeded(Player player, String screen) {
-        if (screen == null || !screen.startsWith("voice")) {
+        if (screen == null) {
+            return null;
+        }
+        String base = screen.contains(":") ? screen.substring(0, screen.indexOf(':')) : screen;
+        // `nds` too: the home has the Voice Mobile door, and clicking it sends
+        // the open through THIS click body. Without the snapshot the voice
+        // screen would open saying "unavailable" for a player who has voice.
+        if (!base.equals("nds") && !base.startsWith("voice")) {
             return null;
         }
         return voice.snapshot(player);

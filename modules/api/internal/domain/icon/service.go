@@ -256,6 +256,10 @@ var catalog = []catalogEntry{
 		Key: "profile.ledger", Name: "Extrato", Material: "BOOK",
 		Where: []string{"&7O botão Extrato no perfil."},
 	},
+	{
+		Key: "main.voice", Name: "Voice Mobile", Material: "NOTE_BLOCK",
+		Where: []string{"&7O botão Voice Mobile no menu principal."},
+	},
 }
 
 // digitEntry builds one keypad digit id. The digits' item keys are dynamic

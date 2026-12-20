@@ -165,6 +165,7 @@ Feature: Os ícones do sistema são configuráveis em runtime
     And o menu aberto não tem a chave "admin_icons.page.next"
     And o menu aberto tem a chave "icon.admin.icons"
     And o menu aberto tem a chave "icon.voice.leave"
+    And o menu aberto tem a chave "icon.main.voice"
     When o jogador "PedroDkk" clica no item "Página anterior"
     Then o menu aberto tem a chave "icon.digit.0"
     And o menu aberto tem a chave "admin_icons.page.next"
