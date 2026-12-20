@@ -29,6 +29,7 @@ package voice
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/menu"
@@ -89,6 +90,10 @@ const (
 	// GroupKeyPrefix + <uuid> is born from the group list; the uuid is the
 	// target.
 	GroupKeyPrefix = "voice.item."
+	// MemberKeyPrefix + <uuid> is a member head inside a group. It is not a
+	// button: the click must answer something honest instead of falling through
+	// to the glass row underneath as "Slot vazio.".
+	MemberKeyPrefix = "voice_group.member."
 	// PromptPassword asks the player for a group password. The password never
 	// reaches the API: the plugin sends the command and the voice chat compares.
 	PromptPassword = "voice_password"
@@ -451,7 +456,7 @@ func (*Module) renderGroup(_ context.Context, req menu.Request) (menu.Fragment, 
 		}
 		items = append(items, ui.Item{
 			Slot:     slots[i],
-			Key:      "voice_group.member." + member.UUID,
+			Key:      MemberKeyPrefix + member.UUID,
 			Material: "PLAYER_HEAD",
 			Name:     "&f&l" + member.Name,
 			Lore:     lore,
@@ -514,6 +519,22 @@ func (*Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui.A
 		// detail: `voice_group:<uuid>`.
 		return ui.Action{Type: "open", Screen: "voice_group:" + id}, true
 	}
+	if memberUUID, ok := strings.CutPrefix(key, MemberKeyPrefix); ok {
+		if group, found := req.Voice.GroupByID(req.Slug); found {
+			for _, member := range group.Members {
+				if member.UUID != memberUUID {
+					continue
+				}
+				if member.UUID == req.Player.UUID {
+					return ui.Action{Type: "message",
+						Text: "&7Você está no grupo &f" + ui.StripColors(group.Name) + "&7."}, true
+				}
+				return ui.Action{Type: "message",
+					Text: "&f" + member.Name + " &7está no grupo de voz."}, true
+			}
+		}
+		return ui.Action{Type: "message", Text: "&7Essa tela é só leitura."}, true
+	}
 	if action, ok := controlActions[key]; ok {
 		return action, true
 	}
@@ -527,17 +548,23 @@ func (*Module) Placeholders(context.Context, menu.Request) (map[string]string, e
 // join decides what a click on "join" does. The plugin's voice state chooses the
 // path:
 //
-//  1. No DVC session open: refuse. Joining a group with no audio would leave the
-//     player mute in a channel where everybody talks, and the silence would look
-//     like a defect.
+//  1. No DVC session open (and no connected mod): refuse. Joining a group with
+//     no audio would leave the player mute in a channel where everybody talks,
+//     and the silence would look like a defect.
 //  2. Group with a password: ask for it in chat and do NOT join now. The text
 //     comes back as the PromptPassword prompt.
 //  3. Group with no password: dispatch the join command directly.
 //
-// The command goes to Simple Voice Chat (`voicechat join <uuid>`), not to the
-// DVC: `/dvc group join` only accepts the FRIENDLY id the DVC invents, and that
-// id does not exist for a group created before the DVC came up. The UUID is the
-// real identity, and it is what the API knows.
+// There are TWO join commands, because Simple Voice Chat refuses its own one for
+// a client without the mod: `/voicechat join` starts with `checkNoVoicechat`
+// (`isCompatible`), so a Bedrock player using the DVC bridge never reaches
+// `joinGroup` — the click looks like "entering and never entering". A player
+// with the mod keeps `voicechat join <uuid>`; a DVC-only player goes through
+// `/dvc group join <friendly id> [password]`, the only path the bridge accepts.
+// The friendly id is not derivable from the UUID, so the plugin reads it from
+// the DVC and sends it in the snapshot as `dvcId`. Without it the bridge cannot
+// join the group either, and the API says so instead of returning a dead
+// command.
 func (*Module) join(_ context.Context, req menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
 	state := req.Voice
 	if !state.Available {
@@ -550,6 +577,9 @@ func (*Module) join(_ context.Context, req menu.Request, _ ui.Action) (ui.Result
 	group, ok := state.GroupByID(req.Slug)
 	if !ok {
 		return denied("&cEsse grupo de voz não existe mais."), nil, nil
+	}
+	if !state.Mod && group.DVCID <= 0 {
+		return denied("&cEste grupo não tem um ID no DVC: não dá para entrar pela ponte do Discord."), nil, nil
 	}
 	if group.Password {
 		return ui.Result{
@@ -565,17 +595,17 @@ func (*Module) join(_ context.Context, req menu.Request, _ ui.Action) (ui.Result
 	return ui.Result{
 		OK:      true,
 		Message: fmt.Sprintf("&aEntrando no grupo &f%s&a…", ui.StripColors(group.Name)),
-		Command: joinCommand(group),
+		Command: joinCommand(state, group),
 	}, nil, nil
 }
 
 // answerPassword handles the password typed in chat.
 //
-// It validates nothing: whoever compares the password is Simple Voice Chat,
-// inside the command. Duplicating the comparison here would require reading the
-// group password, which the public API does NOT expose (`Group` only has
-// `hasPassword()`) — the DVC does it with reflection on a private field and
-// breaks on every update.
+// It validates nothing: whoever compares the password is Simple Voice Chat or
+// the DVC, inside the command. Duplicating the comparison here would require
+// reading the group password, which the public API does NOT expose (`Group`
+// only has `hasPassword()`) — the DVC does it with reflection on a private
+// field and breaks on every update.
 //
 // An empty password or "cancelar" cancels: typing by accident must not enter a
 // locked group with the wrong password.
@@ -588,17 +618,25 @@ func (*Module) answerPassword(_ context.Context, req menu.Request, action ui.Act
 	if !ok {
 		return denied("&cEsse grupo de voz não existe mais."), nil, nil
 	}
+	if !req.Voice.Mod && group.DVCID <= 0 {
+		return denied("&cEste grupo não tem um ID no DVC: não dá para entrar pela ponte do Discord."), nil, nil
+	}
 	return ui.Result{
 		OK:      true,
 		Message: fmt.Sprintf("&aEntrando no grupo &f%s&a…", ui.StripColors(group.Name)),
-		Command: joinCommand(group) + " " + quoteArg(password),
+		Command: joinCommand(req.Voice, group) + " " + quoteArg(password),
 	}, nil, nil
 }
 
-// joinCommand is the line the plugin runs. The command is Simple Voice Chat's
-// because it owns the groups.
-func joinCommand(group ui.VoiceGroup) string {
-	return "voicechat join " + group.ID
+// joinCommand is the line the plugin runs. A client with the Simple Voice Chat
+// mod uses voicechat's own command (the UUID is the group identity); a client
+// without the mod (Bedrock through the DVC bridge) MUST use the DVC, which only
+// accepts its friendly integer id.
+func joinCommand(state ui.VoiceState, group ui.VoiceGroup) string {
+	if state.Mod {
+		return "voicechat join " + group.ID
+	}
+	return "dvc group join " + strconv.Itoa(group.DVCID)
 }
 
 // quoteArg quotes an argument with a space. Simple Voice Chat reads the password

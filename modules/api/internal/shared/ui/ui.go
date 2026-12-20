@@ -636,11 +636,20 @@ type VoiceMember struct {
 }
 
 // VoiceGroup is a group of the voice chat and who is in it.
+//
+// DVCID is the FRIENDLY integer id that the Discord bridge (`/dvc group
+// list`) prints and `/dvc group join` accepts. Simple Voice Chat's own
+// `/voicechat join` refuses any client without the mod (it checks
+// `isCompatible`), so a Bedrock/DVC player can only join through the bridge —
+// and the bridge only knows the friendly id. Zero means the DVC has no id for
+// this group (or is absent): the API refuses instead of returning a command
+// that cannot work.
 type VoiceGroup struct {
 	ID       string        `json:"id"`
 	Name     string        `json:"name"`
 	Type     string        `json:"type"`
 	Password bool          `json:"password"`
+	DVCID    int           `json:"dvcId"`
 	Members  []VoiceMember `json:"members"`
 }
 
