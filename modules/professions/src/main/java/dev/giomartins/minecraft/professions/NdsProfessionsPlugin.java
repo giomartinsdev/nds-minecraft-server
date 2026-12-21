@@ -51,7 +51,7 @@ public final class NdsProfessionsPlugin extends JavaPlugin {
      * Highest level any profession can reach.
      *
      * <p>The owner's table ends at 30, where one million accumulated XP buys the
-     * last level. The trail's last node is 30, the top of the curve. Raising the
+     * last level. The trail's last node is 25, before the top of the curve. Raising the
      * ceiling here is not enough on its own: {@link PlayerData#XP_TO_NEXT} has
      * one entry per level and must grow with it.
      */

@@ -29,8 +29,8 @@
 // The sub profession and the abstract `bonuses` are gone. A sub existed to give a
 // second profession half the carisma towards a shop that no longer sells
 // anything, and a bonus ("chance de minério adicional") was a number nobody could
-// feel. A level now unlocks a MECHANIC from a three-node trail (10, 15 and 30),
-// and the trail is per profession: level 30 of the minerador is the ore glow,
+// feel. A level now unlocks a MECHANIC from a three-node trail (10, 15 and 25),
+// and the trail is per profession: level 25 of the minerador is the ore glow,
 // and it never goes away.
 package professions
 
@@ -533,7 +533,7 @@ func card(self ui.ProfessionState, catalog []ui.Profession) ui.Item {
 				"&7Sem profissão por enquanto.",
 				"",
 				"&7Escolha uma e trabalhe: os níveis",
-				"&710, 15 e 30 abrem uma habilidade.",
+				"&710, 15 e 25 abrem uma habilidade.",
 				"",
 				"&eClique na sua cabeça para escolher.",
 			},
@@ -725,7 +725,7 @@ func (m *Module) renderTrail(_ context.Context, req menu.Request) (menu.Fragment
 			"&7"+who,
 			"",
 			"&7Escolha uma: as habilidades",
-			"&7abrem nos níveis 10, 15 e 30.")}}, nil
+			"&7abrem nos níveis 10, 15 e 25.")}}, nil
 	}
 
 	// The numbers belong to the OWNER of the trail. Reading another trade's

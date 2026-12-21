@@ -81,13 +81,13 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.potion.PotionType;
 
 /**
- * The fifteen level-30 third abilities.
+ * The fifteen level-25 third abilities.
  *
  * <p>Two are passive (Minerador's ore glow, Florista's flower eating), one is a
  * custom item (Açougueiro's knife) and twelve are placed blocks with menus,
  * recipes and persistent state in {@code ability_blocks}. Everything is gated by
  * the owner's profession and level at the moment of crafting, placing, using
- * and breaking; a level 30 node is the only key.
+ * and breaking; the level-25 node is the only key.
  */
 final class ThirdAbilityEngine implements Listener {
 
@@ -180,14 +180,14 @@ final class ThirdAbilityEngine implements Listener {
 
     /* ------------------------------------------------------------ identity */
 
-    private boolean isProfession30(Player player, String kind) {
+    private boolean isThirdAbilityUnlocked(Player player, String kind) {
         String professionId = items.professionOfKind(kind);
         if (professionId == null) {
             return false;
         }
         Catalog.Profession profession = professions.mainOf(player.getUniqueId());
         return profession != null && profession.id().equals(professionId)
-                && professions.mainLevel(player.getUniqueId()) >= 30;
+                && professions.mainLevel(player.getUniqueId()) >= Catalog.TRAIL_LEVELS[2];
     }
 
     private boolean hasEffect(Player player, Ability.Effect effect) {
@@ -208,7 +208,7 @@ final class ThirdAbilityEngine implements Listener {
         ThirdAbilityItems.Def def = ThirdAbilityItems.def(kind);
         String name = def == null ? kind : def.name();
         player.sendActionBar(Component.text("Só " + (def == null ? "a profissão certa"
-                : Catalog.mainProfession(def.profession()).name()) + " nível 30 usa " + name + ".",
+                : Catalog.mainProfession(def.profession()).name()) + " nível 25 usa " + name + ".",
                 NamedTextColor.RED));
     }
 
@@ -248,7 +248,7 @@ final class ThirdAbilityEngine implements Listener {
         if (kind == null) {
             return;
         }
-        if (!isProfession30(player, kind)) {
+        if (!isThirdAbilityUnlocked(player, kind)) {
             event.getInventory().setResult(new ItemStack(Material.AIR));
         }
     }
@@ -259,7 +259,7 @@ final class ThirdAbilityEngine implements Listener {
             return;
         }
         String kind = thirdRecipeKind(event.getRecipe());
-        if (kind != null && !isProfession30(player, kind)) {
+        if (kind != null && !isThirdAbilityUnlocked(player, kind)) {
             event.setCancelled(true);
             deny(player, kind);
         }
@@ -293,7 +293,7 @@ final class ThirdAbilityEngine implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        if (!isProfession30(player, kind)) {
+        if (!isThirdAbilityUnlocked(player, kind)) {
             event.setCancelled(true);
             deny(player, kind);
             return;
@@ -335,7 +335,7 @@ final class ThirdAbilityEngine implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        if (!isProfession30(player, block.kind)) {
+        if (!isThirdAbilityUnlocked(player, block.kind)) {
             event.setCancelled(true);
             deny(player, block.kind);
             return;
@@ -464,13 +464,13 @@ final class ThirdAbilityEngine implements Listener {
                     event.setCancelled(true);
                     return;
                 }
-                if (!isProfession30(player, block.kind)) {
+                if (!isThirdAbilityUnlocked(player, block.kind)) {
                     event.setCancelled(true);
                     deny(player, block.kind);
                     return;
                 }
                 if ("diamond_furnace".equals(block.kind)) {
-                    // Let vanilla open the furnace; only a Cozinheiro 30 got here.
+                    // Let vanilla open the furnace; only a Cozinheiro 25 got here.
                     return;
                 }
                 event.setCancelled(true);
@@ -546,7 +546,7 @@ final class ThirdAbilityEngine implements Listener {
             return;
         }
         Player owner = Bukkit.getPlayer(block.owner);
-        if (owner != null && !isProfession30(owner, block.kind)) {
+        if (owner != null && !isThirdAbilityUnlocked(owner, block.kind)) {
             return;
         }
         event.setTotalCookTime(Math.max(1, event.getTotalCookTime() / 4));
@@ -655,7 +655,7 @@ final class ThirdAbilityEngine implements Listener {
         ItemStack hand = killer.getInventory().getItemInMainHand();
         return "knife".equals(items.kindOf(hand))
                 && hasEffect(killer, Ability.Effect.NOBLE_CUT)
-                && isProfession30(killer, "knife");
+                && isThirdAbilityUnlocked(killer, "knife");
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
@@ -787,7 +787,7 @@ final class ThirdAbilityEngine implements Listener {
             return;
         }
         String kind = items.kindOf(player.getInventory().getItemInMainHand());
-        if (!"knife".equals(kind) || isProfession30(player, kind)) {
+        if (!"knife".equals(kind) || isThirdAbilityUnlocked(player, kind)) {
             return;
         }
         event.setCancelled(true);
@@ -1082,7 +1082,7 @@ final class ThirdAbilityEngine implements Listener {
             player.closeInventory();
             return;
         }
-        if (!isProfession30(player, block.kind)) {
+        if (!isThirdAbilityUnlocked(player, block.kind)) {
             event.setCancelled(true);
             deny(player, block.kind);
             player.closeInventory();
@@ -1466,7 +1466,7 @@ final class ThirdAbilityEngine implements Listener {
         gear.setItemMeta(meta);
         items.mark(gear, items.platingKey,
                 "Blindagem de Diamante (+1 armadura, +10% durabilidade)",
-                "Bônus ativo só para Armeiro nível 30.");
+                "Bônus ativo só para Armeiro nível 25.");
         return true;
     }
 
@@ -1495,7 +1495,7 @@ final class ThirdAbilityEngine implements Listener {
         gear.setItemMeta(meta);
         items.mark(gear, items.toolTipKey,
                 "Ponta de Diamante (+10% velocidade, +25% durabilidade)",
-                "Bônus ativo só para Ferramenteiro nível 30.");
+                "Bônus ativo só para Ferramenteiro nível 25.");
         return true;
     }
 
@@ -1519,7 +1519,7 @@ final class ThirdAbilityEngine implements Listener {
         }
         gear.setItemMeta(meta);
         items.mark(gear, items.temperedKey, "Têmpera (+1 dano corpo a corpo)",
-                "Bônus ativo só para Ferreiro nível 30.");
+                "Bônus ativo só para Ferreiro nível 25.");
         return true;
     }
 

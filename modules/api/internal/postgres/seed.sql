@@ -896,7 +896,7 @@ DELETE FROM screens WHERE id IN ('professions_ranking', 'professions_sub');
 
 INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('professions', 4, 'professions.info', 'IRON_PICKAXE', '&b&lProfissões',
-     '["&7Níveis 10, 15 e 30 abrem uma","&7habilidade que fica para sempre.","","&8Nível, carisma e trilha moram","&8no plugin NDSProfessions."]'::jsonb, 1,
+     '["&7Níveis 10, 15 e 25 abrem uma","&7habilidade que fica para sempre.","","&8Nível, carisma e trilha moram","&8no plugin NDSProfessions."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
     ('professions', 45, 'professions.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta ao menu principal."]'::jsonb, 1,
@@ -929,7 +929,7 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     -- qual; os três nós, os níveis e as descrições vêm do plugin no pedido.
     ('professions_trail', 4, 'professions_trail.info', 'EXPERIENCE_BOTTLE',
      '&b&lTrilha de habilidades',
-     '["&7As habilidades abrem nos níveis","&710, 15 e 30 e ficam para sempre.","","&8Os nós vêm do plugin:","&8NDSProfessions."]'::jsonb, 1,
+     '["&7As habilidades abrem nos níveis","&710, 15 e 25 e ficam para sempre.","","&8Os nós vêm do plugin:","&8NDSProfessions."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
     ('professions_trail', 45, 'professions_trail.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta às suas profissões."]'::jsonb, 1,

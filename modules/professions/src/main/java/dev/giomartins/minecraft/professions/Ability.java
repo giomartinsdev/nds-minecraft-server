@@ -88,35 +88,35 @@ public record Ability(
         ENCHANT_SAVE,
         /** 25% chance of one extra enchantment level. */
         ENCHANT_PLUS,
-        /** Cozinheiro 30: diamond furnace smelts 4x faster. */
+        /** Cozinheiro 25: diamond furnace smelts 4x faster. */
         COOK_DIAMOND_FURNACE,
-        /** Agricultor 30: diamond greenhouse doubles crop growth nearby. */
+        /** Agricultor 25: diamond greenhouse doubles crop growth nearby. */
         GREENHOUSE,
-        /** Pescador 30: tide trap accumulates fish and treasure over time. */
+        /** Pescador 25: tide trap accumulates fish and treasure over time. */
         TIDE_TRAP,
-        /** Minerador 30: ores up to 3 blocks glow through walls for the wearer. */
+        /** Minerador 25: ores up to 3 blocks glow through walls for the wearer. */
         ORE_GLOW,
-        /** Encantador 30: extraction altar moves one enchant to a book, one level lower. */
+        /** Encantador 25: extraction altar moves one enchant to a book, one level lower. */
         EXTRACTION_ALTAR,
-        /** Açougueiro 30: noble cut knife cooks drops straight into inventory. */
+        /** Açougueiro 25: noble cut knife cooks drops straight into inventory. */
         NOBLE_CUT,
-        /** Pastor 30: diamond stable gathers animal products in cycles. */
+        /** Pastor 25: diamond stable gathers animal products in cycles. */
         DIAMOND_STABLE,
-        /** Alquimista 30: mixing cauldron merges two potions. */
+        /** Alquimista 25: mixing cauldron merges two potions. */
         MIX_CAULDRON,
-        /** Armeiro 30: plating table adds diamond plating to armor once. */
+        /** Armeiro 25: plating table adds diamond plating to armor once. */
         PLATING_TABLE,
-        /** Ferramenteiro 30: tool bench adds diamond tip to tools once. */
+        /** Ferramenteiro 25: tool bench adds diamond tip to tools once. */
         TOOL_BENCH,
-        /** Ferreiro 30: forge table tempers weapons once. */
+        /** Ferreiro 25: forge table tempers weapons once. */
         FORGE_TABLE,
-        /** Flecheiro 30: watch tower shoots hostile mobs (or players if enabled). */
+        /** Flecheiro 25: watch tower shoots hostile mobs (or players if enabled). */
         WATCH_TOWER,
-        /** Lenhador 30: diamond nursery plants and bonemeals saplings nearby. */
+        /** Lenhador 25: diamond nursery plants and bonemeals saplings nearby. */
         DIAMOND_NURSERY,
-        /** Florista 30: can eat normal flowers for food without effects. */
+        /** Florista 25: can eat normal flowers for food without effects. */
         EAT_FLOWERS,
-        /** Caçador 30: hunt altar pulls hostile drops within 12 blocks. */
+        /** Caçador 25: hunt altar pulls hostile drops within 12 blocks. */
         HUNT_ALTAR
     }
 }

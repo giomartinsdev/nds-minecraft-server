@@ -82,7 +82,7 @@ final class ProfActions {
         }
         return List.of(
                 "§aPronto! Você agora é §f" + Professions.nameOf(applied) + "§a.",
-                "§7Trabalhe para subir de nível: as habilidades abrem nos níveis 10, 15 e 30.");
+                "§7Trabalhe para subir de nível: as habilidades abrem nos níveis 10, 15 e 25.");
     }
 
     /**

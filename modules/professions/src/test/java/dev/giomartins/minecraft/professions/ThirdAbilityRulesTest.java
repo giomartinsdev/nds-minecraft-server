@@ -74,7 +74,7 @@ class ThirdAbilityRulesTest {
         Catalog.Profession profession = Catalog.mainProfession(professionId);
         assertTrue(profession != null, professionId);
         Ability third = profession.trail().get(2);
-        assertEquals(30, third.level(), professionId);
+        assertEquals(25, third.level(), professionId);
         return third.effect();
     }
 
