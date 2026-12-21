@@ -14,12 +14,12 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
 
-// MissionChecker is what the feed asks the NDSCoin module: which of today's
-// missions this player already reached, without claiming. An interface (and not
+// MissionChecker is what the feed asks the NDSCoin module: record the period's
+// baseline and pay every completed mission automatically. An interface (and not
 // the module) keeps the feed free to be wired without NDSCoin in a test.
 type MissionChecker interface {
 	EnsureBaseline(ctx context.Context, playerUUID string, now time.Time, stats ui.Stats) error
-	Finished(ctx context.Context, playerUUID string, now time.Time, stats ui.Stats) ([]ndscoin.Mission, error)
+	AutoClaim(ctx context.Context, player ui.Player, now time.Time, stats ui.Stats) ([]ndscoin.Collected, ndscoin.Wallet, error)
 }
 
 // Module draws the preferences screen, answers the admin notices and serves the
@@ -399,10 +399,10 @@ func (*Module) ResolveKey(_ context.Context, key string, _ menu.Request) (ui.Act
 
 /* -------------------------------------------------------------------- feed */
 
-// Feed answers one batch of online players. It is an idempotent read: the only
-// write is EnsureBaseline on the first online poll of the day (ON CONFLICT DO
-// NOTHING), and no watermark moves. The same request twice returns the same
-// events.
+// Feed answers one batch of online players. It is idempotent: the baseline
+// writes use ON CONFLICT DO NOTHING, automatic mission payouts use the claim
+// primary key as their gate, and no inbox watermark moves. The same request
+// twice returns the same events and pays nothing twice.
 func (m *Module) Feed(ctx context.Context, requests []FeedRequest) (Answer, error) {
 	now := m.now()
 	answer := Answer{Now: now, Feeds: make([]Feed, 0, len(requests))}
@@ -412,6 +412,10 @@ func (m *Module) Feed(ctx context.Context, requests []FeedRequest) (Answer, erro
 				continue
 			}
 			if err := m.missions.EnsureBaseline(ctx, request.UUID, now, *request.Stats); err != nil {
+				return Answer{}, err
+			}
+			player := ui.Player{UUID: request.UUID, Name: request.Name}
+			if _, _, err := m.missions.AutoClaim(ctx, player, now, *request.Stats); err != nil {
 				return Answer{}, err
 			}
 		}
@@ -476,31 +480,11 @@ func (m *Module) one(ctx context.Context, request FeedRequest, now time.Time) (F
 	}
 	events = append(events, chat...)
 
-	// A missão CUMPRIDA ainda não resgatada. O resgate já vira novidade pela
-	// caixa (e é a única forma de receber o dinheiro); o que faltava era o aviso
-	// no instante em que o jogador mata o último mob ou anda o último metro. O
-	// plugin manda o retrato da missão a cada poll e o NDSCoin decide com a
-	// MESMA rotação e a MESMA linha de base da tela — nenhuma contagem paralela.
-	//
-	// O `id` é estável por dia e missão: o anel de vistos do plugin o mostra uma
-	// vez, mesmo que a condição continue verdadeira em todos os polls seguintes.
-	if request.Stats != nil && m.missions != nil {
-		finished, err := m.missions.Finished(ctx, request.UUID, now, *request.Stats)
-		if err != nil {
-			return Feed{}, err
-		}
-		day := ndscoin.Day(now)
-		for _, mission := range finished {
-			events = append(events, FeedEvent{
-				ID:       "mission_done:" + day + ":" + mission.ID,
-				Kind:     inbox.KindMission,
-				At:       now,
-				Title:    "Missão completa",
-				Detail:   mission.Title + " — resgate na NDSCoin.",
-				Material: mission.Material,
-			})
-		}
-	}
+	// As missões cumpridas já foram pagas automaticamente no começo deste Feed
+	// (AutoClaim), então a linha de claim entra na caixa como qualquer
+	// recompensa: o evento de missão abaixo vem do UNION do inbox, com o id
+	// estável da claim e sem um segundo aviso dizendo para clicar em algo que já
+	// caiu na carteira.
 
 	filtered := events[:0]
 	for _, event := range events {

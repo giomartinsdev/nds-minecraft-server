@@ -221,6 +221,34 @@ CREATE TABLE IF NOT EXISTS mission_claims (
     PRIMARY KEY (player_uuid, claim_date, mission_id)
 );
 
+-- The weekly mission board has its own baseline and claims tables: a week and
+-- a day can share the same Monday date, so reusing `mission_baselines` would
+-- overwrite the daily baseline every Monday and reset weekly progress. The
+-- primary keys are the idempotency gates for the automatic payout, exactly like
+-- the daily tables.
+CREATE TABLE IF NOT EXISTS mission_week_baselines (
+    player_uuid    TEXT NOT NULL,
+    week_start     DATE NOT NULL,
+    play_seconds   BIGINT NOT NULL DEFAULT 0,
+    mobs_killed    BIGINT NOT NULL DEFAULT 0,
+    blocks_mined   BIGINT NOT NULL DEFAULT 0,
+    distance_cm    BIGINT NOT NULL DEFAULT 0,
+    players_killed BIGINT NOT NULL DEFAULT 0,
+    fish_caught    BIGINT NOT NULL DEFAULT 0,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (player_uuid, week_start)
+);
+
+CREATE TABLE IF NOT EXISTS mission_week_claims (
+    player_uuid  TEXT NOT NULL,
+    week_start   DATE NOT NULL,
+    mission_id   TEXT NOT NULL,
+    mission_name TEXT NOT NULL,
+    reward       BIGINT NOT NULL CHECK (reward > 0),
+    claimed_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (player_uuid, week_start, mission_id)
+);
+
 -- Dev-only bootstrap marker. It makes `DEV_SEED_BALANCE` a one-time operation:
 -- a restart does not reset what the testers did with the coins, and the marker
 -- names the value that was applied.
@@ -974,6 +1002,10 @@ CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON welcome_bonuses
 
 DROP TRIGGER IF EXISTS audit_journal ON mission_claims;
 CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON mission_claims
+    FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
+
+DROP TRIGGER IF EXISTS audit_journal ON mission_week_claims;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON mission_week_claims
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
 DROP TRIGGER IF EXISTS audit_journal ON poll_votes;

@@ -32,10 +32,17 @@ const MainKey = "main.ndscoin"
 // WelcomeAmount is the one-time bonus of a player's first join.
 const WelcomeAmount int64 = 100
 
-// MissionPrefix begins a mission row's key; the mission id travels in the rest.
+// MissionPrefix begins a daily mission row's key; the mission id travels in
+// the rest. Weekly missions use their own prefix so the screen, the renderer
+// and the tests can tell the two boards apart without parsing names.
 const MissionPrefix = "ndscoin.mission."
 
-// ActionClaim is the click that collects one completed mission.
+// WeeklyMissionPrefix begins a weekly mission row's key.
+const WeeklyMissionPrefix = "ndscoin.week."
+
+// ActionClaim is the fallback click that collects one completed daily mission.
+// The live feed already credits completed missions automatically; the action
+// stays idempotent so an older plugin or a stale screen cannot pay twice.
 const ActionClaim = "ndscoin_claim"
 
 // Metric is the statistic a mission measures.
@@ -134,6 +141,27 @@ var legacyPool = []Mission{
 // DailyMissions is how many the screen shows per day.
 const DailyMissions = 5
 
+// WeeklyMissions is how many hard, better-paying missions the screen shows for
+// the whole week.
+const WeeklyMissions = 4
+
+// WeeklyPool is the weekly rotation: the same five metrics as the daily
+// board, with targets several times larger and rewards that pay for a week of
+// effort instead of an afternoon. The week decides which four run, one per
+// metric at most, so a weekly board never turns into four mining chores.
+var WeeklyPool = []Mission{
+	{ID: "w_matar_300", Title: "Matar 300 mobs", Material: "DIAMOND_SWORD", Metric: MetricMobs, Target: 300, Reward: 70},
+	{ID: "w_matar_500", Title: "Matar 500 mobs", Material: "NETHERITE_SWORD", Metric: MetricMobs, Target: 500, Reward: 110},
+	{ID: "w_minerar_500", Title: "Minerar 500 blocos", Material: "DIAMOND_PICKAXE", Metric: MetricBlocks, Target: 500, Reward: 70},
+	{ID: "w_minerar_800", Title: "Minerar 800 blocos", Material: "NETHERITE_PICKAXE", Metric: MetricBlocks, Target: 800, Reward: 110},
+	{ID: "w_andar_10km", Title: "Andar 10 km", Material: "DIAMOND_BOOTS", Metric: MetricDistance, Target: 1_000_000, Reward: 65},
+	{ID: "w_andar_20km", Title: "Andar 20 km", Material: "DIAMOND_BOOTS", Metric: MetricDistance, Target: 2_000_000, Reward: 100},
+	{ID: "w_jogar_4h", Title: "Jogar 4 horas", Material: "CLOCK", Metric: MetricPlay, Target: 14_400, Reward: 55},
+	{ID: "w_jogar_8h", Title: "Jogar 8 horas", Material: "CLOCK", Metric: MetricPlay, Target: 28_800, Reward: 90},
+	{ID: "w_pescar_150", Title: "Pescar 150 peixes", Material: "FISHING_ROD", Metric: MetricFish, Target: 150, Reward: 65},
+	{ID: "w_pescar_250", Title: "Pescar 250 peixes", Material: "PUFFERFISH", Metric: MetricFish, Target: 250, Reward: 105},
+}
+
 // MissionsFor returns the day's five missions, in display order.
 //
 // The order is a hash of (day, mission id), so it is stable for every replica
@@ -178,6 +206,56 @@ func MissionsFor(now time.Time) []Mission {
 // screen, the claims and the live feed cannot disagree about midnight.
 func Day(now time.Time) string {
 	return now.In(location()).Format("2006-01-02")
+}
+
+// WeekStart is the Monday (Brazil date) that owns an instant. A weekly mission
+// lives Monday 00:00 through Sunday 23:59 in the same timezone as the daily
+// rotation, so both boards roll over on the server's calendar, never UTC.
+func WeekStart(now time.Time) string {
+	local := now.In(location())
+	offset := (int(local.Weekday()) + 6) % 7 // Monday=0, Sunday=6
+	return local.AddDate(0, 0, -offset).Format("2006-01-02")
+}
+
+// WeeklyMissionsFor returns the week's four missions, in display order.
+//
+// The order is a hash of (week start, mission id), stable for every replica
+// for the whole week without a stored row. Only one mission per metric enters
+// the board, so the week always asks for four different kinds of play.
+func WeeklyMissionsFor(now time.Time) []Mission {
+	week := WeekStart(now)
+	ranked := make([]Mission, len(WeeklyPool))
+	copy(ranked, WeeklyPool)
+	score := make(map[string]uint64, len(ranked))
+	for _, mission := range ranked {
+		score[mission.ID] = hash(week + ":" + mission.ID)
+	}
+	sortMissions(ranked, score)
+
+	picked := make([]Mission, 0, WeeklyMissions)
+	seenMetric := make(map[Metric]bool, len(ranked))
+	for _, mission := range ranked {
+		if seenMetric[mission.Metric] {
+			continue
+		}
+		picked = append(picked, mission)
+		seenMetric[mission.Metric] = true
+		if len(picked) == WeeklyMissions {
+			break
+		}
+	}
+	return picked
+}
+
+// WeeklyMissionByID finds a mission in the weekly pool. An id unknown to the
+// pool is refused like an unknown daily mission.
+func WeeklyMissionByID(id string) (Mission, bool) {
+	for _, mission := range WeeklyPool {
+		if mission.ID == id {
+			return mission, true
+		}
+	}
+	return Mission{}, false
 }
 
 // MissionByID finds a mission in the table that was live on `day`, whether or

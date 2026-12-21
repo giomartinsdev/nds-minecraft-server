@@ -32,7 +32,7 @@ Funcionalidade: Pix entre jogadores
     Quando o jogador "Alex" abre o menu "ndscoin"
     Então o menu aberto tem a chave "ndscoin.pix"
     E o item do slot 22 é "Enviar Pix"
-    E o slot 20 está vazio
+    E o slot 20 tem uma missão semanal
 
   Cenário: num banco já semeado, o Pix sai da home e vai para o centro da NDSCoin
     # O dev foi semeado com o Pix na home (slot 22) e a porta da NDSCoin na
@@ -45,7 +45,7 @@ Funcionalidade: Pix entre jogadores
     E o item do slot 22 é "Guildas"
     Quando o jogador "Alex" abre o menu "ndscoin"
     Então o item do slot 22 é "Enviar Pix"
-    E o slot 20 está vazio
+    E o slot 20 tem uma missão semanal
 
   Cenário: o Pix abre a lista de quem está online, sem o próprio jogador
     Dado a carteira de "Alex" tem 500 coins

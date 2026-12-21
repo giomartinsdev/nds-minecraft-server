@@ -87,6 +87,12 @@ func (r *Repo) Statement(ctx context.Context, playerUUID string) ([]Row, error) 
 		  FROM mission_claims m
 		  WHERE m.player_uuid = $1
 		  UNION ALL
+		  SELECT 'mission_week:' || m.week_start::text || ':' || m.mission_id, 'mission',
+		         m.claimed_at, 'Missão semanal cumprida', 'NETHER_STAR', 1, m.reward,
+		         m.mission_name, false
+		  FROM mission_week_claims m
+		  WHERE m.player_uuid = $1
+		  UNION ALL
 		  SELECT 'daily:' || c.claim_date::text, 'daily', c.claimed_at,
 		         'Resgate diário', 'SUNFLOWER', 1, c.amount, '', false
 		  FROM daily_claims c

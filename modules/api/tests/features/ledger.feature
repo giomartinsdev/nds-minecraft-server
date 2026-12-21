@@ -63,6 +63,13 @@ Feature: Extrato da carteira
     And o menu aberto tem a chave "ledger.page.prev"
     And o menu aberto não tem a chave "ledger.page.next"
 
+  Scenario: a missão semanal paga aparece no extrato
+    Given a missão semanal "Mate 300 zumbis" de "Alex" pagou "70" NDSC
+    When o jogador "Alex" abre o menu "ledger"
+    Then o menu aberto tem o item "Missão cumprida"
+    And o lore do item "Missão cumprida" menciona "70 NDSC"
+    And o lore do item "Missão cumprida" menciona "Mate 300 zumbis"
+
   Scenario: clicar numa linha do extrato não faz nada além de ler
     Given o jogador "Alex" entrou no servidor pela primeira vez
     When o jogador "Alex" abre o menu "ledger"

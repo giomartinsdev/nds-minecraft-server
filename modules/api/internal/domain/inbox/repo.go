@@ -66,8 +66,8 @@ const DefaultWindow = 30 * 24 * time.Hour
 // Event is one novidade of one player.
 type Event struct {
 	// ID identifies the event across kinds: "sale:<id>", "buy:<id>",
-	// "welcome:<uuid>", "mission:<date>:<id>", "daily:<date>",
-	// "pix:<id>:in|out" or "poll:<slug>".
+	// "welcome:<uuid>", "mission:<date>:<id>", "mission_week:<week>:<id>",
+	// "daily:<date>", "pix:<id>:in|out" or "poll:<slug>".
 	ID     string    `json:"id"`
 	Kind   string    `json:"kind"`
 	At     time.Time `json:"at"`
@@ -157,6 +157,8 @@ func (r *Repo) Count(ctx context.Context, playerUUID string, since, now time.Tim
 		  + (SELECT count(*) FROM welcome_bonuses w
 		     WHERE w.player_uuid = $1 AND w.granted_at > $2)
 		  + (SELECT count(*) FROM mission_claims m
+		     WHERE m.player_uuid = $1 AND m.claimed_at > $2)
+		  + (SELECT count(*) FROM mission_week_claims m
 		     WHERE m.player_uuid = $1 AND m.claimed_at > $2)
 		  + (SELECT count(*) FROM daily_claims c
 		     WHERE c.player_uuid = $1 AND c.claimed_at > $2)
@@ -252,6 +254,13 @@ func (r *Repo) Events(ctx context.Context, playerUUID string, since, now time.Ti
 		         m.mission_name || ' — + ' || m.reward || ' NDSC',
 		         'EXPERIENCE_BOTTLE'
 		  FROM mission_claims m
+		  WHERE m.player_uuid = $1 AND m.claimed_at > $2
+		  UNION ALL
+		  SELECT 'mission_week:' || m.week_start::text || ':' || m.mission_id,
+		         'mission', m.claimed_at, 'Missão semanal cumprida',
+		         m.mission_name || ' — + ' || m.reward || ' NDSC',
+		         'NETHER_STAR'
+		  FROM mission_week_claims m
 		  WHERE m.player_uuid = $1 AND m.claimed_at > $2
 		  UNION ALL
 		  SELECT 'daily:' || c.claim_date::text, 'daily', c.claimed_at,

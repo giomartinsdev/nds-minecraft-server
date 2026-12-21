@@ -17,9 +17,14 @@ const (
 	headerSlot = 4
 )
 
-// missionSlots is the band the five missions occupy: the centred five of the
-// fourth row, leaving the edges of the chest empty.
+// missionSlots is the band the five daily missions occupy: the centred five of
+// the fourth row, leaving the edges of the chest empty.
 var missionSlots = []int{29, 30, 31, 32, 33}
+
+// weeklySlots is the weekly board's row, around the Pix button at slot 22.
+// Weekly missions are fewer and bigger; the gap keeps the Pix door visually
+// centred and untouched.
+var weeklySlots = []int{20, 21, 23, 24}
 
 // HiddenKeys maps a screen BASE id to the seed keys this module hides while it
 // is off. The row stays in the database, so the icon catalog keeps its entry.
@@ -61,9 +66,16 @@ func (*Module) Placeholders(context.Context, menu.Request) (map[string]string, e
 	return nil, nil
 }
 
-// ResolveKey turns a mission row into its claim action. The mission id travels
-// in the key; the action decides whether it is today's.
+// ResolveKey turns a mission row into its action. Daily rows keep the
+// idempotent claim fallback; weekly rows are read-only because their reward is
+// credited automatically by the live feed.
 func (*Module) ResolveKey(_ context.Context, key string, _ menu.Request) (ui.Action, bool) {
+	if _, ok := strings.CutPrefix(key, WeeklyMissionPrefix); ok {
+		return ui.Action{
+			Type: "message",
+			Text: "&7As missões semanais pagam sozinhas ao completar.",
+		}, true
+	}
 	id, ok := strings.CutPrefix(key, MissionPrefix)
 	if !ok {
 		return ui.Action{}, false
@@ -82,8 +94,10 @@ func (m *Module) render(ctx context.Context, req menu.Request) (menu.Fragment, e
 	if err != nil {
 		return menu.Fragment{}, err
 	}
-	missions := MissionsFor(m.now())
-	base, claimed, err := m.repo.Snapshot(ctx, req.Player, req.Stats, m.day())
+	now := m.now()
+	missions := MissionsFor(now)
+	weekly := WeeklyMissionsFor(now)
+	dailyState, weeklyState, err := m.repo.Snapshot(ctx, req.Player, req.Stats, Day(now), WeekStart(now))
 	if err != nil {
 		return menu.Fragment{}, err
 	}
@@ -98,9 +112,11 @@ func (m *Module) render(ctx context.Context, req menu.Request) (menu.Fragment, e
 				fmt.Sprintf("&7Seu saldo: &f%s NDSC", ui.AddThousands(int(wallet.Balance))),
 				"",
 				"&7Envie NDSCoins pelo Pix",
-				"&7ou cumpra as missões do dia.",
+				"&7ou cumpra as missões.",
 				"",
-				"&8As missões mudam à meia-noite.",
+				"&8Diárias mudam à meia-noite.",
+				"&8Semanais duram a semana.",
+				"&8Prêmios caem automaticamente.",
 			},
 			Amount: 1,
 		},
@@ -110,11 +126,21 @@ func (m *Module) render(ctx context.Context, req menu.Request) (menu.Fragment, e
 		if i >= len(missionSlots) {
 			break
 		}
-		current := progressOf(mission.Metric, req.Stats, base)
+		current := progressOf(mission.Metric, req.Stats, dailyState.Base)
 		if current > mission.Target {
 			current = mission.Target
 		}
-		items = append(items, missionItem(missionSlots[i], mission, current, claimed[mission.ID]))
+		items = append(items, missionItem(missionSlots[i], mission, current, dailyState.Claimed[mission.ID]))
+	}
+	for i, mission := range weekly {
+		if i >= len(weeklySlots) {
+			break
+		}
+		current := progressOf(mission.Metric, req.Stats, weeklyState.Base)
+		if current > mission.Target {
+			current = mission.Target
+		}
+		items = append(items, weeklyItem(weeklySlots[i], mission, current, weeklyState.Claimed[mission.ID]))
 	}
 	return menu.Fragment{Items: items}, nil
 }
@@ -124,13 +150,14 @@ func missionItem(slot int, mission Mission, current int64, claimed bool) ui.Item
 		fmt.Sprintf("&7Progresso: &f%s&7/&f%s",
 			ui.AddThousands(int(current)), ui.AddThousands(int(mission.Target))),
 		fmt.Sprintf("&7Recompensa: &f%s NDSC", ui.AddThousands(int(mission.Reward))),
+		"&7Prêmio automático ao completar.",
 		"",
 	}
 	switch {
 	case claimed:
-		lore = append(lore, "&aResgatada hoje.")
+		lore = append(lore, "&aResgatada automaticamente hoje.")
 	case current >= mission.Target:
-		lore = append(lore, "&eClique para resgatar!")
+		lore = append(lore, "&eRecompensa caindo automaticamente...")
 	default:
 		lore = append(lore, "&7Jogue para avançar.")
 	}
@@ -139,6 +166,34 @@ func missionItem(slot int, mission Mission, current int64, claimed bool) ui.Item
 		Key:      MissionPrefix + mission.ID,
 		Material: mission.Material,
 		Name:     "&e&l" + mission.Title,
+		Lore:     lore,
+		Amount:   1,
+		Glow:     current >= mission.Target && !claimed,
+	}
+}
+
+func weeklyItem(slot int, mission Mission, current int64, claimed bool) ui.Item {
+	lore := []string{
+		"&6Semanal • dura a semana toda.",
+		fmt.Sprintf("&7Progresso: &f%s&7/&f%s",
+			ui.AddThousands(int(current)), ui.AddThousands(int(mission.Target))),
+		fmt.Sprintf("&7Recompensa: &f%s NDSC", ui.AddThousands(int(mission.Reward))),
+		"&7Prêmio automático ao completar.",
+		"",
+	}
+	switch {
+	case claimed:
+		lore = append(lore, "&aResgatada automaticamente.")
+	case current >= mission.Target:
+		lore = append(lore, "&eRecompensa caindo automaticamente...")
+	default:
+		lore = append(lore, "&7Jogue para avançar.")
+	}
+	return ui.Item{
+		Slot:     slot,
+		Key:      WeeklyMissionPrefix + mission.ID,
+		Material: mission.Material,
+		Name:     "&6&l" + mission.Title,
 		Lore:     lore,
 		Amount:   1,
 		Glow:     current >= mission.Target && !claimed,
@@ -199,10 +254,18 @@ func (m *Module) day() string {
 	return Day(m.now())
 }
 
-// EnsureBaseline records the day's baseline on the first online poll so the
-// mission counts from login (or midnight) instead of from the first screen open.
+// EnsureBaseline records the day's and the week's baselines on the first
+// online poll so missions count from login (or midnight / Monday) instead of
+// from the first screen open.
 func (m *Module) EnsureBaseline(ctx context.Context, playerUUID string, now time.Time, stats ui.Stats) error {
-	return m.repo.EnsureBaseline(ctx, playerUUID, Day(now), stats)
+	return m.repo.EnsureBaseline(ctx, playerUUID, Day(now), WeekStart(now), stats)
+}
+
+// AutoClaim is the live feed's automatic payment: every completed daily and
+// weekly mission is credited once, without a click. The feed passes the same
+// portrait the screen uses and the module resolves the same rotations.
+func (m *Module) AutoClaim(ctx context.Context, player ui.Player, now time.Time, stats ui.Stats) ([]Collected, Wallet, error) {
+	return m.repo.AutoClaim(ctx, player, now, stats)
 }
 
 // Finished is the slice of the module the live feed needs: today's missions the
