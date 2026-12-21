@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Proxy;
 import java.util.HashSet;
 import java.util.Set;
 import org.bukkit.Material;
+import org.bukkit.entity.FishHook;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -87,5 +89,30 @@ class FishingBalanceTest {
         int printed = Integer.parseInt(card.replaceAll("^.*?(\\d+)%.*$", "$1"));
         assertEquals((int) Math.round(AbilityEngine.FISH_RARE_CHANCE * 100), printed,
                 "a carta diz " + card + " e o motor usa " + AbilityEngine.FISH_RARE_CHANCE);
+        assertTrue(card.toLowerCase(java.util.Locale.ROOT).contains("água aberta"),
+                "a carta precisa avisar que o tesouro exige água aberta: " + card);
+    }
+
+    @Test
+    @DisplayName("o tesouro custom só rola com o anzol em água aberta")
+    void treasureRequiresOpenWater() {
+        assertFalse(AbilityEngine.openWaterTreasure(null),
+                "sem anzol não existe água aberta");
+        assertFalse(AbilityEngine.openWaterTreasure(hookInOpenWater(false)),
+                "piscina fechada ou poça AFK não pode render tesouro custom");
+        assertTrue(AbilityEngine.openWaterTreasure(hookInOpenWater(true)),
+                "água aberta é o caso em que o tesouro deve rolar");
+    }
+
+    private static FishHook hookInOpenWater(boolean openWater) {
+        return (FishHook) Proxy.newProxyInstance(
+                FishingBalanceTest.class.getClassLoader(),
+                new Class<?>[] {FishHook.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("isInOpenWater")) {
+                        return openWater;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
     }
 }

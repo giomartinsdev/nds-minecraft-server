@@ -32,9 +32,11 @@ import org.junit.jupiter.api.Test;
  * above) rolls I, 17–18 rolls up to II, 19 and above rolls up to III — and the
  * ceiling is three, never a free Fortune V.
  *
- * <p>The table still never carries an endgame key (Mending, Fortune, Silk
+ * <p>The table still never carries the other endgame keys (Fortune, Silk
  * Touch, Infinity, the mace enchants): a book is worth the anvil copy stack it
- * replaces, and the fisherman prints one every ~220 catches.
+ * replaces, and the fisherman prints one every ~220 catches. The owner asked
+ * for Mending to be included like a normal book, so it sits at level I in the
+ * same pool; the custom treasure only rolls in open water, matching vanilla.
  *
  * <p>## Why plain JUnit
  *
@@ -52,7 +54,7 @@ class TreasureBookTest {
             "respiration", "depth_strider", "aqua_affinity", "feather_falling",
             "projectile_protection", "fire_protection", "blast_protection",
             "smite", "bane_of_arthropods", "looting", "knockback", "lure",
-            "luck_of_the_sea", "loyalty", "impaling");
+            "luck_of_the_sea", "loyalty", "impaling", "mending");
 
     /** The vanilla max level of each key, straight from the game. */
     private static final Map<String, Integer> VANILLA_MAX_LEVEL = Map.ofEntries(
@@ -75,17 +77,20 @@ class TreasureBookTest {
             Map.entry("lure", 3),
             Map.entry("luck_of_the_sea", 3),
             Map.entry("loyalty", 3),
-            Map.entry("impaling", 5));
+            Map.entry("impaling", 5),
+            Map.entry("mending", 1));
 
     /**
      * What a fishing book must NEVER carry: the enchants whose whole price is
-     * the grind. Mending/Silk Touch/Fortune/Infinity are villager or structure
-     * loot, and the mace enchants are 1.21 endgame. A book is worth the copy
-     * stack it replaces; handing these out for a rod would collapse the book
-     * market.
+     * the grind. Silk Touch/Fortune/Infinity are villager or structure loot,
+     * and the mace enchants are 1.21 endgame. A book is worth the copy stack it
+     * replaces; handing these out for a rod would collapse the book market.
+     *
+     * <p>Mending used to be on this list; the owner chose to include it as a
+     * normal row in the open-water treasure table.
      */
     private static final Set<String> ENDGAME_KEYS = Set.of(
-            "mending", "silk_touch", "fortune", "infinity", "multishot",
+            "silk_touch", "fortune", "infinity", "multishot",
             "channeling", "riptide", "flame", "density", "breach", "wind_burst");
 
     @Test
@@ -119,12 +124,26 @@ class TreasureBookTest {
     }
 
     @Test
-    @DisplayName("o tesouro nunca entrega encantamento de fim de jogo")
+    @DisplayName("o tesouro nunca entrega encantamento de fim de jogo, exceto Mending")
     void treasureIsEntryLevelOnly() {
         for (AbilityEngine.TreasureBook spec : AbilityEngine.TREASURE_BOOKS) {
             assertFalse(ENDGAME_KEYS.contains(spec.id()),
                     "livro de tesouro não pode imprimir o endgame: " + spec.id());
         }
+    }
+
+    @Test
+    @DisplayName("Mending entra como livro normal da tabela, sempre nível I")
+    void mendingIsANormalRow() {
+        long rows = AbilityEngine.TREASURE_BOOKS.stream()
+                .filter(spec -> spec.id().equals("mending"))
+                .count();
+        assertEquals(1, rows, "Mending precisa aparecer exatamente uma vez na tabela");
+        AbilityEngine.TreasureBook mending = AbilityEngine.TREASURE_BOOKS.stream()
+                .filter(spec -> spec.id().equals("mending"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(1, mending.maxLevel(), "Mending vanilla é sempre nível I");
     }
 
     @Test
