@@ -63,22 +63,28 @@ Feature: Notificações ao vivo
 
   Scenario: o primeiro poll do dia já registra a linha de base
     # O jogador não precisa abrir a NDSCoin para as missões começarem a contar:
-    # o primeiro retrato online do dia grava a linha de base.
+    # o primeiro retrato online do dia grava a linha de base (dia e semana).
     Given a caixa de "Alex" foi lida há "10" minutos
     And o feed de "Alex" carrega o retrato zerado
     And o feed de notificações de "Alex" tem "0" eventos
     And o feed de "Alex" carrega a missão 1 cumprida
     Then o feed de notificações de "Alex" tem um evento da missão "1"
+    And a carteira de "Alex" recebeu a recompensa da missão 1
 
-  Scenario: a missão cumprida avisa na tela antes do resgate
-    # A missão só é notícia no INSTANTE em que fica completa: o plugin manda o
-    # retrato da missão em cada poll, e o NDSCoin compara com a linha de base do
-    # dia. O resgate continua sendo um clique separado.
+  Scenario: a missão cumprida paga e avisa automaticamente
+    # A missão vira notícia no INSTANTE em que fica completa: o plugin manda o
+    # retrato da missão em cada poll, o NDSCoin paga sozinho e a caixa deriva o
+    # aviso da linha de claim. Ninguém precisa clicar em resgatar.
     Given a caixa de "Alex" foi lida há "10" minutos
     And as missões de "Alex" começam a contar agora
     And o feed de "Alex" carrega a missão 1 cumprida
     Then o feed de notificações de "Alex" tem um evento do tipo "mission"
     And o feed de notificações de "Alex" tem um evento da missão "1"
+    And a carteira de "Alex" recebeu a recompensa da missão 1
+    When o saldo de "Alex" é anotado
+    And o feed de "Alex" carrega a missão 1 cumprida
+    Then a missão 1 de "Alex" não foi paga duas vezes
+    And o saldo de "Alex" continua igual
 
   Scenario: sem o retrato da missão o feed não inventa missão completa
     Given a caixa de "Alex" foi lida há "10" minutos

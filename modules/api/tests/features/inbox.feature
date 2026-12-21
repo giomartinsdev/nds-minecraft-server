@@ -107,6 +107,13 @@ Feature: Caixa de entrada
     Then o menu aberto tem o item "Missão cumprida"
     And o lore do item "Missão cumprida" menciona "Mate 10 zumbis"
 
+  Scenario: a missão semanal cumprida também é novidade
+    Given a caixa de "Alex" foi lida há "10" minutos
+    And a missão semanal "Mate 300 zumbis" de "Alex" pagou "70" NDSC
+    When o jogador "Alex" abre o menu "inbox"
+    Then o menu aberto tem o item "Missão semanal cumprida"
+    And o lore do item "Missão semanal cumprida" menciona "Mate 300 zumbis"
+
   Scenario: o resgate diário é novidade
     Given a caixa de "Alex" foi lida há "10" minutos
     And o resgate diário de "Alex" pagou "20" NDSC

@@ -1,12 +1,14 @@
-Feature: NDSCoin — bônus de entrada, missões diárias e imposto
+Feature: NDSCoin — bônus de entrada, missões diárias e semanais e imposto
 
   A NDSCoin deixou de ser uma diária: o primeiro acesso ao servidor paga um
-  bônus único de 100, e o dinheiro do dia passa a vir de cinco missões rotativas
-  que o jogador cumpre e resgata na tela raiz `ndscoin`. Toda compra queima 5%
-  do valor como imposto, para a economia não inflar.
+  bônus único de 100, e o dinheiro vem de cinco missões diárias rotativas e
+  quatro missões semanais mais difíceis e melhor pagas na tela raiz `ndscoin`.
+  O prêmio das missões cai automaticamente quando o jogador completa — o feed
+  online leva o retrato das estatísticas a cada poll e paga uma única vez.
+  Toda compra queima 5% do valor como imposto, para a economia não inflar.
 
-  O bônus é único por jogador, as missões são as mesmas durante o dia (para
-  todos os servidores e réplicas), e o resgate é manual e idempotente.
+  O bônus é único por jogador, as rotações são as mesmas para todos os
+  servidores e réplicas (por dia e por semana), e o pagamento é idempotente.
 
   Background:
     Given um servidor de teste com o seed aplicado
@@ -60,15 +62,16 @@ Feature: NDSCoin — bônus de entrada, missões diárias e imposto
     When o jogador "Alex" clica no item "NDSCoin"
     Then o menu aberto é "ndscoin"
 
-  Scenario: a tela mostra saldo, Pix e cinco missões
+  Scenario: a tela mostra saldo, Pix, cinco missões diárias e quatro semanais
     Given o jogador "Alex" tem 100 NDSCoins
     When o jogador "Alex" abre o menu "ndscoin"
     Then o menu aberto tem o item "NDSCoin"
     And o lore do item "NDSCoin" menciona "100 NDSC"
+    And o lore do item "NDSCoin" menciona "automaticamente"
     And o item do slot 22 é "Enviar Pix"
-    And o slot 20 está vazio
     And o menu aberto tem o item "Enviar Pix"
     And o menu aberto tem "5" missões diárias
+    And o menu aberto tem "4" missões semanais
     And o menu aberto não tem dois itens no mesmo slot
 
   Scenario: o Pix sai da tela do NDSCoin
@@ -120,6 +123,38 @@ Feature: NDSCoin — bônus de entrada, missões diárias e imposto
     And o jogador "Alex" abre o menu "ndscoin"
     Then o menu aberto não tem nenhuma missão resgatada
     And o menu aberto tem "5" missões diárias
+
+  # ---------------------------------------------------------- semanais
+
+  Scenario: as missões semanais são quatro, variadas e valem a semana toda
+    When o jogador "Alex" abre o menu "ndscoin"
+    Then as missões semanais de hoje são quatro e sem repetição
+    And as missões semanais da semana seguinte são diferentes das de hoje
+
+  Scenario: as missões semanais são mais difíceis e pagam melhor
+    When o jogador "Alex" abre o menu "ndscoin"
+    Then as missões semanais são mais difíceis e pagam mais que as diárias
+
+  Scenario: missão semanal cumprida paga sozinha e não paga de novo
+    Given a caixa de "Alex" foi lida há "10" minutos
+    And as missões de "Alex" começam a contar agora
+    And o feed de "Alex" carrega a missão semanal 1 cumprida
+    Then o feed de notificações de "Alex" tem um evento do tipo "mission"
+    And a carteira de "Alex" recebeu a recompensa da missão semanal 1
+    When o saldo de "Alex" é anotado
+    And o feed de "Alex" carrega a missão semanal 1 cumprida
+    Then a missão semanal 1 de "Alex" não foi paga duas vezes
+    And o saldo de "Alex" continua igual
+
+  Scenario: na semana seguinte as missões semanais resgatadas não voltam marcadas
+    Given a caixa de "Alex" foi lida há "10" minutos
+    And as missões de "Alex" começam a contar agora
+    And o feed de "Alex" carrega a missão semanal 1 cumprida
+    Then a carteira de "Alex" recebeu a recompensa da missão semanal 1
+    When já é a semana seguinte
+    And o jogador "Alex" abre o menu "ndscoin"
+    Then o menu aberto não tem nenhuma missão semanal resgatada
+    And o menu aberto tem "4" missões semanais
 
   # ---------------------------------------------------------------- imposto
 

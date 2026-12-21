@@ -461,7 +461,7 @@ purchase is announced in chat. The model is small on purpose:
 
 | screen id | what opens |
 |---|---|
-| `ndscoin` | the root: balance, the Pix door and the five missions of the day |
+| `ndscoin` | the root: balance, the Pix door, the five daily missions and the four weekly missions |
 | `shop` | the market: one row per item, plus "my shop", the selling chest and the sorts |
 | `shop:<uuid>` | one player's shelf (template `shop` + the seller uuid) |
 | `forbes` | everybody's balance, richest first (door in the `ranks` Placar) |
@@ -478,12 +478,18 @@ a new seller never needs a new screen.
   hash of the server's date, so every replica shows the same five without storing
   the choice. Progress is `now - baseline`, where the baseline is the player's
   lifetime statistic on the first online poll of the day (login, midnight, or
-  the first screen open for an older plugin). The claim is
-  manual and idempotent (`mission_claims` primary key). The rotation has **no
-  PvP**: killing players was replaced by fishing (`pool` in
-  `internal/domain/ndscoin/model.go`), and rewards were cut to ~40%. The cut is
-  dated (`rewardCutover`), so a day that already started keeps its frozen table —
-  a nerf never reaches backwards into a day in progress.
+  the first screen open for an older plugin). Rewards are credited automatically
+  on the live feed poll (`POST /v1/notifications`), gated by the
+  `mission_claims` primary key; the `ndscoin_claim` click stays as an idempotent
+  fallback. The rotation has **no PvP**: killing players was replaced by fishing
+  (`Pool` in `internal/domain/ndscoin/model.go`), and rewards were cut to ~40%.
+  The cut is dated (`rewardCutover`), so a day that already started keeps its
+  frozen table — a nerf never reaches backwards into a day in progress.
+- **Weekly missions** — four harder, better-paying missions (one per metric at
+  most) drawn by a hash of the Monday week start in Brazil. They use their own
+  baselines and claims (`mission_week_baselines`, `mission_week_claims`), count
+  the whole Monday–Sunday week, and are paid automatically by the same feed
+  poll. They show up in the inbox and the statement like any other reward.
 - **Sales** — a tax leaves circulation on every sale. The rate is 5% by default
   and the admin can change it in game (the `ndsa` central writes
   `server_settings.shop.tax_percent`); the buyer pays the listing total, the
@@ -782,7 +788,7 @@ go test -count=1 ./...
 | `navigation.feature` | Back goes up one level from every screen |
 | `voice.feature` | session, groups, commands, password prompt, 404 for a gone group |
 | `shop.feature` | listings, purchase, removal, insufficient funds, no items, Forbes, the refund, two buyers racing for the last unit |
-| `ndscoin.feature` | first-join bonus, dev bootstrap, the root screen, daily missions, the statement |
+| `ndscoin.feature` | first-join bonus, dev bootstrap, the root screen, daily/weekly missions and automatic payouts, the statement |
 | `tax.feature` | the default 5%, the admin changing the rate in `ndsa`, 0% exempt, invalid values refused, a past sale keeping its tax |
 
 What the tests prove, and a fake would hide: the `UNIQUE (election_slug,

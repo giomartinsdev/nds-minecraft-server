@@ -199,6 +199,82 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 			return w.walletEquals(player, mission.Reward)
 		})
 
+	sc.Step(`^a carteira de "([^"]*)" recebeu a recompensa da missão (\d+)$`,
+		func(player string, n int) error {
+			mission, ok := missionAt(n)
+			if !ok {
+				return fmt.Errorf("there is no mission %d", n)
+			}
+			var got int64
+			err := pool.QueryRow(ctx(),
+				`SELECT COALESCE((SELECT balance FROM wallets WHERE player_uuid = $1), 0)`,
+				uuidOf(player)).Scan(&got)
+			if err != nil {
+				return err
+			}
+			if got < mission.Reward {
+				return fmt.Errorf("wallet of %q has %d, expected at least %d", player, got, mission.Reward)
+			}
+			var claims int
+			if err := pool.QueryRow(ctx(), `
+				SELECT count(*) FROM mission_claims
+				WHERE player_uuid = $1 AND claim_date = $2 AND mission_id = $3`,
+				uuidOf(player), ndscoin.Day(clock()), mission.ID).Scan(&claims); err != nil {
+				return err
+			}
+			if claims != 1 {
+				return fmt.Errorf("mission %q has %d claims, expected 1", mission.ID, claims)
+			}
+			return nil
+		})
+
+	sc.Step(`^a missão (\d+) de "([^"]*)" não foi paga duas vezes$`,
+		func(n int, player string) error {
+			mission, ok := missionAt(n)
+			if !ok {
+				return fmt.Errorf("there is no mission %d", n)
+			}
+			var claims int
+			if err := pool.QueryRow(ctx(), `
+				SELECT count(*) FROM mission_claims
+				WHERE player_uuid = $1 AND claim_date = $2 AND mission_id = $3`,
+				uuidOf(player), ndscoin.Day(clock()), mission.ID).Scan(&claims); err != nil {
+				return err
+			}
+			if claims != 1 {
+				return fmt.Errorf("mission %q has %d claims, expected 1", mission.ID, claims)
+			}
+			return nil
+		})
+
+	sc.Step(`^o saldo de "([^"]*)" é anotado$`, func(player string) error {
+		var got int64
+		if err := pool.QueryRow(ctx(),
+			`SELECT COALESCE((SELECT balance FROM wallets WHERE player_uuid = $1), 0)`,
+			uuidOf(player)).Scan(&got); err != nil {
+			return err
+		}
+		w.balanceNotes[player] = got
+		return nil
+	})
+
+	sc.Step(`^o saldo de "([^"]*)" continua igual$`, func(player string) error {
+		want, ok := w.balanceNotes[player]
+		if !ok {
+			return fmt.Errorf("saldo de %q não foi anotado", player)
+		}
+		var got int64
+		if err := pool.QueryRow(ctx(),
+			`SELECT COALESCE((SELECT balance FROM wallets WHERE player_uuid = $1), 0)`,
+			uuidOf(player)).Scan(&got); err != nil {
+			return err
+		}
+		if got != want {
+			return fmt.Errorf("wallet of %q changed from %d to %d", player, want, got)
+		}
+		return nil
+	})
+
 	sc.Step(`^o menu aberto não tem nenhuma missão resgatada$`, func() error {
 		for _, item := range w.render.Items {
 			if !strings.HasPrefix(item.Key, ndscoin.MissionPrefix) {
@@ -212,6 +288,165 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		}
 		return nil
 	})
+
+	sc.Step(`^o slot (\d+) tem uma missão semanal$`, func(slot int) error {
+		for _, item := range w.render.Items {
+			if item.Slot == slot && strings.HasPrefix(item.Key, ndscoin.WeeklyMissionPrefix) {
+				return nil
+			}
+		}
+		return fmt.Errorf("slot %d is not a weekly mission in %q", slot, w.render.Screen)
+	})
+
+	sc.Step(`^o menu aberto tem "(\d+)" missões semanais$`, func(want int) error {
+		got := 0
+		for _, item := range w.render.Items {
+			if strings.HasPrefix(item.Key, ndscoin.WeeklyMissionPrefix) {
+				got++
+			}
+		}
+		if got != want {
+			return fmt.Errorf("menu %q shows %d weekly missions, expected %d", w.render.Screen, got, want)
+		}
+		return nil
+	})
+
+	sc.Step(`^as missões semanais de hoje são quatro e sem repetição$`, func() error {
+		missions := ndscoin.WeeklyMissionsFor(clock())
+		if len(missions) != ndscoin.WeeklyMissions {
+			return fmt.Errorf("%d weekly missions, expected %d", len(missions), ndscoin.WeeklyMissions)
+		}
+		seenID := map[string]bool{}
+		seenMetric := map[ndscoin.Metric]bool{}
+		for _, mission := range missions {
+			if seenID[mission.ID] {
+				return fmt.Errorf("weekly mission %q appears twice", mission.ID)
+			}
+			if seenMetric[mission.Metric] {
+				return fmt.Errorf("two weekly missions of metric %q today", mission.Metric)
+			}
+			seenID[mission.ID] = true
+			seenMetric[mission.Metric] = true
+		}
+		return nil
+	})
+
+	sc.Step(`^as missões semanais da semana seguinte são diferentes das de hoje$`, func() error {
+		today := ndscoin.WeeklyMissionsFor(clock())
+		next := ndscoin.WeeklyMissionsFor(clock().AddDate(0, 0, 7))
+		inToday := map[string]bool{}
+		for _, mission := range today {
+			inToday[mission.ID] = true
+		}
+		for _, mission := range next {
+			if !inToday[mission.ID] {
+				return nil
+			}
+		}
+		return fmt.Errorf("next week's weekly missions are the same set as this week's: %+v", today)
+	})
+
+	sc.Step(`^as missões semanais são mais difíceis e pagam mais que as diárias$`, func() error {
+		daily := ndscoin.MissionsFor(clock())
+		weekly := ndscoin.WeeklyMissionsFor(clock())
+		maxDailyReward := int64(0)
+		maxDailyTarget := map[ndscoin.Metric]int64{}
+		for _, mission := range daily {
+			if mission.Reward > maxDailyReward {
+				maxDailyReward = mission.Reward
+			}
+			if mission.Target > maxDailyTarget[mission.Metric] {
+				maxDailyTarget[mission.Metric] = mission.Target
+			}
+		}
+		for _, mission := range weekly {
+			if mission.Reward <= maxDailyReward {
+				return fmt.Errorf("weekly %q pays %d, not more than daily max %d",
+					mission.ID, mission.Reward, maxDailyReward)
+			}
+			// Compare against the hardest daily mission of the same metric even
+			// if today's rotation did not draw one: read the whole pool.
+			var poolMax int64
+			for _, candidate := range ndscoin.Pool {
+				if candidate.Metric == mission.Metric && candidate.Target > poolMax {
+					poolMax = candidate.Target
+				}
+			}
+			if mission.Target <= poolMax {
+				return fmt.Errorf("weekly %q target %d is not harder than daily max %d",
+					mission.ID, mission.Target, poolMax)
+			}
+		}
+		return nil
+	})
+
+	sc.Step(`^já é a semana seguinte$`, func() error {
+		dayOffset += 7
+		return nil
+	})
+
+	sc.Step(`^o menu aberto não tem nenhuma missão semanal resgatada$`, func() error {
+		for _, item := range w.render.Items {
+			if !strings.HasPrefix(item.Key, ndscoin.WeeklyMissionPrefix) {
+				continue
+			}
+			for _, line := range item.Lore {
+				if strings.Contains(strings.ToLower(ui.StripColors(line)), "resgatada") {
+					return fmt.Errorf("weekly mission %q is still marked as claimed: %s", item.Name, line)
+				}
+			}
+		}
+		return nil
+	})
+
+	sc.Step(`^a carteira de "([^"]*)" recebeu a recompensa da missão semanal (\d+)$`,
+		func(player string, n int) error {
+			mission, ok := weeklyMissionAt(n)
+			if !ok {
+				return fmt.Errorf("there is no weekly mission %d", n)
+			}
+			var got int64
+			err := pool.QueryRow(ctx(),
+				`SELECT COALESCE((SELECT balance FROM wallets WHERE player_uuid = $1), 0)`,
+				uuidOf(player)).Scan(&got)
+			if err != nil {
+				return err
+			}
+			if got < mission.Reward {
+				return fmt.Errorf("wallet of %q has %d, expected at least weekly reward %d",
+					player, got, mission.Reward)
+			}
+			var claims int
+			if err := pool.QueryRow(ctx(), `
+				SELECT count(*) FROM mission_week_claims
+				WHERE player_uuid = $1 AND week_start = $2 AND mission_id = $3`,
+				uuidOf(player), ndscoin.WeekStart(clock()), mission.ID).Scan(&claims); err != nil {
+				return err
+			}
+			if claims != 1 {
+				return fmt.Errorf("weekly mission %q has %d claims, expected 1", mission.ID, claims)
+			}
+			return nil
+		})
+
+	sc.Step(`^a missão semanal (\d+) de "([^"]*)" não foi paga duas vezes$`,
+		func(n int, player string) error {
+			mission, ok := weeklyMissionAt(n)
+			if !ok {
+				return fmt.Errorf("there is no weekly mission %d", n)
+			}
+			var claims int
+			if err := pool.QueryRow(ctx(), `
+				SELECT count(*) FROM mission_week_claims
+				WHERE player_uuid = $1 AND week_start = $2 AND mission_id = $3`,
+				uuidOf(player), ndscoin.WeekStart(clock()), mission.ID).Scan(&claims); err != nil {
+				return err
+			}
+			if claims != 1 {
+				return fmt.Errorf("weekly mission %q has %d claims, expected 1", mission.ID, claims)
+			}
+			return nil
+		})
 }
 
 /* ------------------------------------------------------------------ helpers */
@@ -255,6 +490,14 @@ func (w *world) join(player string) error {
 
 func missionAt(n int) (ndscoin.Mission, bool) {
 	missions := ndscoin.MissionsFor(clock())
+	if n < 1 || n > len(missions) {
+		return ndscoin.Mission{}, false
+	}
+	return missions[n-1], true
+}
+
+func weeklyMissionAt(n int) (ndscoin.Mission, bool) {
+	missions := ndscoin.WeeklyMissionsFor(clock())
 	if n < 1 || n > len(missions) {
 		return ndscoin.Mission{}, false
 	}

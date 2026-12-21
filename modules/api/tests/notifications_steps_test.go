@@ -85,6 +85,34 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
+	// The weekly board uses the same portrait; this lines up the one metric a
+	// weekly mission measures so the next poll reaches its (larger) target.
+	sc.Step(`^o feed de "([^"]*)" carrega a missão semanal (\d+) cumprida$`,
+		func(player string, n int) error {
+			mission, ok := weeklyMissionAt(n)
+			if !ok {
+				return fmt.Errorf("there is no weekly mission %d", n)
+			}
+			progress := stats{}
+			switch mission.Metric {
+			case ndscoin.MetricMobs:
+				progress.mobsKilled = int(mission.Target)
+			case ndscoin.MetricBlocks:
+				progress.blocksMined = int(mission.Target)
+			case ndscoin.MetricDistance:
+				progress.distanceCm = int(mission.Target)
+			case ndscoin.MetricPlay:
+				progress.playSeconds = int(mission.Target)
+			case ndscoin.MetricPlayers:
+				progress.playersKilled = int(mission.Target)
+			case ndscoin.MetricFish:
+				progress.fishCaught = int(mission.Target)
+			}
+			w.notifStats[player] = progress
+			w.lastMission = mission
+			return nil
+		})
+
 	/* ------------------------------------------------------------- actions */
 
 	// The admin flow a real admin performs: the door on `ndsa`, the screen, the
@@ -140,7 +168,10 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 			if !ok {
 				return fmt.Errorf("there is no mission %d", n)
 			}
-			wantID := "mission_done:" + ndscoin.Day(clock()) + ":" + mission.ID
+			// Automatic payment turns the mission into a claim in the same
+			// poll; the inbox derives the event from that row with this stable
+			// id, so the same mission cannot notify twice.
+			wantID := "mission:" + ndscoin.Day(clock()) + ":" + mission.ID
 			events, err := w.notificationEvents(player)
 			if err != nil {
 				return err

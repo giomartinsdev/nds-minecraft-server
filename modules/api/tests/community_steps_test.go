@@ -161,6 +161,20 @@ func registerCommunitySteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
+	sc.Step(`^a missão semanal "([^"]*)" de "([^"]*)" pagou "(\d+)" NDSC$`,
+		func(mission, player string, reward int) error {
+			_, err := pool.Exec(context.Background(), `
+				INSERT INTO mission_week_claims (player_uuid, week_start, mission_id,
+				                                 mission_name, reward, claimed_at)
+				VALUES ($1, CURRENT_DATE, $2, $2, $3, now() - interval '5 minutes')
+				ON CONFLICT (player_uuid, week_start, mission_id) DO NOTHING`,
+				uuidOf(player), mission, reward)
+			if err != nil {
+				return fmt.Errorf("weekly mission claim of %q: %w", player, err)
+			}
+			return nil
+		})
+
 	sc.Step(`^o resgate diário de "([^"]*)" pagou "(\d+)" NDSC$`,
 		func(player string, amount int) error {
 			_, err := pool.Exec(context.Background(), `

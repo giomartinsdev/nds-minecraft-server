@@ -49,6 +49,23 @@ type Progress struct {
 	Claimed bool
 }
 
+// MissionState is one board's baseline plus the set of missions already paid.
+// The daily board and the weekly board share the shape but never the rows:
+// their periods have different lengths and must not overwrite each other.
+type MissionState struct {
+	Base    Baseline
+	Claimed map[string]bool
+}
+
+// Collected is one mission the live feed paid automatically. The feed does not
+// need the list to draw the notice (the inbox derives it from the claim row),
+// but keeping it explicit makes the automatic path observable in tests.
+type Collected struct {
+	Mission Mission
+	Reward  int64
+	Weekly  bool
+}
+
 // Repo is the Postgres side of the bonus and the missions.
 type Repo struct {
 	db *pgxpool.Pool
@@ -114,14 +131,15 @@ func (r *Repo) Wallet(ctx context.Context, playerUUID string) (Wallet, error) {
 
 /* --------------------------------------------------------------- missions */
 
-// EnsureBaseline records the day's baseline if it does not exist yet.
+// EnsureBaseline records the day's and the week's baselines if they do not
+// exist yet.
 //
 // The plugin's live poll calls this as soon as a player is online (on join or
-// just after midnight), BEFORE the player opens any screen. All remaining
-// actions of the day count from there. The screen still calls Snapshot as a
-// fallback for older plugins; ON CONFLICT DO NOTHING keeps whichever snapshot
-// arrived first.
-func (r *Repo) EnsureBaseline(ctx context.Context, playerUUID, day string, stats ui.Stats) error {
+// just after midnight / Monday), BEFORE the player opens any screen. All
+// remaining actions of the period count from there. The screen still calls
+// Snapshot as a fallback for older plugins; ON CONFLICT DO NOTHING keeps
+// whichever snapshot arrived first.
+func (r *Repo) EnsureBaseline(ctx context.Context, playerUUID, day, week string, stats ui.Stats) error {
 	if _, err := r.db.Exec(ctx, `
 		INSERT INTO mission_baselines
 			(player_uuid, claim_date, play_seconds, mobs_killed, blocks_mined,
@@ -132,44 +150,77 @@ func (r *Repo) EnsureBaseline(ctx context.Context, playerUUID, day string, stats
 		stats.DistanceCm, stats.PlayersKilled, stats.FishCaught); err != nil {
 		return fmt.Errorf("record mission baseline: %w", err)
 	}
+	if _, err := r.db.Exec(ctx, `
+		INSERT INTO mission_week_baselines
+			(player_uuid, week_start, play_seconds, mobs_killed, blocks_mined,
+			 distance_cm, players_killed, fish_caught)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT (player_uuid, week_start) DO NOTHING`,
+		playerUUID, week, stats.PlaySeconds, stats.MobsKilled, stats.BlocksMined,
+		stats.DistanceCm, stats.PlayersKilled, stats.FishCaught); err != nil {
+		return fmt.Errorf("record weekly mission baseline: %w", err)
+	}
 	return nil
 }
 
-// Snapshot reads (and on first use records) the day's baseline, plus which
+// Snapshot reads (and on first use records) both boards' baselines, plus which
 // missions were already claimed.
 //
-// The baseline is written from the request's statistics. The plugin sends them
-// with every NDSCoin request; if an older client sends nothing, the baseline
-// becomes zero and the mission simply measures from the start of that player's
-// lifetime — the screen never breaks.
-func (r *Repo) Snapshot(ctx context.Context, player ui.Player, stats ui.Stats, day string) (Baseline, map[string]bool, error) {
-	if err := r.EnsureBaseline(ctx, player.UUID, day, stats); err != nil {
-		return Baseline{}, nil, err
+// The baselines are written from the request's statistics. The plugin sends
+// them with every NDSCoin request; if an older client sends nothing, the
+// baseline becomes zero and the mission simply measures from the start of that
+// player's lifetime — the screen never breaks.
+func (r *Repo) Snapshot(ctx context.Context, player ui.Player, stats ui.Stats, day, week string) (MissionState, MissionState, error) {
+	if err := r.EnsureBaseline(ctx, player.UUID, day, week, stats); err != nil {
+		return MissionState{}, MissionState{}, err
 	}
 
 	base, err := baselineIn(ctx, r.db, player.UUID, day)
 	if err != nil {
-		return Baseline{}, nil, fmt.Errorf("read mission baseline: %w", err)
+		return MissionState{}, MissionState{}, fmt.Errorf("read mission baseline: %w", err)
+	}
+	claimed, err := dailyClaimed(ctx, r.db, player.UUID, day)
+	if err != nil {
+		return MissionState{}, MissionState{}, err
 	}
 
-	claimed, err := r.claimed(ctx, player.UUID, day)
+	weekBase, err := weekBaselineIn(ctx, r.db, player.UUID, week)
 	if err != nil {
-		return Baseline{}, nil, err
+		return MissionState{}, MissionState{}, fmt.Errorf("read weekly mission baseline: %w", err)
 	}
-	return base, claimed, nil
+	weekClaimed, err := weeklyClaimed(ctx, r.db, player.UUID, week)
+	if err != nil {
+		return MissionState{}, MissionState{}, err
+	}
+	return MissionState{Base: base, Claimed: claimed},
+		MissionState{Base: weekBase, Claimed: weekClaimed}, nil
 }
 
-// claimed is the set of today's missions already paid. It is the same read
-// Snapshot and the live feed need, in one place: a mission cannot be "done but
-// still unclaimed" in one query and "claimed" in the other.
-func (r *Repo) claimed(ctx context.Context, playerUUID, day string) (map[string]bool, error) {
-	rows, err := r.db.Query(ctx, `
+// dailyClaimed is the set of today's missions already paid.
+func dailyClaimed(ctx context.Context, q queryer, playerUUID, day string) (map[string]bool, error) {
+	rows, err := q.Query(ctx, `
 		SELECT mission_id FROM mission_claims
 		WHERE player_uuid = $1 AND claim_date = $2`, playerUUID, day)
 	if err != nil {
 		return nil, fmt.Errorf("read mission claims: %w", err)
 	}
 	defer rows.Close()
+	return scanClaimed(rows)
+}
+
+// weeklyClaimed is the set of this week's missions already paid.
+func weeklyClaimed(ctx context.Context, q queryer, playerUUID, week string) (map[string]bool, error) {
+	rows, err := q.Query(ctx, `
+		SELECT mission_id FROM mission_week_claims
+		WHERE player_uuid = $1 AND week_start = $2`, playerUUID, week)
+	if err != nil {
+		return nil, fmt.Errorf("read weekly mission claims: %w", err)
+	}
+	defer rows.Close()
+	return scanClaimed(rows)
+}
+
+func scanClaimed(rows pgx.Rows) (map[string]bool, error) {
 	claimed := map[string]bool{}
 	for rows.Next() {
 		var id string
@@ -199,7 +250,7 @@ func (r *Repo) Finished(ctx context.Context, playerUUID string, now time.Time, s
 	if err != nil {
 		return nil, fmt.Errorf("read mission baseline: %w", err)
 	}
-	claimed, err := r.claimed(ctx, playerUUID, day)
+	claimed, err := dailyClaimed(ctx, r.db, playerUUID, day)
 	if err != nil {
 		return nil, err
 	}
@@ -215,6 +266,94 @@ func (r *Repo) Finished(ctx context.Context, playerUUID string, now time.Time, s
 		}
 	}
 	return out, nil
+}
+
+// AutoClaim pays every daily and weekly mission the player has completed and
+// not yet been paid for, in ONE transaction. The feed calls it on every online
+// poll with the same portrait the screen uses, so the reward lands without a
+// click and two polls cannot pay twice.
+//
+// The claim row is the idempotency gate exactly like the manual path: the
+// INSERT ... ON CONFLICT DO NOTHING decides whether the reward is added to the
+// total. A mission without a baseline is skipped, not measured from zero — a
+// player who never started the period has no progress to pay.
+func (r *Repo) AutoClaim(ctx context.Context, player ui.Player, now time.Time, stats ui.Stats) ([]Collected, Wallet, error) {
+	day := Day(now)
+	week := WeekStart(now)
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, Wallet{}, fmt.Errorf("begin auto claim: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var collected []Collected
+	var total int64
+
+	if base, err := baselineIn(ctx, tx, player.UUID, day); err == nil {
+		claimed, err := dailyClaimed(ctx, tx, player.UUID, day)
+		if err != nil {
+			return nil, Wallet{}, err
+		}
+		for _, mission := range MissionsFor(now) {
+			if claimed[mission.ID] || progressOf(mission.Metric, stats, base) < mission.Target {
+				continue
+			}
+			tag, err := tx.Exec(ctx, `
+				INSERT INTO mission_claims
+					(player_uuid, claim_date, mission_id, mission_name, reward, claimed_at)
+				VALUES ($1, $2, $3, $4, $5, $6)
+				ON CONFLICT (player_uuid, claim_date, mission_id) DO NOTHING`,
+				player.UUID, day, mission.ID, mission.Title, mission.Reward, now)
+			if err != nil {
+				return nil, Wallet{}, fmt.Errorf("record automatic mission claim: %w", err)
+			}
+			if tag.RowsAffected() == 1 {
+				total += mission.Reward
+				collected = append(collected, Collected{Mission: mission, Reward: mission.Reward})
+			}
+		}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, Wallet{}, fmt.Errorf("read mission baseline: %w", err)
+	}
+
+	if base, err := weekBaselineIn(ctx, tx, player.UUID, week); err == nil {
+		claimed, err := weeklyClaimed(ctx, tx, player.UUID, week)
+		if err != nil {
+			return nil, Wallet{}, err
+		}
+		for _, mission := range WeeklyMissionsFor(now) {
+			if claimed[mission.ID] || progressOf(mission.Metric, stats, base) < mission.Target {
+				continue
+			}
+			tag, err := tx.Exec(ctx, `
+				INSERT INTO mission_week_claims
+					(player_uuid, week_start, mission_id, mission_name, reward, claimed_at)
+				VALUES ($1, $2, $3, $4, $5, $6)
+				ON CONFLICT (player_uuid, week_start, mission_id) DO NOTHING`,
+				player.UUID, week, mission.ID, mission.Title, mission.Reward, now)
+			if err != nil {
+				return nil, Wallet{}, fmt.Errorf("record automatic weekly mission claim: %w", err)
+			}
+			if tag.RowsAffected() == 1 {
+				total += mission.Reward
+				collected = append(collected, Collected{Mission: mission, Reward: mission.Reward, Weekly: true})
+			}
+		}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, Wallet{}, fmt.Errorf("read weekly mission baseline: %w", err)
+	}
+
+	if len(collected) == 0 {
+		return nil, Wallet{PlayerUUID: player.UUID}, nil
+	}
+	wallet, err := creditIn(ctx, tx, player, total)
+	if err != nil {
+		return nil, Wallet{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, Wallet{}, fmt.Errorf("commit auto claim: %w", err)
+	}
+	return collected, wallet, nil
 }
 
 // Claim pays one mission. The claim row is the idempotency gate: a retried
@@ -376,6 +515,11 @@ type queryRower interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
+// queryer is what a claim-set read needs: Query on both the pool and a tx.
+type queryer interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
 func baselineIn(ctx context.Context, q queryRower, playerUUID, day string) (Baseline, error) {
 	var base Baseline
 	err := q.QueryRow(ctx, `
@@ -384,6 +528,18 @@ func baselineIn(ctx context.Context, q queryRower, playerUUID, day string) (Base
 		FROM mission_baselines
 		WHERE player_uuid = $1 AND claim_date = $2`,
 		playerUUID, day).Scan(&base.PlaySeconds, &base.MobsKilled, &base.BlocksMined,
+		&base.DistanceCm, &base.PlayersKilled, &base.FishCaught)
+	return base, err
+}
+
+func weekBaselineIn(ctx context.Context, q queryRower, playerUUID, week string) (Baseline, error) {
+	var base Baseline
+	err := q.QueryRow(ctx, `
+		SELECT play_seconds, mobs_killed, blocks_mined, distance_cm, players_killed,
+		       fish_caught
+		FROM mission_week_baselines
+		WHERE player_uuid = $1 AND week_start = $2`,
+		playerUUID, week).Scan(&base.PlaySeconds, &base.MobsKilled, &base.BlocksMined,
 		&base.DistanceCm, &base.PlayersKilled, &base.FishCaught)
 	return base, err
 }

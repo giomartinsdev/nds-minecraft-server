@@ -382,6 +382,10 @@ type world struct {
 	joined      joinAnswer
 	lastMission ndscoin.Mission
 
+	// balanceNotes is a tiny before/after ledger for scenarios that prove an
+	// automatic payout did not happen twice.
+	balanceNotes map[string]int64
+
 	// metrics is the registry the instrumented router writes to, and metricsBody
 	// is the last /metrics scrape. Rebuilt per scenario in reset(), so a counter
 	// from the previous scenario cannot satisfy the assertion.
@@ -408,6 +412,7 @@ func (w *world) reset() error {
 		          ui_icons, module_flags, server_settings, player_stats, inbox_reads,
 		          notices, notification_prefs,
 		          welcome_bonuses, mission_baselines, mission_claims,
+		          mission_week_baselines, mission_week_claims,
 		          dev_bootstrap,
 		          guild_messages, guild_invites, guild_members, guild_tags,
 		          guild_tag_choices, guild_creations, guilds,
@@ -510,6 +515,7 @@ func (w *world) reset() error {
 	w.notifSince = map[string]time.Time{}
 	w.notifStats = map[string]stats{}
 	w.result = ui.Result{}
+	w.balanceNotes = map[string]int64{}
 	dayOffset = 0
 	return nil
 }

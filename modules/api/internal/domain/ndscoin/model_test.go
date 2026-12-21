@@ -105,3 +105,70 @@ func rewardSum(missions []Mission) int64 {
 	}
 	return sum
 }
+
+// TestWeeklyMissionsAlwaysVary guards the weekly board the same way: four
+// missions, four metrics, stable across replicas and changing with the week.
+func TestWeeklyMissionsAlwaysVary(t *testing.T) {
+	start := time.Date(2026, time.December, 21, 12, 0, 0, 0, location())
+	seenWeeks := map[string]bool{}
+	for day := 0; day < 364; day++ {
+		now := start.AddDate(0, 0, day)
+		week := WeekStart(now)
+		if day%7 == 0 {
+			if seenWeeks[week] {
+				t.Fatalf("%s: week %s repeated", now.Format("2006-01-02"), week)
+			}
+			seenWeeks[week] = true
+		}
+		missions := WeeklyMissionsFor(now)
+		if len(missions) != WeeklyMissions {
+			t.Fatalf("%s: got %d weekly missions, want %d",
+				now.Format("2006-01-02"), len(missions), WeeklyMissions)
+		}
+		metrics := map[Metric]bool{}
+		for _, mission := range missions {
+			if metrics[mission.Metric] {
+				t.Fatalf("%s: two weekly missions of metric %q", now.Format("2006-01-02"), mission.Metric)
+			}
+			metrics[mission.Metric] = true
+		}
+	}
+}
+
+func TestWeekStartIsMondayInBrazil(t *testing.T) {
+	// Sunday 23:59 in Brazil still belongs to the week that started on Monday
+	// the 21st; UTC would already be Monday the 28th.
+	sunday := time.Date(2026, time.December, 27, 23, 59, 0, 0, location())
+	if got, want := WeekStart(sunday), "2026-12-21"; got != want {
+		t.Fatalf("WeekStart(sunday) = %q, want %q", got, want)
+	}
+	monday := time.Date(2026, time.December, 28, 0, 1, 0, 0, location())
+	if got, want := WeekStart(monday), "2026-12-28"; got != want {
+		t.Fatalf("WeekStart(monday) = %q, want %q", got, want)
+	}
+}
+
+// TestWeeklyMissionsAreHarderAndPayBetter is the product promise: no weekly
+// mission is easier or cheaper than the hardest daily of the same metric.
+func TestWeeklyMissionsAreHarderAndPayBetter(t *testing.T) {
+	maxDailyReward := int64(0)
+	maxTarget := map[Metric]int64{}
+	for _, mission := range Pool {
+		if mission.Reward > maxDailyReward {
+			maxDailyReward = mission.Reward
+		}
+		if mission.Target > maxTarget[mission.Metric] {
+			maxTarget[mission.Metric] = mission.Target
+		}
+	}
+	for _, mission := range WeeklyPool {
+		if mission.Reward <= maxDailyReward {
+			t.Fatalf("weekly %q pays %d, want more than daily max %d",
+				mission.ID, mission.Reward, maxDailyReward)
+		}
+		if mission.Target <= maxTarget[mission.Metric] {
+			t.Fatalf("weekly %q target %d, want more than daily max %d",
+				mission.ID, mission.Target, maxTarget[mission.Metric])
+		}
+	}
+}
