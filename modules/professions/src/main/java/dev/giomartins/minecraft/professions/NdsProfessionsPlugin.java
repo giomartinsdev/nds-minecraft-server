@@ -51,8 +51,7 @@ public final class NdsProfessionsPlugin extends JavaPlugin {
      * Highest level any profession can reach.
      *
      * <p>The owner's table ends at 30, where one million accumulated XP buys the
-     * last level. The trail's last node is 25, so the top five levels are the
-     * long tail of the profession rather than a new mechanic. Raising the
+     * last level. The trail's last node is 30, the top of the curve. Raising the
      * ceiling here is not enough on its own: {@link PlayerData#XP_TO_NEXT} has
      * one entry per level and must grow with it.
      */
@@ -62,6 +61,7 @@ public final class NdsProfessionsPlugin extends JavaPlugin {
     private Professions professions;
     private ProfActions actions;
     private AbilityEngine engine;
+    private ThirdAbilityEngine third;
     /** The actionbar line shown every {@link #progressStep()} percent of a level. */
     private static final String DEFAULT_PROGRESS =
             "§b✦ §f%profession% §8• §7Nível §f%level% §8• "
@@ -94,6 +94,13 @@ public final class NdsProfessionsPlugin extends JavaPlugin {
         }
 
         this.professions = new Professions(this, store);
+        // A hot reload swaps the plugin instance while players are already
+        // online; their join events will not fire again. Warm the cache from
+        // disk so the menu and the ability checks do not see them as having
+        // no profession until a relog.
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            professions.preload(online.getUniqueId(), online.getName());
+        }
         this.actions = new ProfActions(this, professions);
         // The interface, not the class: the menu plugin resolves by type and never
         // sees a concrete class of this jar.
@@ -103,11 +110,14 @@ public final class NdsProfessionsPlugin extends JavaPlugin {
         // XP and the abilities share one listener list but not one class: the
         // first decides how fast you climb, the second what the rung gives you.
         this.engine = new AbilityEngine(this, professions);
+        this.third = new ThirdAbilityEngine(this, professions,
+                new ThirdAbilityItems(this), store);
         PlacedBlocks placed = new PlacedBlocks();
         BrewOwners brews = new BrewOwners();
         getServer().getPluginManager().registerEvents(
                 new XpListener(this, professions, placed, brews), this);
         getServer().getPluginManager().registerEvents(engine, this);
+        getServer().getPluginManager().registerEvents(third, this);
         getServer().getPluginManager().registerEvents(placed, this);
         getServer().getPluginManager().registerEvents(brews, this);
         // Both caches hold one timestamp per block; the sweep is O(n) once a
@@ -142,6 +152,9 @@ public final class NdsProfessionsPlugin extends JavaPlugin {
         // Bukkit task must not survive a `/plugman reload` running old code.
         // Cancel first so nothing scheduled can touch the store while it closes.
         getServer().getScheduler().cancelTasks(this);
+        if (third != null) {
+            third.shutdown();
+        }
         // Flush BEFORE the store closes: the rows still live in memory, and the
         // last flush could be up to `save-seconds` old.
         if (professions != null) {
@@ -294,7 +307,7 @@ public final class NdsProfessionsPlugin extends JavaPlugin {
     /**
      * The level-up line, plus the node that just unlocked.
      *
-     * <p>Two lines and not one: "PARABÉNS nível 25" says a number, and the whole
+     * <p>Two lines and not one: "PARABÉNS nível 15" says a number, and the whole
      * point of the trail is that the number IS a mechanic. When the level is not a
      * trail node, only the congratulations goes out.
      */

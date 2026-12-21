@@ -76,6 +76,19 @@ final class ProfessionStore {
             // SELECT sorts every row the server ever wrote.
             st.execute("CREATE INDEX IF NOT EXISTS player_data_rank"
                     + " ON player_data(main_level DESC, main_xp DESC)");
+            // Third-ability blocks: a block with a menu or a periodic cycle owns
+            // state (inventory, toggles, captures, arrows). It lives here and not
+            // in a YAML because the same SQLite file already owns the world side
+            // of NDSProfessions and a reload must not lose a storage chest.
+            st.execute("CREATE TABLE IF NOT EXISTS ability_blocks ("
+                    + "world TEXT NOT NULL,"
+                    + "x INTEGER NOT NULL,"
+                    + "y INTEGER NOT NULL,"
+                    + "z INTEGER NOT NULL,"
+                    + "kind TEXT NOT NULL,"
+                    + "owner TEXT NOT NULL,"
+                    + "data TEXT,"
+                    + "PRIMARY KEY(world, x, y, z))");
         }
         // The migration is a CLEANUP, not a precondition. If it fails for any
         // reason — an old SQLite, a locked file, a disk that refuses the VACUUM —
@@ -312,6 +325,67 @@ final class ProfessionStore {
             throw new IllegalStateException("cannot read settings " + prefix, e);
         }
         return out;
+    }
+
+
+    /** One placed third-ability block as it lives on disk. */
+    record BlockRow(String world, int x, int y, int z, String kind, String owner, String data) {
+    }
+
+    synchronized List<BlockRow> loadAbilityBlocks() {
+        List<BlockRow> out = new ArrayList<>();
+        if (connection == null) {
+            return out;
+        }
+        try (Statement st = connection.createStatement();
+             ResultSet rs = st.executeQuery(
+                     "SELECT world, x, y, z, kind, owner, data FROM ability_blocks")) {
+            while (rs.next()) {
+                out.add(new BlockRow(rs.getString(1), rs.getInt(2), rs.getInt(3),
+                        rs.getInt(4), rs.getString(5), rs.getString(6), rs.getString(7)));
+            }
+        } catch (SQLException e) {
+            warn("cannot read ability blocks: " + e.getMessage());
+        }
+        return out;
+    }
+
+    synchronized void saveAbilityBlock(BlockRow row) {
+        if (connection == null) {
+            return;
+        }
+        try (PreparedStatement ps = connection.prepareStatement(
+                "INSERT INTO ability_blocks (world, x, y, z, kind, owner, data)"
+                        + " VALUES (?,?,?,?,?,?,?)"
+                        + " ON CONFLICT(world, x, y, z) DO UPDATE SET kind = excluded.kind,"
+                        + " owner = excluded.owner, data = excluded.data")) {
+            ps.setString(1, row.world());
+            ps.setInt(2, row.x());
+            ps.setInt(3, row.y());
+            ps.setInt(4, row.z());
+            ps.setString(5, row.kind());
+            ps.setString(6, row.owner());
+            ps.setString(7, row.data());
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            warn("cannot save ability block: " + e.getMessage());
+        }
+    }
+
+    synchronized void deleteAbilityBlock(String world, int x, int y, int z) {
+        if (connection == null) {
+            return;
+        }
+        try (PreparedStatement ps = connection.prepareStatement(
+                "DELETE FROM ability_blocks WHERE world = ? AND x = ? AND y = ? AND z = ?")) {
+            ps.setString(1, world);
+            ps.setInt(2, x);
+            ps.setInt(3, y);
+            ps.setInt(4, z);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            warn("cannot delete ability block: " + e.getMessage());
+        }
     }
 
     synchronized void close() {
