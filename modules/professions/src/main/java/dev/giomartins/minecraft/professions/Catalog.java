@@ -7,17 +7,17 @@ import java.util.Map;
 import org.bukkit.Material;
 
 /**
- * The fifteen professions, each with THREE abilities: level 10, 15 and 30.
+ * The fifteen professions, each with THREE abilities: level 10, 15 and 25.
  *
  * <p>## What changed and why
  *
  * <p>The old catalog had four nodes per trade (10/25/40/50) and ten professions,
  * several of which were mechanics nobody asked for ("walk on water", "+3 reach").
  * The server owner replaced the whole table with fifteen trades, three nodes
- * each (10, 15 and 30) and a level ceiling of 30. A node is still a MECHANIC,
+ * each (10, 15 and 25) and a level ceiling of 30. A node is still a MECHANIC,
  * never an abstract bonus: the description states exactly what the engine does,
- * chance included. The level-30 node is exclusive to the owning profession at
- * level 30 for crafting, using and breaking its item or block.
+ * chance included. The level-25 node is exclusive to the owning profession at
+ * level 25 for crafting, using and breaking its item or block.
  *
  * <p>## Why the abilities live in code and not a YAML
  *
@@ -34,7 +34,7 @@ import org.bukkit.Material;
 public final class Catalog {
 
     /** The levels at which a trail node unlocks. */
-    public static final int[] TRAIL_LEVELS = {10, 15, 30};
+    public static final int[] TRAIL_LEVELS = {10, 15, 25};
 
     /** One profession and its three-node trail. Immutable, safe to share. */
     public record Profession(
@@ -76,8 +76,8 @@ public final class Catalog {
                         ability("derrubada", 15, "Derrubada",
                                 "50% de chance de derrubar a árvore inteira com machado e agachado.",
                                 Material.OAK_LOG, Ability.Effect.TREE_FELL),
-                        ability("viveiro_diamante", 30, "Viveiro de Diamante",
-                                "Planta e aduba mudas num raio de 8 automaticamente. Só Lenhador nível 30 crafta, usa e quebra.",
+                        ability("viveiro_diamante", 25, "Viveiro de Diamante",
+                                "Planta e aduba mudas num raio de 8 automaticamente. Só Lenhador nível 25 crafta, usa e quebra.",
                                 Material.OAK_SAPLING, Ability.Effect.DIAMOND_NURSERY)));
 
         main("minerador", "Minerador", "Mineração e extração de minérios.",
@@ -89,8 +89,8 @@ public final class Catalog {
                         ability("veio_mine", 15, "Veio Mine",
                                 "50% de chance de abrir o veio inteiro com picareta e agachado.",
                                 Material.DIAMOND_ORE, Ability.Effect.VEIN_MINE),
-                        ability("visao_minerio", 30, "Visão de Minério",
-                                "Qualquer capacete faz minérios até 3 blocos brilharem através das paredes só para você. Só Minerador nível 30 tem.",
+                        ability("visao_minerio", 25, "Visão de Minério",
+                                "Qualquer capacete faz minérios até 3 blocos brilharem através das paredes só para você. Só Minerador nível 25 tem.",
                                 Material.DIAMOND_HELMET, Ability.Effect.ORE_GLOW)));
 
         main("agricultor", "Agricultor", "Cultivo e colheita de plantações e alimentos.",
@@ -102,8 +102,8 @@ public final class Catalog {
                         ability("replantio", 15, "Replantio",
                                 "50% de chance de replantar a plantação ao quebrá-la.",
                                 Material.IRON_HOE, Ability.Effect.AUTO_REPLANT),
-                        ability("estufa_diamante", 30, "Estufa de Diamante",
-                                "Plantações num raio de 8 crescem 2x mais rápido; menu liga/desliga. Só Agricultor nível 30 crafta, usa e quebra.",
+                        ability("estufa_diamante", 25, "Estufa de Diamante",
+                                "Plantações num raio de 8 crescem 2x mais rápido; menu liga/desliga. Só Agricultor nível 25 crafta, usa e quebra.",
                                 Material.COMPOSTER, Ability.Effect.GREENHOUSE)));
 
         main("pescador", "Pescador", "Pesca de peixes e tesouros aquáticos.",
@@ -115,8 +115,8 @@ public final class Catalog {
                         ability("aguas_raras", 15, "Águas Raras",
                                 "5% de chance de um tesouro extra na pesca em água aberta.",
                                 Material.NAUTILUS_SHELL, Ability.Effect.FISH_RARE),
-                        ability("armadilha_mare", 30, "Armadilha de Maré",
-                                "Na água, acumula até 3 capturas com o tempo; só Pescador nível 30 coleta, crafta e quebra.",
+                        ability("armadilha_mare", 25, "Armadilha de Maré",
+                                "Na água, acumula até 3 capturas com o tempo; só Pescador nível 25 coleta, crafta e quebra.",
                                 Material.BARREL, Ability.Effect.TIDE_TRAP)));
 
         main("acougueiro", "Açougueiro", "Abate de animais e obtenção de carnes.",
@@ -128,8 +128,8 @@ public final class Catalog {
                         ability("dobro_de_carne", 15, "Dobro de Carne",
                                 "25% de chance de dobrar os recursos do abate.",
                                 Material.COOKED_BEEF, Ability.Effect.ANIMAL_DOUBLE),
-                        ability("faca_corte_nobre", 30, "Faca de Corte Nobre",
-                                "Abate com a faca: drops cozidos direto no inventário, com chance de corte nobre extra. Só Açougueiro nível 30 crafta e usa.",
+                        ability("faca_corte_nobre", 25, "Faca de Corte Nobre",
+                                "Abate com a faca: drops cozidos direto no inventário, com chance de corte nobre extra. Só Açougueiro nível 25 crafta e usa.",
                                 Material.IRON_SWORD, Ability.Effect.NOBLE_CUT)));
 
         main("florista", "Florista", "Coleta de flores e recursos florais.",
@@ -141,8 +141,8 @@ public final class Catalog {
                         ability("ima_floral", 15, "Ímã Floral",
                                 "O dobro de alcance para coletar itens no chão.",
                                 Material.ALLIUM, Ability.Effect.PICKUP_RANGE),
-                        ability("comer_flores", 30, "Comer Flores",
-                                "Come qualquer flor normal sem efeito: recupera 4 de fome e 4 de saturação. Só Florista nível 30 pode.",
+                        ability("comer_flores", 25, "Comer Flores",
+                                "Come qualquer flor normal sem efeito: recupera 4 de fome e 4 de saturação. Só Florista nível 25 pode.",
                                 Material.POPPY, Ability.Effect.EAT_FLOWERS)));
 
         main("pastor", "Pastor", "Criação e recursos de animais vivos: lã, leite e ovos.",
@@ -154,8 +154,8 @@ public final class Catalog {
                         ability("tosa_dupla", 15, "Tosa Dupla",
                                 "40% de chance de dobrar a lã tosquiada.",
                                 Material.SHEEP_SPAWN_EGG, Ability.Effect.SHEAR_DOUBLE),
-                        ability("estabulo_diamante", 30, "Estábulo de Diamante",
-                                "Solta lã/ovos, ordenha vacas e coleta mel usando trigo, sementes, baldes e garrafas; guarda em 27 slots. Só Pastor nível 30 crafta, usa e quebra.",
+                        ability("estabulo_diamante", 25, "Estábulo de Diamante",
+                                "Solta lã/ovos, ordenha vacas e coleta mel usando trigo, sementes, baldes e garrafas; guarda em 27 slots. Só Pastor nível 25 crafta, usa e quebra.",
                                 Material.HAY_BLOCK, Ability.Effect.DIAMOND_STABLE)));
 
         main("cacador", "Caçador", "Combate e caça de criaturas hostis.",
@@ -167,8 +167,8 @@ public final class Catalog {
                         ability("trofeu", 15, "Troféu",
                                 "25% de chance de recursos extras ao matar hostis corpo a corpo.",
                                 Material.BONE, Ability.Effect.MELEE_HOSTILE_LOOT),
-                        ability("altar_caca", 30, "Altar de Caça",
-                                "Drops de hostis mortos num raio de 12 são sugados para o altar (27 slots), sem espalhar no chão. Só Caçador nível 30 crafta, usa e quebra.",
+                        ability("altar_caca", 25, "Altar de Caça",
+                                "Drops de hostis mortos num raio de 12 são sugados para o altar (27 slots), sem espalhar no chão. Só Caçador nível 25 crafta, usa e quebra.",
                                 Material.BONE_BLOCK, Ability.Effect.HUNT_ALTAR)));
 
         main("flecheiro", "Flecheiro", "Combate com arcos e bestas.",
@@ -180,8 +180,8 @@ public final class Catalog {
                         ability("cacada_distancia", 15, "Caçada à Distância",
                                 "25% de chance de recursos extras ao matar hostis à distância.",
                                 Material.SPECTRAL_ARROW, Ability.Effect.RANGED_HOSTILE_LOOT),
-                        ability("torre_vigia", 30, "Torre de Vigia",
-                                "Carrega até 64 flechas, liga/desliga e atira em hostis no raio de 12; opção de atirar em jogadores. Só Flecheiro nível 30 crafta, usa e quebra.",
+                        ability("torre_vigia", 25, "Torre de Vigia",
+                                "Carrega até 64 flechas, liga/desliga e atira em hostis no raio de 12; opção de atirar em jogadores. Só Flecheiro nível 25 crafta, usa e quebra.",
                                 Material.TARGET, Ability.Effect.WATCH_TOWER)));
 
         main("armeiro", "Armeiro", "Fabricação de armaduras e equipamentos de proteção.",
@@ -193,8 +193,8 @@ public final class Catalog {
                         ability("armadura_reforcada", 15, "Armadura Reforçada",
                                 "Toda armadura craftada sai com +20% de durabilidade e +20% de defesa.",
                                 Material.DIAMOND_CHESTPLATE, Ability.Effect.ARMOR_BONUS),
-                        ability("mesa_blindagem", 30, "Mesa de Blindagem",
-                                "Armadura + 1 diamante aplica Blindagem de Diamante uma vez por peça: +1 armadura e +10% durabilidade. Só Armeiro nível 30 crafta, usa e quebra.",
+                        ability("mesa_blindagem", 25, "Mesa de Blindagem",
+                                "Armadura + 1 diamante aplica Blindagem de Diamante uma vez por peça: +1 armadura e +10% durabilidade. Só Armeiro nível 25 crafta, usa e quebra.",
                                 Material.SMITHING_TABLE, Ability.Effect.PLATING_TABLE)));
 
         main("ferramenteiro", "Ferramenteiro", "Fabricação de ferramentas de mineração, construção e coleta.",
@@ -206,8 +206,8 @@ public final class Catalog {
                         ability("ferramenta_reforcada", 15, "Ferramenta Reforçada",
                                 "Toda ferramenta craftada sai com +20% de durabilidade e Eficiência I.",
                                 Material.DIAMOND_PICKAXE, Ability.Effect.TOOL_BONUS),
-                        ability("bancada_ferramentas", 30, "Bancada de Ferramentas",
-                                "Ferramenta + 1 diamante aplica Ponta de Diamante uma vez: +10% velocidade de quebra e +25% durabilidade. Só Ferramenteiro nível 30 crafta, usa e quebra.",
+                        ability("bancada_ferramentas", 25, "Bancada de Ferramentas",
+                                "Ferramenta + 1 diamante aplica Ponta de Diamante uma vez: +10% velocidade de quebra e +25% durabilidade. Só Ferramenteiro nível 25 crafta, usa e quebra.",
                                 Material.GRINDSTONE, Ability.Effect.TOOL_BENCH)));
 
         main("ferreiro", "Ferreiro", "Fabricação de armas para combate.",
@@ -219,8 +219,8 @@ public final class Catalog {
                         ability("arma_reforcada", 15, "Arma Reforçada",
                                 "Toda arma craftada sai com +20% de durabilidade e +20% de dano corpo a corpo.",
                                 Material.DIAMOND_SWORD, Ability.Effect.WEAPON_BONUS),
-                        ability("mesa_forja", 30, "Mesa de Forja",
-                                "Arma + 1 diamante restaura a durabilidade e aplica Têmpera uma vez: +1 dano corpo a corpo. Só Ferreiro nível 30 crafta, usa e quebra.",
+                        ability("mesa_forja", 25, "Mesa de Forja",
+                                "Arma + 1 diamante restaura a durabilidade e aplica Têmpera uma vez: +1 dano corpo a corpo. Só Ferreiro nível 25 crafta, usa e quebra.",
                                 Material.ANVIL, Ability.Effect.FORGE_TABLE)));
 
         main("cozinheiro", "Cozinheiro", "Preparação de alimentos e refeições.",
@@ -232,8 +232,8 @@ public final class Catalog {
                         ability("tempero", 15, "Tempero",
                                 "25% de chance de produzir comida com mais fome e saturação.",
                                 Material.CAKE, Ability.Effect.FOOD_BETTER),
-                        ability("forno_diamante", 30, "Forno de Diamante",
-                                "Funde e cozinha 4x mais rápido (200 → 50 ticks). Só Cozinheiro nível 30 crafta, usa e quebra.",
+                        ability("forno_diamante", 25, "Forno de Diamante",
+                                "Funde e cozinha 4x mais rápido (200 → 50 ticks). Só Cozinheiro nível 25 crafta, usa e quebra.",
                                 Material.FURNACE, Ability.Effect.COOK_DIAMOND_FURNACE)));
 
         main("alquimista", "Alquimista", "Preparação de poções e misturas alquímicas.",
@@ -245,8 +245,8 @@ public final class Catalog {
                         ability("pocao_potente", 15, "Poção Potente",
                                 "40% de chance de +1 nível na poção, até o teto vanilla.",
                                 Material.GLOWSTONE_DUST, Ability.Effect.BREW_STRONGER),
-                        ability("caldeirao_mistura", 30, "Caldeirão de Mistura",
-                                "Combina duas poções em uma só com os dois efeitos, duração normal e sem debuff. Só Alquimista nível 30 crafta, usa e quebra.",
+                        ability("caldeirao_mistura", 25, "Caldeirão de Mistura",
+                                "Combina duas poções em uma só com os dois efeitos, duração normal e sem debuff. Só Alquimista nível 25 crafta, usa e quebra.",
                                 Material.CAULDRON, Ability.Effect.MIX_CAULDRON)));
 
         main("encantador", "Encantador", "Encantamento de equipamentos e livros.",
@@ -258,8 +258,8 @@ public final class Catalog {
                         ability("encantamento_superior", 15, "Encantamento Superior",
                                 "25% de chance de +1 nível no encantamento, até o teto vanilla.",
                                 Material.ENCHANTED_BOOK, Ability.Effect.ENCHANT_PLUS),
-                        ability("altar_extracao", 30, "Altar de Extração",
-                                "Transfere 1 encantamento (1 nível abaixo) para um livro vazio por 10 níveis de XP; nível I não sai. Só Encantador nível 30 crafta, usa e quebra.",
+                        ability("altar_extracao", 25, "Altar de Extração",
+                                "Transfere 1 encantamento (1 nível abaixo) para um livro vazio por 10 níveis de XP; nível I não sai. Só Encantador nível 25 crafta, usa e quebra.",
                                 Material.ENCHANTING_TABLE, Ability.Effect.EXTRACTION_ALTAR)));
     }
 

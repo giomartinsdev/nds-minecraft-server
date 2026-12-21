@@ -23,7 +23,7 @@ import org.bukkit.entity.Player;
  *
  * <p>## One profession, one trail
  *
- * <p>A player has ONE profession and ONE trail of three nodes (levels 10, 15 and 30).
+ * <p>A player has ONE profession and ONE trail of three nodes (levels 10, 15 and 25).
  * There is no sub profession any more: it existed to give half the carisma of a
  * second trade to a city shop that no longer sells anything.
  *

@@ -1,13 +1,13 @@
 package ui
 
-// abilityModels maps a level-30 ability id to the sprite the resource pack
+// abilityModels maps a third-ability id to the sprite the resource pack
 // ships. The plugin sends the ability's game Material as the icon; this table
 // paints the pack art over the node item without changing the material, which
 // stays as the fallback for a client without the pack.
 //
 // The list is explicit, like heartModels: the file names are the artist's
 // (`hab_ore_vision`), not the ability ids (`visao_minerio`), and a guessed name
-// would draw the missing-texture cube. Only the fifteen level-30 nodes have art
+// would draw the missing-texture cube. Only the fifteen third-ability nodes have art
 // today; a node not listed here keeps its vanilla material.
 var abilityModels = map[string]string{
 	"viveiro_diamante":    "icons/hab_diamond_nursery",

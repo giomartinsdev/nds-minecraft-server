@@ -155,23 +155,23 @@ Feature: Profissões no menu
   # Ler a trilha de OUTRA profissão é permitido, e é justamente o que evita trocar
   # no escuro. Mas o nível do visitante não conta: nenhum nó aparece aberto.
   Scenario: a trilha de outra profissão aparece toda bloqueada
-    When o jogador "Alex" abre o menu "professions" como minerador nível 30
+    When o jogador "Alex" abre o menu "professions" como minerador nível 25
     And o jogador "Alex" abre a trilha "pescador"
     Then o lore do item "Águas Raras" menciona "bloqueada"
 
-  # Os quinze nós de nível 30 têm arte própria no pack. O modelo é o que o
+  # Os quinze nós do terceiro nível (25) têm arte própria no pack. O modelo é o que o
   # cliente Java desenha no lugar do material; no Bedrock o mesmo nome vira
   # `textures/items/hab_<kind>` no pack de ícones. Se um dos três arquivos do
   # pack sumir, o jogador vê o cubo roxo — por isso o teste confere o disco.
-  Scenario: a habilidade de nível 30 usa o ícone próprio no hub e na trilha
-    When o jogador "Alex" abre o menu "professions" como minerador nível 30
+  Scenario: a habilidade de nível 25 usa o ícone próprio no hub e na trilha
+    When o jogador "Alex" abre o menu "professions" como minerador nível 25
     Then o item chamado "Visão de Minério" usa o modelo "icons/hab_ore_vision"
     When o jogador "Alex" abre a trilha "lenhador"
     Then o item chamado "Viveiro de Diamante" usa o modelo "icons/hab_diamond_nursery"
     And o modelo "icons/hab_ore_vision" existe no resource pack
     And o modelo "icons/hab_diamond_nursery" existe no resource pack
 
-  Scenario: os quinze ícones de nível 30 existem no resource pack
+  Scenario: os quinze ícones do terceiro nível existem no resource pack
     Then o modelo "icons/hab_diamond_furnace" existe no resource pack
     And o modelo "icons/hab_diamond_greenhouse" existe no resource pack
     And o modelo "icons/hab_tide_trap" existe no resource pack

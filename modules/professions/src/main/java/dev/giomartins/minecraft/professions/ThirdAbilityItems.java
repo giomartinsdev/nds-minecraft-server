@@ -139,11 +139,11 @@ final class ThirdAbilityItems {
         lore.add(Component.text(def.hint(), NamedTextColor.GRAY)
                 .decoration(TextDecoration.ITALIC, false));
         lore.add(Component.text("Só " + professionName(def.profession())
-                + " nível 30 pode craftar, usar" + (def.block() ? " e quebrar." : "."),
+                + " nível 25 pode craftar, usar" + (def.block() ? " e quebrar." : "."),
                 NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false));
         meta.lore(lore);
         meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
-        // The pack draws every level-30 ability with its own sprite
+        // The pack draws every level-25 ability with its own sprite
         // (`nascerdosol:icons/hab_<kind>`). The material stays as the fallback
         // for a client without the pack; the PDC stays as the identity.
         NamespacedKey model = NamespacedKey.fromString("nascerdosol:icons/hab_" + def.kind());

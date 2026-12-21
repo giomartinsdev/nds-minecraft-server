@@ -51,7 +51,7 @@ type professionEntry struct {
 }
 
 // catalogOf is the plugin's catalog after the owner's rewrite: fifteen
-// professions, three nodes each (levels 10, 15 and 30) and a rate per activity. The
+// professions, three nodes each (levels 10, 15 and 25) and a rate per activity. The
 // numbers and names mirror the jar, so a scenario that reads a level's reward is
 // reading the same table the plugin prints.
 func catalogOf() []professionEntry {
@@ -59,77 +59,77 @@ func catalogOf() []professionEntry {
 		{"lenhador", "Lenhador", "Extracao de madeira e recursos de arvores.", "IRON_AXE", []ui.Trait{
 			{ID: "corte_rapido", Level: 10, Name: "Corte Rápido", Description: "15% mais rápido quebrando madeira com machado.", Icon: "IRON_AXE"},
 			{ID: "derrubada", Level: 15, Name: "Derrubada", Description: "50% de chance de derrubar a árvore inteira com machado e agachado.", Icon: "OAK_LOG"},
-			{ID: "viveiro_diamante", Level: 30, Name: "Viveiro de Diamante", Description: "Planta e aduba mudas num raio de 8 automaticamente. Só Lenhador nível 30 crafta, usa e quebra.", Icon: "OAK_SAPLING"},
+			{ID: "viveiro_diamante", Level: 25, Name: "Viveiro de Diamante", Description: "Planta e aduba mudas num raio de 8 automaticamente. Só Lenhador nível 25 crafta, usa e quebra.", Icon: "OAK_SAPLING"},
 		}, []ui.XpRate{{Activity: "por tronco", XP: 2}}, 2, "por tronco"},
 		{"minerador", "Minerador", "Mineracao e extracao de minerios.", "IRON_PICKAXE", []ui.Trait{
 			{ID: "mineracao_rapida", Level: 10, Name: "Mineração Rápida", Description: "15% mais rápido minerando minérios com picareta.", Icon: "GOLDEN_PICKAXE"},
 			{ID: "veio_mine", Level: 15, Name: "Veio Mine", Description: "50% de chance de abrir o veio inteiro com picareta e agachado.", Icon: "DIAMOND_ORE"},
-			{ID: "visao_minerio", Level: 30, Name: "Visão de Minério", Description: "Qualquer capacete faz minérios até 3 blocos brilharem através das paredes só para você. Só Minerador nível 30 tem.", Icon: "DIAMOND_HELMET"},
+			{ID: "visao_minerio", Level: 25, Name: "Visão de Minério", Description: "Qualquer capacete faz minérios até 3 blocos brilharem através das paredes só para você. Só Minerador nível 25 tem.", Icon: "DIAMOND_HELMET"},
 		}, []ui.XpRate{{Activity: "por pedra ou deepslate", XP: 2}, {Activity: "por carvão ou cobre", XP: 3}, {Activity: "por ferro, ouro, redstone, lápis ou quartzo", XP: 4}, {Activity: "por diamante ou esmeralda", XP: 5}, {Activity: "por detrito ancestral", XP: 10}}, 2, "por pedra ou deepslate"},
 		{"agricultor", "Agricultor", "Cultivo e colheita de plantacoes e alimentos.", "WHEAT", []ui.Trait{
 			{ID: "colheita_farta", Level: 10, Name: "Colheita Farta", Description: "15% de chance de recurso extra ao colher plantação madura.", Icon: "WHEAT"},
 			{ID: "replantio", Level: 15, Name: "Replantio", Description: "50% de chance de replantar a plantação ao quebrá-la.", Icon: "IRON_HOE"},
-			{ID: "estufa_diamante", Level: 30, Name: "Estufa de Diamante", Description: "Plantações num raio de 8 crescem 2x mais rápido; menu liga/desliga. Só Agricultor nível 30 crafta, usa e quebra.", Icon: "COMPOSTER"},
+			{ID: "estufa_diamante", Level: 25, Name: "Estufa de Diamante", Description: "Plantações num raio de 8 crescem 2x mais rápido; menu liga/desliga. Só Agricultor nível 25 crafta, usa e quebra.", Icon: "COMPOSTER"},
 		}, []ui.XpRate{{Activity: "por colheita", XP: 2}}, 2, "por colheita"},
 		{"pescador", "Pescador", "Pesca de peixes e tesouros aquaticos.", "FISHING_ROD", []ui.Trait{
 			{ID: "anzol_rapido", Level: 10, Name: "Anzol Rápido", Description: "25% mais rápido para fisgar.", Icon: "FISHING_ROD"},
 			{ID: "aguas_raras", Level: 15, Name: "Águas Raras", Description: "5% de chance de um tesouro extra na pesca.", Icon: "NAUTILUS_SHELL"},
-			{ID: "armadilha_mare", Level: 30, Name: "Armadilha de Maré", Description: "Na água, acumula até 3 capturas com o tempo; só Pescador nível 30 coleta, crafta e quebra.", Icon: "BARREL"},
+			{ID: "armadilha_mare", Level: 25, Name: "Armadilha de Maré", Description: "Na água, acumula até 3 capturas com o tempo; só Pescador nível 25 coleta, crafta e quebra.", Icon: "BARREL"},
 		}, []ui.XpRate{{Activity: "por peixe", XP: 2}, {Activity: "por tesouro", XP: 3}, {Activity: "por lixo", XP: 1}}, 2, "por peixe"},
 		{"acougueiro", "Açougueiro", "Abate de animais e obtencao de carnes.", "BEEF", []ui.Trait{
 			{ID: "abate_limpo", Level: 10, Name: "Abate Limpo", Description: "15% de chance de recurso extra ao abater animais.", Icon: "PORKCHOP"},
 			{ID: "dobro_de_carne", Level: 15, Name: "Dobro de Carne", Description: "25% de chance de dobrar os recursos do abate.", Icon: "COOKED_BEEF"},
-			{ID: "faca_corte_nobre", Level: 30, Name: "Faca de Corte Nobre", Description: "Abate com a faca: drops cozidos direto no inventário, com chance de corte nobre extra. Só Açougueiro nível 30 crafta e usa.", Icon: "IRON_SWORD"},
+			{ID: "faca_corte_nobre", Level: 25, Name: "Faca de Corte Nobre", Description: "Abate com a faca: drops cozidos direto no inventário, com chance de corte nobre extra. Só Açougueiro nível 25 crafta e usa.", Icon: "IRON_SWORD"},
 		}, []ui.XpRate{{Activity: "por galinha ou porco", XP: 5}, {Activity: "por ovelha ou vaca", XP: 10}}, 5, "por galinha ou porco"},
 		{"florista", "Florista", "Coleta de flores e recursos florais.", "POPPY", []ui.Trait{
 			{ID: "buque", Level: 10, Name: "Buquê", Description: "15% de chance de flor extra ao coletar.", Icon: "DANDELION"},
 			{ID: "ima_floral", Level: 15, Name: "Ímã Floral", Description: "50% mais alcance para coletar itens no chão.", Icon: "ALLIUM"},
-			{ID: "comer_flores", Level: 30, Name: "Comer Flores", Description: "Come qualquer flor normal sem efeito: recupera 4 de fome e 4 de saturação. Só Florista nível 30 pode.", Icon: "POPPY"},
+			{ID: "comer_flores", Level: 25, Name: "Comer Flores", Description: "Come qualquer flor normal sem efeito: recupera 4 de fome e 4 de saturação. Só Florista nível 25 pode.", Icon: "POPPY"},
 		}, []ui.XpRate{{Activity: "por flor", XP: 5}}, 5, "por flor"},
 		{"pastor", "Pastor", "Criacao e recursos de animais vivos: la, leite e ovos.", "SHEARS", []ui.Trait{
 			{ID: "la_extra", Level: 10, Name: "Lã Extra", Description: "15% de chance de lã extra ao tosquiar ovelhas.", Icon: "WHITE_WOOL"},
 			{ID: "tosa_dupla", Level: 15, Name: "Tosa Dupla", Description: "25% de chance de dobrar a lã tosquiada.", Icon: "SHEEP_SPAWN_EGG"},
-			{ID: "estabulo_diamante", Level: 30, Name: "Estábulo de Diamante", Description: "Solta lã/ovos, ordenha vacas e coleta mel usando trigo, sementes, baldes e garrafas; guarda em 27 slots. Só Pastor nível 30 crafta, usa e quebra.", Icon: "HAY_BLOCK"},
+			{ID: "estabulo_diamante", Level: 25, Name: "Estábulo de Diamante", Description: "Solta lã/ovos, ordenha vacas e coleta mel usando trigo, sementes, baldes e garrafas; guarda em 27 slots. Só Pastor nível 25 crafta, usa e quebra.", Icon: "HAY_BLOCK"},
 		}, []ui.XpRate{{Activity: "por lã tosquiada", XP: 2}}, 2, "por lã tosquiada"},
 		{"cacador", "Caçador", "Combate e caca de criaturas hostis.", "IRON_SWORD", []ui.Trait{
 			{ID: "golpe_selvagem", Level: 10, Name: "Golpe Selvagem", Description: "25% de dano contra criaturas hostis corpo a corpo.", Icon: "IRON_SWORD"},
 			{ID: "trofeu", Level: 15, Name: "Troféu", Description: "25% de chance de recursos extras ao matar hostis corpo a corpo.", Icon: "BONE"},
-			{ID: "altar_caca", Level: 30, Name: "Altar de Caça", Description: "Drops de hostis mortos num raio de 12 são sugados para o altar (27 slots), sem espalhar no chão. Só Caçador nível 30 crafta, usa e quebra.", Icon: "BONE_BLOCK"},
+			{ID: "altar_caca", Level: 25, Name: "Altar de Caça", Description: "Drops de hostis mortos num raio de 12 são sugados para o altar (27 slots), sem espalhar no chão. Só Caçador nível 25 crafta, usa e quebra.", Icon: "BONE_BLOCK"},
 		}, []ui.XpRate{{Activity: "por monstro do Overworld", XP: 5}, {Activity: "por monstro do Nether", XP: 10}, {Activity: "por monstro do End", XP: 15}}, 5, "por monstro do Overworld"},
 		{"flecheiro", "Flecheiro", "Combate com arcos e bestas.", "BOW", []ui.Trait{
 			{ID: "tiro_certeiro", Level: 10, Name: "Tiro Certeiro", Description: "25% de dano contra hostis com arco ou besta.", Icon: "ARROW"},
 			{ID: "cacada_distancia", Level: 15, Name: "Caçada à Distância", Description: "25% de chance de recursos extras ao matar hostis à distância.", Icon: "SPECTRAL_ARROW"},
-			{ID: "torre_vigia", Level: 30, Name: "Torre de Vigia", Description: "Carrega até 64 flechas, liga/desliga e atira em hostis no raio de 12; opção de atirar em jogadores. Só Flecheiro nível 30 crafta, usa e quebra.", Icon: "TARGET"},
+			{ID: "torre_vigia", Level: 25, Name: "Torre de Vigia", Description: "Carrega até 64 flechas, liga/desliga e atira em hostis no raio de 12; opção de atirar em jogadores. Só Flecheiro nível 25 crafta, usa e quebra.", Icon: "TARGET"},
 		}, []ui.XpRate{{Activity: "por monstro do Overworld", XP: 5}, {Activity: "por monstro do Nether", XP: 10}, {Activity: "por monstro do End", XP: 15}}, 5, "por monstro do Overworld"},
 		{"armeiro", "Armeiro", "Fabricacao de armaduras e equipamentos de protecao.", "IRON_CHESTPLATE", []ui.Trait{
 			{ID: "economia_couro", Level: 10, Name: "Economia de Couro", Description: "25% de chance de não consumir material ao fabricar armadura.", Icon: "LEATHER_CHESTPLATE"},
 			{ID: "armadura_reforcada", Level: 15, Name: "Armadura Reforçada", Description: "Toda armadura craftada sai com +20% de durabilidade e defesa.", Icon: "DIAMOND_CHESTPLATE"},
-			{ID: "mesa_blindagem", Level: 30, Name: "Mesa de Blindagem", Description: "Armadura + 1 diamante aplica Blindagem de Diamante uma vez por peça: +1 armadura e +10% durabilidade. Só Armeiro nível 30 crafta, usa e quebra.", Icon: "SMITHING_TABLE"},
+			{ID: "mesa_blindagem", Level: 25, Name: "Mesa de Blindagem", Description: "Armadura + 1 diamante aplica Blindagem de Diamante uma vez por peça: +1 armadura e +10% durabilidade. Só Armeiro nível 25 crafta, usa e quebra.", Icon: "SMITHING_TABLE"},
 		}, []ui.XpRate{{Activity: "por armadura de couro", XP: 10}, {Activity: "por armadura de ferro", XP: 20}, {Activity: "por armadura de ouro", XP: 50}, {Activity: "por armadura de diamante", XP: 100}, {Activity: "por armadura de netherite", XP: 200}}, 10, "por armadura de couro"},
 		{"ferreiro", "Ferreiro", "Fabricacao de armas para combate.", "NETHERITE_SWORD", []ui.Trait{
 			{ID: "economia_arma", Level: 10, Name: "Economia de Arma", Description: "25% de chance de não consumir material ao fabricar arma.", Icon: "DIAMOND_SWORD"},
 			{ID: "arma_reforcada", Level: 15, Name: "Arma Reforçada", Description: "Toda arma craftada sai com +20% de durabilidade e dano.", Icon: "DIAMOND_SWORD"},
-			{ID: "mesa_forja", Level: 30, Name: "Mesa de Forja", Description: "Arma + 1 diamante restaura a durabilidade e aplica Têmpera uma vez: +1 dano corpo a corpo. Só Ferreiro nível 30 crafta, usa e quebra.", Icon: "ANVIL"},
+			{ID: "mesa_forja", Level: 25, Name: "Mesa de Forja", Description: "Arma + 1 diamante restaura a durabilidade e aplica Têmpera uma vez: +1 dano corpo a corpo. Só Ferreiro nível 25 crafta, usa e quebra.", Icon: "ANVIL"},
 		}, []ui.XpRate{{Activity: "por arma de madeira", XP: 10}, {Activity: "por arma, escudo ou flecha", XP: 20}, {Activity: "por arma de ouro", XP: 50}, {Activity: "por arma de diamante", XP: 100}, {Activity: "por arma de netherite", XP: 200}, {Activity: "por abate com arma no Overworld", XP: 3}, {Activity: "por abate com arma no Nether", XP: 6}, {Activity: "por abate com arma no End", XP: 9}}, 10, "por arma de madeira"},
 		{"ferramenteiro", "Ferramenteiro", "Fabricacao de ferramentas de mineracao, construcao e coleta.", "SMITHING_TABLE", []ui.Trait{
 			{ID: "economia_ferramenta", Level: 10, Name: "Economia de Ferramenta", Description: "25% de chance de não consumir material ao fabricar ferramenta.", Icon: "IRON_PICKAXE"},
 			{ID: "ferramenta_reforcada", Level: 15, Name: "Ferramenta Reforçada", Description: "Toda ferramenta craftada sai com +20% de durabilidade e eficiência.", Icon: "DIAMOND_PICKAXE"},
-			{ID: "bancada_ferramentas", Level: 30, Name: "Bancada de Ferramentas", Description: "Ferramenta + 1 diamante aplica Ponta de Diamante uma vez: +10% velocidade de quebra e +25% durabilidade. Só Ferramenteiro nível 30 crafta, usa e quebra.", Icon: "GRINDSTONE"},
+			{ID: "bancada_ferramentas", Level: 25, Name: "Bancada de Ferramentas", Description: "Ferramenta + 1 diamante aplica Ponta de Diamante uma vez: +10% velocidade de quebra e +25% durabilidade. Só Ferramenteiro nível 25 crafta, usa e quebra.", Icon: "GRINDSTONE"},
 		}, []ui.XpRate{{Activity: "por ferramenta de madeira", XP: 10}, {Activity: "por ferramenta de ferro", XP: 20}, {Activity: "por ferramenta de ouro", XP: 50}, {Activity: "por ferramenta de diamante", XP: 100}, {Activity: "por ferramenta de netherite", XP: 200}}, 10, "por ferramenta de madeira"},
 		{"cozinheiro", "Cozinheiro", "Preparacao de alimentos e refeicoes.", "COOKED_BEEF", []ui.Trait{
 			{ID: "porcao_extra", Level: 10, Name: "Porção Extra", Description: "25% de chance de produzir uma unidade extra de comida.", Icon: "BREAD"},
 			{ID: "tempero", Level: 15, Name: "Tempero", Description: "25% de chance de produzir comida com mais fome e saturação.", Icon: "CAKE"},
-			{ID: "forno_diamante", Level: 30, Name: "Forno de Diamante", Description: "Funde e cozinha 4x mais rápido (200 → 50 ticks). Só Cozinheiro nível 30 crafta, usa e quebra.", Icon: "FURNACE"},
+			{ID: "forno_diamante", Level: 25, Name: "Forno de Diamante", Description: "Funde e cozinha 4x mais rápido (200 → 50 ticks). Só Cozinheiro nível 25 crafta, usa e quebra.", Icon: "FURNACE"},
 		}, []ui.XpRate{{Activity: "por comida feita no craft", XP: 2}, {Activity: "por comida assada", XP: 5}}, 2, "por comida feita no craft"},
 		{"alquimista", "Alquimista", "Preparacao de pocoes e misturas alquimicas.", "BREWING_STAND", []ui.Trait{
 			{ID: "ingrediente_economico", Level: 10, Name: "Ingrediente Econômico", Description: "25% de chance de não consumir o ingrediente ao preparar poções.", Icon: "NETHER_WART"},
 			{ID: "pocao_potente", Level: 15, Name: "Poção Potente", Description: "40% de chance de +1 nível na poção, até o teto vanilla.", Icon: "GLOWSTONE_DUST"},
-			{ID: "caldeirao_mistura", Level: 30, Name: "Caldeirão de Mistura", Description: "Combina duas poções em uma só com os dois efeitos, duração normal e sem debuff. Só Alquimista nível 30 crafta, usa e quebra.", Icon: "CAULDRON"},
+			{ID: "caldeirao_mistura", Level: 25, Name: "Caldeirão de Mistura", Description: "Combina duas poções em uma só com os dois efeitos, duração normal e sem debuff. Só Alquimista nível 25 crafta, usa e quebra.", Icon: "CAULDRON"},
 		}, []ui.XpRate{{Activity: "por fungo do Nether", XP: 50}, {Activity: "por cana-de-açúcar", XP: 5}}, 50, "por fungo do Nether"},
 		{"encantador", "Encantador", "Encantamento de equipamentos e livros.", "ENCHANTING_TABLE", []ui.Trait{
 			{ID: "encantamento_economico", Level: 10, Name: "Encantamento Econômico", Description: "25% de chance de gastar menos lápis-lazúli e XP ao encantar.", Icon: "LAPIS_LAZULI"},
 			{ID: "encantamento_superior", Level: 15, Name: "Encantamento Superior", Description: "25% de chance de obter encantamentos com +1 nível.", Icon: "ENCHANTED_BOOK"},
-			{ID: "altar_extracao", Level: 30, Name: "Altar de Extração", Description: "Transfere 1 encantamento (1 nível abaixo) para um livro vazio por 10 níveis de XP; nível I não sai. Só Encantador nível 30 crafta, usa e quebra.", Icon: "ENCHANTING_TABLE"},
+			{ID: "altar_extracao", Level: 25, Name: "Altar de Extração", Description: "Transfere 1 encantamento (1 nível abaixo) para um livro vazio por 10 níveis de XP; nível I não sai. Só Encantador nível 25 crafta, usa e quebra.", Icon: "ENCHANTING_TABLE"},
 		}, []ui.XpRate{{Activity: "por encantamento na mesa", XP: 10}, {Activity: "por fusão na bigorna", XP: 20}}, 10, "por encantamento na mesa"},
 	}
 }
@@ -146,9 +146,13 @@ func minerador12(name string) professionState {
 }
 
 func minerador30(name string) professionState {
+	return mineradorAt(name, 30)
+}
+
+func mineradorAt(name string, level int) professionState {
 	return professionState{
 		uuid: uuidOf(name), name: name,
-		mainID: "minerador", mainLevel: 30, mainXP: 100, mainXPRequired: 227000,
+		mainID: "minerador", mainLevel: level, mainXP: 100, mainXPRequired: 227000,
 	}
 }
 
@@ -237,8 +241,8 @@ func registerProfessionsSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^o jogador "([^"]*)" abre o menu "([^"]*)" como minerador nível (\d+)$`,
 		func(player, screen string, level int) error {
 			self := minerador12(player)
-			if level >= 30 {
-				self = minerador30(player)
+			if level >= 25 {
+				self = mineradorAt(player, level)
 			}
 			return w.openProfessions(screen, player, self, catalogOf(), nil)
 		})

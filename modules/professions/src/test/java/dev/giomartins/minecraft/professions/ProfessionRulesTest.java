@@ -277,7 +277,7 @@ class ProfessionRulesTest {
     class CatalogRules {
 
         @Test
-        @DisplayName("every profession has a three-node trail at 10, 15 and 30")
+        @DisplayName("every profession has a three-node trail at 10, 15 and 25")
         void trails() {
             for (Catalog.Profession profession : Catalog.mains().values()) {
                 assertEquals(3, profession.trail().size(), profession.id());
@@ -285,9 +285,9 @@ class ProfessionRulesTest {
                 assertEquals(Catalog.TRAIL_LEVELS[0], trail.get(0).level(), profession.id());
                 assertEquals(Catalog.TRAIL_LEVELS[1], trail.get(1).level(), profession.id());
                 assertEquals(Catalog.TRAIL_LEVELS[2], trail.get(2).level(), profession.id());
-                assertEquals(30, trail.get(2).level(), profession.id());
-                assertTrue(trail.get(2).description().contains("nível 30"),
-                        profession.id() + " third ability must say it is level-30 exclusive");
+                assertEquals(25, trail.get(2).level(), profession.id());
+                assertTrue(trail.get(2).description().contains("nível 25"),
+                        profession.id() + " third ability must say it is level-25 exclusive");
             }
         }
 

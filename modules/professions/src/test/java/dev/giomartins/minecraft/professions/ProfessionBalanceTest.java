@@ -196,14 +196,14 @@ class ProfessionBalanceTest {
     }
 
     @Test
-    @DisplayName("the trail unlocks at 10, 15 and the third ability at 30")
+    @DisplayName("the trail unlocks at 10, 15 and the third ability at 25")
     void abilityTrailLevels() {
-        assertEquals(List.of(10, 15, 30),
+        assertEquals(List.of(10, 15, 25),
                 java.util.Arrays.stream(Catalog.TRAIL_LEVELS).boxed().toList());
         for (Catalog.Profession profession : Catalog.mains().values()) {
-            assertEquals(List.of(10, 15, 30),
+            assertEquals(List.of(10, 15, 25),
                     profession.trail().stream().map(Ability::level).toList(),
-                    profession.id() + " must unlock at 10, 15 and 30");
+                    profession.id() + " must unlock at 10, 15 and 25");
         }
         // 12.150 XP is reachable by a regular player; the old 215.950 was 8x
         // the current leader and made the second node pure decoration.
