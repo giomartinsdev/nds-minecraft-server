@@ -150,7 +150,8 @@ Feature: NDSCoin — bônus de entrada, missões diárias e semanais e imposto
     Given a caixa de "Alex" foi lida há "10" minutos
     And as missões de "Alex" começam a contar agora
     And o feed de "Alex" carrega a missão semanal 1 cumprida
-    Then a carteira de "Alex" recebeu a recompensa da missão semanal 1
+    Then o feed de notificações de "Alex" tem um evento do tipo "mission"
+    And a carteira de "Alex" recebeu a recompensa da missão semanal 1
     When já é a semana seguinte
     And o jogador "Alex" abre o menu "ndscoin"
     Then o menu aberto não tem nenhuma missão semanal resgatada
