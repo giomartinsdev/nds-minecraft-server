@@ -113,7 +113,7 @@ public final class Catalog {
                                 "25% mais rápido para fisgar.",
                                 Material.FISHING_ROD, Ability.Effect.FISH_SPEED),
                         ability("aguas_raras", 15, "Águas Raras",
-                                "5% de chance de um tesouro extra na pesca.",
+                                "5% de chance de um tesouro extra na pesca em água aberta.",
                                 Material.NAUTILUS_SHELL, Ability.Effect.FISH_RARE),
                         ability("armadilha_mare", 30, "Armadilha de Maré",
                                 "Na água, acumula até 3 capturas com o tempo; só Pescador nível 30 coleta, crafta e quebra.",

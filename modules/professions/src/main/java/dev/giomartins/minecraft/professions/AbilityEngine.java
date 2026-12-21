@@ -31,6 +31,7 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.FishHook;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Monster;
@@ -573,7 +574,7 @@ final class AbilityEngine implements Listener {
         if (event.getState() == PlayerFishEvent.State.FISHING
                 && effects.contains(Ability.Effect.FISH_SPEED)
                 && event.getHook() != null) {
-            org.bukkit.entity.FishHook hook = event.getHook();
+            FishHook hook = event.getHook();
             hook.setWaitTime(Math.max(20, (int) (hook.getMinWaitTime() * 0.75)),
                     Math.max(20, (int) (hook.getMaxWaitTime() * 0.75)));
             return;
@@ -582,10 +583,24 @@ final class AbilityEngine implements Listener {
         if (event.getState() != PlayerFishEvent.State.CAUGHT_FISH) {
             return;
         }
-        if (effects.contains(Ability.Effect.FISH_RARE) && chance(FISH_RARE_CHANCE)) {
+        // The bonus treasure follows the vanilla rule: the hook must be in
+        // open water. Without this a one-block pool or an AFK puddle prints
+        // books — including Mending — for free.
+        if (effects.contains(Ability.Effect.FISH_RARE)
+                && openWaterTreasure(event.getHook())
+                && chance(FISH_RARE_CHANCE)) {
             int professionLevel = professions.mainLevel(player.getUniqueId());
             drop(player, player.getLocation(), treasure(maxTreasureBookLevel(professionLevel)));
         }
+    }
+
+    /**
+     * Whether the custom treasure may roll: the hook exists and Paper considers
+     * it to be in open water. Package-private so the unit test can pin the gate
+     * without a running server.
+     */
+    static boolean openWaterTreasure(FishHook hook) {
+        return hook != null && hook.isInOpenWater();
     }
 
     /**
@@ -672,18 +687,20 @@ final class AbilityEngine implements Listener {
      * <p>Deliberately vanilla keys that the anvil can actually apply. No curses:
      * a treasure is a gift, and Binding/Vanishing on a random drop is a prank.
      *
-     * <p>## Why the best enchants are absent
+     * <p>## Why the worst enchants stay absent
      *
      * <p>A book is worth exactly the anvil copy stack it replaces. The first
-     * table handed out Mending, Silk Touch, Fortune III and sharpness IV — a
-     * level of power that normally costs a villager farm plus levels, printed
-     * for free by a fishing rod. That is not a treasure; it is an economy leak:
-     * the market price of every book collapses and the enchanters stop buying
+     * table handed out Silk Touch, Fortune III and sharpness IV — a level of
+     * power that normally costs a villager farm plus levels, printed for free
+     * by a fishing rod. That is not a treasure; it is an economy leak: the
+     * market price of every book collapses and the enchanters stop buying
      * anything.
      *
-     * <p>So no endgame key is here at all — Fortune, Silk Touch, Mending,
-     * Infinity and the mace enchants stay endgame, earned by villagers, trading,
-     * loot structures or the professions' own progression.
+     * <p>So Fortune, Silk Touch, Infinity and the mace enchants stay endgame,
+     * earned by villagers, trading, loot structures or the professions' own
+     * progression. Mending is the one deliberate exception: like the vanilla
+     * treasure category, the open-water roll can carry it at level I, with the
+     * same weight as every other book in the table.
      *
      * <p>## Why the level is rolled
      *
@@ -713,7 +730,8 @@ final class AbilityEngine implements Listener {
             new TreasureBook("lure", 3),
             new TreasureBook("luck_of_the_sea", 3),
             new TreasureBook("loyalty", 3),
-            new TreasureBook("impaling", 5));
+            new TreasureBook("impaling", 5),
+            new TreasureBook("mending", 1));
 
     /**
      * The level of the Pescador node that unlocks the treasure; the book
