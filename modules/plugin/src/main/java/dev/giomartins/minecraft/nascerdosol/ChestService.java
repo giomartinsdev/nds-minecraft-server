@@ -302,8 +302,7 @@ final class ChestService implements Listener {
 
     private Inventory build(Dto.NativeChest chest, Player player, Kind kind) {
         List<Dto.NativeSlot> slots = chest.slots() == null ? List.of() : chest.slots();
-        Holder holder = new Holder(player.getUniqueId(), player.getName(), kind, chest.version(),
-                canonical(slots));
+        Holder holder = new Holder(player.getUniqueId(), player.getName(), kind, chest.version(), "");
         Inventory inventory = Bukkit.createInventory(holder, SIZE, Renderer.text(kind.title));
         holder.attach(inventory);
         for (Dto.NativeSlot slot : slots) {
@@ -318,10 +317,23 @@ final class ChestService implements Listener {
                         + " has an unreadable payload; left empty");
                 continue;
             }
-            unit.setAmount(Math.max(1, Math.min(slot.qty(), unit.getMaxStackSize())));
+            int maxStack = Math.max(1, unit.getMaxStackSize());
+            int shown = visibleAmount(slot.qty(), maxStack);
+            int hidden = hiddenAmount(slot.qty(), maxStack);
+            unit.setAmount(shown);
             inventory.setItem(slot.slot(), unit);
+            if (hidden > 0) {
+                // A grouped shelf row can hold up to 192 units while a vanilla
+                // slot shows at most 64. Remember the part that did not fit:
+                // clamping it away here used to truncate a 128-unit row to 64
+                // on open/close, destroying 64 units without the player moving
+                // anything. See ChestOverflowCheck.
+                holder.hide(slot.slot(), new Dto.NativeSlot(
+                        slot.slot(), slot.material(), slot.name(), slot.data(), hidden));
+            }
         }
         drawControlRow(inventory);
+        holder.openedSnapshot = canonical(slotsOf(inventory, holder));
         return inventory;
     }
 
@@ -467,6 +479,34 @@ final class ChestService implements Listener {
             }
             return;
         }
+        // A hidden part of an aggregated shelf row lives behind this slot.
+        // Removing the visible stack is how a withdrawal happens, but putting
+        // a DIFFERENT item in its place would make the hidden units collide
+        // with it when the snapshot is rebuilt. The guard keeps the slot
+        // empty-or-same only; taking the visible stack is untouched.
+        if (raw >= 0 && raw < CONTENT && holder.hiddenAt(raw) != null) {
+            Dto.NativeSlot hidden = holder.hiddenAt(raw);
+            ItemStack cursor = event.getCursor();
+            if (cursor != null && !cursor.getType().isAir() && !matchesHidden(cursor, hidden)) {
+                event.setCancelled(true);
+                return;
+            }
+            if (event.getClick() == org.bukkit.event.inventory.ClickType.NUMBER_KEY) {
+                int button = event.getHotbarButton();
+                ItemStack hotbar = button >= 0 ? event.getView().getBottomInventory().getItem(button) : null;
+                if (hotbar != null && !hotbar.getType().isAir() && !matchesHidden(hotbar, hidden)) {
+                    event.setCancelled(true);
+                    return;
+                }
+            }
+            if (event.getClick() == org.bukkit.event.inventory.ClickType.SWAP_OFFHAND) {
+                ItemStack offhand = player.getInventory().getItemInOffHand();
+                if (offhand != null && !offhand.getType().isAir() && !matchesHidden(offhand, hidden)) {
+                    event.setCancelled(true);
+                    return;
+                }
+            }
+        }
         // A shift-click from the player inventory lets the CLIENT choose the
         // destination: it fills the whole top inventory, control row included.
         // Cancelled and placed by hand instead — content slots only.
@@ -481,14 +521,14 @@ final class ChestService implements Listener {
             event.setCancelled(true);
             if (event.getClickedInventory() != null
                     && event.getClickedInventory().equals(event.getView().getBottomInventory())) {
-                placeInChest(event);
+                placeInChest(event, holder);
             }
             return;
         }
         if (event.getClick().isShiftClick() && event.getClickedInventory() != null
                 && event.getClickedInventory().equals(event.getView().getBottomInventory())) {
             event.setCancelled(true);
-            placeInChest(event);
+            placeInChest(event, holder);
             return;
         }
         // The double-click gather pulls every stack MATCHING THE CURSOR (or the
@@ -524,7 +564,7 @@ final class ChestService implements Listener {
      * stays in the source slot: the click is cancelled, so vanilla must not see
      * a half-move and snap it back.
      */
-    private static void placeInChest(InventoryClickEvent event) {
+    private static void placeInChest(InventoryClickEvent event, Holder holder) {
         ItemStack stack = event.getCurrentItem();
         if (stack == null || stack.getType().isAir()) {
             return;
@@ -532,6 +572,25 @@ final class ChestService implements Listener {
         Inventory top = event.getView().getTopInventory();
         int remaining = stack.getAmount();
         int maxStack = Math.min(stack.getMaxStackSize(), top.getMaxStackSize());
+
+        // 0) A slot whose visible stack was taken may still hold hidden units.
+        //    It is not "free" for a different item, but the same item can go
+        //    back on top of the hidden part.
+        for (int slot = 0; slot < CONTENT && remaining > 0; slot++) {
+            Dto.NativeSlot hidden = holder == null ? null : holder.hiddenAt(slot);
+            if (hidden == null || !matchesHidden(stack, hidden)) {
+                continue;
+            }
+            ItemStack there = top.getItem(slot);
+            if (there != null && !there.getType().isAir()) {
+                continue;
+            }
+            int moved = Math.min(maxStack, remaining);
+            ItemStack placed = stack.clone();
+            placed.setAmount(moved);
+            top.setItem(slot, placed);
+            remaining -= moved;
+        }
 
         // 1) Complete the matching stacks already in the chest.
         for (int slot = 0; slot < CONTENT && remaining > 0; slot++) {
@@ -552,10 +611,14 @@ final class ChestService implements Listener {
 
         // 2) What did not fit goes into the first free slots, in stack-sized
         //    chunks (a 64 + 64 drop in a chest with two free slots must land as
-        //    two full stacks, not one impossible 128-item stack).
+        //    two full stacks, not one impossible 128-item stack). Slots with
+        //    hidden units are never taken for a different item.
         for (int slot = 0; slot < CONTENT && remaining > 0; slot++) {
             ItemStack there = top.getItem(slot);
             if (there != null && !there.getType().isAir()) {
+                continue;
+            }
+            if (holder != null && holder.hiddenAt(slot) != null) {
                 continue;
             }
             int moved = Math.min(maxStack, remaining);
@@ -589,8 +652,26 @@ final class ChestService implements Listener {
      */
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     public void onDrag(InventoryDragEvent event) {
-        if (holderOf(event.getView().getTopInventory()) == null) {
+        Holder holder = holderOf(event.getView().getTopInventory());
+        if (holder == null) {
             return;
+        }
+        // A drag must not replace the visible part of a hidden row with a
+        // different item (see the click guard for the full reasoning).
+        for (Map.Entry<Integer, ItemStack> e : event.getNewItems().entrySet()) {
+            int raw = e.getKey();
+            if (raw < 0 || raw >= CONTENT) {
+                continue;
+            }
+            Dto.NativeSlot hidden = holder.hiddenAt(raw);
+            if (hidden == null) {
+                continue;
+            }
+            ItemStack item = e.getValue();
+            if (item != null && !item.getType().isAir() && !matchesHidden(item, hidden)) {
+                event.setCancelled(true);
+                return;
+            }
         }
         boolean touchesFurniture = false;
         for (int raw : event.getRawSlots()) {
@@ -656,7 +737,7 @@ final class ChestService implements Listener {
     private void back(Player player, Holder holder) {
         UUID id = player.getUniqueId();
         String screen = holder.kind == Kind.STORAGE ? Portal.PLAYER : "shop:" + player.getUniqueId();
-        List<Dto.NativeSlot> slots = slotsOf(holder.getInventory());
+        List<Dto.NativeSlot> slots = slotsOf(holder.getInventory(), holder);
         boolean changed = !canonical(slots).equals(holder.openedSnapshot);
 
         if (changed) {
@@ -721,7 +802,7 @@ final class ChestService implements Listener {
         for (Player player : Bukkit.getOnlinePlayers()) {
             Holder holder = openHolderOf(player);
             if (holder != null) {
-                List<Dto.NativeSlot> slots = slotsOf(holder.getInventory());
+                List<Dto.NativeSlot> slots = slotsOf(holder.getInventory(), holder);
                 if (!canonical(slots).equals(holder.openedSnapshot)) {
                     writeJournal(holder, slots);
                 }
@@ -742,7 +823,7 @@ final class ChestService implements Listener {
         if (saving.contains(id)) {
             return;
         }
-        List<Dto.NativeSlot> slots = slotsOf(inventory);
+        List<Dto.NativeSlot> slots = slotsOf(inventory, holder);
         String current = canonical(slots);
         if (current.equals(holder.openedSnapshot)) {
             return; // nothing moved: no request, no journal
@@ -1202,24 +1283,144 @@ final class ChestService implements Listener {
 
     /* ------------------------------------------------------------- helpers */
 
-    private static List<Dto.NativeSlot> slotsOf(Inventory inventory) {
-        List<Dto.NativeSlot> out = new ArrayList<>();
-        if (inventory == null) {
-            return out;
+    /**
+     * How many units of a row fit in one visible slot.
+     *
+     * <p>A shelf row can be an aggregate of up to 192 units (or 16 for an
+     * ender pearl, 1 for a tool), but Minecraft renders at most one max stack
+     * per slot. This is the visible portion; {@link #hiddenAmount} is carried
+     * by the holder across the open/close cycle so it is never lost.
+     */
+    static int visibleAmount(int qty, int maxStack) {
+        if (qty <= 0) {
+            return 1;
         }
-        for (int slot = 0; slot < inventory.getSize() && slot < CONTENT; slot++) {
-            ItemStack stack = inventory.getItem(slot);
-            if (stack == null || stack.getType().isAir()) {
-                continue;
-            }
-            String data = ItemCodec.encode(stack);
-            if (data == null) {
-                continue;
-            }
-            out.add(new Dto.NativeSlot(slot, ItemCodec.materialOf(stack),
-                    ItemCodec.nameOf(stack), data, stack.getAmount()));
+        return Math.min(qty, Math.max(1, maxStack));
+    }
+
+    /** The part of a row that does not fit in the visible stack. */
+    static int hiddenAmount(int qty, int maxStack) {
+        if (qty <= 0) {
+            return 0;
         }
-        return out;
+        return Math.max(0, qty - Math.max(1, maxStack));
+    }
+
+    /** Whether two slots describe the same item (payload + material). */
+    static boolean sameItem(Dto.NativeSlot a, Dto.NativeSlot b) {
+        if (a == null || b == null) {
+            return false;
+        }
+        String ma = a.material() == null ? "" : a.material();
+        String mb = b.material() == null ? "" : b.material();
+        return ma.equalsIgnoreCase(mb) && java.util.Objects.equals(a.data(), b.data());
+    }
+
+    private static boolean matchesHidden(ItemStack stack, Dto.NativeSlot hidden) {
+        if (stack == null || stack.getType().isAir() || hidden == null) {
+            return false;
+        }
+        String material = hidden.material();
+        if (material != null && !material.equalsIgnoreCase(stack.getType().name())) {
+            return false;
+        }
+        String data = ItemCodec.encode(stack);
+        return data != null && data.equals(hidden.data());
+    }
+
+    /**
+     * Rebuilds the API-facing slots from what is visible in the chest plus the
+     * hidden parts remembered when the chest was built.
+     *
+     * <p>The visible stack is what the player can move; the hidden part stays
+     * behind even when the visible stack is taken, so a 128-unit row gives 64
+     * now and leaves 64 on the bench instead of destroying the second half.
+     * Taking half of the visible stack leaves hidden + the remainder (96).
+     */
+    static List<Dto.NativeSlot> combineSlots(List<Dto.NativeSlot> visible,
+                                             Map<Integer, Dto.NativeSlot> hidden) {
+        Map<Integer, Dto.NativeSlot> bySlot = new java.util.TreeMap<>();
+        if (visible != null) {
+            for (Dto.NativeSlot s : visible) {
+                if (s != null) {
+                    bySlot.put(s.slot(), s);
+                }
+            }
+        }
+        if (hidden != null && !hidden.isEmpty()) {
+            List<Map.Entry<Integer, Dto.NativeSlot>> entries = new ArrayList<>(hidden.entrySet());
+            entries.sort(Map.Entry.comparingByKey());
+            for (Map.Entry<Integer, Dto.NativeSlot> entry : entries) {
+                int slot = entry.getKey();
+                Dto.NativeSlot extra = entry.getValue();
+                if (extra == null || extra.qty() <= 0) {
+                    continue;
+                }
+                Dto.NativeSlot current = bySlot.get(slot);
+                if (current == null) {
+                    bySlot.put(slot, new Dto.NativeSlot(slot, extra.material(),
+                            extra.name(), extra.data(), extra.qty()));
+                    continue;
+                }
+                if (sameItem(current, extra)) {
+                    bySlot.put(slot, new Dto.NativeSlot(slot, current.material(),
+                            current.name(), current.data(), current.qty() + extra.qty()));
+                    continue;
+                }
+                // A different item took the visible slot. Keep both: move the
+                // hidden row to the first free slot (or merge it with another
+                // slot of the same item). The click guard makes this unreachable
+                // from the chest UI, but a loss is never an acceptable fallback.
+                int free = -1;
+                for (int i = 0; i < CONTENT; i++) {
+                    if (!bySlot.containsKey(i)) {
+                        free = i;
+                        break;
+                    }
+                }
+                if (free >= 0) {
+                    bySlot.put(free, new Dto.NativeSlot(free, extra.material(),
+                            extra.name(), extra.data(), extra.qty()));
+                    continue;
+                }
+                Integer same = null;
+                for (Map.Entry<Integer, Dto.NativeSlot> existing : bySlot.entrySet()) {
+                    if (sameItem(existing.getValue(), extra)) {
+                        same = existing.getKey();
+                        break;
+                    }
+                }
+                if (same != null) {
+                    Dto.NativeSlot there = bySlot.get(same);
+                    bySlot.put(same, new Dto.NativeSlot(same, there.material(),
+                            there.name(), there.data(), there.qty() + extra.qty()));
+                    continue;
+                }
+                throw new IllegalStateException(
+                        "hidden shelf units at slot " + slot + " have no free slot");
+            }
+        }
+        return new ArrayList<>(bySlot.values());
+    }
+
+    private static List<Dto.NativeSlot> slotsOf(Inventory inventory, Holder holder) {
+        List<Dto.NativeSlot> visible = new ArrayList<>();
+        if (inventory != null) {
+            for (int slot = 0; slot < inventory.getSize() && slot < CONTENT; slot++) {
+                ItemStack stack = inventory.getItem(slot);
+                if (stack == null || stack.getType().isAir()) {
+                    continue;
+                }
+                String data = ItemCodec.encode(stack);
+                if (data == null) {
+                    continue;
+                }
+                visible.add(new Dto.NativeSlot(slot, ItemCodec.materialOf(stack),
+                        ItemCodec.nameOf(stack), data, stack.getAmount()));
+            }
+        }
+        Map<Integer, Dto.NativeSlot> hidden = holder == null ? Map.of() : holder.hiddenItems();
+        return combineSlots(visible, hidden);
     }
 
     private static String canonical(List<Dto.NativeSlot> slots) {
@@ -1384,6 +1585,12 @@ final class ChestService implements Listener {
         private int version;
         private String openedSnapshot;
         private Inventory inventory;
+        /**
+         * Units of an aggregated shelf row that do not fit in the visible
+         * stack (the part above the item's max stack size). Keyed by content
+         * slot; carried across open/close so saving never truncates the row.
+         */
+        private final Map<Integer, Dto.NativeSlot> hidden = new java.util.LinkedHashMap<>();
 
         Holder(UUID playerUUID, String playerName, Kind kind, int version, String openedSnapshot) {
             this.playerUUID = playerUUID;
@@ -1395,6 +1602,20 @@ final class ChestService implements Listener {
 
         void attach(Inventory inventory) {
             this.inventory = inventory;
+        }
+
+        void hide(int slot, Dto.NativeSlot leftover) {
+            if (leftover != null && leftover.qty() > 0) {
+                hidden.put(slot, leftover);
+            }
+        }
+
+        Dto.NativeSlot hiddenAt(int slot) {
+            return hidden.get(slot);
+        }
+
+        Map<Integer, Dto.NativeSlot> hiddenItems() {
+            return java.util.Collections.unmodifiableMap(hidden);
         }
 
         @Override

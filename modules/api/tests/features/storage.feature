@@ -523,6 +523,22 @@ Feature: Baú virtual e prateleira de venda
     And a prateleira de "Alex" tem 10 unidades de "diamond"
     And o log de auditoria do baú de "Alex" tem 1 registro de "SHELF_SYNC"
 
+  Scenario: sincronizar a prateleira aceita lote agrupado acima de 64 e depois reduz ao retirar
+    Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
+    When o jogador "Alex" deposita as "64" unidades de "diamond" na prateleira
+    And o jogador "Alex" sincroniza a prateleira nativa da versão 2 com os itens:
+      | slot | material | name     | qty |
+      | 0    | diamond  | Diamante | 128 |
+    Then o status do sync é 200
+    And a versão da prateleira de "Alex" passa a ser 3
+    And a prateleira de "Alex" tem 128 unidades de "diamond"
+    When o jogador "Alex" sincroniza a prateleira nativa da versão 3 com os itens:
+      | slot | material | name     | qty |
+      | 0    | diamond  | Diamante | 64  |
+    Then o status do sync é 200
+    And a versão da prateleira de "Alex" passa a ser 4
+    And a prateleira de "Alex" tem 64 unidades de "diamond"
+
   Scenario: sincronizar a prateleira preserva o preço do slot quando o item é o mesmo
     Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
     When o jogador "Alex" deposita as "64" unidades de "diamond" na prateleira
