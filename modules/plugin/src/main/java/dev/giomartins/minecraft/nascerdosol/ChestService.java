@@ -305,7 +305,18 @@ final class ChestService implements Listener {
         Holder holder = new Holder(player.getUniqueId(), player.getName(), kind, chest.version(), "");
         Inventory inventory = Bukkit.createInventory(holder, SIZE, Renderer.text(kind.title));
         holder.attach(inventory);
+
+        // Reserve the position of every row the API already uses BEFORE placing
+        // overflow stacks, so a split row never collides with another row.
+        Set<Integer> occupied = new HashSet<>();
         for (Dto.NativeSlot slot : slots) {
+            if (slot.slot() >= 0 && slot.slot() < CONTENT) {
+                occupied.add(slot.slot());
+            }
+        }
+        List<Dto.NativeSlot> ordered = new ArrayList<>(slots);
+        ordered.sort(java.util.Comparator.comparingInt(Dto.NativeSlot::slot));
+        for (Dto.NativeSlot slot : ordered) {
             if (slot.slot() < 0 || slot.slot() >= CONTENT) {
                 continue;
             }
@@ -318,23 +329,77 @@ final class ChestService implements Listener {
                 continue;
             }
             int maxStack = Math.max(1, unit.getMaxStackSize());
-            int shown = visibleAmount(slot.qty(), maxStack);
-            int hidden = hiddenAmount(slot.qty(), maxStack);
-            unit.setAmount(shown);
+            List<Integer> chunks = displayStacks(slot.qty(), maxStack);
+            unit.setAmount(chunks.get(0));
             inventory.setItem(slot.slot(), unit);
-            if (hidden > 0) {
-                // A grouped shelf row can hold up to 192 units while a vanilla
-                // slot shows at most 64. Remember the part that did not fit:
-                // clamping it away here used to truncate a 128-unit row to 64
-                // on open/close, destroying 64 units without the player moving
-                // anything. See ChestOverflowCheck.
-                holder.hide(slot.slot(), new Dto.NativeSlot(
-                        slot.slot(), slot.material(), slot.name(), slot.data(), hidden));
+            if (chunks.size() <= 1) {
+                continue;
             }
+            // A grouped shelf row can hold up to 192 units while a vanilla slot
+            // shows at most 64. Split the overflow into REAL visible stacks in
+            // free content slots (128 shows as 64 + 64) so the player sees the
+            // whole lot, not a misleading "64"; the holder remembers which
+            // display slots belong to the row so saving recombines them into
+            // the single API row. Only when the chest has no free slot does the
+            // rest hide behind the original slot (still never truncated).
+            List<Integer> displaySlots = new ArrayList<>();
+            displaySlots.add(slot.slot());
+            int rest = 0;
+            for (int i = 1; i < chunks.size(); i++) {
+                int chunk = chunks.get(i);
+                int free = firstFreeContent(occupied);
+                if (free < 0) {
+                    rest += chunk;
+                    continue;
+                }
+                ItemStack extra = unit.clone();
+                extra.setAmount(chunk);
+                inventory.setItem(free, extra);
+                occupied.add(free);
+                displaySlots.add(free);
+            }
+            if (rest > 0) {
+                // No free slot for the rest: keep it behind the original slot
+                // (the click/drag guards below protect this hidden part).
+                holder.hide(slot.slot(), new Dto.NativeSlot(
+                        slot.slot(), slot.material(), slot.name(), slot.data(), rest));
+            }
+            holder.group(new DisplayGroup(slot.slot(), slot.material(), slot.name(), slot.data(), displaySlots));
         }
         drawControlRow(inventory);
         holder.openedSnapshot = canonical(slotsOf(inventory, holder));
         return inventory;
+    }
+
+    /**
+     * The visible stacks one row becomes, each at most the item's max stack.
+     * 128 cod (max 64) becomes [64, 64], so the shelf chest shows two packs
+     * instead of one misleading "64". Never loses a unit.
+     */
+    static List<Integer> displayStacks(int qty, int maxStack) {
+        List<Integer> stacks = new ArrayList<>();
+        if (qty <= 0) {
+            stacks.add(1);
+            return stacks;
+        }
+        int max = Math.max(1, maxStack);
+        int left = qty;
+        while (left > 0) {
+            int chunk = Math.min(left, max);
+            stacks.add(chunk);
+            left -= chunk;
+        }
+        return stacks;
+    }
+
+    /** First content slot not used by any API row or overflow stack, or -1. */
+    private static int firstFreeContent(Set<Integer> occupied) {
+        for (int i = 0; i < CONTENT; i++) {
+            if (!occupied.contains(i)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private static final List<Dto.BannerPattern> BACK_PATTERNS = List.of(
@@ -1403,6 +1468,161 @@ final class ChestService implements Listener {
         return new ArrayList<>(bySlot.values());
     }
 
+    /**
+     * Combines what is visible in a chest with the groups created when a row
+     * was split across several display slots (128 shown as 64 + 64) and with
+     * any hidden fallback units.
+     *
+     * <p>Every display stack matching its group is summed back into ONE row at
+     * the group's original slot, so closing the chest untouched is a no-op and
+     * the shelf keeps one 128-unit listing instead of two 64-unit rows. Taking
+     * one of the visible stacks withdraws exactly that stack: the group keeps
+     * the rest. A different item dropped into a display slot becomes its own
+     * row; the grouped row moves to a free slot instead of colliding.
+     */
+    static List<Dto.NativeSlot> combineDisplay(List<Dto.NativeSlot> visible,
+                                               Map<Integer, Dto.NativeSlot> hidden,
+                                               List<DisplayGroup> groups) {
+        if (groups == null || groups.isEmpty()) {
+            return combineSlots(visible, hidden);
+        }
+        Map<Integer, Dto.NativeSlot> remaining = new java.util.TreeMap<>();
+        if (visible != null) {
+            for (Dto.NativeSlot s : visible) {
+                if (s != null) {
+                    remaining.put(s.slot(), s);
+                }
+            }
+        }
+        Map<Integer, Dto.NativeSlot> out = new java.util.TreeMap<>();
+        java.util.Set<Integer> consumedHidden = new HashSet<>();
+        for (DisplayGroup group : groups) {
+            if (group == null) {
+                continue;
+            }
+            int total = 0;
+            for (int ds : group.displaySlots) {
+                Dto.NativeSlot shown = remaining.get(ds);
+                if (shown != null && sameIdentity(group.material, group.data, shown)) {
+                    total += shown.qty();
+                    remaining.remove(ds);
+                }
+                Dto.NativeSlot extra = hidden == null ? null : hidden.get(ds);
+                if (extra != null && extra.qty() > 0
+                        && (extra.data() == null || extra.data().equals(group.data))) {
+                    total += extra.qty();
+                    consumedHidden.add(ds);
+                }
+            }
+            if (total <= 0) {
+                continue;
+            }
+            int chosen = chooseSlot(group, remaining, out);
+            out.put(chosen, new Dto.NativeSlot(
+                    chosen, group.material, group.name, group.data, total));
+        }
+        // Any hidden unit not tied to a group (defensive) still survives.
+        if (hidden != null) {
+            for (Map.Entry<Integer, Dto.NativeSlot> e : hidden.entrySet()) {
+                if (consumedHidden.contains(e.getKey())) {
+                    continue;
+                }
+                Dto.NativeSlot extra = e.getValue();
+                if (extra == null || extra.qty() <= 0) {
+                    continue;
+                }
+                Dto.NativeSlot current = out.get(e.getKey());
+                if (current == null && !remaining.containsKey(e.getKey())) {
+                    out.put(e.getKey(), new Dto.NativeSlot(
+                            e.getKey(), extra.material(), extra.name(), extra.data(), extra.qty()));
+                } else if (current != null && sameItem(current, extra)) {
+                    out.put(e.getKey(), new Dto.NativeSlot(
+                            e.getKey(), current.material(), current.name(), current.data(),
+                            current.qty() + extra.qty()));
+                } else {
+                    int free = firstFreeSlot(out, remaining);
+                    if (free >= 0) {
+                        out.put(free, new Dto.NativeSlot(
+                                free, extra.material(), extra.name(), extra.data(), extra.qty()));
+                    }
+                }
+            }
+        }
+        for (Map.Entry<Integer, Dto.NativeSlot> e : remaining.entrySet()) {
+            Dto.NativeSlot item = e.getValue();
+            int target = e.getKey();
+            if (out.containsKey(target) && !sameItem(out.get(target), item)) {
+                target = firstFreeSlot(out, remaining);
+                if (target < 0) {
+                    target = e.getKey();
+                }
+            }
+            Dto.NativeSlot current = out.get(target);
+            if (current != null && sameItem(current, item)) {
+                out.put(target, new Dto.NativeSlot(
+                        target, current.material(), current.name(), current.data(),
+                        current.qty() + item.qty()));
+            } else {
+                out.put(target, new Dto.NativeSlot(
+                        target, item.material(), item.name(), item.data(), item.qty()));
+            }
+        }
+        return new ArrayList<>(out.values());
+    }
+
+    private static int chooseSlot(DisplayGroup group, Map<Integer, Dto.NativeSlot> remaining,
+                                  Map<Integer, Dto.NativeSlot> out) {
+        if (!remaining.containsKey(group.slot) && !out.containsKey(group.slot)) {
+            return group.slot;
+        }
+        for (int ds : group.displaySlots) {
+            if (!remaining.containsKey(ds) && !out.containsKey(ds)) {
+                return ds;
+            }
+        }
+        int free = firstFreeSlot(out, remaining);
+        if (free >= 0) {
+            return free;
+        }
+        throw new IllegalStateException(
+                "grouped shelf units at slot " + group.slot + " have no free slot");
+    }
+
+    private static int firstFreeSlot(Map<Integer, Dto.NativeSlot> out,
+                                     Map<Integer, Dto.NativeSlot> remaining) {
+        for (int i = 0; i < CONTENT; i++) {
+            if (!out.containsKey(i) && !remaining.containsKey(i)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean sameIdentity(String material, String data, Dto.NativeSlot s) {
+        if (s == null) {
+            return false;
+        }
+        boolean materialMatches = material == null || material.equalsIgnoreCase(s.material());
+        return materialMatches && java.util.Objects.equals(data, s.data());
+    }
+
+    /** A shelf row split across several visible display slots. */
+    static final class DisplayGroup {
+        final int slot;
+        final String material;
+        final String name;
+        final String data;
+        final List<Integer> displaySlots;
+
+        DisplayGroup(int slot, String material, String name, String data, List<Integer> displaySlots) {
+            this.slot = slot;
+            this.material = material;
+            this.name = name;
+            this.data = data;
+            this.displaySlots = List.copyOf(displaySlots);
+        }
+    }
+
     private static List<Dto.NativeSlot> slotsOf(Inventory inventory, Holder holder) {
         List<Dto.NativeSlot> visible = new ArrayList<>();
         if (inventory != null) {
@@ -1420,7 +1640,8 @@ final class ChestService implements Listener {
             }
         }
         Map<Integer, Dto.NativeSlot> hidden = holder == null ? Map.of() : holder.hiddenItems();
-        return combineSlots(visible, hidden);
+        List<DisplayGroup> groups = holder == null ? List.of() : holder.groupItems();
+        return combineDisplay(visible, hidden, groups);
     }
 
     private static String canonical(List<Dto.NativeSlot> slots) {
@@ -1591,6 +1812,8 @@ final class ChestService implements Listener {
          * slot; carried across open/close so saving never truncates the row.
          */
         private final Map<Integer, Dto.NativeSlot> hidden = new java.util.LinkedHashMap<>();
+        /** Rows split across several visible display slots, keyed by logical slot. */
+        private final Map<Integer, DisplayGroup> groups = new java.util.LinkedHashMap<>();
 
         Holder(UUID playerUUID, String playerName, Kind kind, int version, String openedSnapshot) {
             this.playerUUID = playerUUID;
@@ -1616,6 +1839,16 @@ final class ChestService implements Listener {
 
         Map<Integer, Dto.NativeSlot> hiddenItems() {
             return java.util.Collections.unmodifiableMap(hidden);
+        }
+
+        void group(DisplayGroup group) {
+            if (group != null) {
+                groups.put(group.slot, group);
+            }
+        }
+
+        List<DisplayGroup> groupItems() {
+            return List.copyOf(groups.values());
         }
 
         @Override
