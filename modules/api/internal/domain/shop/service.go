@@ -559,9 +559,8 @@ func groupItem(slot int, group Group, mode SortMode) ui.Item {
 			"",
 			"&eClique para ver as ofertas.",
 		},
-		// The icon never claims more than a stack: 192 units drawn as one item
-		// with amount 192 is a client-side impossibility.
-		Amount: clampAmount(group.Units),
+		// The icon carries no stack count: the real quantity is in the lore.
+		Amount: 1,
 	}
 }
 
@@ -591,7 +590,7 @@ func benchItem(slot int, row BenchRow) ui.Item {
 		ItemData: row.ItemData,
 		Name:     "&f&l" + ui.StripColors(row.ItemName),
 		Lore:     lore,
-		Amount:   clampAmount(row.Qty),
+		Amount:   1,
 		Glow:     row.UnitPrice != nil,
 	}
 }
@@ -627,9 +626,8 @@ func listingItem(slot int, listing Listing, own bool) ui.Item {
 		ItemData: listing.ItemData,
 		Name:     "&f&l" + listing.ItemName,
 		Lore:     lore,
-		// The icon never claims more than a stack: 192 units drawn as one item
-		// with amount 192 is a client-side impossibility.
-		Amount: clampAmount(listing.Qty),
+		// The icon carries no stack count: the real quantity is in the lore.
+		Amount: 1,
 		Glow:   own,
 	}
 }
@@ -1260,18 +1258,6 @@ func truncate(s string, max int) string {
 		return s
 	}
 	return string(runes[:max])
-}
-
-// clampAmount keeps the icon drawable: the client cannot show more than a
-// stack in one slot, and the real quantity is in the lore.
-func clampAmount(qty int) int {
-	if qty <= 0 {
-		return 1
-	}
-	if qty > 64 {
-		return 64
-	}
-	return qty
 }
 
 // listSlots honours the screen config, falling back to the middle rows.
