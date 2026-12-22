@@ -115,16 +115,18 @@ Funcionalidade: Corações desenhados pela API
     E o lore do item "Vender na loja" não menciona "vale"
     E o lore do item "Coração de Zumbi" menciona "Trocas de dono: 1/5"
 
-  Cenário: vender abre o teclado de preço
+  Cenário: vender abre a pergunta do preço no chat
     Quando o jogador "Alex" abre a doação do coração "zombie"
-    E o jogador "Alex" clica na chave "hearts.sell.zombie" com o retrato de corações
+    E o jogador "Alex" clica em vender o coração "zombie" na loja
     Então a resposta é ok
-    E o menu aberto é "hearts_price:zombie"
+    E a resposta pede a pergunta "hearts_price:zombie"
+    E a pergunta menciona "preço"
 
-  Cenário: vender um coração que já não é seu não abre o teclado
+  Cenário: vender um coração que já não é seu não pergunta o preço
     Quando o jogador "Alex" abre a doação do coração "skeleton"
     E o jogador "Alex" clica na chave "hearts.sell.skeleton" com o retrato de corações
     Então a resposta menciona "não tem mais"
+    E a resposta não pede texto no chat
 
   Cenário: sem o handshake do plugin a venda não aparece
     Quando o jogador "Alex" abre a doação do coração "zombie" sem a venda

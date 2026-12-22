@@ -191,8 +191,9 @@ Feature: As rotas de compensação não são uma porta dos fundos
   #
   # O plugin Java monta a URL com `URLEncoder.encode(screenId)`, que transforma o
   # `:` em `%3A`. Telas com slug dependem disso: a loja de alguém
-  # (`shop:<uuid>`), o teclado do preço (`shop_price:<id>:<dígitos>`), o teclado
-  # da compra (`shop_buy:<id>:<dígitos>`), uma votação e um grupo de voz.
+  # (`shop:<uuid>`), a tela de preço (`shop_price:<id>`), uma votação e um grupo
+  # de voz. A compra unitária não é tela: o clique devolve o prompt
+  # `shop_buy:<id>` e a quantidade volta pelo chat.
   #
   # Medido contra a API de dev: `/v1/screens/shop%3A<uuid>` respondia 404
   # "não encontrado" enquanto `/v1/screens/shop:<uuid>` respondia 200. Ou seja,
@@ -208,12 +209,14 @@ Feature: As rotas de compensação não são uma porta dos fundos
     Then a resposta HTTP é 200
     And o menu aberto tem o item "gunpowder"
 
-  Scenario: o teclado do preço abre com o id codificado
+  Scenario: a tela de preço abre com o id codificado
     Given o jogador "Alex" está com 64 unidades de "gunpowder" na mão
     And o jogador "Alex" põe o item da mão na prateleira
-    When o jogador "Alex" abre o teclado do preço pela URL codificada
+    When o jogador "Alex" abre a tela de preço pela URL codificada
     Then a resposta HTTP é 200
-    And o menu aberto é um teclado de preço
+    And o menu aberto é a tela de preço
+    And o menu aberto tem o item "Por unidade"
+    And o menu aberto tem o item "Lote inteiro (atacado)"
 
   # -------------------------------------------------------------- idempotência
   #

@@ -5,26 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"strings"
 
 	"github.com/cucumber/godog"
 
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shop"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
-
-// heartPriceSlug reads `<kind>:<digits>` out of the price keypad screen id.
-func heartPriceSlug(screen string) (kind, digits string, ok bool) {
-	rest, found := strings.CutPrefix(screen, shop.HeartPriceKeyPrefix)
-	if !found {
-		return "", "", false
-	}
-	kind, digits, _ = strings.Cut(rest, ":")
-	if kind == "" {
-		return "", "", false
-	}
-	return kind, digits, true
-}
 
 // The hearts come from the PLUGIN, never from the database: ownership, the
 // catalog and the effects live in the NDSHearts jar, which is the only side that
@@ -324,65 +310,58 @@ func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
 			return w.openHearts("hearts_transfer:zombie", player, portrait)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre o teclado de preço do coração "([^"]*)"$`,
+	// Selling a heart no longer opens a numeric keypad: the click asks for the
+	// price through a chat/Bigorna prompt whose id carries the heart kind.
+	sc.Step(`^o jogador "([^"]*)" clica em vender o coração "([^"]*)" na loja$`,
 		func(player, kind string) error {
-			return w.openHearts("hearts_price:"+kind, player, portraitOfAlex())
-		})
-
-	// The digits are typed one key at a time, exactly like the plugin sends
-	// them: the half-typed price travels in the screen id and in the next key,
-	// never in stored state.
-	sc.Step(`^o jogador "([^"]*)" digita o preço "([^"]*)" no teclado do coração$`,
-		func(player, price string) error {
-			kind, digits, ok := heartPriceSlug(w.render.Screen)
-			if !ok {
-				return fmt.Errorf("menu %q is not a heart price keypad", w.render.Screen)
+			if err := w.clickHearts(w.render.Screen, player, "hearts.sell."+kind, nil); err != nil {
+				return err
 			}
-			for _, digit := range price {
-				key := fmt.Sprintf("%s%s:%s:%c", shop.HeartPriceKeyPrefix, kind, digits, digit)
-				if err := w.clickHearts(w.render.Screen, player, key, nil); err != nil {
-					return err
-				}
-				if !w.result.OK {
-					return fmt.Errorf("typing %q on %q was refused: %s",
-						string(digit), w.render.Screen, w.body)
-				}
-				digits += string(digit)
+			if !w.result.OK {
+				return nil
+			}
+			if w.result.Prompt == nil {
+				return fmt.Errorf("selling heart %q did not ask for a price in chat: %s",
+					kind, w.body)
+			}
+			if want := shop.PromptHeartPrice + ":" + kind; w.result.Prompt.ID != want {
+				return fmt.Errorf("prompt id %q, expected %q: %s",
+					w.result.Prompt.ID, want, w.body)
 			}
 			return nil
 		})
 
-	sc.Step(`^o jogador "([^"]*)" confirma o preço do coração$`, func(player string) error {
-		kind, digits, ok := heartPriceSlug(w.render.Screen)
-		if !ok {
-			return fmt.Errorf("menu %q is not a heart price keypad", w.render.Screen)
-		}
-		return w.clickHearts(w.render.Screen, player,
-			shop.HeartPriceKeyPrefix+kind+":"+digits+":ok", nil)
-	})
+	sc.Step(`^o jogador "([^"]*)" digita o preço "([^"]*)" no prompt do coração$`,
+		func(player, price string) error {
+			if w.result.Prompt == nil {
+				return fmt.Errorf("no heart price prompt is open: %s", w.body)
+			}
+			return w.answer(w.render.Screen, player, w.result.Prompt.ID, price)
+		})
 
-	// The whole advert through the real screens: open the keypad, type the
-	// price and confirm. The listing is the SIDE EFFECT of the confirmation,
-	// exactly like it is for a player.
+	// The whole advert through the real screens: open the donation screen, click
+	// "Vender na loja" and answer the price in the prompt. The listing is the SIDE
+	// EFFECT of the answer, exactly like it is for a player.
 	sc.Step(`^o jogador "([^"]*)" anunciou o coração "([^"]*)" por (\d+) NDSCoins$`,
 		func(player, kind string, price int) error {
-			if err := w.openHearts("hearts_price:"+kind, player, portraitOfAlex()); err != nil {
+			if err := w.openHearts("hearts_transfer:"+kind, player, portraitOfAlex()); err != nil {
 				return err
 			}
-			digits := ""
-			for _, digit := range fmt.Sprintf("%d", price) {
-				key := fmt.Sprintf("%s%s:%s:%c", shop.HeartPriceKeyPrefix, kind, digits, digit)
-				if err := w.clickHearts(w.render.Screen, player, key, nil); err != nil {
-					return err
-				}
-				if !w.result.OK {
-					return fmt.Errorf("typing %q on the heart keypad was refused: %s",
-						string(digit), w.body)
-				}
-				digits += string(digit)
+			if err := w.clickHearts(w.render.Screen, player, "hearts.sell."+kind, nil); err != nil {
+				return err
 			}
-			if err := w.clickHearts(w.render.Screen, player,
-				shop.HeartPriceKeyPrefix+kind+":"+digits+":ok", nil); err != nil {
+			if !w.result.OK {
+				return fmt.Errorf("clicking sell on heart %q was refused: %s", kind, w.body)
+			}
+			if w.result.Prompt == nil {
+				return fmt.Errorf("selling heart %q did not ask for a price: %s", kind, w.body)
+			}
+			if want := shop.PromptHeartPrice + ":" + kind; w.result.Prompt.ID != want {
+				return fmt.Errorf("prompt id %q, expected %q: %s",
+					w.result.Prompt.ID, want, w.body)
+			}
+			if err := w.answer(w.render.Screen, player, w.result.Prompt.ID,
+				fmt.Sprintf("%d", price)); err != nil {
 				return err
 			}
 			if !w.result.OK {

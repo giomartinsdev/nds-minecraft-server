@@ -2,10 +2,8 @@ package dev.giomartins.minecraft.nascerdosol;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -50,8 +48,8 @@ final class NotificationFeed {
     private static final int LINE_LIMIT = 64;
 
     /**
-     * O tipo do chat de guilda. Ele não é um aviso de tela: a linha vai para o
-     * chat de verdade, e só para quem é membro (o API já filtrou).
+     * O tipo do chat de guilda. Ele também é entrega na Action Bar, no mesmo
+     * formato de conversa, e só para quem é membro (o API já filtrou).
      */
     static final String KIND_GUILD_CHAT = "guild_chat";
 
@@ -156,10 +154,8 @@ final class NotificationFeed {
             if (now != null && !now.isBlank()) {
                 cursors.put(uuid, now);
             }
-            // O chat primeiro: ele é uma conversa, não um aviso de tela. Vai
-            // tudo de uma vez e em ordem, para não pingar uma linha a cada
-            // três segundos. Depois, o aviso da vez na action bar.
-            drainChat(player);
+            // Toda comunicação do plugin vai para a Action Bar, inclusive o
+            // chat de guilda: um aviso por poll, sem poluir o chat.
             showNext(player);
         }
     }
@@ -188,51 +184,17 @@ final class NotificationFeed {
         }
     }
 
-    /**
-     * Tira da fila TODAS as linhas de guilda e as manda no chat, em ordem.
-     *
-     * <p>O API ordena os eventos do mais novo para o mais velho (a action bar
-     * mostra o último primeiro), então a lista é invertida antes de imprimir:
-     * uma conversa tem que ser lida de cima para baixo. Um lote com trinta
-     * mensagens não vira uma linha por tick — o chat é uma conversa, não um
-     * carrossel.
-     */
-    private void drainChat(Player player) {
-        Deque<Dto.NotificationEvent> queue = queues.get(player.getUniqueId());
-        if (queue == null || queue.isEmpty()) {
-            return;
-        }
-        List<Dto.NotificationEvent> chat = new ArrayList<>();
-        for (Iterator<Dto.NotificationEvent> iterator = queue.iterator(); iterator.hasNext(); ) {
-            Dto.NotificationEvent event = iterator.next();
-            if (event != null && KIND_GUILD_CHAT.equals(event.kind())) {
-                chat.add(event);
-                iterator.remove();
-            }
-        }
-        if (chat.isEmpty()) {
-            return;
-        }
-        Collections.reverse(chat);
-        for (Dto.NotificationEvent event : chat) {
-            String line = chatLine(event);
-            if (line != null) {
-                player.sendMessage(Renderer.text(line));
-            }
-        }
-    }
-
     private void showNext(Player player) {
         Deque<Dto.NotificationEvent> queue = queues.get(player.getUniqueId());
         if (queue == null || queue.isEmpty()) {
             return;
         }
         Dto.NotificationEvent event = queue.removeFirst();
-        String line = line(event);
+        String line = KIND_GUILD_CHAT.equals(event.kind()) ? chatLine(event) : line(event);
         if (line == null) {
             return;
         }
-        player.sendActionBar(Renderer.text(line));
+        ActionBar.send(plugin, player, Renderer.text(line));
         player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.6f, 1.6f);
     }
 
@@ -258,9 +220,8 @@ final class NotificationFeed {
     /**
      * A linha do chat de guilda: {@code [LOB] Alex: oi time}.
      *
-     * <p>Sem corte e sem o marcador de aviso: mensagem de chat é mensagem, o
-     * cliente quebra a linha sozinho, e um "…" no meio de uma frase é pior do
-     * que duas linhas.
+     * <p>Sem o marcador de aviso: a mensagem mantém o formato de conversa,
+     * apenas entregue na Action Bar como todo o restante.
      */
     static String chatLine(Dto.NotificationEvent event) {
         if (event == null) {

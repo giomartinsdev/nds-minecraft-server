@@ -11,7 +11,7 @@ import org.bukkit.entity.Player;
  *
  * <p>Every click carries the stats because the click may open the profile, and
  * the API renders that menu inside the click. Scanning ~2,000 statistic keys on
- * every vote click is waste: a player's numbers do not move meaningfully in five
+ * every menu click is waste: a player's numbers do not move meaningfully in five
  * seconds, and the next opening refreshes them.
  *
  * <p>Leak safety: entries expire on read and are removed on disconnect, so a

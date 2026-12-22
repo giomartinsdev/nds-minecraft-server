@@ -197,11 +197,6 @@ func TestNotifications(t *testing.T) { runFeature(t, "notifications.feature") }
 // `announced_at` that makes it happen once.
 func TestPollAnnounce(t *testing.T) { runFeature(t, "poll_announce.feature") }
 
-// TestTranspose is the production migration: the boot must not drop the old
-// election tables, and the operator's script must copy every vote — twice, if
-// run twice.
-func TestTranspose(t *testing.T) { runFeature(t, "transpose.feature") }
-
 // TestDVCInstall guards the WIRING of the Discord bridge, not the Go code: the
 // Voice Mobile bug was a dependency that was never installed, which no service
 // test can see. It reads the real manifests from the repository.
@@ -242,7 +237,6 @@ func runFeature(t *testing.T, file string) {
 			registerProfessionsSteps(sc, w)
 			registerHeartsSteps(sc, w)
 			registerHeartStoreSteps(sc, w)
-			registerTransposeSteps(sc, w)
 			registerAnnounceSteps(sc, w)
 			registerBalanceSteps(sc, w)
 			registerWalletAdjustSteps(sc, w)
@@ -318,6 +312,9 @@ type world struct {
 	// set by a Given and sent with the price answer, exactly like the real
 	// plugin does — the item and the intention travel together.
 	held *ui.HeldItem
+	// chest is the list of stacks the player deposited in a temporary chest.
+	// It rides a confirm/cancel click, exactly like the plugin does.
+	chest []ui.ChestItem
 	// materials is the plugin's item catalog sent on Orders clicks.
 	materials []ui.Material
 	// orderFulfillmentID remembers the last fulfillment returned by a click,
@@ -501,6 +498,7 @@ func (w *world) reset() error {
 	w.lastMission = ndscoin.Mission{}
 	w.voice = nil
 	w.held = nil
+	w.chest = nil
 	w.hearts = ui.Hearts{}
 	w.saleID = ""
 	w.purchaseID = ""
@@ -713,6 +711,29 @@ func (w *world) clickWithStats(screen, player string, slot *int, key string, s *
 	// case where a stale hand reaches a screen that does not use it.
 	if w.held != nil {
 		payload["held"] = w.held
+	}
+	if w.chest != nil {
+		payload["chest"] = w.chest
+	}
+	return w.postClick(payload)
+}
+
+// clickWithChest is a confirm/cancel click of a temporary chest. The stacks
+// deposited by the player ride the click, just like held.
+func (w *world) clickWithChest(screen, player, key string, chest []ui.ChestItem) error {
+	payload := map[string]any{
+		"screen": screen,
+		"player": map[string]string{"uuid": uuidOf(player), "name": player},
+		"key":    key,
+	}
+	if isAdmin(player) {
+		payload["admin"] = true
+	}
+	if w.voice != nil {
+		payload["voice"] = w.voice.body()
+	}
+	if chest != nil {
+		payload["chest"] = chest
 	}
 	return w.postClick(payload)
 }

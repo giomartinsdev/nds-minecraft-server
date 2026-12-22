@@ -189,8 +189,9 @@ kubectl -n applications exec -it deploy/postgres -- psql -U minecraft -d minecra
 ```
 
 - item text/lore: `UPDATE screen_items SET name = '&aNovo' WHERE key = '…'`
-- new candidate, new screen: `INSERT` (see `modules/api/README.md`)
-- candidate order: derived from the vote count, not edited
+- new poll, new screen: `INSERT` (see `modules/api/README.md`)
+- poll option order: derived from the vote count, not edited (with the count
+  hidden, it is insertion order)
 
 It applies on the next click of any player, with no restart and no new jar.
 

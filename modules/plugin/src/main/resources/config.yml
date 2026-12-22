@@ -114,14 +114,6 @@ balance:
 anti-kick:
   minutes: 5
 
-# ## HideArmor
-#
-# Liga o /hidearmor: a armadura some para os OUTROS clientes, sem tirar o item
-# nem mudar a defesa. O próprio jogador continua vendo a dele. O estado é salvo
-# em hidearmor.json e sobrevive a restart.
-hidearmor:
-  enabled: true
-
 # ## Craude
 #
 # Assistente do servidor. O jogador digita `/craude <pergunta>`; o plugin cobra

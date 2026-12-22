@@ -12,8 +12,8 @@ The plugin is a dumb renderer; this is where the menu exists.
 
 ## Why the menu is data, not code
 
-The plugin has no cache, no voting rules, no idea what a candidate is. It asks for
-the menu, draws what arrived and returns the click. All curation — what appears,
+The plugin has no cache and no idea what a poll is. It asks for the menu, draws
+what arrived and returns the click. All curation — what appears,
 in which slot, with which text and what the click does — lives in this service's
 tables:
 
@@ -21,9 +21,9 @@ tables:
 |---|---|
 | `screens` | one menu (or template): id, title, size (9–54), renderer |
 | `screen_items` | one item per slot: material, name, lore, glow, banner patterns, action |
-| `elections` | one voting topic: title, deadline (`ends_at`), suspense (`hide_results`) |
-| `candidates` | who is running **in each election** |
-| `votes` | one vote per voter **per election** (PK `(election_slug, voter_uuid)`) |
+| `polls` | one poll: title, owner, deadline (`ends_at`), suspense (`hide_results`) |
+| `poll_options` | one option of a poll (unique label per poll) |
+| `poll_votes` | one vote per voter **per poll** (PK `(poll_slug, voter_uuid)`) |
 | `wallets` | one balance per player (`CHECK (balance >= 0)`) |
 | `shop_listings` | one item in custody: opaque payload + `qty` + `unit_price` |
 | `sales` | every purchase, with the payload delivered and the refund flag |
@@ -40,13 +40,13 @@ internal/
   shared/
     cqrs/     in-process command/query bus + domain events
     errs/     the only errors that cross layer boundaries (not found, forbidden, denied)
-    ids/      slug generation for elections
+    ids/      slug generation for polls
     pgxdb/    the pgx subset a repository needs + short ids
     ui/       screens, items, actions, the HTTP bodies, formatting helpers
   postgres/   schema.sql + seed.sql (embedded) and Migrate
   domain/
     menu/     the screen kernel: render, click, placeholders, screen-id routing
-    election/ elections, candidates, votes, suspense, deadline
+    poll/     polls, options, votes, suspense, deadline, announcements
     shop/     NDSCoins: wallets, listings, purchases, refunds, Forbes, daily
     statistics/ the profile and the three detail lists
     voice/    the Voice Mobile proxy (DVC + Simple Voice Chat)
@@ -66,23 +66,22 @@ menu, and an edit in the database applies to the next click of every player.
 
 ```http
 GET /v1/screens/{id}?uuid=<uuid>&name=<name>[&admin=true]     # X-Api-Key
-→ {"screen":"main","title":"&6☀ &e&lNascer do Sol","size":27,
-   "items":[{"slot":10,"key":"main.elections","material":"EMERALD",
-             "name":"&a&lVotação","lore":[…],"amount":1,"glow":false},
-            {"slot":10,"key":"election.cand.cand_41","material":"PLAYER_HEAD",
-             "name":"&f&lBia","lore":[…],"glow":true,
-             "head":{"name":"Bia","uuid":"…"}}]}
+→ {"screen":"polls","title":"&e&lEnquete &8› &e&lEnquetes","size":54,
+   "items":[{"slot":10,"key":"poll.item.mayor","material":"EMERALD",
+             "name":"Melhor mob do servidor","lore":[…],"amount":1,"glow":true},
+            {"slot":11,"key":"poll.opt.<id>","material":"PAPER",
+             "name":"&f&lZumbi","lore":[…],"glow":true}]}
 
 POST /v1/click                                   # X-Api-Key
-{"screen":"election:mayor","key":"election.cand.cand_41",
+{"screen":"poll:mayor","key":"poll.opt.<id>",
  "player":{"uuid":"…","name":"Alex"},"admin":false}
-→ {"ok":true,"message":"&aVoto em &fBia&a registrado!","close":false,"open":{…}}
+→ {"ok":true,"message":"&aVoto em &fZumbi&a registrado!","close":false,"open":{…}}
 
-# answer to a chat prompt (name of a new election)
+# answer to a prompt (name of a new poll)
 POST /v1/click
-{"screen":"admin","prompt":"election_title","text":"Eleições para síndico",
- "player":{…},"admin":true}
-→ {"ok":true,"message":"&aVotação criada…","open":{…}}
+{"screen":"polls","prompt":"poll_title","text":"Melhor bloco do servidor",
+ "player":{…},"admin":false}
+→ {"ok":true,"message":"&aEnquete criada: Melhor bloco do servidor.","open":{…}}
 
 # compensation for a delivery that failed after the purchase committed
 POST /v1/sales/{saleId}/refund                   # X-Api-Key
@@ -166,8 +165,8 @@ gone by then (dropped, in a chest, death during the round trip), the answer's
 `listing_id` lets the plugin report how many units really left — the `cancel`
 route trims the listing to that number, or removes it when zero did.
 
-Both `slot` **and** `key` on a click: the candidate list is reordered on every
-vote, so slot 11 may be Bia now and Caio later. `key` is the stable identifier. If
+Both `slot` **and** `key` on a click: the option list is reordered by votes, so
+slot 11 may be Zumbi now and Esqueleto later. `key` is the stable identifier. If
 only the slot arrives it is used; if both arrive, the key wins.
 
 Identifiers — screen ids, item keys, action types, tables — are English because
@@ -205,49 +204,50 @@ remove it from a player who is not its owner. There is no PvP transfer route:
 killing another player never moves a heart. The
 schema lives in `internal/postgres/schema.sql` and is applied by the API's boot.
 
-## Elections: one list, one template
+## Polls: one list, one template
 
-An election is a **row**, not a screen. The screen of every election is the same
-template:
+A poll is a **row**, not a screen. The screen of every poll is the same template:
 
 | screen id | what opens |
 |---|---|
-| `elections` | list of topics (renderer `elections`) |
-| `election:<slug>` | one election (template `election` + `elections.slug`) |
-| `admin` | admin panel (renderer `admin`) |
-| `admin:election:<slug>` | controls of one election (template `admin_election`) |
+| `polls` | list of polls (renderer `polls`), paginated |
+| `poll:<slug>` | one poll (template `poll` + the poll slug), paged as `poll:<slug>:<n>` |
+| `admin` | admin hub (static) |
+| `admin_polls` | admin poll panel (renderer `admin_polls`) |
 
-The suffix after `:` only says **which** election to fill; the screen that exists
-in `screens` is always `election` / `admin_election`. Registering a new election
-therefore needs no new screen — neither in the database nor in the jar.
+The suffix after `:` only says **which** poll to fill; the screen that exists
+in `screens` is always `poll`. Registering a new poll therefore needs no new
+screen — neither in the database nor in the jar.
 
-- **Anyone can run** by clicking the nether star. It is idempotent: a second click
-  says "you are already a candidate" instead of creating two heads.
-- **One vote per player, per election.** There is no counter column: the total is
-  `count(*)` on read. Changing a vote is an UPSERT on `votes` (the PK is
-  `(election_slug, voter_uuid)`), so the vote returns to the previous candidate by
-  itself.
-- **The player can remove the vote** (click on the barrier) and stay with no vote
-  at all. Removing is a `DELETE`; the count drops with no manual fix.
-- **You cannot vote for yourself**, for a candidate of another election, nor after
-  the deadline. A candidate that left the list is refused with a message (the old
-  item may survive in the client).
-- **The head you voted for glows.** It is feedback that needs no screen opened, and
-  the lore also shows "Seu voto atual".
+- **Anyone can create** by clicking "Criar enquete" in the list (or "Nova enquete"
+  in the admin panel): the API asks for the name in a prompt and the creator
+  becomes the **owner**.
+- **One vote per player, per poll.** There is no counter column: the total is
+  `count(*)` on read. Changing a vote is an UPSERT on `poll_votes` (the PK is
+  `(poll_slug, voter_uuid)`), so clicking another option moves the vote by itself
+  and there is no "remove vote" button.
+- **You cannot vote after the deadline.** A vote on an option that no longer
+  exists is refused with a message (the old item may survive in the client).
+- **The option you voted for glows.** It is feedback that needs no screen opened,
+  and the lore also shows "✔ Seu voto".
+- **The owner manages the poll from inside it.** The owner (or an admin) sees the
+  controls: add option (prompt, max 32 chars), hide/show the count, extend +1 day
+  / +7 days, and delete (asks for `confirmar` in a prompt). Everybody else sees
+  glass there.
 
 ### Deadline and suspense
 
-`elections.ends_at` (NULL = no deadline) is the end. `Ended()` is **derived from
+`polls.ends_at` (NULL = no deadline) is the end. `Ended()` is **derived from
 the clock** on read, not a flag somebody must flip at midnight: after the deadline
-the API refuses new votes and shows the countdown as "encerrada". The admin sets 1
-day, 7 days, removes the deadline, closes now or reopens.
+the API refuses new votes and shows the deadline as "Encerrada em ...". Extending
+adds time on top of `max(now, ends_at)`, so a poll that already ended reopens and
+clears `announced_at`.
 
-`elections.hide_results` is suspense: it hides the count from **everybody**
-(including the admin's player menu, because a player menu is a player menu).
-Hiding the number and still ordering by votes would give the result away — the top
-head is the most voted — so with suspense the order falls back to the name. When
-the election **ends** the result is revealed: suspense is for "who won?", not for
-hiding the past.
+`polls.hide_results` is suspense: it hides the count and the list of who voted
+from **everybody**. Hiding the number and still ordering by votes would give the
+result away, so with suspense the order falls back to insertion position. When
+the poll **ends** the result is revealed and the plugin announces it once
+(`polls.announced_at`): suspense is for "who won?", not for hiding the past.
 
 ## Renderers
 
@@ -256,10 +256,9 @@ hiding the past.
 | renderer | behaviour |
 |---|---|
 | `static` | only what is in `screen_items` |
-| `elections` | fixed items + one item per election, in `config->'list_slots'` |
-| `election` | fixed items + one `PLAYER_HEAD` per candidate, most voted first (or by name, with suspense), in `config->'candidate_slots'` |
-| `admin` | fixed items + one item per election, in `config->'list_slots'` |
-| `admin_election` | the controls of one election; the state-dependent ones (hide/show, close/reopen) are drawn by the service — the database stores the slot, not the item |
+| `polls` | fixed items + one item per poll, paginated in `config->'list_slots'` |
+| `poll` | fixed items + one option per vote, most voted first (or insertion order, with suspense), paginated; the owner controls are drawn by the service |
+| `admin_polls` | fixed items + one item per poll for moderation, paginated in `config->'list_slots'` |
 | `profile` | the viewer's head in `config->'head_slot'` (default 13); the categories are normal items whose lore uses `{st_*}` |
 | `profile_mobs`, `profile_blocks`, `profile_items` | `static` + the axis list, in `config->'list_slots'` (default: the middle rows). The list arrives on the **click**, not from the database |
 | `voice`, `voice_groups`, `voice_group` | the Voice Mobile screens; the state comes from the plugin (see below) |
@@ -466,7 +465,7 @@ purchase is announced in chat. The model is small on purpose:
 | `shop:<uuid>` | one player's shelf (template `shop` + the seller uuid) |
 | `forbes` | everybody's balance, richest first (door in the `ranks` Placar) |
 
-One template draws both the market and a shelf — the same trick as elections, so
+One template draws both the market and a shelf — the same trick as polls, so
 a new seller never needs a new screen.
 
 ### Where money comes from
@@ -575,49 +574,47 @@ and Back goes up **one level**:
 
 | screen | Back goes to |
 |---|---|
-| `elections`, `profile`, `admin`, `voice` | `main` |
-| `election:<slug>` | `elections` |
-| `admin:election:<slug>` | `admin` |
+| `polls`, `profile`, `admin`, `voice` | `main` |
+| `poll:<slug>` | `polls` |
+| `admin_polls` | `admin` |
 | `profile_mobs`, `profile_blocks`, `profile_items` | `profile` |
 | `voice_groups` | `voice` |
 | `voice_group:<uuid>` | `voice_groups` |
 
 The home screen has no Back because there is nowhere to go back to — a button that
 reloads the same screen looks like a defect. Jumping straight to the home screen
-from a deep one would erase the path: whoever is adjusting an election wants to
-return to the election list.
+from a deep one would erase the path: whoever is inside a poll wants to return
+to the poll list.
 
 ## Actions and keys
 
 `screen_items.action` is JSON:
 
 ```json
-{"type":"open","screen":"election:mayor"}   opens another menu
+{"type":"open","screen":"poll:mayor"}       opens another menu
 {"type":"close"}                            closes
 {"type":"message","text":"&7hi"}            sends a chat message
 {"type":"command","text":"dvc start"}       the plugin runs it as the player
-{"type":"vote","candidate":"cand_x"}        votes for the candidate
-{"type":"election_signup"}                  signs the clicker up as a candidate
-{"type":"vote_clear"}                       removes the player's vote
-{"type":"admin_create"}                     asks for the name of a new election in chat
-{"type":"admin_toggle_results"}             turns suspense on/off
-{"type":"admin_status"}                     closes or reopens, depending on the state
-{"type":"admin_set_end","text":"24h"}       sets the deadline (empty removes it)
-{"type":"admin_close_now"}                  closes now
-{"type":"admin_reopen"}                     removes the deadline and reopens
+{"type":"poll_vote","ref":"<option id>"}    records or moves the player's vote
+{"type":"poll_create"}                      asks for the name of a new poll
+{"type":"poll_add_option"}                  asks for the label of a new option
+{"type":"poll_hide"}                        turns suspense on/off
+{"type":"poll_extend","ref":"24h"}          extends the deadline (also `168h`)
+{"type":"poll_delete"}                      asks for `confirmar` before deleting
 {"type":"noop"}                             nothing (answers "Slot vazio.")
 ```
 
-**Derived** items (candidate heads, election rows, the state controls of the
-panel, voice groups) do not exist in `screen_items`: the click on them is
-recognized by the `key`, which carries the target (`election.cand.<id>`,
-`election.item.<slug>`, `admin.item.<slug>`, `voice.item.<uuid>`) or the action
-(`admin_election.hide`, `admin_election.status`, `voice.start`). A derived item
-**wins** over the static one in the same slot — that is how the panel swaps
-"Encerrar" for "Reabrir" without duplicating.
+**Derived** items (poll rows, options, the owner controls of a poll, voice groups)
+do not exist in `screen_items`: the click on them is recognized by the `key`,
+which carries the target (`poll.item.<slug>`, `poll.opt.<id>`,
+`admin_polls.item.<slug>`, `voice.item.<uuid>`) or the action (`poll.add`,
+`poll.hide`, `poll.delete`, `poll.extend.24h`, `voice.start`). A derived item
+**wins** over the static one in the same slot — that is how the owner row is
+drawn over the seed's glass without duplicating.
 
-Every `admin_*` action requires `admin: true`. Reading an admin screen without the
-flag is **403**; the action without the flag is `ok:false` with "permissão".
+Admin screens (`admin`, `admin_polls`, ...) require `admin: true`. Reading an
+admin screen without the flag is **403**; the action without the flag is
+`ok:false` with "permissão".
 
 ## Placeholders
 
@@ -626,12 +623,11 @@ In `name` and `lore`, replaced per player at render time:
 | placeholder | becomes |
 |---|---|
 | `{player}` | the viewer's name |
-| `{my_vote}` | the candidate this player voted for in that election (or "ninguém ainda") |
-| `{deadline}` | "Termina em 23h 59m" or "Votação encerrada." |
-| `{deadline_admin}` | the deadline spelled out with the date, for the panel |
-| `{election}` | the election title, colour-stripped |
-| `{results}` | "visível" or "escondida" |
-| `{total_elections}` | how many topics exist |
+| `{my_vote}` | the option this player voted for in that poll (or "ninguém ainda") |
+| `{deadline}` | "Encerra em ...", "Encerrada em ..." or "Sem prazo: ..." |
+| `{deadline_admin}` | the deadline text for the owner/admin panel (same format) |
+| `{poll}` | the poll title, colour-stripped |
+| `{total_polls}` | how many polls exist |
 | `{st_play_time}` | play time, e.g. "18h 2m" |
 | `{st_mobs}` | mobs killed, with thousands: "2.216" |
 | `{st_blocks}` | blocks mined: "10.750" |
@@ -692,7 +688,7 @@ module redraws the screen the click came from without owning a second copy of th
 kernel's rules (placeholders, slot merge, admin check).
 
 Poll events: `poll.created`, `poll.updated`, `poll.option_added`,
-`poll.vote_cast`.
+`poll.vote_cast`, `poll.deleted`.
 
 ## Schema and seed
 
@@ -705,28 +701,8 @@ There is no separate migration file on purpose: the service has only just gone
 live, so the database is recreated from this pair instead of being patched.
 Versioned migrations start from the schema above.
 
-## The old election, and `ops/transpose-elections.sql`
-
-Polls replaced the elections feature (players signed up as candidates; now the
-owner defines the options). The old tables `elections`, `candidates` and `votes`
-are still there and nothing reads them — but they are **not dropped on boot**.
-They used to be, which was fine while they only held test data; production had a
-real election with 29 votes when polls shipped, and a boot would have thrown
-them away.
-
-The transposition is a one-off script the operator runs **after** the new API
-has booted once (the boot is what creates `polls`):
-
-```bash
-kubectl -n persistence exec -i <postgres-pod> -- \
-  psql -U minecraft -d minecraft -v ON_ERROR_STOP=1 \
-  < apps/minecraft-api/ops/transpose-elections.sql
-```
-
-It never deletes anything, keeps every vote with its timestamp, and is
-idempotent (option ids are derived from the candidate id, so a second run maps
-the same candidate to the same option). It prints the before/after count per
-election; drop the old tables by hand once that looks right.
+The old voting system and its one-off migration script were removed with the
+legacy; the poll tables above are the only voting state.
 
 `time/tzdata` is embedded in the binary (`main.go`): the image is distroless and
 has no system zones, so without it the admin panel dates would come out in UTC.
@@ -741,7 +717,7 @@ DATABASE_URL="postgres://mc:mc@127.0.0.1:15432/mc?sslmode=disable" \
 API_KEY=dev HTTP_ADDR=:8099 go run .
 
 curl -s -H "X-Api-Key: dev" \
-  "http://127.0.0.1:8099/v1/screens/elections?uuid=11111111-1111-1111-1111-111111111111&name=Alex"
+  "http://127.0.0.1:8099/v1/screens/polls?uuid=11111111-1111-1111-1111-111111111111&name=Alex"
 ```
 
 ## Operation in the cluster
@@ -780,9 +756,10 @@ go test -count=1 ./...
 | file | covers |
 |---|---|
 | `menu.feature` | render, API key, 404, click by key, a new menu is an INSERT |
-| `elections.feature` | main menu, election list, countdown, "coming soon" |
-| `election.feature` | sign up, vote, change, remove, order, one vote per election |
-| `admin.feature` | 403 without admin, suspense, deadline, close/reopen, create |
+| `enquetes.feature` | main menu, poll list, countdown, create, pagination |
+| `poll.feature` | vote, change, order, owner controls, prompts, delete |
+| `poll_announce.feature` | end announcements, tie, once-only mark, inbox notice |
+| `admin.feature` | 403 without admin, admin poll panel, create |
 | `profile.feature` | profile categories, `{st_*}` formatting, per-player isolation |
 | `profile_detail.feature` | ranking lists, icons, the empty-list notice, the cut by slot |
 | `navigation.feature` | Back goes up one level from every screen |
@@ -791,13 +768,13 @@ go test -count=1 ./...
 | `ndscoin.feature` | first-join bonus, dev bootstrap, the root screen, daily/weekly missions and automatic payouts, the statement |
 | `tax.feature` | the default 5%, the admin changing the rate in `ndsa`, 0% exempt, invalid values refused, a past sale keeping its tax |
 
-What the tests prove, and a fake would hide: the `UNIQUE (election_slug,
-player_uuid)` that prevents two heads in one election, the UPSERT that moves the
-vote instead of adding a row, the `DELETE` that removes without leaving trash, the
-derived count that gives the vote back to the previous candidate, and — in the
-market — that a refused purchase leaves every balance and every listing untouched,
-that a purchase moves coins instead of creating them, that the payload comes back
-byte for byte, and that a refund is idempotent.
+What the tests prove, and a fake would hide: the primary key on `poll_votes`
+that keeps one vote per player per poll, the UPSERT that moves a vote instead of
+adding a row, the derived count that gives the vote back to the previous option,
+the owner/admin check on the poll controls, and — in the market — that a refused
+purchase leaves every balance and every listing untouched, that a purchase moves
+coins instead of creating them, that the payload comes back byte for byte, and
+that a refund is idempotent.
 
 The assertions read the **render**, never the table: a correct count in the
 database that never reaches the head resolves nothing.
@@ -806,13 +783,13 @@ database that never reaches the head resolves nothing.
 
 - **New menu**: `INSERT INTO screens` + `INSERT INTO screen_items`. Tested
   (`menu.feature`, "um menu novo é só um INSERT").
-- **New election**: click "Nova votação" in the panel (it asks for the name in
-  chat) or `INSERT INTO elections`. No new screen. Tested in `admin.feature`.
-- **Bigger screen**: `size` up to 54; candidates beyond the slots simply do not
-  appear (paging would need state in the plugin).
-- **Another renderer**: `static`, `elections`, `election`, `admin`,
-  `admin_election`, `profile*`, `voice*`, `shop`, `forbes`. Anything else fits in
-  `screen_items` without code.
+- **New poll**: click "Criar enquete" in the list (or "Nova enquete" in the
+  admin panel; it asks for the name in a prompt) or `INSERT INTO polls`. No new
+  screen. Tested in `admin.feature` and `poll.feature`.
+- **Bigger screen**: `size` up to 54; long poll and option lists paginate.
+- **Another renderer**: `static`, `polls`, `poll`, `admin_polls`, `profile*`,
+  `voice*`, `shop`, `forbes`, `rank*`, `professions*`, `guilds*`. Anything else
+  fits in `screen_items` without code.
 - **Change the daily amount**: `shop.DailyAmount` in `internal/domain/shop`.
 - **Change the listing limit**: `shop.MaxStack` (192 = three stacks).
 - **Change the price ceiling**: `shop.MaxUnitPrice` (1 billion NDSCoins).

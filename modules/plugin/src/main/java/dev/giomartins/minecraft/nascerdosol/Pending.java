@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>Every request gets a per-player sequence number; only the response for the
  * newest number is applied. Without it, two fast clicks whose responses arrive
  * swapped draw the OLD click's menu on top of the new one — and the player sees
- * a vote count that is no longer theirs.
+ * a poll count that is no longer theirs.
  *
  * <p>The last screen lives here (and not in a plugin field) for the same
  * reason: it is per-player state that dies with the connection, and it is what

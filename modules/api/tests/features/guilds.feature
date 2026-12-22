@@ -271,16 +271,18 @@ Funcionalidade: Guildas (clãs) do Nascer do Sol
     E o feed de notificações de "Alex" não tem um evento do tipo "guild_chat"
     E o feed de notificações de "Caio" não tem um evento do tipo "guild_chat"
 
-  Cenario: desligar o chat da guilda silencia só o chat
+  Cenario: a mensagem da guilda aparece na tela de notificações de quem recebeu
     Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
     E "Bia" é membro da guilda "Lobos"
+    E a caixa de "Bia" foi lida há "10" minutos
     Quando o jogador "Alex" abre o menu "guilds"
     E o jogador "Alex" clica no item "Lobos"
     E o jogador "Alex" clica no item "Chat"
     E o jogador "Alex" digita "oi time" na pergunta "guild_say"
     E o jogador "Bia" abre o menu "notifications"
-    E o jogador "Bia" clica no item "Chat da guilda"
-    Então o feed de notificações de "Bia" não tem um evento do tipo "guild_chat"
+    Então o feed de notificações de "Bia" tem a mensagem da guilda "oi time" de "Alex"
+    E o menu aberto tem o item "[LOB] Alex"
+    E o menu aberto não tem o item "Chat da guilda"
 
   Cenario: /guild manda a mensagem pelo tag, sem abrir menu
     Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"

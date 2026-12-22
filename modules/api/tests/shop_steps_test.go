@@ -94,6 +94,66 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
+	sc.Step(`^o baú de venda aberto tem o título "([^"]*)"$`, func(title string) error {
+		if w.result.Chest == nil {
+			return fmt.Errorf("no selling chest is open: %s", w.body)
+		}
+		got := strings.TrimSpace(ui.StripColors(w.result.Chest.Title))
+		if !strings.EqualFold(got, title) {
+			return fmt.Errorf("selling chest title %q, expected %q: %s", w.result.Chest.Title, title, w.body)
+		}
+		return nil
+	})
+
+	sc.Step(`^o jogador "([^"]*)" confirma o baú de venda vazio$`, func(player string) error {
+		return w.depositSellChest(player, []ui.ChestItem{})
+	})
+
+	sc.Step(`^o jogador "([^"]*)" confirma o baú de venda com um item sem payload$`, func(player string) error {
+		return w.depositSellChest(player, []ui.ChestItem{{
+			Slot: 0, Material: "DIAMOND", Name: "diamond", Data: "", Amount: 1,
+		}})
+	})
+
+	sc.Step(`^o jogador "([^"]*)" confirma o baú de venda com um item sem material$`, func(player string) error {
+		return w.depositSellChest(player, []ui.ChestItem{{
+			Slot: 0, Material: "", Name: "diamond", Data: itemPayload("DIAMOND"), Amount: 1,
+		}})
+	})
+
+	sc.Step(`^o jogador "([^"]*)" confirma o baú de venda com um item sem nome$`, func(player string) error {
+		return w.depositSellChest(player, []ui.ChestItem{{
+			Slot: 0, Material: "DIAMOND", Name: "", Data: itemPayload("DIAMOND"), Amount: 1,
+		}})
+	})
+
+	sc.Step(`^a prateleira de "([^"]*)" tem exatamente uma linha$`, func(player string) error {
+		var got int
+		if err := pool.QueryRow(ctx(), `
+			SELECT count(*) FROM shop_shelf
+			WHERE seller_uuid = $1 AND removed_at IS NULL`, uuidOf(player)).Scan(&got); err != nil {
+			return err
+		}
+		if got != 1 {
+			return fmt.Errorf("bench of %s has %d live rows, expected exactly 1", player, got)
+		}
+		return nil
+	})
+
+	sc.Step(`^a prateleira de "([^"]*)" está cheia$`, func(player string) error {
+		for slot := 0; slot < shelf.Slots; slot++ {
+			if _, err := pool.Exec(ctx(), `
+				INSERT INTO shop_shelf
+					(id, seller_uuid, seller_name, material, item_name, item_data, qty, slot)
+				VALUES ($1, $2, $3, 'STONE', 'STONE', $4, 1, $5)`,
+				fmt.Sprintf("shelf_seed_full_%s_%d", player, slot),
+				uuidOf(player), player, itemPayload("STONE"), slot); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+
 	sc.Step(`^o jogador "([^"]*)" anuncia o item da mão por "([^"]*)"$`,
 		func(player, price string) error {
 			return w.announce(player, price)
@@ -306,7 +366,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 			if w.result.Item == nil {
 				return fmt.Errorf("result delivers no item: %s", w.body)
 			}
-			if w.result.Item.Material != material {
+			if !strings.EqualFold(w.result.Item.Material, material) {
 				return fmt.Errorf("delivered material %q, expected %q", w.result.Item.Material, material)
 			}
 			if w.result.Item.Amount != amount {
@@ -603,14 +663,20 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 			if err != nil {
 				return err
 			}
+			screen := w.render.Screen
 			key := shop.ListingPrefix + listingID
-			if err := w.click(w.render.Screen, buyer, nil, key); err != nil {
+			if err := w.click(screen, buyer, nil, key); err != nil {
 				return err
 			}
-			if w.result.Open == nil {
-				return fmt.Errorf("the offer did not open the quantity keypad: %s", w.body)
+			if w.result.Prompt == nil {
+				return fmt.Errorf("the offer did not ask for a quantity in chat: %s", w.body)
 			}
-			return w.quantityByID(buyer, listingID, fmt.Sprintf("%d", qty))
+			want := shop.PromptBuy + ":" + listingID
+			if w.result.Prompt.ID != want {
+				return fmt.Errorf("purchase prompt %q, expected %q: %s",
+					w.result.Prompt.ID, want, w.body)
+			}
+			return w.answer(screen, buyer, w.result.Prompt.ID, fmt.Sprintf("%d", qty))
 		})
 
 	sc.Step(`^a oferta de "([^"]*)" vem antes da oferta de "([^"]*)"$`,
@@ -785,11 +851,12 @@ func (w *world) restoreAs(listingID, caller string) error {
 
 // announce runs the whole flow the player does, with no chat:
 //
-//	click "Vender item" → the selling bench → put the stack on it →
-//	type the price on the keypad → click the item to publish.
+//	click "Vender item" → confirm the selling chest with the item in hand →
+//	click the bench row → pick the per-unit mode → type the price in the prompt →
+//	click the priced row to publish.
 //
-// It is ONE scenario-level helper because the three clicks are one intention for
-// the player; each of them is still a separate transaction on the server.
+// It is ONE scenario-level helper because the clicks are one intention for the
+// player; each of them is still a separate transaction on the server.
 func (w *world) announce(player, price string) error {
 	if err := w.open("shop", player); err != nil {
 		return err
@@ -804,40 +871,65 @@ func (w *world) announce(player, price string) error {
 	if err := w.click("shop", player, nil, it.Key); err != nil {
 		return err
 	}
+	if !w.result.OK {
+		return fmt.Errorf("opening the selling chest was refused: %s", w.body)
+	}
 	if w.result.Prompt != nil {
 		return fmt.Errorf("the chest still asks for chat input: %s", w.body)
 	}
-	if w.result.Open == nil {
-		return fmt.Errorf("the chest did not open the selling bench: %s", w.body)
+	chest := w.result.Chest
+	if chest == nil {
+		return fmt.Errorf("the selling chest did not open: %s", w.body)
 	}
 
-	// The bench deposit carries the item in the hand.
-	if err := w.click(w.result.Open.Screen, player, nil, shelf.AddKey); err != nil {
+	var items []ui.ChestItem
+	if w.held != nil {
+		items = []ui.ChestItem{{
+			Slot:     0,
+			Material: strings.ToUpper(strings.TrimSpace(w.held.Material)),
+			Name:     w.held.Name,
+			Data:     w.held.Data,
+			Amount:   w.held.Amount,
+		}}
+	}
+	if err := w.clickWithChest(chest.Screen, player, chest.ConfirmKey, items); err != nil {
 		return err
 	}
-	// A refused add (no item, too big) ends here: the scenario asserts on the
-	// refusal, and there is nothing on the bench to price.
+	// A refused deposit (empty chest, stack too big, full shelf) ends here:
+	// the scenario asserts on the refusal.
 	if !w.result.OK {
 		return nil
+	}
+	if w.result.Prompt != nil {
+		return fmt.Errorf("confirming the chest still asks for chat input: %s", w.body)
+	}
+	if w.result.Open == nil {
+		return fmt.Errorf("the chest did not open the shelf: %s", w.body)
 	}
 
 	id, err := benchIDAt(uuidOf(player), "0")
 	if err != nil {
 		return err
 	}
-	if err := w.priceBenchByID(player, id, price); err != nil {
+	if err := w.priceBenchPrompt(player, "0", price, shop.PriceUnit); err != nil {
 		return err
 	}
 	if !w.result.OK {
 		return nil
 	}
-	return w.click("shop_shelf", player, nil, shelf.AnnouncePrefix+id)
+	screen := w.render.Screen
+	if !strings.HasPrefix(screen, "shop:") {
+		return fmt.Errorf("pricing bench row opened %q, expected the owner's shop", screen)
+	}
+	return w.click(screen, player, nil, shelf.ItemPrefix+id)
 }
 
 // buy runs the whole purchase with no chat: open the seller's shop, click the
-// listing, type the quantity on the keypad and confirm.
+// listing and answer the quantity prompt. Wholesale and heart listings buy on
+// the click itself, with no prompt.
 func (w *world) buy(buyer, qty, material, seller string) error {
-	if err := w.open("shop:"+uuidOf(seller), buyer); err != nil {
+	screen := "shop:" + uuidOf(seller)
+	if err := w.open(screen, buyer); err != nil {
 		return err
 	}
 	if w.status != 200 {
@@ -848,7 +940,7 @@ func (w *world) buy(buyer, qty, material, seller string) error {
 		// A listing that no longer exists cannot be clicked. The scenario that
 		// removes it before buying still expects a refusal, so the action is
 		// sent directly with a listing id the database no longer has.
-		if err := w.click("shop:"+uuidOf(seller), buyer, nil, shop.ListingPrefix+"gone"); err != nil {
+		if err := w.click(screen, buyer, nil, shop.ListingPrefix+"gone"); err != nil {
 			return err
 		}
 		if w.result.OK {
@@ -856,46 +948,22 @@ func (w *world) buy(buyer, qty, material, seller string) error {
 		}
 		return nil
 	}
-	if err := w.click("shop:"+uuidOf(seller), buyer, nil, it.Key); err != nil {
+	if err := w.click(screen, buyer, nil, it.Key); err != nil {
 		return err
 	}
 	if w.result.Prompt != nil {
-		return fmt.Errorf("the listing still asks for chat input: %s", w.body)
-	}
-	if w.result.Open == nil {
-		return fmt.Errorf("the listing did not open the quantity keypad: %s", w.body)
-	}
-	return w.quantityByID(buyer, strings.TrimPrefix(it.Key, shop.ListingPrefix), qty)
-}
-
-// quantityByID types the quantity on the purchase keypad of one listing and
-// confirms. The screen id carries the digits, exactly like the player's clicks.
-func (w *world) quantityByID(player, id, qty string) error {
-	digits := ""
-	for _, digit := range qty {
-		screen := shop.BuyScreen + ":" + id + ":" + digits
-		key := shop.BuyKeyPrefix + id + ":" + digits + ":" + string(digit)
-		if err := w.click(screen, player, nil, key); err != nil {
-			return err
+		id := strings.TrimPrefix(it.Key, shop.ListingPrefix)
+		want := shop.PromptBuy + ":" + id
+		if w.result.Prompt.ID != want {
+			return fmt.Errorf("purchase prompt %q, expected %q: %s",
+				w.result.Prompt.ID, want, w.body)
 		}
-		digits += string(digit)
+		return w.answer(screen, buyer, w.result.Prompt.ID, qty)
 	}
-	return w.click(shop.BuyScreen+":"+id+":"+digits, player, nil,
-		shop.BuyKeyPrefix+id+":"+digits+":ok")
-}
-
-// priceBenchByID types a price for one bench row, digit by digit, and confirms.
-func (w *world) priceBenchByID(player, id, price string) error {
-	digits := ""
-	for _, digit := range price {
-		key := shelf.PriceKeyPrefix + id + ":" + digits + ":" + string(digit)
-		if err := w.click(shelf.PriceScreen+":"+id+":"+digits, player, nil, key); err != nil {
-			return err
-		}
-		digits += string(digit)
+	if w.result.Open != nil {
+		return fmt.Errorf("the listing opened a menu instead of asking or buying: %s", w.body)
 	}
-	return w.click(shelf.PriceScreen+":"+id+":"+digits, player, nil,
-		shelf.PriceKeyPrefix+id+":"+digits+":ok")
+	return nil
 }
 
 // listingIDOf is the live listing id of one seller. Scenarios name the SELLER

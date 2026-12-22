@@ -28,9 +28,11 @@ Feature: O coração é anunciado e vendido como posse, sem virar item
     And o plugin grava que o coração "zombie" é do jogador "Alex"
 
   Scenario: confirmar o preço cria um anúncio de posse
-    When o jogador "Alex" abre o teclado de preço do coração "zombie"
-    And o jogador "Alex" digita o preço "25" no teclado do coração
-    And o jogador "Alex" confirma o preço do coração
+    When o jogador "Alex" abre a doação do coração "zombie"
+    And o jogador "Alex" clica em vender o coração "zombie" na loja
+    Then a resposta é ok
+    And a resposta pede a pergunta "hearts_price:zombie"
+    When o jogador "Alex" digita o preço "25" no prompt do coração
     Then a resposta é ok
     And o menu aberto é "hearts_transfer:zombie"
     And o anúncio do coração "zombie" está na loja por 25 NDSCoins
@@ -38,9 +40,12 @@ Feature: O coração é anunciado e vendido como posse, sem virar item
     And o jogador "Alex" tem 100 NDSCoins
 
   Scenario: o anúncio aparece na loja do dono e no mercado
-    When o jogador "Alex" abre o teclado de preço do coração "zombie"
-    And o jogador "Alex" digita o preço "25" no teclado do coração
-    And o jogador "Alex" confirma o preço do coração
+    When o jogador "Alex" abre a doação do coração "zombie"
+    And o jogador "Alex" clica em vender o coração "zombie" na loja
+    Then a resposta é ok
+    And a resposta pede a pergunta "hearts_price:zombie"
+    When o jogador "Alex" digita o preço "25" no prompt do coração
+    Then a resposta é ok
     And o jogador "Alex" abre a própria loja
     Then o menu aberto tem o item "Coração de Zumbi"
     And o lore do item "Coração de Zumbi" menciona "posse"
@@ -70,9 +75,9 @@ Feature: O coração é anunciado e vendido como posse, sem virar item
 
   Scenario: um coração que gastou as trocas não pode ser anunciado
     Given o plugin grava que o coração "zombie" é do jogador "Alex" com 5 trocas
-    When o jogador "Alex" abre o teclado de preço do coração "zombie"
-    And o jogador "Alex" digita o preço "25" no teclado do coração
-    And o jogador "Alex" confirma o preço do coração
+    When o jogador "Alex" abre a doação do coração "zombie"
+    And o jogador "Alex" clica em vender o coração "zombie" na loja
+    And o jogador "Alex" digita o preço "25" no prompt do coração
     Then a resposta não é ok
     And a mensagem menciona "abrir mão"
     And o jogador "Alex" tem 0 anúncios
@@ -81,9 +86,9 @@ Feature: O coração é anunciado e vendido como posse, sem virar item
     Given o plugin grava que o coração "zombie" é do jogador "Alex" com 5 trocas
     And o plugin tenta tirar o coração "zombie" do jogador "Alex"
     And o plugin grava que o coração "zombie" é do jogador "Alex"
-    When o jogador "Alex" abre o teclado de preço do coração "zombie"
-    And o jogador "Alex" digita o preço "25" no teclado do coração
-    And o jogador "Alex" confirma o preço do coração
+    When o jogador "Alex" abre a doação do coração "zombie"
+    And o jogador "Alex" clica em vender o coração "zombie" na loja
+    And o jogador "Alex" digita o preço "25" no prompt do coração
     Then a resposta não é ok
     And a mensagem menciona "abrir mão"
     And o jogador "Alex" tem 0 anúncios

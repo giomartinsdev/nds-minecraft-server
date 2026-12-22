@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -77,6 +78,9 @@ func (e Entry) Total() int64 {
 	if e.PriceMode == shop.PriceWholesale {
 		return *e.UnitPrice
 	}
+	if *e.UnitPrice > 0 && int64(e.Qty) > math.MaxInt64 / *e.UnitPrice {
+		return math.MaxInt64
+	}
 	return int64(e.Qty) * *e.UnitPrice
 }
 
@@ -145,79 +149,128 @@ func (r *Repo) Entry(ctx context.Context, id, ownerUUID string) (Entry, error) {
 
 // Add stores one stack on the bench, with no price.
 func (r *Repo) Add(ctx context.Context, entry Entry) (Entry, error) {
-	if entry.Qty <= 0 || entry.Qty > MaxStack {
-		return Entry{}, fmt.Errorf("bench add of %q: qty %d out of range", entry.SellerID, entry.Qty)
+	stored, err := r.AddMany(ctx, []Entry{entry})
+	if err != nil {
+		return Entry{}, err
 	}
+	return stored[0], nil
+}
+
+// AddMany stores a batch of stacks on the bench in ONE transaction, with no
+// price. It assigns the lowest free slots, refuses the whole batch when the
+// bench cannot hold every row, and leaves nothing behind on any failure — the
+// selling chest keeps its items open when the API refuses.
+func (r *Repo) AddMany(ctx context.Context, entries []Entry) ([]Entry, error) {
+	if len(entries) == 0 {
+		return []Entry{}, nil
+	}
+	sellerUUID := entries[0].SellerID
+	if sellerUUID == "" {
+		return nil, fmt.Errorf("bench add: empty seller uuid")
+	}
+	for _, entry := range entries {
+		if entry.SellerID != sellerUUID {
+			return nil, fmt.Errorf("bench add: mixed sellers %q and %q", sellerUUID, entry.SellerID)
+		}
+		if entry.Qty <= 0 || entry.Qty > MaxStack {
+			return nil, fmt.Errorf("bench add of %q: qty %d out of range", entry.SellerID, entry.Qty)
+		}
+	}
+
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
-		return Entry{}, fmt.Errorf("begin bench add: %w", err)
+		return nil, fmt.Errorf("begin bench add: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Lock the seller's shelf state so two deposits/native syncs cannot pick
+	// the same free slot or overshoot the 36-slot limit concurrently.
+	if err := lockShelfState(ctx, tx, sellerUUID); err != nil {
+		return nil, err
+	}
 
 	var used int
 	if err := tx.QueryRow(ctx, `
 		SELECT count(*) FROM shop_shelf
-		WHERE seller_uuid = $1 AND removed_at IS NULL`, entry.SellerID).Scan(&used); err != nil {
-		return Entry{}, fmt.Errorf("count bench of %q: %w", entry.SellerID, err)
+		WHERE seller_uuid = $1 AND removed_at IS NULL`, sellerUUID).Scan(&used); err != nil {
+		return nil, fmt.Errorf("count bench of %q: %w", sellerUUID, err)
 	}
-	if used >= Slots {
-		return Entry{}, ErrBenchFull
+	if used+len(entries) > Slots {
+		return nil, ErrBenchFull
 	}
 
 	// The native shelf is a chest: every row needs a POSITION, not just an id.
-	// The first free slot keeps what the player sees in the menu and in the
+	// The lowest free slots keep what the player sees in the menu and in the
 	// chest consistent.
 	taken := map[int]bool{}
 	trows, err := tx.Query(ctx, `
 		SELECT slot FROM shop_shelf
 		WHERE seller_uuid = $1 AND removed_at IS NULL AND slot IS NOT NULL`,
-		entry.SellerID)
+		sellerUUID)
 	if err != nil {
-		return Entry{}, fmt.Errorf("read taken slots: %w", err)
+		return nil, fmt.Errorf("read taken slots: %w", err)
 	}
 	for trows.Next() {
 		var slot int
 		if err := trows.Scan(&slot); err != nil {
 			trows.Close()
-			return Entry{}, fmt.Errorf("scan taken slot: %w", err)
+			return nil, fmt.Errorf("scan taken slot: %w", err)
 		}
 		taken[slot] = true
 	}
 	trows.Close()
 	if err := trows.Err(); err != nil {
-		return Entry{}, fmt.Errorf("read taken slots: %w", err)
+		return nil, fmt.Errorf("read taken slots: %w", err)
 	}
-	slot := -1
+	free := make([]int, 0, Slots-len(taken))
 	for i := 0; i < Slots; i++ {
 		if !taken[i] {
-			slot = i
-			break
+			free = append(free, i)
 		}
 	}
-	if slot < 0 {
-		return Entry{}, ErrBenchFull
+	if len(free) < len(entries) {
+		return nil, ErrBenchFull
 	}
 
-	if entry.ID == "" {
-		entry.ID = "shelf_" + pgxdb.ShortID()
+	stored := make([]Entry, 0, len(entries))
+	for i, entry := range entries {
+		if entry.ID == "" {
+			entry.ID = "shelf_" + pgxdb.ShortID()
+		}
+		row, err := scanEntry(tx.QueryRow(ctx, `
+			INSERT INTO shop_shelf
+				(id, seller_uuid, seller_name, material, item_name, item_data, qty, slot)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+			RETURNING `+entryColumns,
+			entry.ID, entry.SellerID, entry.SellerName, entry.Material,
+			entry.ItemName, entry.ItemData, entry.Qty, free[i]))
+		if err != nil {
+			return nil, fmt.Errorf("insert bench row: %w", err)
+		}
+		stored = append(stored, row)
 	}
-	stored, err := scanEntry(tx.QueryRow(ctx, `
-		INSERT INTO shop_shelf
-			(id, seller_uuid, seller_name, material, item_name, item_data, qty, slot)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		RETURNING `+entryColumns,
-		entry.ID, entry.SellerID, entry.SellerName, entry.Material,
-		entry.ItemName, entry.ItemData, entry.Qty, slot))
-	if err != nil {
-		return Entry{}, fmt.Errorf("insert bench row: %w", err)
-	}
-	if err := bumpVersion(ctx, tx, entry.SellerID); err != nil {
-		return Entry{}, err
+	if err := bumpVersion(ctx, tx, sellerUUID); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return Entry{}, fmt.Errorf("commit bench add: %w", err)
+		return nil, fmt.Errorf("commit bench add: %w", err)
 	}
 	return stored, nil
+}
+
+// lockShelfState creates/locks the seller's version row for the current
+// transaction. Every write that allocates slots or changes rows takes it, so
+// the unique live-slot index cannot race two transactions into the same slot.
+func lockShelfState(ctx context.Context, tx pgx.Tx, sellerUUID string) error {
+	_, err := tx.Exec(ctx, `
+		INSERT INTO shelf_state (seller_uuid, version, updated_at)
+		VALUES ($1, 1, now())
+		ON CONFLICT (seller_uuid) DO UPDATE
+			SET updated_at = shelf_state.updated_at`, sellerUUID)
+	if err != nil {
+		return fmt.Errorf("lock shelf state %q: %w", sellerUUID, err)
+	}
+	return nil
 }
 
 // SetPrice stores the price of one row, with the mode it was typed in.

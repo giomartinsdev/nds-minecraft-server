@@ -140,7 +140,7 @@ public final class Dto {
     /**
      * Text input request. The menu closes and the plugin listens for the next
      * line, returning it in a click with {@code prompt} = {@code id}. Exists
-     * because a vote title does not fit in a chest slot.
+     * because a poll title does not fit in a chest slot.
      *
      * <p>{@code value} is the answer the API expects when there is exactly one
      * (the word that confirms a loss, the cap in force). The anvil's field opens
@@ -250,7 +250,34 @@ public final class Dto {
              * an ear mark — an icon applied, a reset — and this plugin owns the
              * speakers. Null on every quiet result.
              */
-            String sound) {}
+            String sound,
+            /**
+             * Temporary chest request: the plugin opens a real 54-slot
+             * inventory for the player to deposit items, then sends them back
+             * in {@link ClickRequest#chest()} under {@link #screen()} with
+             * {@code confirm_key} / {@code cancel_key}.
+             */
+            Chest chest) {}
+
+    /**
+     * A temporary chest screen driven by the API: title, screen id and the
+     * keys of the Cancel/Confirm buttons. {@code slots} is the content size
+     * (0/absent = 36).
+     */
+    public record Chest(
+            String screen,
+            String title,
+            @SerializedName("confirm_key") String confirmKey,
+            @SerializedName("cancel_key") String cancelKey,
+            int slots) {}
+
+    /** One deposited item: display fields plus the opaque unit payload. */
+    public record ChestItem(
+            int slot,
+            String material,
+            String name,
+            String data,
+            int amount) {}
 
     /**
      * An item crossing the wire: what the seller deposits and what the buyer
@@ -413,7 +440,12 @@ public final class Dto {
              * thousand Material entries, so every other click pays nothing and
              * an old API ignores the field.
              */
-            java.util.List<Material> materials) {}
+            java.util.List<Material> materials,
+            /**
+             * Items deposited in the temporary chest on a confirm click. Absent
+             * on ordinary menu clicks.
+             */
+            @SerializedName("chest") java.util.List<ChestItem> chest) {}
 
     /** One item of the Orders catalog: the Bukkit Material id and its display name. */
     public record Material(String id, String name) {}

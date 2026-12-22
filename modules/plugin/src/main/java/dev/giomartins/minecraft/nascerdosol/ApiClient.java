@@ -18,7 +18,7 @@ import java.util.concurrent.CompletionException;
  *
  * <p>The API is the source of truth: there is no cache, no menu fallback and no
  * offline mode. A menu drawn from cache is worse than an honest error, because
- * the player clicks and the vote is silently lost.
+ * the player clicks and the poll answer is silently lost.
  *
  * <p>{@link HttpClient} is thread-safe and owns its connection pool, so one
  * instance per plugin is created on enable and reused for every request.
@@ -59,7 +59,7 @@ public final class ApiClient {
      * Renders one screen.
      *
      * <p>The URL carries the player because the content is personal: a glow on
-     * their own vote, votes received, a lore with their name. {@code admin}
+     * their own poll answers, a lore with their name. {@code admin}
      * unlocks the admin screens.
      *
      * <p>Stats and the voice snapshot ride along in the same request on purpose:

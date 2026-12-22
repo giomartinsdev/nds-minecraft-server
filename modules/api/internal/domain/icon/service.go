@@ -333,6 +333,7 @@ func (m *Module) renderEditor(ctx context.Context, req menu.Request) (menu.Fragm
 		item := ui.Item{
 			Slot:     slots[i],
 			Key:      catalogPrefix + entry.Key,
+			Icon:     entry.Key,
 			Material: entry.Material,
 			Name:     "&f&l" + entry.Name,
 			Lore:     append(append([]string{}, entry.Where...), ""),

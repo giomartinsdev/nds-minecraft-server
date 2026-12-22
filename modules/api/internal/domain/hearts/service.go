@@ -164,7 +164,7 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 	}
 	// Vender = anunciar a POSSE na loja. O coração NÃO vira item nem vale: ele
 	// continua com o dono até alguém comprar, e a compra emite a linha
-	// `hearts vender` que o jar aplica. O preço é digitado no teclado da loja.
+	// `hearts vender` que o jar aplica. O preço é perguntado por prompt na loja.
 	if kind, ok := strings.CutPrefix(key, sellPrefix); ok {
 		if !req.Hearts.Trade {
 			return ui.Action{Type: "message",
@@ -176,7 +176,7 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 		if atTradeLimit(req.Hearts, kind) {
 			return ui.Action{Type: "message", Text: tradeLimitMessage(req.Hearts.TradeMax)}, true
 		}
-		return ui.Action{Type: "open", Screen: "hearts_price:" + kind}, true
+		return ui.Action{Type: "hearts_price", Ref: kind}, true
 	}
 	// Abrir mão = devolver o coração ao mundo. É a ÚNICA saída depois que ele
 	// trocou de dono o máximo de vezes; não rende item nem NDSC.

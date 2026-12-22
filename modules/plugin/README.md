@@ -4,14 +4,15 @@ A Paper 26.3 plugin that **knows nothing** about what it draws. It asks for the
 menu from [`minecraft-api`](../minecraft-api), draws the slots and returns the
 click.
 
-The practical consequence: changing a text, an item, a slot or the candidate order
-is an `UPDATE` in Postgres — not a jar rebuild nor a server restart.
+The practical consequence: changing a text, an item, a slot or a poll's data is
+an `UPDATE` in Postgres — not a jar rebuild nor a server restart.
 
 ## What it does
 
-There are five commands. `/nds`, `/hidearmor`, `/craude` and `/guild` are for
-players; `/ndsa` is for whoever has `nascerdosol.admin`. `/nds` and `/ndsa` open
-the same surface: native form on Bedrock, chest with the website skin on Java.
+There are four commands. `/nds`, `/craude` and `/guild` are for players; `/ndsa`
+is for whoever has `nascerdosol.admin`. `/hidearmor` belongs to the separate
+`HideArmor` plugin. `/nds` and `/ndsa` open the same surface: native form on
+Bedrock, chest with the website skin on Java.
 Guilds live in the `/nds` screens; `/guild` is just the chat shortcut.
 
 | | |
@@ -22,7 +23,6 @@ Guilds live in the `/nds` screens; `/guild` is just the chat shortcut.
 | `/ndsa stats [jogador]` | logs a player's statistics |
 | `/ndsa teste` | asks for the menu, builds the inventory and logs slot by slot — diagnosis without a player |
 | `/ndsa codec` | round trip of an enchanted item's payload — what only works with a live server |
-| `/hidearmor` | toggles: hides your armor from everyone, without removing the item. The state lives in `hidearmor.json` |
 | `/craude <pergunta>` | asks the server assistant. Charges `craude.cost` (2) NDSCoins before calling the API and refunds if it fails. The answer is neutral and comes from the server's real sources (configs and datapacks), with a public line `Craude » @<jogador> perguntou: <pergunta> — <resposta>`. While the API is answering, the player receives a private tell every 5s that Craude is still thinking |
 | `/guild <tag> <mensagem>` | sends a line to the chat of the guild that owns the tag. Only a member can speak (admin too); the author sees their own echo and the other members receive it through the feed |
 
@@ -68,11 +68,13 @@ sound, one at a time, in a per-player queue. The sidebar gets the line
 inbox's (sale, purchase, Pix, mission, daily, welcome, poll ended) plus admin
 notices and guild invites.
 
-The player chooses what they want to receive on the **Notificações** screen of
-`/nds`; everything starts enabled. Turning a type off silences only the on-screen
-notice — the inbox keeps storing the fact. The admin sends a notice in `/ndsa` →
-**Avisos**, to everyone or to one player; the text is asked for in chat and stored
-in `notices`, so whoever was offline sees it later in the inbox.
+The **Notificações** screen of `/nds` opens directly on the player's recent
+notifications, newest first, read-only; there is no per-type preference switch
+and every event the feed delivers is shown. The admin sends a notice in `/ndsa` →
+**Avisos**, to everyone or to one player; the text is asked through a prompt (an
+anvil on Java, the next chat line on Bedrock) and stored in `notices`, so whoever
+was offline sees it later in the inbox. Guild chat lines also travel through the
+feed and are drawn on the Action Bar.
 
 ```
 mvn -q -o test-compile
@@ -229,7 +231,8 @@ Cumulus classes are `provided` and are only loaded when
 Floodgate. Without the jar, `PortalSurfaces.isBedrock` is always false and everyone
 opens the chest with the skin; the rest of the plugin works the same.
 
-The panel creates a poll by asking for the name **in an anvil**: the API returns a
+Every text or number the API needs — a poll name, a shop price, an order
+quantity, a player's message — is asked **in an anvil**: the API returns a
 `prompt`, the plugin closes the menu and opens the rename field. The player writes
 and takes the result item to confirm; closing the window cancels. The text comes
 back in a click with `prompt`/`text`. On Bedrock, where the container becomes a
@@ -414,7 +417,7 @@ ready.
 
 
 ```
-[NascerDoSol] slot 10 EMERALD                    "Votação"
+[NascerDoSol] slot 10 EMERALD                    "Enquete"
 [NascerDoSol] slot 11 COMMAND_BLOCK              "Configurações de admin"
 [NascerDoSol] slot 16 PLAYER_HEAD                "Meu perfil"
 [NascerDoSol] slot 26 BARRIER                    "Fechar"

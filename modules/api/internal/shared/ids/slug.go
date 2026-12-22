@@ -4,7 +4,7 @@ package ids
 import "strings"
 
 // Slug turns a title into a URL-safe identifier: lower case, ASCII, hyphens.
-// "Eleições para prefeito" becomes "eleicoes-para-prefeito". A title with no
+// "Enquetes para prefeito" becomes "enquetes-para-prefeito". A title with no
 // ASCII letters (pure emoji, for example) returns an empty string and the
 // caller falls back to a generated id.
 func Slug(title string) string {

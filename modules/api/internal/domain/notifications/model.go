@@ -1,14 +1,16 @@
 // Package notifications is the live feed the plugin drains every couple of
-// seconds: the same novidades the inbox already derives, filtered by the
-// player's switches, plus the admin notices and the guild invites.
+// seconds: the same novidades the inbox already derives, plus the admin notices
+// and the guild invites and guild chat.
 //
 // ## Why it is not a second inbox
 //
 // The inbox owns the derived UNION (sales, purchases, Pix, missions, dailies,
 // welcome, ended polls). Duplicating that query here would be a second source of
 // the same truth. The feed reuses {@link inbox.Module.EventsSince} and only
-// adds the two kinds that have no other table to derive from: the admin notice
-// (a row in `notices`) and the guild invite (a row in `guild_invites`).
+// adds the kinds that have no other table to derive from: the admin notice (a
+// row in `notices`), the guild invite (a row in `guild_invites`) and the guild
+// chat line (a row in `guild_messages`). All of them are drawn on the Action Bar
+// by the plugin.
 //
 // ## Read versus push
 //
@@ -27,15 +29,9 @@ import (
 // Name is the module id in the admin switchboard and the kernel's flags.
 const Name = "notifications"
 
-// ItemKeyPrefix + kind is one switch row. These rows are derived by the
-// renderer, not stored in `screen_items`.
+// ItemKeyPrefix + id is one informational row of the notifications screen. The
+// rows are derived by the renderer, not stored in `screen_items`.
 const ItemKeyPrefix = "notifications.item."
-
-// ActionToggle flips one kind. The kind id travels in the Ref.
-const ActionToggle = "notifications_toggle"
-
-// ActionAll restores every kind at once (the "Ligar tudo" row).
-const ActionAll = "notifications_all"
 
 // ActionNoticeAll / ActionNoticePlayer are the two admin buttons. They only ask
 // for the text; the answers are the prompts below.
@@ -45,7 +41,7 @@ const (
 )
 
 // PickScreen is the head picker the "Avisar jogador" button opens: choosing a
-// person is a click on a face, not a name typed in chat.
+// person is a click on a face, not a typed name.
 const PickScreen = "notice_pick"
 
 // PickKeyPrefix + "<uuid>|<name>" is one online player in the picker.
@@ -59,7 +55,7 @@ const (
 	ActionNoticeTyped  = "notice_player_typed"
 )
 
-// PromptNoticeAll / PromptNoticePlayer are the chat answers of the admin flow.
+// PromptNoticeAll / PromptNoticePlayer are the prompt answers of the admin flow.
 // PromptNoticeTo is the message for an ALREADY chosen head: its id carries
 // "<uuid>|<name>" after the colon.
 const (
@@ -68,7 +64,7 @@ const (
 	PromptNoticeTo     = "notice_player_to"
 )
 
-// Screen is the player's preferences screen; AdminScreen is the door on `/ndsa`.
+// Screen is the player's notifications screen; AdminScreen is the door on `/ndsa`.
 const (
 	Screen      = "notifications"
 	AdminScreen = "admin_notices"
@@ -91,45 +87,10 @@ const DefaultLookback = 30 * 24 * time.Hour
 // absence must not hand it a page of history.
 const capEvents = 20
 
-// capChat bounds the guild lines one answer carries. The chat is drawn as real
-// chat lines, not one per poll: a burst that happened while the plugin was away
-// must not turn into a wall of text on the next tick.
+// capChat bounds the guild lines one answer carries. They are delivered on the
+// Action Bar like any other notification, so a burst that happened while the
+// plugin was away must not turn into a long queue of messages.
 const capChat = 12
-
-// Kind is one class of news the player can silence.
-type Kind struct {
-	ID       string
-	Label    string
-	Material string
-}
-
-// Kinds is the closed catalog the screen draws and the feed filters by. Order is
-// the screen's order: the money first, then the rewards, then the server.
-var Kinds = []Kind{
-	{"sale", "Vendas", "EMERALD"},
-	{"buy", "Compras", "GOLD_INGOT"},
-	{"pix_in", "Pix recebido", "GOLD_NUGGET"},
-	{"pix_out", "Pix enviado", "GOLD_NUGGET"},
-	{"mission", "Missões", "EXPERIENCE_BOTTLE"},
-	{"daily", "Resgate diário", "SUNFLOWER"},
-	{"welcome", "Boas-vindas", "SUNFLOWER"},
-	{"poll", "Enquetes", "BOOK"},
-	{"order", "Ordens", "WRITABLE_BOOK"},
-	{"notice", "Avisos do servidor", "BELL"},
-	{"guild", "Convites de guilda", "SHIELD"},
-	{"guild_chat", "Chat da guilda", "WRITABLE_BOOK"},
-}
-
-// kindOf finds a catalog entry; the second return is false for an id the screen
-// never drew.
-func kindOf(id string) (Kind, bool) {
-	for _, kind := range Kinds {
-		if kind.ID == id {
-			return kind, true
-		}
-	}
-	return Kind{}, false
-}
 
 // FeedRequest is one player in the plugin's batch.
 type FeedRequest struct {

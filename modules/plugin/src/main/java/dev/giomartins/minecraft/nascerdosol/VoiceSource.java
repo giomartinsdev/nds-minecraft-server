@@ -10,8 +10,7 @@ import org.bukkit.entity.Player;
  * voice plugin may not be installed. If {@code NascerDoSolPlugin} held a field
  * of a concrete type that implements {@code VoicechatPlugin}, merely loading the
  * class would resolve the missing interface and the whole plugin would die with
- * {@code NoClassDefFoundError} — including the voting menu, which has nothing to
- * do with voice.
+ * {@code NoClassDefFoundError} — the whole plugin included, not only the voice tab.
  *
  * <p>With this interface the field is safe. The real implementation
  * ({@link VoiceGroups}) is only instantiated when Simple Voice Chat is present,

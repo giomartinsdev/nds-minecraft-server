@@ -148,10 +148,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		})
 
 	sc.Step(`^o jogador "([^"]*)" põe o item da mão na prateleira$`, func(player string) error {
-		if err := w.open("shop_shelf", player); err != nil {
-			return err
-		}
-		return w.click("shop_shelf", player, nil, shelf.AddKey)
+		return w.depositBenchHeld(player)
 	})
 
 	sc.Step(`^o jogador "([^"]*)" deposita as "([^"]*)" unidades de "([^"]*)" na prateleira$`,
@@ -398,7 +395,9 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			if err := w.click("shop_shelf", player, nil, shelf.ItemPrefix+id); err != nil {
 				return err
 			}
-			w.currentPriceRow = id
+			if strings.HasPrefix(w.render.Screen, shelf.PriceScreen+":") {
+				w.currentPriceRow = id
+			}
 			return nil
 		})
 
@@ -424,13 +423,26 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		})
 
 	sc.Step(`^o jogador "([^"]*)" confirma o preço sem digitar nada$`, func(player string) error {
-		// The keypad is open on the current row; confirming with no digits is
-		// the "empty price" case.
+		// The price choice screen is open on the current row. The mode click
+		// opens the chat prompt, and answering it with no text is the "empty
+		// price" case — the API must refuse it without storing a price.
 		id := w.currentPriceRow
 		if id == "" {
-			return fmt.Errorf("no keypad is open")
+			return fmt.Errorf("no price screen is open")
 		}
-		return w.click("shop_price:"+id+":", player, nil, shelf.PriceKeyPrefix+id+"::ok")
+		screen := shelf.PriceScreen + ":" + id
+		if w.render.Screen != screen {
+			if err := w.open(screen, player); err != nil {
+				return err
+			}
+		}
+		if err := w.click(screen, player, nil, shelf.PriceKeyPrefix+id+":unit"); err != nil {
+			return err
+		}
+		if w.result.Prompt == nil {
+			return fmt.Errorf("price mode did not ask for a price: %s", w.body)
+		}
+		return w.answer(screen, player, w.result.Prompt.ID, "")
 	})
 
 	sc.Step(`^o jogador "([^"]*)" anuncia o slot "([^"]*)" da prateleira$`,
@@ -448,7 +460,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		if err := w.open("shop_shelf", player); err != nil {
 			return err
 		}
-		return w.click("shop_shelf", player, nil, shelf.AnnouncePrefix+w.lastShelfID)
+		return w.click("shop_shelf", player, nil, shelf.ItemPrefix+w.lastShelfID)
 	})
 
 	sc.Step(`^o jogador "([^"]*)" tenta anunciar o último item da prateleira$`, func(player string) error {
@@ -461,11 +473,14 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			if err != nil {
 				return err
 			}
-			if err := w.open("shop_shelf", player); err != nil {
+			screen := shelf.PriceScreen + ":" + id
+			if err := w.open(screen, player); err != nil {
 				return err
 			}
-			return w.click("shop_shelf", player, nil,
-				shelf.PriceKeyPrefix+id+"::withdraw")
+			if w.status != 200 {
+				return fmt.Errorf("open price screen of %s: status %d (%s)", player, w.status, w.body)
+			}
+			return w.click(screen, player, nil, shelf.PriceKeyPrefix+id+":withdraw")
 		})
 
 	sc.Step(`^o jogador "([^"]*)" limpa a prateleira$`, func(player string) error {
@@ -489,8 +504,15 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		}
 		rows.Close()
 		for _, id := range ids {
-			if err := w.click("shop_shelf", player, nil,
-				shelf.PriceKeyPrefix+id+"::withdraw"); err != nil {
+			screen := shelf.PriceScreen + ":" + id
+			if err := w.open(screen, player); err != nil {
+				return err
+			}
+			if w.status != 200 {
+				return fmt.Errorf("open price screen of %s: status %d (%s)", player, w.status, w.body)
+			}
+			if err := w.click(screen, player, nil,
+				shelf.PriceKeyPrefix+id+":withdraw"); err != nil {
 				return err
 			}
 		}
@@ -850,7 +872,7 @@ func benchUnits(playerUUID, material string) (int, error) {
 	var got int
 	err := pool.QueryRow(context.Background(), `
 		SELECT COALESCE(sum(qty), 0) FROM shop_shelf
-		WHERE seller_uuid = $1 AND material = $2 AND removed_at IS NULL`,
+		WHERE seller_uuid = $1 AND upper(material) = upper($2) AND removed_at IS NULL`,
 		playerUUID, material).Scan(&got)
 	return got, err
 }
@@ -918,10 +940,23 @@ func (w *world) withdrawChest(player, slot string) error {
 
 func (w *world) depositBench(player, material string, amount int) error {
 	w.held = heldItem(material, amount)
-	if err := w.open("shop_shelf", player); err != nil {
-		return err
+	return w.depositBenchHeld(player)
+}
+
+// depositBenchHeld walks the real selling-chest flow with whatever item is in
+// the player's hand, preserving the exact payload/name the plugin sent.
+func (w *world) depositBenchHeld(player string) error {
+	if w.held == nil {
+		return fmt.Errorf("no item in hand to deposit on the bench")
 	}
-	if err := w.click("shop_shelf", player, nil, shelf.AddKey); err != nil {
+	item := ui.ChestItem{
+		Slot:     0,
+		Material: strings.ToUpper(strings.TrimSpace(w.held.Material)),
+		Name:     w.held.Name,
+		Data:     w.held.Data,
+		Amount:   w.held.Amount,
+	}
+	if err := w.depositSellChest(player, []ui.ChestItem{item}); err != nil {
 		return err
 	}
 	if w.result.OK {
@@ -942,30 +977,17 @@ func newestShelfRow(playerUUID string) string {
 	return id
 }
 
-// priceBench types a price on the in-menu keypad, digit by digit, and confirms.
-// It is the exact path the player walks: no chat, no stored half-typed price.
+// priceBench opens the price choice of one bench row, picks per-unit and
+// answers the price through the chat/Bigorna prompt.
 func (w *world) priceBench(player, slot, price string) error {
-	id, err := benchIDAt(uuidOf(player), slot)
-	if err != nil {
-		return err
-	}
-	digits := ""
-	for _, digit := range price {
-		key := shelf.PriceKeyPrefix + id + ":" + digits + ":" + string(digit)
-		if err := w.click("shop_price:"+id+":"+digits, player, nil, key); err != nil {
-			return err
-		}
-		digits += string(digit)
-	}
-	return w.click("shop_price:"+id+":"+digits, player, nil,
-		shelf.PriceKeyPrefix+id+":"+digits+":ok")
+	return w.priceBenchPrompt(player, slot, price, shop.PriceUnit)
 }
 
-// setPriceAs types and confirms a price for a row the caller does NOT own.
+// setPriceAs answers the price prompt for a row the caller does NOT own. The
+// screen click would refuse earlier; sending the prompt directly is the forged
+// path that must be refused by the handler.
 func (w *world) setPriceAs(player, id, price string) error {
-	digits := price
-	return w.click("shop_price:"+id+":", player, nil,
-		shelf.PriceKeyPrefix+id+":"+digits+":ok")
+	return w.answer(shelf.PriceScreen+":"+id, player, shelf.PriceKeyPrefix+id+":unit", price)
 }
 
 func (w *world) announceBench(player, slot, _ string) error {
@@ -977,7 +999,7 @@ func (w *world) announceBench(player, slot, _ string) error {
 	if err := w.open("shop_shelf", player); err != nil {
 		return err
 	}
-	return w.click("shop_shelf", player, nil, shelf.AnnouncePrefix+id)
+	return w.click("shop_shelf", player, nil, shelf.ItemPrefix+id)
 }
 
 func (w *world) announceLast(player string) error {
@@ -993,7 +1015,7 @@ func (w *world) announceLast(player string) error {
 	if err := w.open("shop_shelf", player); err != nil {
 		return err
 	}
-	return w.click("shop_shelf", player, nil, shelf.AnnouncePrefix+id)
+	return w.click("shop_shelf", player, nil, shelf.ItemPrefix+id)
 }
 
 // trimStorage reports that the deposit removed fewer units than promised: the

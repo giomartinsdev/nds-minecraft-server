@@ -17,9 +17,10 @@ import (
 
 // Orders are custody plus escrow: the scenarios assert on wallet balances, the
 // order row, the virtual chest delivered by fulfillment, and the result the
-// plugin receives (what to remove from the hand, and the fulfillment id used for
-// the trim compensation). The trim route is exercised over HTTP, not only the
-// bus, because the plugin reaches it through the API surface.
+// plugin receives (the temporary chest to open and confirm, and the
+// fulfillment id used for the trim compensation). The trim route is exercised
+// over HTTP, not only the bus, because the plugin reaches it through the API
+// surface.
 
 func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 	ctx := func() context.Context { return context.Background() }
@@ -44,6 +45,29 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
+	sc.Step(`^a resposta pede a pergunta que começa com "([^"]*)"$`, func(prefix string) error {
+		if w.result.Prompt == nil {
+			return fmt.Errorf("result carries no prompt: %s", w.body)
+		}
+		if !strings.HasPrefix(w.result.Prompt.ID, prefix) {
+			return fmt.Errorf("prompt id %q does not start with %q: %s",
+				w.result.Prompt.ID, prefix, w.body)
+		}
+		return nil
+	})
+
+	sc.Step(`^o jogador "([^"]*)" responde "([^"]*)" na pergunta que começa com "([^"]*)"$`,
+		func(player, text, prefix string) error {
+			if w.result.Prompt == nil {
+				return fmt.Errorf("result carries no prompt: %s", w.body)
+			}
+			if !strings.HasPrefix(w.result.Prompt.ID, prefix) {
+				return fmt.Errorf("prompt id %q does not start with %q: %s",
+					w.result.Prompt.ID, prefix, w.body)
+			}
+			return w.answer(w.render.Screen, player, w.result.Prompt.ID, text)
+		})
+
 	sc.Step(`^o jogador "([^"]*)" tem um pedido aberto de (\d+) "([^"]*)" a (\d+) NDSCoins cada$`,
 		func(player string, qty int, material string, price int) error {
 			_, err := w.shop.CreateOrder(ctx(),
@@ -55,12 +79,78 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
+	sc.Step(`^o jogador "([^"]*)" tem um pedido aberto de (\d+) "([^"]*)" a (\d+) NDSCoins pelo lote inteiro$`,
+		func(player string, qty int, material string, price int) error {
+			_, err := w.shop.CreateOrder(ctx(),
+				shop.Wallet{PlayerUUID: uuidOf(player), PlayerName: player},
+				orderMaterialID(material), orderDisplayName(material), qty, int64(price),
+				shop.PriceWholesale)
+			if err != nil {
+				return fmt.Errorf("seed wholesale order: %w", err)
+			}
+			return nil
+		})
+
 	sc.Step(`^o jogador "([^"]*)" tenta atender o próprio pedido$`, func(player string) error {
 		id, _, _, _, err := latestOrderOf(player)
 		if err != nil {
 			return err
 		}
 		return w.click("shop_orders", player, nil, "orders.fulfill."+id)
+	})
+
+	sc.Step(`^o item do pedido de "([^"]*)" na tela é para cancelar$`, func(player string) error {
+		id, _, _, _, err := latestOrderOf(player)
+		if err != nil {
+			return err
+		}
+		want := "orders.cancel." + id
+		for _, it := range w.render.Items {
+			if it.Key == want {
+				return nil
+			}
+		}
+		return fmt.Errorf("menu %q has no cancel item %q for the order of %s: %s",
+			w.render.Screen, want, player, w.body)
+	})
+
+	sc.Step(`^a resposta abre o baú temporário do pedido$`, func() error {
+		_, err := w.orderChest()
+		return err
+	})
+
+	sc.Step(`^o jogador "([^"]*)" confirma a entrega de (\d+) "([^"]*)" no baú do pedido$`,
+		func(player string, qty int, material string) error {
+			return w.confirmOrderChestDelivery(player, qty, material)
+		})
+
+	sc.Step(`^o jogador "([^"]*)" cancela o baú do pedido$`, func(player string) error {
+		chest, err := w.orderChest()
+		if err != nil {
+			return err
+		}
+		return w.clickWithChest(chest.Screen, player, chest.CancelKey, nil)
+	})
+
+	sc.Step(`^o jogador "([^"]*)" atende o pedido de "([^"]*)" pelo baú com (\d+) "([^"]*)"$`,
+		func(player, requester string, qty int, material string) error {
+			return w.fulfillOrderThroughChest(player, requester, qty, material)
+		})
+
+	sc.Step(`^o pedido de "([^"]*)" tem modo "([^"]*)"$`, func(player, want string) error {
+		id, _, _, _, err := latestOrderOf(player)
+		if err != nil {
+			return err
+		}
+		var got string
+		if err := pool.QueryRow(ctx(),
+			`SELECT price_mode FROM shop_orders WHERE id = $1`, id).Scan(&got); err != nil {
+			return err
+		}
+		if shop.PricingMode(got) != shop.PricingMode(want) {
+			return fmt.Errorf("order of %s has price mode %q, expected %q", player, got, want)
+		}
+		return nil
 	})
 
 	sc.Step(`^o pedido de "([^"]*)" tem (\d+) unidades restantes e (\d+) NDSCoins em custódia$`,
@@ -121,17 +211,6 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 			}
 			return nil
 		})
-
-	sc.Step(`^a resposta exige remover (\d+) unidades da mão$`, func(want int) error {
-		if !w.result.TakeHeld {
-			return fmt.Errorf("result does not ask to take the held item: %s", w.body)
-		}
-		if w.result.TakeHeldAmount != want {
-			return fmt.Errorf("result asks to remove %d units, expected %d: %s",
-				w.result.TakeHeldAmount, want, w.body)
-		}
-		return nil
-	})
 
 	sc.Step(`^"([^"]*)" tem (\d+) resgates? pendentes? de (\d+) unidades de "([^"]*)"$`,
 		func(player string, counts int, qty int, material string) error {
@@ -245,6 +324,87 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 		func(caller string, taken int) error {
 			return w.trimOrderFulfillmentHTTP(uuidOf(caller), w.orderFulfillmentID, taken)
 		})
+}
+
+// orderChest reads the temporary chest a fulfill click opened and verifies the
+// contract the plugin relies on: the chest screen slug, the confirm/cancel keys
+// and the content slot count. Fulfilling no longer takes the held item, so a
+// result asking for that is a failure too.
+func (w *world) orderChest() (*ui.Chest, error) {
+	chest := w.result.Chest
+	if chest == nil {
+		return nil, fmt.Errorf("result carries no temporary chest: %s", w.body)
+	}
+	if !strings.HasPrefix(chest.Screen, shop.OrderChestScreen+":") {
+		return nil, fmt.Errorf("chest screen %q is not an order chest: %s", chest.Screen, w.body)
+	}
+	if chest.ConfirmKey != shop.OrderChestConfirmKey {
+		return nil, fmt.Errorf("chest confirm key %q, expected %q: %s",
+			chest.ConfirmKey, shop.OrderChestConfirmKey, w.body)
+	}
+	if chest.CancelKey != shop.OrderChestCancelKey {
+		return nil, fmt.Errorf("chest cancel key %q, expected %q: %s",
+			chest.CancelKey, shop.OrderChestCancelKey, w.body)
+	}
+	if chest.Slots != 36 {
+		return nil, fmt.Errorf("chest has %d slots, expected 36: %s", chest.Slots, w.body)
+	}
+	if w.result.TakeHeld || w.result.TakeHeldAmount != 0 {
+		return nil, fmt.Errorf("order chest result still asks to take the held item: %s", w.body)
+	}
+	return chest, nil
+}
+
+// confirmOrderChestDelivery confirms the open order chest with one valid stack:
+// non-empty data, positive amount and the material/name the order expects.
+func (w *world) confirmOrderChestDelivery(player string, qty int, material string) error {
+	chest, err := w.orderChest()
+	if err != nil {
+		return err
+	}
+	if qty <= 0 {
+		return fmt.Errorf("order chest deposit must have a positive amount, got %d", qty)
+	}
+	items := []ui.ChestItem{{
+		Slot:     0,
+		Material: orderMaterialID(material),
+		Name:     orderDisplayName(material),
+		Data:     itemPayload(material),
+		Amount:   qty,
+	}}
+	return w.clickWithChest(chest.Screen, player, chest.ConfirmKey, items)
+}
+
+// fulfillOrderThroughChest is the provider journey used by other features:
+// open Ordens, click the newest open order of the requester, check the temporary
+// chest opened, then confirm with one stack of the requested item. The world
+// result is left as the confirm answer, exactly like a player click.
+func (w *world) fulfillOrderThroughChest(provider, requester string, qty int, material string) error {
+	orderID, _, _, status, err := latestOrderOf(requester)
+	if err != nil {
+		return err
+	}
+	if status != shop.OrderOpen {
+		return fmt.Errorf("latest order of %s has status %q, expected open", requester, status)
+	}
+	if err := w.open(shop.OrdersScreen, provider); err != nil {
+		return err
+	}
+	if w.status != http.StatusOK {
+		return fmt.Errorf("open %s as %s: status %d (%s)",
+			shop.OrdersScreen, provider, w.status, w.body)
+	}
+	key := "orders.fulfill." + orderID
+	if _, ok := w.slotOfKey(key); !ok {
+		return fmt.Errorf("menu %q has no order item %q: %s", w.render.Screen, key, w.body)
+	}
+	if err := w.click(w.render.Screen, provider, nil, key); err != nil {
+		return err
+	}
+	if !w.result.OK {
+		return fmt.Errorf("click on order %q was refused: %s", orderID, w.body)
+	}
+	return w.confirmOrderChestDelivery(provider, qty, material)
 }
 
 func orderMaterialID(name string) string {

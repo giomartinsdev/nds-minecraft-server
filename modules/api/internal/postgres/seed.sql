@@ -49,6 +49,12 @@
 -- screen (found in dev). Both patterns are dropped here.
 DELETE FROM screen_items WHERE key LIKE '%.filler.%' OR key LIKE '%.glass.%';
 
+-- Os teclados numéricos antigos (compra, preço de coração e quantidade de
+-- pedido) viraram prompts. As telas e linhas que ainda existirem num banco
+-- semeado saem aqui para que nenhum id antigo abra uma grade vazia.
+DELETE FROM screen_items WHERE screen_id IN ('shop_buy', 'hearts_price', 'shop_order_qty');
+DELETE FROM screens WHERE id IN ('shop_buy', 'hearts_price', 'shop_order_qty');
+
 INSERT INTO screens (id, title, size, renderer, config) VALUES
     ('polls', '&e&lEnquetes', 54, 'polls',
      '{}'::jsonb),
@@ -160,15 +166,10 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
     -- template, drawn per player, same 36-slot grid.
     ('shop_shelf', '&6&lPrateleira de venda', 54, 'shop_shelf',
      '{}'::jsonb),
-    -- The price keypad. The digits typed so far travel in the SCREEN ID
-    -- (`shop_price:<row id>:25`), so this template stores only the skeleton and
-    -- the service draws the keys — the API keeps no half-typed price.
+    -- The price screen of a selling bench: the player chooses unit or wholesale
+    -- and the value itself is asked through the prompt. The template is only the
+    -- skeleton and the controls; the renderer draws the two modes.
     ('shop_price', '&e&lDefinir preço', 54, 'shop_price', '{}'::jsonb),
-    -- The purchase keypad. Same digits-in-the-screen-id trick as the price one.
-    ('shop_buy', '&e&lComprar', 54, 'shop_buy', '{}'::jsonb),
-    -- The price keypad of a HEART advert. The confirm creates the listing (the
-    -- possession never leaves the seller), so it is a template of its own.
-    ('hearts_price', '&d&lAnunciar coração', 54, 'hearts_price', '{}'::jsonb),
     -- The trail of ONE profession, drawn from the plugin's catalog: the slug
     -- (`professions_trail:<id>`) says which, so one template serves all fifteen.
     ('professions_trail', '&b&lTrilha &8› &b&lProfissões', 54, 'professions_trail',
@@ -386,11 +387,11 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 
 -- Glass border: everything outside the header, the list and the buttons.
 
-/* ------------------------------------------------- the old elections, gone */
+/* --------------------------------------------------- old screens, gone */
 
--- The elections feature (candidates who signed up) became POLLS: the owner
--- defines N options and everybody votes on one. The old screens and their rows
--- are removed here so the removal survives the restart, exactly like the Voice
+-- The retired voting screens were replaced by polls: the owner defines N
+-- options and everybody votes on one. The old screens and their rows are
+-- removed here so the removal survives the restart, exactly like the Voice
 -- Mobile button did on the home.
 DELETE FROM screen_items WHERE screen_id IN ('elections', 'election', 'admin_election');
 DELETE FROM screens WHERE id IN ('elections', 'election', 'admin_election');
@@ -581,7 +582,7 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 --   password     comes from the plugin as a boolean; the password itself never leaves it
 --
 -- A fixed item for "start" and another for "stop" would leave both visible at
--- the same time — the same reason as the election panel.
+-- the same time — the same reason as the poll panel.
 -- The grid moved on all three screens: "Voltar" 51 -> 45, and the screens whose
 -- Voltar does not go to the home gain "Menu principal" at 49.
 DELETE FROM screen_items
@@ -1313,8 +1314,8 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
     ('nds', '&6☀ &e&lNascer do Sol &8› &fMenu', 54, 'static', '{}'::jsonb),
     ('nds_shop', '&6&lLoja &8› &fMenu', 54, 'static', '{}'::jsonb),
     ('ndsa', '&c&lCentral do admin &8› &fMenu', 54, 'static', '{}'::jsonb),
-    -- As preferências de notificação: uma linha por tipo, desenhada pelo
-    -- renderer. A banda é a mesma das outras listas de quatro fileiras.
+    -- O feed das notificações recentes, desenhado pelo renderer no mesmo
+    -- espaço das outras listas de quatro fileiras; a tela é só leitura.
     ('notifications', '&e&lNotificações', 54, 'notifications',
      '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb),
     -- Os avisos do admin: uma tela estática, porque os dois botões não mudam.
@@ -1461,7 +1462,7 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '["&7Seu saldo e as missões","&7do dia em um lugar só.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"ndscoin"}'::jsonb),
     -- A porta das notificações fecha a fileira de baixo, na coluna 7: ali o
-    -- jogador escolhe o que quer ver na tela, e a caixa de entrada mora LÁ
+    -- jogador vê as notificações recentes, e a caixa de entrada mora LÁ
     -- DENTRO. Um sino só na home. O módulo esconde esta linha desligado e
     -- desenha o badge nela.
     ('nds', 33, 'main.notifications', 'BELL', '&e&lNotificações',
@@ -1501,6 +1502,9 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('nds_shop', 45, 'nds_shop.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta ao menu."]'::jsonb, 1,
      '{"type":"open","screen":"nds"}'::jsonb),
+    ('nds_shop', 53, 'nds_shop.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
 
     -- A central do admin: os controles que o v2 expõe. A taxa de imposto NÃO é
     -- uma linha daqui: ela mostra um VALOR que o banco guarda, então o módulo
@@ -1546,6 +1550,9 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('ndsa', 45, 'ndsa.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta ao menu do jogador."]'::jsonb, 1,
      '{"type":"open","screen":"nds"}'::jsonb),
+    ('ndsa', 53, 'ndsa.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
 
     -- A moldura da coleção. O catálogo inteiro é derivado do payload; aqui só
     -- vivem os controles que não mudam com o plugin.
@@ -1605,7 +1612,7 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     -- A moldura do seletor de XP: o "Digitar nome" é o caminho de quem está
     -- offline; o resto da tela são as cabeças que o renderer desenha.
     ('admin_professions_pick', 49, 'admin_professions_pick.typed', 'NAME_TAG', '&e&lDigitar nome',
-     '["&7Para dar ou tirar XP de quem","&7está offline, digite o nome","&7no chat.","","&eClique para escrever."]'::jsonb, 1,
+     '["&7Para dar ou tirar XP de quem","&7está offline, digite o nome","&7no campo.","","&eClique para escrever."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
     ('admin_professions_pick', 45, 'admin_professions_pick.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta ao painel de profissões."]'::jsonb, 1,
@@ -1639,9 +1646,9 @@ WHERE key LIKE '%.glass.%'
   AND ((screen_id = 'notifications' AND slot IN (4, 8, 45, 53))
     OR (screen_id = 'admin_notices' AND slot IN (4, 20, 22, 45, 53)));
 
--- A moldura das preferências. Os interruptores e o "Ligar tudo" são
--- desenhados pelo renderer (o estado é por jogador); aqui só a porta da caixa
--- de entrada e as saídas.
+-- A moldura das notificações. A lista de notificações recentes é desenhada
+-- pelo renderer; aqui só a porta da caixa de entrada, o texto do topo e as
+-- saídas.
 --
 -- O seletor de cabeça nasce depois do vidro genérico: num banco já semeado o
 -- vidro ocupa 20/45/53 e o `DO NOTHING` descartaria a linha de verdade. Vidro
@@ -1654,7 +1661,7 @@ WHERE screen_id = 'admin_notices' AND key = 'notice.player';
 
 INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('notice_pick', 49, 'notice_pick.typed', 'NAME_TAG', '&e&lDigitar nome',
-     '["&7Para avisar alguém que está","&7offline, digite o nome no chat.","","&eClique para escrever."]'::jsonb, 1,
+     '["&7Para avisar alguém que está","&7offline, digite o nome no campo.","","&eClique para escrever."]'::jsonb, 1,
      '{"type":"notice_player_typed"}'::jsonb),
     ('notice_pick', 45, 'notice_pick.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta aos avisos."]'::jsonb, 1,
@@ -1663,7 +1670,7 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '["&7Fecha o menu."]'::jsonb, 1,
      '{"type":"close"}'::jsonb),
     ('notifications', 4, 'notifications.info', 'BELL', '&e&lNotificações',
-     '["&7Escolha o que aparece na sua","&7tela enquanto você joga.","","&8Tudo começa ligado.","&8Desligar não apaga a caixa."]'::jsonb, 1,
+     '["&7Suas notificações recentes:","&7vendas, compras, Pix, missões","&7e avisos aparecem aqui.","","&8Só para leitura."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
     -- A caixa de entrada É uma linha desta tela: a home tem um sino só.
     ('notifications', 8, 'notifications.inbox', 'CHEST', '&e&lCaixa de entrada',
@@ -1676,10 +1683,10 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '["&7Fecha o menu."]'::jsonb, 1,
      '{"type":"close"}'::jsonb),
 
-    -- Os dois botões do admin. O texto é pedido no chat; o handler do módulo
-    -- guarda o aviso na tabela `notices`.
+    -- Os dois botões do admin. O texto é pedido pelo prompt (bigorna no Java,
+    -- campo no Bedrock); o handler do módulo guarda o aviso na tabela `notices`.
     ('admin_notices', 4, 'admin_notices.info', 'BELL', '&e&lAvisos',
-     '["&7Um aviso vira uma notificação","&7na tela de quem está jogando","&7e espera na caixa de entrada","&7de quem está offline."]'::jsonb, 1,
+     '["&7Um aviso aparece na barra","&7de ação de quem está jogando","&7e espera na tela de quem","&7está offline."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
     ('admin_notices', 20, 'notice.all', 'BELL', '&a&lAvisar todos',
      '["&7Manda o mesmo recado para","&7todos os jogadores.","","&eClique para escrever."]'::jsonb, 1,
@@ -1708,7 +1715,6 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
      '{"list_slots": [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
                       24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
                       39, 40, 41, 42, 43, 44]}'::jsonb),
-    ('shop_order_qty', '&e&lQuantidade do pedido', 54, 'shop_order_qty', '{}'::jsonb),
     ('shop_order_price', '&e&lPreço do pedido', 54, 'shop_order_price', '{}'::jsonb)
 ON CONFLICT (id) DO NOTHING;
 
@@ -1726,12 +1732,6 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '["&7Volta às ordens."]'::jsonb, 1,
      '{"type":"open","screen":"shop_orders"}'::jsonb),
     ('shop_order_pick', 53, 'orders.close', 'BLACK_BANNER', '&cFechar',
-     '["&7Fecha o menu."]'::jsonb, 1,
-     '{"type":"close"}'::jsonb),
-    ('shop_order_qty', 45, 'orders.back', 'BLACK_BANNER', '&cVoltar',
-     '["&7Volta às ordens."]'::jsonb, 1,
-     '{"type":"open","screen":"shop_orders"}'::jsonb),
-    ('shop_order_qty', 53, 'orders.close', 'BLACK_BANNER', '&cFechar',
      '["&7Fecha o menu."]'::jsonb, 1,
      '{"type":"close"}'::jsonb),
     ('shop_order_price', 45, 'orders.back', 'BLACK_BANNER', '&cVoltar',

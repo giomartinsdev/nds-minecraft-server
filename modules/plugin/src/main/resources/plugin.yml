@@ -15,7 +15,7 @@ softdepend: [NDSProfessions, NDSHearts, floodgate, PlaceholderAPI]
 # No /plugman reload o voicechat já está ligado e não chama initialize() de
 # novo; VoiceGroups recupera a API singleton por reflection nesse caso.
 loadbefore: [voicechat]
-description: Menu genérico servido pela minecraft-api (votações do Nascer do Sol).
+description: Menu genérico servido pela minecraft-api (recursos do Nascer do Sol).
 author: gio
 website: https://github.com/giomartinsdev/nds-minecraft-server
 
@@ -26,10 +26,6 @@ commands:
     description: Abre o menu do Nascer do Sol.
     usage: /nds [refresh_chest]
     permission: nascerdosol.use
-  hidearmor:
-    description: Esconde a sua armadura dos outros jogadores (sem tirar o item).
-    usage: /hidearmor
-    permission: nascerdosol.hidearmor
   craude:
     description: "Pergunta ao Craude (assistente do servidor). Custa NDSCoins."
     usage: /craude <sua pergunta>
@@ -48,9 +44,6 @@ commands:
 permissions:
   nascerdosol.use:
     description: Abre o menu.
-    default: true
-  nascerdosol.hidearmor:
-    description: Permite usar /hidearmor.
     default: true
   nascerdosol.craude:
     description: Permite usar /craude.

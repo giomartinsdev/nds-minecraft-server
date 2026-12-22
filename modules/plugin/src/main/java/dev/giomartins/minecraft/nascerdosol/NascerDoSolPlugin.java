@@ -17,8 +17,8 @@ import org.jetbrains.annotations.NotNull;
  * NascerDoSol — the Minecraft side of the pair.
  *
  * <p>The plugin is deliberately dumb: it asks the API for the menu, draws the
- * slots and returns the click. No voting rule lives here. In practice that means
- * changing the menu (text, item, slot, order, a new vote) is an UPDATE in
+ * slots and returns the click. No poll rule lives here. In practice that means
+ * changing the menu (text, item, slot, order, a new screen) is an UPDATE in
  * Postgres — not a jar rebuild or a server restart.
  *
  * <p>The only rule that lives here is PERMISSION: Paper knows who is an admin
@@ -43,10 +43,10 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
     private ApiClient api;
     private MenuSession session;
     private ChestService chest;
+    /** Temporary deposit chest for shop/order flows (in memory, no journal). */
+    private TempChestService tempChest;
     /** A nudge for players who stopped moving, so a keepalive hiccup does not kick them. */
     private AntiKick antiKick;
-    /** Hides a player's armor from the other clients ({@code /hidearmor}). */
-    private HideArmor hideArmor;
     /** The AI bridge ({@code /craude}). */
     private Craude craude;
     /**
@@ -71,7 +71,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
      * Voice: {@link VoiceGroups} when Simple Voice Chat is present,
      * {@link VoiceSource#none()} otherwise. The field is the INTERFACE type on
      * purpose — a concrete field would resolve voice chat classes when this class
-     * loads, and a server without that plugin would lose the voting menu too.
+     * loads, and a server without that plugin would lose the whole plugin too.
      */
     private VoiceSource voice = VoiceSource.none();
 
@@ -179,6 +179,11 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // own the session, so the opener is wired in as a callback.
         this.chest.backOpener(session::open);
 
+        // Temporary deposit chest (shop orders): pure memory, returns items on
+        // cancel/close and hands them to the API only on a successful confirm.
+        this.tempChest = new TempChestService(this, api, session);
+        this.session.tempChest(tempChest);
+
         // A mochila: craft próprio (8 couros + 1 baú) e clique direito abre o
         // baú virtual. A receita é registrada aqui para sobreviver a reset de
         // mundo; o item é marcado por PDC, nunca pelo nome.
@@ -189,11 +194,6 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // máximo uma vez por `anti-kick.minutes`. 0 desliga.
         this.antiKick = new AntiKick(this, settings.antiKickMinutes());
         antiKick.start();
-
-        // /hidearmor: some com a armadura para os OUTROS clientes, sem tirar o
-        // item nem mudar a defesa. O estado é persistido em hidearmor.json.
-        this.hideArmor = new HideArmor(this, settings.hideArmorEnabled());
-        hideArmor.start();
 
         // /craude: chama o assistente da API, que lê as fontes reais do
         // servidor. Cobra antes de gerar e devolve a moeda se a chamada falhar.
@@ -206,9 +206,6 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // away, so the player menu carries nothing that belongs to staff.
         if (getCommand("ndsa") != null) {
             getCommand("ndsa").setExecutor(this);
-        }
-        if (getCommand("hidearmor") != null) {
-            getCommand("hidearmor").setExecutor(this);
         }
         if (getCommand("craude") != null) {
             PluginCommand craudeCommand = getCommand("craude");
@@ -239,6 +236,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         Bukkit.getPluginManager().registerEvents(new MenuListener(session), this);
         Bukkit.getPluginManager().registerEvents(session.prompts(), this);
         Bukkit.getPluginManager().registerEvents(chest, this);
+        Bukkit.getPluginManager().registerEvents(tempChest, this);
         // Iron golems: Paper has no spawn-rate knob (Purpur does, Paper does
         // not). The listener is the smallest portable equivalent: it only
         // reacts to VILLAGE_DEFENSE, so a golem built with a pumpkin is never
@@ -283,13 +281,13 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         if (chest != null) {
             chest.flushAll();
         }
-        // The refresh tasks die with the plugin, and HideArmor puts the armor
-        // back on screen so a `/reload` is not a one-second flash of gear.
+        // Temporary chests are not persisted: return their items to the players.
+        if (tempChest != null) {
+            tempChest.flushAll();
+        }
+        // The refresh tasks die with the plugin.
         if (antiKick != null) {
             antiKick.stop();
-        }
-        if (hideArmor != null) {
-            hideArmor.stop();
         }
         // Drop per-player state and close what this plugin opened. Bukkit keeps
         // inventory holders alive until garbage collection; clearing them here
@@ -335,7 +333,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
      * <p>{@code Class.forName} plus {@code catch (Throwable)} is the boundary:
      * from here on either a working {@link VoiceGroups} exists, or the field stays
      * {@link VoiceSource#none()} and the voice menu says so. No path takes the
-     * voting plugin down.
+     * plugin down.
      */
     private VoiceSource createVoiceSource() {
         if (!classPresent("de.maxhenkel.voicechat.api.VoicechatPlugin")) {
@@ -382,8 +380,20 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             // dispatcher: the player (or the console) gets a message, the server
             // keeps running.
             getLogger().warning(command.getName() + " command failed: " + e);
-            sender.sendMessage(Component.text("Ocorreu um erro. Veja o log do servidor."));
+            reply(sender, Component.text("Ocorreu um erro. Veja o log do servidor."));
             return true;
+        }
+    }
+
+    /**
+     * Sends a command reply: players see notices on the Action Bar (the UI
+     * surface), console/RCON keeps the chat line so the reply survives.
+     */
+    private void reply(CommandSender sender, Component component) {
+        if (sender instanceof Player player) {
+            ActionBar.send(this, player, component);
+        } else {
+            sender.sendMessage(component);
         }
     }
 
@@ -402,29 +412,11 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // A porta v2 virou a única: formulário nativo (Bedrock) ou diálogo
         // (Java), lendo a MESMA tela da API. O `/ndsa` é o painel de staff.
 
-        // /hidearmor: esconde a armadura dos outros clientes sem tirar o item.
-        if (commandName.equals("hidearmor")) {
-            if (!(sender instanceof Player player)) {
-                sender.sendMessage(Component.text("Só um jogador pode esconder a armadura."));
-                return true;
-            }
-            if (!hideArmor.enabled()) {
-                player.sendMessage(Renderer.text("&cO /hidearmor está desligado neste servidor."));
-                return true;
-            }
-            boolean nowHidden = hideArmor.toggle(player);
-            player.sendMessage(Renderer.text(nowHidden
-                    ? "&aArmadura escondida. &7Ninguém mais vê a sua armadura (você continua vendo)."
-                            + " Use &f/hidearmor &7para mostrar de novo."
-                    : "&aArmadura visível de novo."));
-            return true;
-        }
-
         // /craude: o assistente da API. O custo e o cooldown são lidos da config
         // a cada chamada, então um /ndsa recarregar já os aplica.
         if (commandName.equals("craude")) {
             if (!(sender instanceof Player player)) {
-                sender.sendMessage(Component.text("O /craude responde no chat: use dentro do jogo."));
+                reply(sender, Component.text("O /craude responde no chat: use dentro do jogo."));
                 return true;
             }
             craude.run(player, args);
@@ -440,12 +432,12 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // autor vê a própria linha); os outros membros recebem pelo feed.
         if (commandName.equals("guild")) {
             if (!(sender instanceof Player player)) {
-                sender.sendMessage(Component.text(
+                reply(sender, Component.text(
                         "O chat da guilda é para jogadores: use dentro do jogo."));
                 return true;
             }
             if (args.length < 2) {
-                sender.sendMessage(Component.text("Uso: /guild <tag> <mensagem>"));
+                reply(sender, Component.text("Uso: /guild <tag> <mensagem>"));
                 return true;
             }
             String tag = args[0];
@@ -456,8 +448,8 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
                         if (error != null) {
                             getLogger().warning("guild say failed: " + error);
                             if (player.isOnline()) {
-                                player.sendMessage(Renderer.text(
-                                        "&cNão consegui falar com a API. Tente de novo."));
+                                ActionBar.send(this, player,
+                                        "&cNão consegui falar com a API. Tente de novo.");
                             }
                             return;
                         }
@@ -467,7 +459,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
                                 && result != null
                                 && result.message() != null
                                 && !result.message().isEmpty()) {
-                            player.sendMessage(Renderer.text(result.message()));
+                            ActionBar.send(this, player, result.message());
                         }
                     }));
             return true;
@@ -485,22 +477,22 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
                 default -> null;
             };
             if (kind == null) {
-                sender.sendMessage(Component.text("Uso: /nds ou /nds refresh_chest"));
+                reply(sender, Component.text("Uso: /nds ou /nds refresh_chest"));
                 return true;
             }
             if (!(sender instanceof Player player)) {
-                sender.sendMessage(Component.text(
+                reply(sender, Component.text(
                         "Só um jogador recarrega o " + kind.label + "."));
                 return true;
             }
             // The way out of a stuck container without an admin: replay the
             // pending save, or say honestly that it was from an older session.
-            player.sendMessage(Renderer.text(chest.refresh(player, kind)));
+            ActionBar.send(this, player, chest.refresh(player, kind));
             return true;
         }
         if (!(sender instanceof Player player)) {
             // The command opens an inventory; the console has none.
-            sender.sendMessage(Component.text(
+            reply(sender, Component.text(
                     "Só um jogador abre o menu. Do console: /ndsa teste"));
             return true;
         }
@@ -521,7 +513,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
 
         if (sub.equals("recarregar")) {
             reloadSettings();
-            sender.sendMessage(Component.text("Config recarregada. Menu raiz: "
+            reply(sender, Component.text("Config recarregada. Menu raiz: "
                     + settings.rootScreen()));
             return true;
         }
@@ -532,7 +524,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         }
 
         if (sub.equals("teste")) {
-            session.selftest(line -> sender.sendMessage(Component.text(line)));
+            session.selftest(line -> reply(sender, Component.text(line)));
             return true;
         }
 
@@ -561,7 +553,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             // Runs on the main thread through the command dispatcher, which is
             // what the codec needs: the registry Paper resolves materials
             // against only exists on a live server.
-            codecCheck(line -> sender.sendMessage(Component.text(line)));
+            codecCheck(line -> reply(sender, Component.text(line)));
             return true;
         }
 
@@ -574,13 +566,13 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
                     ? java.util.Arrays.copyOfRange(args, 2, args.length)
                     : new String[0];
             for (String text : session.professions().admin(sender, verb, rest)) {
-                sender.sendMessage(Renderer.text(text));
+                reply(sender, Renderer.text(text));
             }
             return true;
         }
 
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(Component.text(
+            reply(sender, Component.text(
                     "Só um jogador abre o painel. Do console: /ndsa teste"));
             return true;
         }
@@ -614,7 +606,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
     private void heartsCommand(CommandSender sender, String[] args) {
         HeartsBridge hearts = session.hearts();
         if (!hearts.available()) {
-            sender.sendMessage(Component.text(
+            reply(sender, Component.text(
                     "O plugin NDSHearts não está instalado — não há corações neste servidor."));
             return;
         }
@@ -624,10 +616,10 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // o YAML exigiria derrubar o servidor.
         if (verb.equals("recarregar") || verb.equals("reload")) {
             if (hearts.reload()) {
-                sender.sendMessage(Component.text(
+                reply(sender, Component.text(
                         "NDSHearts recarregado: catálogo, vida, passivos, receitas e preços."));
             } else {
-                sender.sendMessage(Component.text(
+                reply(sender, Component.text(
                         "O NDSHearts não respondeu ao reload. Veja o log do servidor."));
             }
             return;
@@ -635,7 +627,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // Sem verbo: a aba, que é o jeito de dar/tirar sem decorar kind.
         if (verb.isEmpty()) {
             if (!(sender instanceof Player player)) {
-                sender.sendMessage(Component.text(
+                reply(sender, Component.text(
                         "Uso: /ndsa coracoes dar|tirar <jogador> <kind|tudo> | abrir <jogador> | recarregar"));
                 return;
             }
@@ -645,14 +637,14 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         if (verb.equals("dar") && args.length >= 4) {
             Player target = Bukkit.getPlayerExact(args[2]);
             if (target == null) {
-                sender.sendMessage(Component.text("Jogador online não encontrado: " + args[2]));
+                reply(sender, Component.text("Jogador online não encontrado: " + args[2]));
                 return;
             }
             if (hearts.give(target, args[3])) {
-                sender.sendMessage(Component.text("Coração " + args[3] + " entregue a "
+                reply(sender, Component.text("Coração " + args[3] + " entregue a "
                         + target.getName() + "."));
             } else {
-                sender.sendMessage(Component.text("Coração desconhecido: " + args[3]
+                reply(sender, Component.text("Coração desconhecido: " + args[3]
                         + ". Os kinds estão no config.yml do NDSHearts."));
             }
             return;
@@ -660,21 +652,21 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         if ((verb.equals("tirar") || verb.equals("remover")) && args.length >= 4) {
             Player target = Bukkit.getPlayerExact(args[2]);
             if (target == null) {
-                sender.sendMessage(Component.text("Jogador online não encontrado: " + args[2]));
+                reply(sender, Component.text("Jogador online não encontrado: " + args[2]));
                 return;
             }
             String kind = args[3].toLowerCase(java.util.Locale.ROOT);
             if (kind.equals("tudo") || kind.equals("todos") || kind.equals("all")) {
                 int removed = hearts.takeAll(target);
-                sender.sendMessage(Component.text("Removidos " + Math.max(0, removed)
+                reply(sender, Component.text("Removidos " + Math.max(0, removed)
                         + " corações de " + target.getName() + "."));
                 return;
             }
             if (hearts.take(target, kind)) {
-                sender.sendMessage(Component.text("Coração " + kind + " removido de "
+                reply(sender, Component.text("Coração " + kind + " removido de "
                         + target.getName() + "."));
             } else {
-                sender.sendMessage(Component.text("O jogador não tem " + kind + " (ou o kind "
+                reply(sender, Component.text("O jogador não tem " + kind + " (ou o kind "
                         + "não existe)."));
             }
             return;
@@ -682,18 +674,18 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         if (verb.equals("abrir") && args.length >= 3) {
             Player target = Bukkit.getPlayerExact(args[2]);
             if (target == null) {
-                sender.sendMessage(Component.text("Jogador online não encontrado: " + args[2]));
+                reply(sender, Component.text("Jogador online não encontrado: " + args[2]));
                 return;
             }
             if (!(sender instanceof Player staff)) {
-                sender.sendMessage(Component.text(
+                reply(sender, Component.text(
                         "Só um jogador abre uma tela. Use dar|tirar do console."));
                 return;
             }
             session.refreshHearts(staff, "hearts_admin:" + target.getName());
             return;
         }
-        sender.sendMessage(Component.text(
+        reply(sender, Component.text(
                 "Uso: /ndsa coracoes [dar|tirar <jogador> <kind|tudo>] | abrir <jogador> | recarregar"));
     }
 
@@ -701,7 +693,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         if (sender.hasPermission(ADMIN_PERMISSION)) {
             return true;
         }
-        sender.sendMessage(Component.text("Sem permissão."));
+        reply(sender, Component.text("Sem permissão."));
         return false;
     }
 
@@ -719,17 +711,17 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
                 .filter(line -> filter.isEmpty() || line.toLowerCase(java.util.Locale.ROOT).contains(filter))
                 .toList();
         if (shown.isEmpty()) {
-            sender.sendMessage(Component.text(lines.isEmpty()
+            reply(sender, Component.text(lines.isEmpty()
                     ? "Nenhum snapshot pendente: nenhum container está travado."
                     : "Nenhum snapshot pendente para \"" + args[1] + "\". " + lines.size()
                             + " no total; veja /ndsa pendentes."));
             return;
         }
-        sender.sendMessage(Component.text("Snapshots pendentes (" + shown.size() + "):"));
+        reply(sender, Component.text("Snapshots pendentes (" + shown.size() + "):"));
         for (String line : shown) {
-            sender.sendMessage(Component.text(" - " + line));
+            reply(sender, Component.text(" - " + line));
         }
-        sender.sendMessage(Component.text(
+        reply(sender, Component.text(
                 "Para descartar um: /ndsa destravar <jogador> [bau|prateleira] confirmar"));
     }
 
@@ -745,7 +737,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
      */
     private void unlockCommand(CommandSender sender, String[] args) {
         if (args.length < 2) {
-            sender.sendMessage(Component.text("Uso: /ndsa destravar <jogador|uuid> [bau|prateleira] confirmar"));
+            reply(sender, Component.text("Uso: /ndsa destravar <jogador|uuid> [bau|prateleira] confirmar"));
             return;
         }
         String target = args[1];
@@ -758,7 +750,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             }
             ChestService.Kind parsed = ChestService.kindOf(args[i]);
             if (parsed == null) {
-                sender.sendMessage(Component.text("Container desconhecido: " + args[i]
+                reply(sender, Component.text("Container desconhecido: " + args[i]
                         + ". Use bau ou prateleira."));
                 return;
             }
@@ -776,23 +768,23 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             if (affected.isEmpty()) {
                 // Nothing to lose: the lock may still be held in memory (its file
                 // already gone), and releasing it is harmless.
-                sender.sendMessage(Component.text("Nenhum snapshot pendente para \"" + target
+                reply(sender, Component.text("Nenhum snapshot pendente para \"" + target
                         + "\". Confirme mesmo assim para liberar o bloqueio (container: "
                         + kind.label + "). Confirme com: /ndsa destravar " + target + " "
                         + kindLabel(kind) + " confirmar"));
                 return;
             }
-            sender.sendMessage(Component.text("Vai DESCARTAR o " + kind.label + " pendente de \""
+            reply(sender, Component.text("Vai DESCARTAR o " + kind.label + " pendente de \""
                     + target + "\" — as alterações não salvas daquela sessão serão perdidas:"));
             for (String line : affected) {
-                sender.sendMessage(Component.text(" - " + line));
+                reply(sender, Component.text(" - " + line));
             }
-            sender.sendMessage(Component.text("Confirme com: /ndsa destravar " + target + " "
+            reply(sender, Component.text("Confirme com: /ndsa destravar " + target + " "
                     + kindLabel(kind) + " confirmar"));
             return;
         }
 
-        sender.sendMessage(Renderer.text(chest.unlock(target, kind)));
+        reply(sender, Renderer.text(chest.unlock(target, kind)));
     }
 
     /** kindLabel is the word an admin types for a container. */
@@ -856,7 +848,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         if (args.length > 1) {
             target = Bukkit.getOfflinePlayer(args[1]);
             if (!target.hasPlayedBefore() && !target.isOnline()) {
-                sender.sendMessage(Component.text("Jogador desconhecido: " + args[1]));
+                reply(sender, Component.text("Jogador desconhecido: " + args[1]));
                 return;
             }
             if (!target.isOnline()) {
@@ -866,7 +858,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         } else if (sender instanceof Player player) {
             target = player;
         } else {
-            sender.sendMessage(Component.text(
+            reply(sender, Component.text(
                     "Do console, informe o nome: /ndsa stats <jogador>"));
             return;
         }
@@ -888,7 +880,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
                 target.getName(), size(stats.mobs()), summarize(stats.mobs()),
                 size(stats.blocks()), summarize(stats.blocks()),
                 size(stats.items()), summarize(stats.items())));
-        sender.sendMessage(Component.text("Estatísticas de " + target.getName()
+        reply(sender, Component.text("Estatísticas de " + target.getName()
                 + " no log do servidor (" + millis + "ms)."));
     }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartstore"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/menu"
@@ -123,165 +122,49 @@ func HeartRefusal(err error) (string, bool) {
 	return "", false
 }
 
-/* ------------------------------------------------------------ price keypad */
+/* ------------------------------------------------------------ price prompt */
 
-// renderHeartPricePad is the keypad where the owner types the price of the
-// heart they are advertising. Same grid as every other keypad in the server.
-func (m *Module) renderHeartPricePad(_ context.Context, req menu.Request) (menu.Fragment, error) {
-	kind, digits, ok := splitHeartPriceSlug(req.Slug)
-	if !ok {
-		return menu.Fragment{}, errs.ErrNotFound
+// openHeartPricePrompt answers the click on "Vender na loja" with a prompt for
+// the price. The heart kind travels in the prompt id (`hearts_price:<kind>`);
+// the typed answer is handled by answerHeartPrice.
+func (m *Module) openHeartPricePrompt(_ context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	kind := action.Ref
+	if kind == "" {
+		return refused("&cEsse coração não está mais no catálogo. Nada foi anunciado."), nil, nil
 	}
-	heart, owned := heartOf(req.Hearts.Catalog, kind)
-	if !owned {
-		return menu.Fragment{Items: []ui.Item{notice(listSlots(req.Screen0),
-			"Esse coração saiu do catálogo",
-			"&7Recarregue o menu para ver",
-			"&7as opções de novo.",
-			"&8Nada foi anunciado.")}}, nil
+	name := kind
+	if heart, found := heartOf(req.Hearts.Catalog, kind); found {
+		name = heart.Name
 	}
-	shown := digits
-	if shown == "" {
-		shown = "_"
-	}
-	trades := ""
-	if max := req.Hearts.TradeMax; max > 0 {
-		trades = fmt.Sprintf("&7Trocas de dono: &f%d&7/&f%d", req.Hearts.Transfers[kind], max)
-	}
-	lore := []string{
-		"&7Um coração do servidor.",
-		"&7Ele não vira item: quem comprar",
-		"&7recebe a posse direto.",
-	}
-	if trades != "" {
-		lore = append(lore, trades)
-	}
-	lore = append(lore, "",
-		"&7Preço:",
-		"&f&l"+shown+"&f NDSC",
-		"",
-		"&8Use o teclado abaixo.")
-
-	items := []ui.Item{
-		{
-			Slot:     walletSlot,
-			Key:      "hearts_price.info",
-			Material: heart.Icon,
-			Model:    ui.HeartModel(kind),
-			Name:     "&d&lPreço de " + ui.StripColors(heart.Name),
-			Lore:     lore,
-			Amount:   1,
+	return ui.Result{
+		OK: true,
+		Prompt: &ui.Prompt{
+			ID: PromptHeartPrice + ":" + kind,
+			Text: fmt.Sprintf(
+				"&dDigite o preço em NDSC para anunciar %s (1 a %s).",
+				ui.StripColors(name), ui.AddThousands(int(MaxUnitPrice))),
 		},
-		{
-			Slot:           backSlot,
-			Key:            HeartPriceKeyPrefix + kind + ":" + digits + ":back",
-			Icon:           "back",
-			Material:       ui.ControlBackMaterial,
-			BannerPatterns: ui.ControlBannerPatterns("back"),
-			Name:           "&cVoltar",
-			Lore:           []string{"&7Volta para a coleção."},
-		},
-		{
-			Slot:           closeSlot,
-			Key:            "close",
-			Material:       ui.ControlCloseMaterial,
-			BannerPatterns: ui.ControlBannerPatterns("close"),
-			Name:           "&cFechar",
-			Lore:           []string{"&7Fecha o menu."},
-		},
-	}
-	digitsPad := []struct {
-		slot  int
-		label string
-		press string
-	}{
-		{padAt, "&f&l1", "1"}, {padAt + 1, "&f&l2", "2"}, {padAt + 2, "&f&l3", "3"},
-		{padAt + 9, "&f&l4", "4"}, {padAt + 10, "&f&l5", "5"}, {padAt + 11, "&f&l6", "6"},
-		{padAt + 18, "&f&l7", "7"}, {padAt + 19, "&f&l8", "8"}, {padAt + 20, "&f&l9", "9"},
-		{padAt + 27, "&f&l0", "0"},
-	}
-	for _, key := range digitsPad {
-		items = append(items, ui.Item{
-			Slot:           key.slot,
-			Key:            HeartPriceKeyPrefix + kind + ":" + digits + ":" + key.press,
-			Icon:           "digit." + key.press,
-			Material:       ui.ControlDigitMaterial,
-			BannerPatterns: ui.DigitBannerPatterns(key.press),
-			Name:           key.label,
-			Lore:           []string{"&7Digita " + key.press + "."},
-		})
-	}
-	items = append(items,
-		ui.Item{
-			Slot:           padAt + 28,
-			Key:            HeartPriceKeyPrefix + kind + ":" + digits + ":del",
-			Icon:           "delete",
-			Material:       ui.ControlDeleteMaterial,
-			BannerPatterns: ui.ControlBannerPatterns("delete"),
-			Name:           "&c&lApagar",
-			Lore:           []string{"&7Apaga o último dígito."},
-		},
-		ui.Item{
-			Slot:           padAt + 29,
-			Key:            HeartPriceKeyPrefix + kind + ":" + digits + ":ok",
-			Icon:           "confirm",
-			Material:       ui.ControlConfirmMaterial,
-			BannerPatterns: ui.ControlBannerPatterns("confirm"),
-			Name:           "&a&lAnunciar na loja",
-			Lore:           []string{"&7Põe o coração à venda", "&7pelo preço digitado."},
-		},
-	)
-	return menu.Fragment{Items: items}, nil
+	}, nil, nil
 }
 
-// heartPrice handles one key of the price keypad: a digit, backspace, the back
-// button or the confirmation that creates the listing.
-func (m *Module) heartPrice(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
-	kind, digits, pressed, ok := splitHeartPriceRef(action.Ref)
+// answerHeartPrice creates the heart advert from the price typed in the prompt.
+func (m *Module) answerHeartPrice(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	kind := action.Ref
+	if kind == "" {
+		return refused("&cEsse coração saiu do catálogo. Nada foi anunciado."), nil, nil
+	}
+	price, ok := parseQuantity(action.Text)
 	if !ok {
-		return refused("&cEsse botão do teclado não existe."), nil, nil
-	}
-	pad := func(digits string) (ui.Result, []cqrs.Event, error) {
-		rendered, err := req.Render(ctx, HeartPriceScreen+":"+kind+":"+digits)
-		if err != nil {
-			return ui.Result{}, nil, err
-		}
-		return ui.Result{OK: true, Open: &rendered}, nil, nil
-	}
-	switch pressed {
-	case "back":
-		rendered, err := req.Render(ctx, "hearts_transfer:"+kind)
-		if err != nil {
-			return ui.Result{}, nil, err
-		}
-		return ui.Result{OK: true, Open: &rendered}, nil, nil
-	case "del":
-		if digits != "" {
-			digits = digits[:len(digits)-1]
-		}
-		return pad(digits)
-	case "ok":
-		// handled below
-	default:
-		if len(digits) >= 10 {
-			return refused("&cPreço longo demais."), nil, nil
-		}
-		if digits == "" && pressed == "0" {
-			return pad(digits)
-		}
-		return pad(digits + pressed)
-	}
-
-	price, ok := parseQuantity(digits)
-	if !ok {
-		return refused("&cDigite o preço no teclado antes de anunciar."), nil, nil
+		return refused(fmt.Sprintf(
+			"&cDigite um preço válido em NDSC (1 a %s).",
+			ui.AddThousands(int(MaxUnitPrice)))), nil, nil
 	}
 	heart, found := heartOf(req.Hearts.Catalog, kind)
 	if !found {
 		return refused("&cEsse coração saiu do catálogo. Nada foi anunciado."), nil, nil
 	}
 	// The portrait is the plugin's word: it says the viewer owns this heart and
-	// how many trades it already went through. Check both HERE so a stale screen
+	// how many trades it already went through. Check both HERE so a stale prompt
 	// does not create an advert the jar would have to refuse at purchase time.
 	if !contains(req.Hearts.Owned, kind) {
 		return refused("&cEsse coração não está mais com você."), nil, nil
@@ -343,28 +226,4 @@ func contains(list []string, value string) bool {
 		}
 	}
 	return false
-}
-
-// splitHeartPriceSlug reads "<kind>:<digits>" from the keypad screen id. The
-// digits may be absent (the screen just opened), and never contain a colon.
-func splitHeartPriceSlug(slug string) (kind, digits string, ok bool) {
-	kind, digits, _ = strings.Cut(slug, ":")
-	if kind == "" {
-		return "", "", false
-	}
-	return kind, digits, true
-}
-
-// splitHeartPriceRef reads "<kind>:<digits>:<pressed>" from a keypad key.
-func splitHeartPriceRef(ref string) (kind, digits, pressed string, ok bool) {
-	last := strings.LastIndex(ref, ":")
-	if last < 0 {
-		return "", "", "", false
-	}
-	head, pressed := ref[:last], ref[last+1:]
-	kind, digits, found := strings.Cut(head, ":")
-	if !found || kind == "" || pressed == "" {
-		return "", "", "", false
-	}
-	return kind, digits, pressed, true
 }

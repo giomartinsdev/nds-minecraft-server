@@ -37,43 +37,57 @@ const (
 	// MineKey opens the viewer's own shop. The action needs the player's UUID,
 	// which only the request carries, so it is derived.
 	MineKey = "shop.mine"
-	// ChestKey opens the selling bench, where an item waits for a price.
+	// ChestKey opens the selling chest, where the player deposits the items
+	// they want to sell. The items are grouped by identity and land on the
+	// bench without a price; the seller picks the price of each row afterwards.
 	ChestKey = "shop.chest"
 	// BackKey goes up one level: from a shelf to the market, from the market to
 	// the home. It is derived because "one level" depends on WHICH shop screen
 	// is open, and the database cannot know that.
 	BackKey = "shop.back"
 
-	// BuyScreen is the quantity keypad of a purchase, opened as
-	// `shop_buy:<listing id>:<digits>`.
-	//
-	// The digits travel IN THE SCREEN ID and in the button keys, so the API
-	// stores no half-typed quantity: closing the menu mid-typing loses nothing,
-	// and a restart between two keys cannot resurrect a stale question.
-	BuyScreen = "shop_buy"
-	// BuyKeyPrefix begins a keypad key:
-	// `shop_buy:<listing id>:<digits>:<digit|del|ok>`.
-	BuyKeyPrefix = "shop_buy:"
+	// SellChestScreen is the base id the plugin sends back when the player
+	// confirms (or cancels) the temporary selling chest. The content slots are
+	// temporary custody until the confirm writes the bench rows; an error keeps
+	// the chest open with every item still inside.
+	SellChestScreen = "shop_sell_chest"
+	// SellConfirmKey and SellCancelKey are the two control keys of that chest.
+	SellConfirmKey = "shop_sell.confirm"
+	SellCancelKey  = "shop_sell.cancel"
+	// ActionSellConfirm groups the deposited stacks and writes them on the
+	// bench in one transaction. ActionSellCancel just closes the chest.
+	ActionSellConfirm = "shop_sell_confirm"
+	ActionSellCancel  = "shop_sell_cancel"
 
-	// HeartPriceScreen is the price keypad of a heart advertised in the
-	// market, opened as `hearts_price:<kind>:<digits>`. It lives HERE and not
-	// in the hearts module because the click CREATES a listing, and the
-	// listing belongs to the market.
-	HeartPriceScreen = "hearts_price"
-	// HeartPriceKeyPrefix begins one key of that keypad:
-	// `hearts_price:<kind>:<digits>:<digit|del|ok|back>`.
+	// BuyScreen and BuyKeyPrefix are kept for callers that still name the old
+	// purchase keypad template; the flow now asks the quantity through a chat
+	// prompt (`shop_buy:<listing id>`) instead of drawing digits.
+	BuyScreen    = "shop_buy"
+	BuyKeyPrefix = "shop_buy:"
+	// PromptBuy is the prompt handler that receives the typed quantity of a
+	// per-unit purchase. The listing id travels after the colon in the prompt
+	// id (`shop_buy:<listing id>`).
+	PromptBuy = "shop_buy"
+
+	// HeartPriceScreen and HeartPriceKeyPrefix are kept for compatibility with
+	// older routes/tests. The heart price is now asked by the prompt handler
+	// `hearts_price:<kind>`; there is no keypad screen.
+	HeartPriceScreen    = "hearts_price"
 	HeartPriceKeyPrefix = "hearts_price:"
-	// ActionHeartPrice handles one key of the heart price keypad.
+	// ActionHeartPrice resolves the click on a heart's "Vender na loja" button
+	// into the price prompt. PromptHeartPrice is the handler that receives the
+	// typed price (`hearts_price:<kind>`).
 	ActionHeartPrice = "hearts_price"
+	PromptHeartPrice = "hearts_price"
 
 	// ActionItem decides between removing (own listing) and buying (somebody
 	// else's) — the two share one key, so the decision needs the database.
 	ActionItem = "shop_item"
-	// ActionBuy handles one keypad key of a purchase (a digit, backspace or
-	// confirm).
+	// ActionBuy is kept for compatibility; the quantity prompt is handled by
+	// PromptBuy and the old keypad action is gone.
 	ActionBuy = "shop_buy"
-	// ActionChest opens the selling bench: the screen where the player puts the
-	// item aside and types the price on an in-menu keypad.
+	// ActionChest opens the temporary selling chest where the player deposits
+	// the items to sell.
 	ActionChest = "shop_chest"
 
 	// Slots the module draws. They exist in the database as glass, so a screen
@@ -108,12 +122,8 @@ const (
 	// left end of the header row, away from the filters and the list so nothing
 	// fights for a slot.
 	groupInfoSlot = 4
-	// padAt is where the keypad digits start. It is the SAME grid as the
-	// seller's price keypad (`shelf.keypadAt`): one layout for every keypad, so
-	// a player who learned one already knows the other.
-	padAt       = 10
-	listEnd     = 45
-	maxNameSize = 32
+	listEnd       = 45
+	maxNameSize   = 32
 )
 
 // Module plugs the market into the screen kernel.
@@ -153,13 +163,8 @@ func (m *Module) Renderers() map[string]menu.Renderer {
 		// One template for the market list AND for one player's shop: the slug
 		// of the screen id says which (`shop` vs `shop:<uuid>`), so a new
 		// player never needs a new screen.
-		"shop":     m.renderShop,
-		"forbes":   m.renderForbes,
-		"shop_buy": m.renderQuantityPad,
-		// The price keypad of a heart advert. Same layout as the seller's price
-		// keypad, but the confirm creates the listing (there is no item in the
-		// hand to deposit first).
-		HeartPriceScreen: m.renderHeartPricePad,
+		"shop":   m.renderShop,
+		"forbes": m.renderForbes,
 		// The admin central draws most rows from `screen_items`; the tax row
 		// carries a VALUE the database owns, so the module paints it over the
 		// static frame (the same decoration the inbox does on the home).
@@ -607,11 +612,11 @@ func listingItem(slot int, listing Listing, own bool) ui.Item {
 	if own {
 		lore = append(lore, "&cClique para remover o anúncio.", "&8O item volta para a sua mão.")
 	} else if listing.PriceMode == PriceWholesale {
-		// No keypad follows this click: the batch price is the whole decision,
-		// and the lore already says it takes everything.
+		// No quantity prompt follows this click: the batch price is the whole
+		// decision, and the lore already says it takes everything.
 		lore = append(lore, "&eClique para comprar o lote inteiro.")
 	} else {
-		lore = append(lore, "&eClique para comprar.")
+		lore = append(lore, "&eClique para escolher a quantidade.")
 	}
 	return ui.Item{
 		Slot:     slot,
@@ -716,14 +721,13 @@ func (m *Module) controls(req menu.Request) []ui.Item {
 			Material: "HOPPER",
 			Name:     "&a&lVender item",
 			Lore: []string{
-				"&7Ponha o item na prateleira,",
-				"&7defina o preço no teclado",
-				"&7e anuncie.",
+				"&7Abra o baú e deposite os",
+				"&7itens que você quer vender.",
 				"",
-				"&8O item sai da sua mão e fica",
-				"&8guardado até alguém comprar.",
+				"&7Itens iguais são agrupados",
+				"&7e você define o preço.",
 				"",
-				"&eClique para abrir a prateleira.",
+				"&eClique para abrir o baú.",
 			},
 			Amount: 1,
 		})
@@ -785,179 +789,15 @@ func (m *Module) renderForbes(ctx context.Context, req menu.Request) (menu.Fragm
 	return menu.Fragment{Items: items}, nil
 }
 
-// renderQuantityPad draws the purchase keypad for one listing.
-//
-// The digits typed so far come from the screen id (`shop_buy:<id>:12`), not from
-// any stored state, so closing the menu mid-typing loses nothing and two players
-// buying at once cannot see each other's numbers.
-func (m *Module) renderQuantityPad(ctx context.Context, req menu.Request) (menu.Fragment, error) {
-	id, digits, ok := splitQuantitySlug(req.Slug)
-	if !ok {
-		return menu.Fragment{}, errs.ErrNotFound
-	}
-	listing, err := m.repo.Listing(ctx, id)
-	if err != nil {
-		return menu.Fragment{}, err
-	}
-	// This screen is only reachable for a per-unit item, but a menu opened
-	// before the seller switched the mode can still be on screen. Drawing "cada"
-	// for a batch price would misquote the sale, so the whole screen is replaced
-	// by the honest sentence instead. A heart is the same case: it is one
-	// possession and never has a quantity to type.
-	if listing.PriceMode == PriceWholesale || listing.IsHeart() {
-		title := "&e&lO lote é vendido inteiro"
-		priceLine := fmt.Sprintf("&7Preço: &f%s NDSC", ui.AddThousands(int(listing.UnitPrice)))
-		lore := []string{
-			"&7Item: &f" + ui.StripColors(listing.ItemName),
-			fmt.Sprintf("&7Leva as &f%d&7 unidades.", listing.Qty),
-			priceLine,
-			"",
-			"&eFeche e clique no anúncio de novo.",
-		}
-		if listing.IsHeart() {
-			title = "&d&lA posse é única"
-			lore = []string{
-				"&7Coração: &f" + ui.StripColors(listing.ItemName),
-				"&7A posse é única e passa inteira:",
-				"&7não existe quantidade a escolher.",
-				fmt.Sprintf("&7Preço: &f%s NDSC pela posse",
-					ui.AddThousands(int(listing.UnitPrice))),
-				"",
-				"&eFeche e clique no anúncio de novo.",
-			}
-		}
-		return menu.Fragment{Items: []ui.Item{
-			{
-				Slot:     walletSlot,
-				Key:      "shop_buy.info",
-				Material: listing.Material,
-				Model:    ui.HeartModel(listing.HeartKind),
-				Name:     title,
-				Lore:     lore,
-				Amount:   clampAmount(listing.Qty),
-			},
-			{
-				Slot:           backSlot,
-				Key:            BackKey + ":" + listing.SellerID,
-				Icon:           "back",
-				Material:       ui.ControlBackMaterial,
-				BannerPatterns: ui.ControlBannerPatterns("back"),
-				Name:           "&cVoltar",
-				Lore:           []string{"&7Volta para a loja."},
-			},
-		}}, nil
-	}
-
-	shown := digits
-	if shown == "" {
-		shown = "_"
-	}
-	items := []ui.Item{
-		{
-			Slot:     walletSlot,
-			Key:      "shop_buy.info",
-			Material: listing.Material,
-			Name:     "&e&lQuantas unidades?",
-			Lore: []string{
-				"&7Item: &f" + ui.StripColors(listing.ItemName),
-				fmt.Sprintf("&7Disponível: &f%d unidades", listing.Qty),
-				fmt.Sprintf("&7Preço: &f%s NDSC&7 cada", ui.AddThousands(int(listing.UnitPrice))),
-				"",
-				"&7Quantidade:",
-				"&f&l" + shown + "&f unidades",
-				"",
-				"&8Use o teclado abaixo.",
-			},
-			Amount: clampAmount(listing.Qty),
-		},
-		{
-			Slot: backSlot,
-			// The back key carries the SELLER's UUID: "back" from a keypad means
-			// "the shop I was looking at", not the market list. The seller is
-			// known here, and the keypad screen id does not carry it.
-			Key:            BackKey + ":" + listing.SellerID,
-			Icon:           "back",
-			Material:       ui.ControlBackMaterial,
-			BannerPatterns: ui.ControlBannerPatterns("back"),
-			Name:           "&cVoltar",
-			Lore:           []string{"&7Volta para a loja."},
-		},
-		{
-			Slot:           closeSlot,
-			Key:            "close",
-			Material:       ui.ControlCloseMaterial,
-			BannerPatterns: ui.ControlBannerPatterns("close"),
-			Name:           "&cFechar",
-			Lore:           []string{"&7Fecha o menu."},
-		},
-	}
-
-	// Keypad: 1..9 in a 3x3 block, 0 and the actions on the row below, so it
-	// reads like a phone — the same layout as the seller's price keypad.
-	digitsPad := []struct {
-		slot  int
-		label string
-		press string
-	}{
-		{padAt, "&f&l1", "1"}, {padAt + 1, "&f&l2", "2"}, {padAt + 2, "&f&l3", "3"},
-		{padAt + 9, "&f&l4", "4"}, {padAt + 10, "&f&l5", "5"}, {padAt + 11, "&f&l6", "6"},
-		{padAt + 18, "&f&l7", "7"}, {padAt + 19, "&f&l8", "8"}, {padAt + 20, "&f&l9", "9"},
-		{padAt + 27, "&f&l0", "0"},
-	}
-	for _, key := range digitsPad {
-		items = append(items, ui.Item{
-			Slot: key.slot,
-			Key:  BuyKeyPrefix + id + ":" + digits + ":" + key.press,
-			// The key changes with every press (it carries the digits typed so
-			// far); the Icon is what the runtime overlay resolves.
-			Icon:           "digit." + key.press,
-			Material:       ui.ControlDigitMaterial,
-			BannerPatterns: ui.DigitBannerPatterns(key.press),
-			Name:           key.label,
-			Lore:           []string{"&7Digita " + key.press + "."},
-		})
-	}
-	items = append(items,
-		ui.Item{
-			Slot:           padAt + 28,
-			Key:            BuyKeyPrefix + id + ":" + digits + ":del",
-			Icon:           "delete",
-			Material:       ui.ControlDeleteMaterial,
-			BannerPatterns: ui.ControlBannerPatterns("delete"),
-			Name:           "&c&lApagar",
-			Lore:           []string{"&7Apaga o último dígito."},
-		},
-		ui.Item{
-			Slot:           padAt + 29,
-			Key:            BuyKeyPrefix + id + ":" + digits + ":ok",
-			Icon:           "confirm",
-			Material:       ui.ControlConfirmMaterial,
-			BannerPatterns: ui.ControlBannerPatterns("confirm"),
-			Name:           "&a&lConfirmar compra",
-			Lore:           []string{"&7Compra a quantidade digitada."},
-		},
-	)
-	return menu.Fragment{Items: items}, nil
-}
-
-// quantityPad re-renders the keypad with the digits typed so far.
-func (m *Module) quantityPad(ctx context.Context, req menu.Request, listing Listing, digits string) (ui.Result, []cqrs.Event, error) {
-	rendered, err := req.Render(ctx, BuyScreen+":"+listing.ID+":"+digits)
-	if err != nil {
-		return ui.Result{}, nil, err
-	}
-	return ui.Result{OK: true, Open: &rendered}, nil, nil
-}
-
 /* ----------------------------------------------------------------- actions */
 
 func (m *Module) Actions() map[string]menu.ActionHandler {
 	actions := map[string]menu.ActionHandler{
 		ActionItem:  m.openItem,
-		ActionChest: m.openBench,
-		ActionBuy:   m.buy,
-		// The heart price keypad: a digit, backspace or confirm.
-		ActionHeartPrice: m.heartPrice,
+		ActionChest: m.openSellChest,
+		// A sell click on a heart: opens the price prompt (the old keypad is
+		// gone). The typed answer is handled by PromptHeartPrice.
+		ActionHeartPrice: m.openHeartPricePrompt,
 		// The ndsa row: asks in chat for the new tax rate.
 		ActionTax: m.askTax,
 	}
@@ -987,11 +827,24 @@ func (m *Module) ResolveKey(ctx context.Context, key string, req menu.Request) (
 	if rest, ok := strings.CutPrefix(key, BackKey+":"); ok {
 		return ui.Action{Type: "open", Screen: "shop:" + rest}, true
 	}
-	if rest, ok := strings.CutPrefix(key, BuyKeyPrefix); ok {
-		return ui.Action{Type: ActionBuy, Ref: rest}, true
-	}
-	if rest, ok := strings.CutPrefix(key, HeartPriceKeyPrefix); ok {
-		return ui.Action{Type: ActionHeartPrice, Ref: rest}, true
+	// Vender um coração: o botão da coleção abre o preço por PROMPT, não mais
+	// por teclado. O módulo do shop é consultado antes do módulo de corações,
+	// então a chave derivada `hearts.sell.<kind>` é resolvida aqui com as
+	// mesmas barreiras que a tela já aplica (handshake, posse, limite de trocas).
+	if kind, ok := strings.CutPrefix(key, "hearts.sell."); ok {
+		if !req.Hearts.Trade {
+			return ui.Action{Type: "message",
+				Text: "&7A venda na loja chega no próximo reinício do servidor."}, true
+		}
+		if !contains(req.Hearts.Owned, kind) {
+			return ui.Action{Type: "message", Text: "&7Você não tem mais esse coração."}, true
+		}
+		if max := req.Hearts.TradeMax; max > 0 && req.Hearts.Transfers[kind] >= max {
+			return ui.Action{Type: "message", Text: fmt.Sprintf(
+				"&cEsse coração já trocou de dono &f%d&c vezes: "+
+					"agora só resta abrir mão dele. &7O limite não zera.", max)}, true
+		}
+		return ui.Action{Type: ActionHeartPrice, Ref: kind}, true
 	}
 	if id, ok := strings.CutPrefix(key, GroupPrefix); ok {
 		// The market's item row: open every offer of that item. The sort in
@@ -1060,33 +913,37 @@ func (m *Module) ResolveKey(ctx context.Context, key string, req menu.Request) (
 	return ui.Action{}, false
 }
 
-// Prompts is empty: the shop asks for nothing in chat.
-//
-// The price and the quantity are typed on in-menu keypads, because a chest has
-// no text field — the plugin would have to close the menu and hijack the next
-// chat line, and a player who is buying does not expect their next sentence to
-// become a number. The keypad also works on Bedrock, where a chat prompt is a
-// different UI entirely.
+// Prompts are the chat/Bigorna answers this module listens to: the tax rate,
+// the order search, the quantity of a per-unit purchase and the price of a
+// heart advert. Numbers are no longer typed on in-menu keypads.
 func (m *Module) Prompts() map[string]menu.ActionHandler {
-	return map[string]menu.ActionHandler{
+	prompts := map[string]menu.ActionHandler{
 		PromptTax:         m.answerTax,
 		PromptOrderSearch: m.answerOrderSearch,
+		PromptBuy:         m.answerBuy,
+		PromptHeartPrice:  m.answerHeartPrice,
 	}
+	for name, handler := range m.orderPrompts() {
+		prompts[name] = handler
+	}
+	return prompts
 }
 
-// openBench opens the selling bench: the screen where the item waits for a
-// price. The item does NOT leave the hand here — the bench deposit is its own
-// click, with its own confirmation, because taking a stack out of the inventory
-// on a navigation click would be an item moved by a misclick.
-func (m *Module) openBench(ctx context.Context, req menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
-	// The bench screen belongs to the `shelf` module, but the kernel resolves it
-	// by id: the shop only says WHERE to go, which is why a screen from another
-	// module is a normal navigation and not a special case.
-	rendered, err := req.Render(ctx, "shop_shelf")
-	if err != nil {
-		return ui.Result{}, nil, err
-	}
-	return ui.Result{OK: true, Open: &rendered}, nil, nil
+// openSellChest opens the temporary native chest where the player deposits the
+// items to sell. The confirm click carries the deposited stacks back in
+// `req.Chest`; the shelf module groups them and writes the bench rows in one
+// transaction. An error keeps the plugin's chest open with every item inside.
+func (m *Module) openSellChest(_ context.Context, _ menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
+	return ui.Result{
+		OK: true,
+		Chest: &ui.Chest{
+			Screen:     SellChestScreen,
+			Title:      "&a&lVender itens",
+			ConfirmKey: SellConfirmKey,
+			CancelKey:  SellCancelKey,
+			Slots:      36,
+		},
+	}, nil, nil
 }
 
 /* ----------------------------------------------------------- placeholders */
@@ -1119,18 +976,26 @@ func (m *Module) openItem(ctx context.Context, req menu.Request, action ui.Actio
 		return m.remove(ctx, req, listing)
 	}
 	// A heart has no quantity to choose and no item to deliver: the click IS the
-	// purchase, and the lore's price is the confirmation. Opening a keypad would
-	// ask how many possessions there are — the answer is always one.
+	// purchase, and the lore's price is the confirmation.
 	if listing.IsHeart() {
 		return m.purchase(ctx, req, listing, 1)
 	}
 	// A wholesale listing has no quantity to choose: the click IS the purchase,
-	// and the price in the lore is the confirmation. Opening a keypad here would
-	// ask "how many of the whole batch?" — a question with one answer.
+	// and the price in the lore is the confirmation.
 	if listing.PriceMode == PriceWholesale {
 		return m.purchase(ctx, req, listing, listing.Qty)
 	}
-	return m.quantityPad(ctx, req, listing, "")
+	// Per-unit: ask the quantity through a chat/Bigorna prompt. The listing id
+	// travels in the prompt id, so the answer needs no stored state.
+	return ui.Result{
+		OK: true,
+		Prompt: &ui.Prompt{
+			ID: PromptBuy + ":" + listing.ID,
+			Text: fmt.Sprintf(
+				"&eDigite quantas unidades de &f%s&e você quer comprar (1 a %d).",
+				ui.StripColors(listing.ItemName), listing.Qty),
+		},
+	}, nil, nil
 }
 
 // remove takes a listing out of custody and hands the payload back to its owner.
@@ -1191,19 +1056,11 @@ func (m *Module) remove(ctx context.Context, req menu.Request, listing Listing) 
 	}, events, nil
 }
 
-// buy handles one keypad key of a purchase: a digit, backspace or confirm.
-//
-// The listing id, the digits typed so far and the key pressed all arrive in the
-// action ref (`<listing id>:<digits>:<digit|del|ok>`), so the API keeps no
-// half-typed quantity between clicks. Confirming with no digits is refused
-// before touching the database.
-func (m *Module) buy(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
-	id, digits, pressed, ok := splitKeypadRef(action.Ref)
-	if !ok {
-		return refused("&cEsse botão do teclado não existe."), nil, nil
-	}
-
-	listing, err := m.repo.Listing(ctx, id)
+// answerBuy handles the typed quantity of a per-unit purchase. The listing id
+// arrives in the prompt ref and the typed text in action.Text; nothing is
+// stored between question and answer.
+func (m *Module) answerBuy(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	listing, err := m.repo.Listing(ctx, action.Ref)
 	if errors.Is(err, errs.ErrNotFound) {
 		return refused("&cEsse anúncio não existe mais."), nil, nil
 	}
@@ -1213,34 +1070,18 @@ func (m *Module) buy(ctx context.Context, req menu.Request, action ui.Action) (u
 	if listing.SellerID == req.Player.UUID {
 		return refused("&cVocê não pode comprar o seu próprio anúncio."), nil, nil
 	}
-	// A wholesale listing is sold whole, so a keypad still open from before the
-	// mode changed cannot buy part of the batch at the batch price. The digits
-	// are ignored on purpose: the mode the seller confirmed is the authority.
+	// The seller's mode is the authority: a prompt left open from before the
+	// listing became wholesale buys the whole batch instead of part of it.
+	if listing.IsHeart() {
+		return m.purchase(ctx, req, listing, 1)
+	}
 	if listing.PriceMode == PriceWholesale {
 		return m.purchase(ctx, req, listing, listing.Qty)
 	}
-
-	switch pressed {
-	case "del":
-		if digits != "" {
-			digits = digits[:len(digits)-1]
-		}
-		return m.quantityPad(ctx, req, listing, digits)
-	case "ok":
-		// handled below
-	default:
-		if len(digits) >= 10 {
-			return refused("&cQuantidade longa demais."), nil, nil
-		}
-		if digits == "" && pressed == "0" {
-			return m.quantityPad(ctx, req, listing, digits)
-		}
-		return m.quantityPad(ctx, req, listing, digits+pressed)
-	}
-
-	qty, ok := parseQuantity(digits)
+	qty, ok := parseQuantity(action.Text)
 	if !ok {
-		return refused("&cDigite a quantidade no teclado antes de confirmar."), nil, nil
+		return refused(fmt.Sprintf(
+			"&cDigite uma quantidade válida (número inteiro de 1 a %d).", listing.Qty)), nil, nil
 	}
 	if qty > listing.Qty {
 		return refused(fmt.Sprintf("&cEsse anúncio só tem &f%d&c unidades.", listing.Qty)), nil, nil
@@ -1249,8 +1090,8 @@ func (m *Module) buy(ctx context.Context, req menu.Request, action ui.Action) (u
 }
 
 // purchase charges and delivers `qty` units of a listing. It is the one path
-// that spends money, shared by the quantity keypad and by the direct click on a
-// wholesale listing.
+// that spends money, shared by the quantity prompt and by the direct click on a
+// wholesale listing or a heart.
 func (m *Module) purchase(ctx context.Context, req menu.Request, listing Listing, qty int) (ui.Result, []cqrs.Event, error) {
 	// The price is the whole story now: the buyer pays the listing and the
 	// seller receives it, with no subsidy line in between.
@@ -1386,29 +1227,6 @@ func parseQuantity(text string) (int, bool) {
 		return 0, false
 	}
 	return qty, true
-}
-
-// splitQuantitySlug reads "<listing id>:<digits>" from a keypad screen slug.
-func splitQuantitySlug(slug string) (id, digits string, ok bool) {
-	id, digits, found := strings.Cut(slug, ":")
-	if !found || id == "" {
-		return "", "", false
-	}
-	return id, digits, true
-}
-
-// splitKeypadRef reads "<listing id>:<digits>:<pressed>" from a keypad key.
-func splitKeypadRef(ref string) (id, digits, pressed string, ok bool) {
-	last := strings.LastIndex(ref, ":")
-	if last < 0 {
-		return "", "", "", false
-	}
-	head, pressed := ref[:last], ref[last+1:]
-	id, digits, found := strings.Cut(head, ":")
-	if !found || id == "" || pressed == "" {
-		return "", "", "", false
-	}
-	return id, digits, pressed, true
 }
 
 // cleanNumber trims spaces and a trailing ",00" a player may type out of habit.

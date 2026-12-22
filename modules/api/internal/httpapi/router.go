@@ -272,7 +272,7 @@ func NewRouter(h *Handlers) http.Handler {
 // `shop:<uuid>` reaches us as `shop%3Auuid`. chi hands back the raw segment, so
 // without this the menu kernel looked up a screen literally named
 // `shop%3Auuid` and answered 404 "não encontrado" — which meant that EVERY
-// slugged screen (a player's shop, both keypads, a voting, a voice group) was
+// slugged screen (a player's shop, a prompt screen, a voice group) was
 // unopenable in the game while the suite stayed green: the tests built the URL
 // by hand, with the `:` intact.
 //
@@ -786,6 +786,9 @@ func (h *Handlers) Click(w http.ResponseWriter, r *http.Request) {
 		// Materials is the plugin's item catalog, sent on Orders screens so the
 		// name search can list matching Minecraft items.
 		Materials []ui.Material `json:"materials"`
+		// Chest is the list of stacks deposited in a temporary chest, sent on
+		// its confirm/cancel click.
+		Chest []ui.ChestItem `json:"chest"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxBodyBytes)).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "corpo inválido")
@@ -838,6 +841,7 @@ func (h *Handlers) Click(w http.ResponseWriter, r *http.Request) {
 		Professions: body.Professions,
 		Hearts:      body.Hearts,
 		Held:        body.Held,
+		Chest:       body.Chest,
 		Materials:   body.Materials,
 	})
 	if err != nil {

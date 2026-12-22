@@ -1,7 +1,7 @@
 Feature: Uma grade só em todas as telas
 
   O jogador não deveria precisar reaprender onde ficam os botões. Antes disto o
-  servidor tinha duas grades: as telas novas (loja, baú, prateleira, teclados,
+  servidor tinha duas grades: as telas novas (loja, baú, prateleira, tela de preço,
   Forbes, admin, perfil detalhado) com 54 slots, e as antigas (home, enquetes,
   perfil, voz) com 27. "Voltar" e "Fechar" mudavam de lugar de uma tela para a
   outra, e o mesmo menu abria mais alto ou mais baixo conforme a aba.
@@ -87,25 +87,24 @@ Feature: Uma grade só em todas as telas
     When o jogador "Alex" abre o menu "nds"
     Then o item chamado "Profissões" tem os padrões vazios
 
-  Scenario: os controles de teclado carregam padrões de banner
+  Scenario: a tela de preço usa os mesmos cantos e banners de controle
+    # Não há mais teclado numérico: a tela de preço escolhe o modo e o valor
+    # vem do prompt. Os controles continuam nos cantos de sempre.
     When o jogador "Alex" deposita as "1" unidades de "diamond" na prateleira
     And o jogador "Alex" clica no slot "0" da prateleira
-    Then o menu aberto tem um item chamado "Confirmar preço"
-    And o item chamado "Confirmar preço" tem os padrões "border:black"
-
-  Scenario: todos os dígitos do teclado carregam os padrões enviados
-    When o jogador "Alex" deposita as "1" unidades de "diamond" na prateleira
-    And o jogador "Alex" clica no slot "0" da prateleira
-    Then o item chamado "1" tem os padrões "stripe_center:white,square_top_left:white,curly_border:black,stripe_bottom:white,border:black"
-    And o item chamado "2" tem os padrões "stripe_top:white,rhombus:black,stripe_downleft:white,stripe_bottom:white,border:black"
-    And o item chamado "3" tem os padrões "stripe_bottom:white,stripe_middle:white,stripe_top:white,curly_border:black,stripe_right:white,border:black"
-    And o item chamado "4" tem os padrões "stripe_left:white,half_horizontal_bottom:black,stripe_right:white,stripe_middle:white,border:black"
-    And o item chamado "5" tem os padrões "stripe_bottom:white,rhombus:black,stripe_downright:white,stripe_top:white,border:black"
-    And o item chamado "6" tem os padrões "stripe_bottom:white,stripe_right:white,half_horizontal:black,stripe_middle:white,stripe_top:white,stripe_left:white,border:black"
-    And o item chamado "7" tem os padrões "stripe_downleft:white,stripe_top:white,border:black"
-    And o item chamado "8" tem os padrões "stripe_top:white,stripe_left:white,stripe_middle:white,stripe_bottom:white,stripe_right:white,border:black"
-    And o item chamado "9" tem os padrões "stripe_left:white,half_horizontal_bottom:black,stripe_middle:white,stripe_top:white,stripe_right:white,stripe_bottom:white,border:black"
-    And o item chamado "0" tem os padrões "stripe_bottom:white,stripe_left:white,stripe_top:white,stripe_right:white,border:black"
+    Then o menu aberto é a tela "shop_price"
+    And o menu aberto tem o item "Por unidade"
+    And o menu aberto tem o item "Lote inteiro (atacado)"
+    And o menu aberto não tem o item "Confirmar preço"
+    And o menu aberto não tem o item "1"
+    And o item do slot 45 é "Voltar"
+    And o item do slot 45 usa um banner de controle
+    And o item do slot 45 tem os padrões "rhombus:white,half_vertical_right:black,border:black"
+    And o item do slot 47 é "Tirar da prateleira"
+    And o item do slot 53 é "Fechar"
+    And o item do slot 53 usa um banner de controle
+    And o item do slot 53 tem os padrões "cross:red,border:black"
+    And o menu aberto não tem dois itens no mesmo slot
 
   Scenario: a home não perde nenhum botão na grade maior
     When o jogador "Alex" abre o menu "nds"

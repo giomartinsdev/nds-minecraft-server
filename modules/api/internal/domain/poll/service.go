@@ -705,7 +705,7 @@ func denied(message string) ui.Result {
 
 // ResolveKey recognizes every key this module derives.
 //
-// Order matters: candidate keys carry a row id, poll keys carry a slug. Both
+// Order matters: poll option keys carry a row id, poll keys carry a slug. Both
 // are checked before the database, because those items have no row in
 // `screen_items`.
 func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui.Action, bool) {

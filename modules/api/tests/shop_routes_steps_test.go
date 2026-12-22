@@ -193,12 +193,12 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 			return w.cancelListingAs(id, taken, "")
 		})
 
-	// The forged keypad key. The seller's own listing answers a click with
-	// "remove it", never with the purchase keypad — so the ONLY way to reach the
-	// purchase handler with your own listing is to send the confirm key without
-	// clicking. That is exactly what a modified client (or anything with the API
-	// key) would do, and the owner check must live in the purchase handler, not
-	// in the click that never happened.
+	// The forged purchase prompt. The seller's own listing answers a click with
+	// "remove it", never with the purchase prompt — so the ONLY way to reach the
+	// purchase handler with your own listing is to answer the prompt id without
+	// the click that would have opened it. That is exactly what a modified
+	// client (or anything with the API key) would do, and the owner check must
+	// live in the purchase handler, not in the click that never happened.
 	sc.Step(`^o jogador "([^"]*)" confirma a compra do anúncio dele com "([^"]*)"$`,
 		func(seller, qty string) error {
 			id, err := latestListing(seller, false)
@@ -206,9 +206,10 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 				return err
 			}
 			return w.postClick(map[string]any{
-				"screen": shop.BuyScreen + ":" + id + ":" + qty,
+				"screen": "shop:" + uuidOf(seller),
 				"player": map[string]string{"uuid": uuidOf(seller), "name": seller},
-				"key":    shop.BuyKeyPrefix + id + ":" + qty + ":ok",
+				"prompt": shop.PromptBuy + ":" + id,
+				"text":   qty,
 			})
 		})
 
@@ -280,7 +281,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 			return w.openEncoded("shop:"+uuidOf(seller), viewer)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre o teclado do preço pela URL codificada$`,
+	sc.Step(`^o jogador "([^"]*)" abre a tela de preço pela URL codificada$`,
 		func(player string) error {
 			// The bench row the Given just created. The id is what the plugin
 			// would have received in `shelf_id`.
@@ -292,12 +293,12 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 				uuidOf(player)).Scan(&id); err != nil {
 				return fmt.Errorf("no bench row for %s: %w", player, err)
 			}
-			return w.openEncoded(shelf.PriceScreen+":"+id+":", player)
+			return w.openEncoded(shelf.PriceScreen+":"+id, player)
 		})
 
-	sc.Step(`^o menu aberto é um teclado de preço$`, func() error {
+	sc.Step(`^o menu aberto é a tela de preço$`, func() error {
 		if !strings.HasPrefix(w.render.Screen, shelf.PriceScreen+":") {
-			return fmt.Errorf("open menu %q, expected a price keypad", w.render.Screen)
+			return fmt.Errorf("open menu %q, expected the price screen", w.render.Screen)
 		}
 		return nil
 	})
