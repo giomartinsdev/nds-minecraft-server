@@ -6,8 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.papermc.paper.event.inventory.ItemCraftedEvent;
+import java.lang.reflect.Method;
 import java.util.List;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.inventory.CraftItemEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -134,6 +139,53 @@ class ProfessionRulesTest {
             assertTrue(Activities.isTool(Material.DIAMOND_HOE));
             assertTrue(Activities.isTool(Material.SHEARS));
             assertTrue(Activities.isTool(Material.FISHING_ROD));
+        }
+
+        @Test
+        @DisplayName("craft XP and refund only settle after the result is really taken")
+        void craftRewardsWaitForItemCraftedEvent() throws Exception {
+            // CraftItemEvent dispara ANTES do Paper validar o clique. Com o
+            // inventario cheio o shift-click nao consome nada, mas o evento
+            // ja chegou. XP e reembolso agora so saem em ItemCraftedEvent,
+            // que e disparado pelo ResultSlot apenas quando o item sai da
+            // grade — e uma vez por craft no lote.
+            Method xp = XpListener.class.getDeclaredMethod("onCraft", ItemCraftedEvent.class);
+            assertNotNull(xp.getAnnotation(EventHandler.class),
+                    "XpListener.onCraft precisa escutar ItemCraftedEvent");
+            Method refund = AbilityEngine.class.getDeclaredMethod(
+                    "onItemCrafted", ItemCraftedEvent.class);
+            assertNotNull(refund.getAnnotation(EventHandler.class),
+                    "AbilityEngine.onItemCrafted confirma o reembolso");
+
+            assertTrue(java.util.Arrays.stream(XpListener.class.getDeclaredMethods())
+                    .noneMatch(m -> m.getName().equals("onCraft")
+                            && java.util.Arrays.asList(m.getParameterTypes())
+                                    .contains(CraftItemEvent.class)),
+                    "XpListener nao pode pagar XP no CraftItemEvent");
+        }
+
+        @Test
+        @DisplayName("the craft bonus has one stable key and replaces old stacked keys")
+        void craftBonusKeyIsIdempotent() {
+            // O exploit da lança: cada clique no resultado (mesmo sem consumir)
+            // chamava boostAttribute com uma chave prof_bonus_..._<nanoTime>, então
+            // o mesmo item ganhava +20% de dano por clique. A chave agora é
+            // estável e qualquer chave antiga nossa é descartada antes da soma.
+            assertEquals("prof_bonus_attack_damage",
+                    AbilityEngine.craftBonusKey("attack_damage"));
+            assertTrue(AbilityEngine.isOwnCraftBonus(
+                    new NamespacedKey("ndsprofessions", "prof_bonus_attack_damage"),
+                    "ndsprofessions"));
+            assertTrue(AbilityEngine.isOwnCraftBonus(
+                    new NamespacedKey("ndsprofessions", "prof_bonus_attack_damage_987654321"),
+                    "NDSProfessions"),
+                    "chaves antigas com nanoTime também são nossas e saem na reaplicação");
+            assertFalse(AbilityEngine.isOwnCraftBonus(
+                    new NamespacedKey("minecraft", "base_attack_damage"), "ndsprofessions"),
+                    "o atributo vanilla não pode ser confundido com o bônus");
+            assertFalse(AbilityEngine.isOwnCraftBonus(
+                    new NamespacedKey("outroplugin", "prof_bonus_attack_damage"),
+                    "ndsprofessions"));
         }
 
         @Test

@@ -2,12 +2,14 @@ package dev.giomartins.minecraft.professions;
 
 import com.google.common.collect.LinkedHashMultimap;
 import com.google.common.collect.Multimap;
+import io.papermc.paper.event.inventory.ItemCraftedEvent;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -172,6 +174,15 @@ final class AbilityEngine implements Listener {
     /** Main-thread only. Cleared on quit. */
     private final Map<UUID, Cached> effectCache = new HashMap<>();
     private final Map<UUID, Long> burstAt = new HashMap<>();
+    /**
+     * Payouts waiting for the actual result take. A CraftItemEvent fires before
+     * vanilla validates the click, so a full-inventory shift-click can fire it
+     * without consuming ingredients. Only ItemCraftedEvent confirms the craft.
+     */
+    private final Map<UUID, PendingCraft> pendingCrafts = new HashMap<>();
+
+    private record PendingCraft(Material resultType, Runnable payout) {
+    }
 
     AbilityEngine(NdsProfessionsPlugin plugin, Professions professions) {
         this.plugin = plugin;
@@ -257,6 +268,7 @@ final class AbilityEngine implements Listener {
         UUID id = event.getPlayer().getUniqueId();
         effectCache.remove(id);
         burstAt.remove(id);
+        pendingCrafts.remove(id);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -1018,6 +1030,10 @@ final class AbilityEngine implements Listener {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
         }
+        UUID playerId = player.getUniqueId();
+        // A previous click may have fired CraftItemEvent and then failed to
+        // consume the recipe. Never let that stale attempt ride on this one.
+        pendingCrafts.remove(playerId);
         ItemStack result = event.getRecipe().getResult();
         if (result == null || result.getType().isAir()) {
             return;
@@ -1041,13 +1057,16 @@ final class AbilityEngine implements Listener {
             bonus = Ability.Effect.TOOL_BONUS;
         }
 
-        if (save != null && effects.contains(save) && chance(SAVE_CHANCE)) {
-            refundMatrix(player, event);
+        Set<Material> refund = Collections.emptySet();
+        if (save != null && effects.contains(save) && chance(SAVE_CHANCE)
+                && player.getGameMode() != GameMode.CREATIVE) {
+            refund = matrixIngredients(event);
         }
         if (bonus != null && effects.contains(bonus) && chance(BONUS_CHANCE)) {
             improveCraft(event, type, bonus);
         }
 
+        boolean extraFood = false;
         if (Activities.isFood(type)) {
             if (effects.contains(Ability.Effect.FOOD_BETTER)
                     && chance(FOOD_BETTER_CHANCE)) {
@@ -1055,47 +1074,82 @@ final class AbilityEngine implements Listener {
             }
             if (effects.contains(Ability.Effect.FOOD_EXTRA)
                     && chance(FOOD_EXTRA_CHANCE)) {
-                drop(player, player.getLocation(), type, 1);
+                extraFood = true;
             }
         }
+
+        if (refund.isEmpty() && !extraFood) {
+            return;
+        }
+        final Set<Material> ingredients = refund;
+        final boolean extra = extraFood;
+        final Location at = player.getLocation().clone();
+        PendingCraft pending = new PendingCraft(type, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            for (Material material : ingredients) {
+                give(player, new ItemStack(material, 1));
+            }
+            if (extra) {
+                drop(player, at, type, 1);
+            }
+        });
+        pendingCrafts.put(playerId, pending);
+        // CraftItemEvent and the successful take happen inside the same packet.
+        // If no ItemCraftedEvent arrived by the next tick, the click changed
+        // nothing (for example, shift-click with a full inventory).
+        Bukkit.getScheduler().runTask(plugin, () -> pendingCrafts.remove(playerId, pending));
     }
 
     /**
-     * Gives one unit of each ingredient back one tick later.
+     * Confirms that the result actually left the crafting grid and pays the
+     * pending material refund / extra food a tick later.
      *
-     * <p>The delay is intentional: touching the matrix inside the event makes
-     * vanilla lose the stack it was about to decrement. One unit per craft is
-     * the honest refund; a shift-click of ten crafts refunds one unit per
-     * event, not ten, which is the conservative direction.
+     * <p>The old path scheduled the refund directly from CraftItemEvent, which
+     * Paper fires before vanilla checks whether the click can consume the
+     * recipe. Clicking the output with a full inventory therefore refunded
+     * materials on every failed click: diamonds duplicated without a craft.
      */
-    private void refundMatrix(Player player, CraftItemEvent event) {
-        if (player.getGameMode() == GameMode.CREATIVE) {
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onItemCrafted(ItemCraftedEvent event) {
+        Player player = event.getPlayer();
+        PendingCraft pending = pendingCrafts.remove(player.getUniqueId());
+        if (pending == null) {
             return;
         }
+        ItemStack crafted = event.getCraftedItem();
+        if (crafted == null || crafted.getType() != pending.resultType()) {
+            return;
+        }
+        Bukkit.getScheduler().runTask(plugin, pending.payout());
+    }
+
+    /** One unit of each distinct ingredient in the grid, read before the click consumes it. */
+    private static Set<Material> matrixIngredients(CraftItemEvent event) {
         Set<Material> ingredients = EnumSet.noneOf(Material.class);
         for (ItemStack stack : event.getInventory().getMatrix()) {
             if (stack != null && !stack.getType().isAir()) {
                 ingredients.add(stack.getType());
             }
         }
-        if (ingredients.isEmpty()) {
-            return;
-        }
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            for (Material material : ingredients) {
-                give(player, new ItemStack(material, 1));
-            }
-        });
+        return ingredients;
     }
 
     /**
      * The bonus craft: +20% durability on every gear piece, plus the category's
      * stat (+20% armour, +20% damage, or Efficiency I on a tool).
+     *
+     * <p>Always builds from the recipe's clean result. Reading the output slot
+     * back meant a failed click left its bonus in the slot, and the next click
+     * stacked another one on top of it.
      */
     private void improveCraft(CraftItemEvent event, Material type, Ability.Effect bonus) {
-        ItemStack current = event.getCurrentItem();
-        ItemStack stack = current == null || current.getType().isAir()
-                ? event.getRecipe().getResult().clone() : current.clone();
+        ItemStack baseResult = event.getRecipe().getResult();
+        if (baseResult == null || baseResult.getType().isAir()) {
+            return;
+        }
+        ItemStack stack = baseResult.clone();
         ItemMeta meta = stack.getItemMeta();
         if (meta == null) {
             return;
@@ -1139,12 +1193,25 @@ final class AbilityEngine implements Listener {
      * attribute modifier replaces the whole component, so the defaults have to
      * be copied back first — otherwise a diamond chestplate would lose its 8
      * armour points and keep only the +1.6 bonus.
+     *
+     * <p>Our modifier has a STABLE key and any previous {@code prof_bonus_*}
+     * modifier is removed before the base is summed. The old random nanoTime key
+     * made every application look like a new modifier and let the same item
+     * accumulate +20% forever.
      */
     private void boostAttribute(ItemMeta meta, Material type, Attribute attribute,
             EquipmentSlotGroup fallbackSlot) {
         Multimap<Attribute, AttributeModifier> modifiers = LinkedHashMultimap.create();
         if (meta.hasAttributeModifiers()) {
-            modifiers.putAll(meta.getAttributeModifiers());
+            Multimap<Attribute, AttributeModifier> existing = meta.getAttributeModifiers();
+            if (existing != null) {
+                String namespace = plugin.getName().toLowerCase(Locale.ROOT);
+                for (Map.Entry<Attribute, AttributeModifier> entry : existing.entries()) {
+                    if (!isOwnCraftBonus(entry.getValue().getKey(), namespace)) {
+                        modifiers.put(entry.getKey(), entry.getValue());
+                    }
+                }
+            }
         } else {
             modifiers.putAll(type.getDefaultAttributeModifiers());
         }
@@ -1162,20 +1229,31 @@ final class AbilityEngine implements Listener {
             // durability half of the bonus still applies.
             return;
         }
-        NamespacedKey key = new NamespacedKey(plugin, "prof_bonus_"
-                + attribute.getKey().getKey() + "_" + System.nanoTime());
+        NamespacedKey key = new NamespacedKey(plugin, craftBonusKey(attribute.getKey().getKey()));
         modifiers.put(attribute, new AttributeModifier(key,
                 base * BONUS_STAT, AttributeModifier.Operation.ADD_NUMBER, slot));
         meta.setAttributeModifiers(modifiers);
     }
 
+    /** The stable key suffix used for this plugin's craft bonus modifiers. */
+    static String craftBonusKey(String attributeKey) {
+        return "prof_bonus_" + attributeKey;
+    }
+
+    /** True for our current stable key and for the old {@code _<nanoTime>} keys. */
+    static boolean isOwnCraftBonus(NamespacedKey key, String namespace) {
+        return key != null && namespace != null
+                && key.getNamespace().equalsIgnoreCase(namespace)
+                && key.getKey().startsWith("prof_bonus_");
+    }
+
     /** More hunger and saturation, without changing what the food is. */
     private void betterFood(CraftItemEvent event) {
-        ItemStack current = event.getCurrentItem();
-        if (current == null || current.getType().isAir()) {
+        ItemStack base = event.getRecipe().getResult();
+        if (base == null || base.getType().isAir()) {
             return;
         }
-        ItemStack stack = current.clone();
+        ItemStack stack = base.clone();
         ItemMeta meta = stack.getItemMeta();
         if (meta == null || !meta.hasFood()) {
             return;
