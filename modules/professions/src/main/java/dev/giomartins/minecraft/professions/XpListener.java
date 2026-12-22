@@ -1,5 +1,6 @@
 package dev.giomartins.minecraft.professions;
 
+import io.papermc.paper.event.inventory.ItemCraftedEvent;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -30,7 +31,6 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.inventory.BrewEvent;
-import org.bukkit.event.inventory.CraftItemEvent;
 import org.bukkit.event.inventory.FurnaceExtractEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.SmithItemEvent;
@@ -271,54 +271,31 @@ final class XpListener implements Listener {
      * crafted, but they are not weapons of the hunt and must not reach the
      * kill and craft-ability paths.
      *
-     * <p>## Why the batch factor
+     * <p>## Why the event is ItemCraftedEvent, not CraftItemEvent
      *
-     * <p>A shift-click on the result is ONE event for the whole batch. Paying
-     * the recipe's single result made a stack of forty shovels pay one shovel:
-     * the owner hit it and read "40 pás, nível 2". {@link #batchOf} counts the
-     * units from the grid so every craft in the batch is paid.
+     * <p>Paper fires {@code CraftItemEvent} BEFORE vanilla validates the click.
+     * A shift-click on the result with a full inventory fires the event even
+     * though nothing is consumed and no item leaves the table: paying there
+     * farmed XP by clicking a full inventory. It also fires once for a whole
+     * shift-click batch, which needed the grid-count estimate and overpaid when
+     * the inventory filled midway.
+     *
+     * <p>{@link ItemCraftedEvent} is fired by the crafting result slot only when
+     * a result is actually taken: once per crafted item in a shift-click batch,
+     * and never on the failed full-inventory click.
      */
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onCraft(CraftItemEvent event) {
-        if (!(event.getWhoClicked() instanceof Player player)) {
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onCraft(ItemCraftedEvent event) {
+        ItemStack crafted = event.getCraftedItem();
+        if (crafted == null || crafted.getType().isAir()) {
             return;
         }
-        ItemStack result = event.getRecipe().getResult();
-        if (result == null || result.getType().isAir()) {
-            return;
-        }
-        Material type = result.getType();
-        int batch = batchOf(event);
+        Player player = event.getPlayer();
+        Material type = crafted.getType();
         for (Activities.Award award : Activities.craftAwards(type)) {
             professions.grantFor(player.getUniqueId(), player.getName(),
-                    award.profession(), award.activityKey(), batch);
+                    award.profession(), award.activityKey(), 1);
         }
-    }
-
-    /**
-     * The number of crafts one event performed.
-     *
-     * <p>A plain click crafts one result. A shift-click is ONE event for the
-     * whole batch, so the units have to be counted from the grid: the smallest
-     * stack among the occupied slots, capped by the result's max stack. Reading
-     * the grid is safe at MONITOR — {@code AbilityEngine.refundMatrix} already
-     * does it and only the WRITE has to be deferred a tick.
-     */
-    private static int batchOf(CraftItemEvent event) {
-        if (!event.isShiftClick()) {
-            return 1;
-        }
-        ItemStack result = event.getRecipe().getResult();
-        if (result == null || result.getType().isAir()) {
-            return 1;
-        }
-        ItemStack[] matrix = event.getInventory().getMatrix();
-        int[] counts = new int[matrix.length];
-        for (int i = 0; i < matrix.length; i++) {
-            ItemStack slot = matrix[i];
-            counts[i] = slot == null || slot.getType().isAir() ? 0 : slot.getAmount();
-        }
-        return Activities.batchSize(counts);
     }
 
     /**
