@@ -4,20 +4,16 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitTask;
 
 /**
  * Action Bar delivery for every in-game notice of the server.
  *
  * <p>Chat is for conversation; menus, results, broadcasts and notifications
- * belong above the hotbar. The client keeps an action bar message on screen for
- * a couple of seconds; we refresh it once after that window so every notice
- * stays readable for one extra second without leaking a permanent overlay.
+ * belong above the hotbar. A message is sent ONCE: the client keeps it visible
+ * for its own window and fades it out naturally. Re-sending it after a delay
+ * made the line fade away and then pop back as a duplicate notice.
  */
 final class ActionBar {
-
-    /** Refresh delay: keeps the message visible for the vanilla window + 1s. */
-    private static final long EXTEND_TICKS = 60L;
 
     private ActionBar() {}
 
@@ -26,30 +22,10 @@ final class ActionBar {
             return;
         }
         player.sendActionBar(component);
-        Plugin plugin = Bukkit.getPluginManager().getPlugin("NascerDoSol");
-        if (plugin == null || !plugin.isEnabled()) {
-            return;
-        }
-        // One refresh extends the vanilla action bar duration by ~1 second.
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (player.isOnline()) {
-                player.sendActionBar(component);
-            }
-        }, EXTEND_TICKS);
     }
 
     static void send(Plugin plugin, Player player, Component component) {
-        if (player == null || component == null || !player.isOnline()) {
-            return;
-        }
-        player.sendActionBar(component);
-        if (plugin != null && plugin.isEnabled()) {
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (player.isOnline()) {
-                    player.sendActionBar(component);
-                }
-            }, EXTEND_TICKS);
-        }
+        send(player, component);
     }
 
     static void send(Player player, String legacy) {

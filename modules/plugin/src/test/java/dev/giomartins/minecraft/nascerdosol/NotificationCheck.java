@@ -73,6 +73,10 @@ public final class NotificationCheck {
         eq(4, mission.fishCaught(), "mission fish");
         eq(null, NotificationFeed.missionOf(null), "no portrait -> no mission");
 
+        // 7. Cada aviso ocupa a Action Bar por 2,5s (50 ticks) antes do próximo
+        //    da fila; nunca há reenvio do mesmo aviso depois de esvair.
+        eq(50L, NotificationFeed.NOTICE_TICKS, "notice duration is 2.5 seconds");
+
         System.out.println("NotificationCheck: OK");
     }
 
