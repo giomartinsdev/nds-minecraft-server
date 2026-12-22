@@ -19,23 +19,34 @@ import (
 const (
 	OrdersScreen     = "shop_orders"
 	OrderPickScreen  = "shop_order_pick"
-	OrderQtyScreen   = "shop_order_qty"
 	OrderPriceScreen = "shop_order_price"
+	OrderChestScreen = "shop_order_chest"
 
-	ActionOrderNew     = "shop_order_new"
-	ActionOrderSearch  = "shop_order_search"
-	ActionOrderPick    = "shop_order_pick"
-	ActionOrderQty     = "shop_order_qty"
-	ActionOrderPrice   = "shop_order_price"
-	ActionOrderFulfill = "shop_order_fulfill"
-	ActionOrderCancel  = "shop_order_cancel"
-	ActionOrderClaim   = "shop_order_claim"
-	PromptOrderSearch  = "shop_order_search"
+	ActionOrderNew          = "shop_order_new"
+	ActionOrderSearch       = "shop_order_search"
+	ActionOrderPick         = "shop_order_pick"
+	ActionOrderMode         = "shop_order_mode"
+	ActionOrderFulfill      = "shop_order_fulfill"
+	ActionOrderCancel       = "shop_order_cancel"
+	ActionOrderClaim        = "shop_order_claim"
+	ActionOrderChestConfirm = "shop_order_chest_confirm"
+	ActionOrderChestCancel  = "shop_order_chest_cancel"
 
-	OrderItemPrefix     = "orders.pick."
-	OrderQtyKeyPrefix   = "shop_order_qty:"
-	OrderPriceKeyPrefix = "shop_order_price:"
-	OrderClaimKeyPrefix = "orders.claim."
+	PromptOrderSearch = "shop_order_search"
+	PromptOrderQty    = "shop_order_qty"
+	PromptOrderPrice  = "shop_order_price"
+
+	OrderItemPrefix      = "orders.pick."
+	OrderModePrefix      = "orders.mode."
+	OrderClaimKeyPrefix  = "orders.claim."
+	OrderChestConfirmKey = "orders.chest.confirm"
+	OrderChestCancelKey  = "orders.chest.cancel"
+
+	// Slots of the mode-choice screen. The controls stay in the bottom row
+	// (45/53) like every menu; the content lives inside 9..44.
+	orderInfoSlot      = 13
+	orderUnitSlot      = 20
+	orderWholesaleSlot = 24
 )
 
 func normalizeMaterial(s string) string {
@@ -84,53 +95,37 @@ func orderCloseItem() ui.Item {
 	}
 }
 
-func orderKeypadItems(prefix, digits string, confirmName string) []ui.Item {
-	var items []ui.Item
-	digitsPad := []struct {
-		slot  int
-		label string
-		press string
-	}{
-		{padAt, "&f&l1", "1"}, {padAt + 1, "&f&l2", "2"}, {padAt + 2, "&f&l3", "3"},
-		{padAt + 9, "&f&l4", "4"}, {padAt + 10, "&f&l5", "5"}, {padAt + 11, "&f&l6", "6"},
-		{padAt + 18, "&f&l7", "7"}, {padAt + 19, "&f&l8", "8"}, {padAt + 20, "&f&l9", "9"},
-		{padAt + 27, "&f&l0", "0"},
-	}
-	for _, key := range digitsPad {
-		items = append(items, ui.Item{
-			Slot:           key.slot,
-			Key:            prefix + ":" + digits + ":" + key.press,
-			Icon:           "digit." + key.press,
-			Material:       ui.ControlDigitMaterial,
-			BannerPatterns: ui.DigitBannerPatterns(key.press),
-			Name:           key.label,
-			Lore:           []string{"&7Digita " + key.press + "."},
-		})
-	}
-	items = append(items,
-		ui.Item{
-			Slot:           padAt + 28,
-			Key:            prefix + ":" + digits + ":del",
-			Icon:           "delete",
-			Material:       ui.ControlDeleteMaterial,
-			BannerPatterns: ui.ControlBannerPatterns("delete"),
-			Name:           "&c&lApagar",
-			Lore:           []string{"&7Apaga o último dígito."},
+func orderNewItem() ui.Item {
+	return ui.Item{
+		Slot:     sellersSlot,
+		Key:      "orders.new",
+		Material: "WRITABLE_BOOK",
+		Name:     "&a&lNovo pedido",
+		Lore: []string{
+			"&7Peça um item e ofereça NDSC.",
+			"&7O valor fica guardado até a entrega.",
+			"",
+			"&eClique para começar.",
 		},
-		ui.Item{
-			Slot:           padAt + 29,
-			Key:            prefix + ":" + digits + ":ok",
-			Icon:           "confirm",
-			Material:       ui.ControlConfirmMaterial,
-			BannerPatterns: ui.ControlBannerPatterns("confirm"),
-			Name:           confirmName,
-			Lore:           []string{"&7Confirma o valor digitado."},
-		},
-	)
-	return items
+		Amount: 1,
+	}
 }
 
 /* --------------------------------------------------------------- renderers */
+
+func orderPriceLore(o Order) []string {
+	if o.PriceMode == PriceWholesale {
+		return []string{
+			fmt.Sprintf("&7Preço: &f%s NDSC&7 pelo lote inteiro", ui.AddThousands(int(o.UnitPrice))),
+			fmt.Sprintf("&7Restante: &f%d&7 de &f%d unidades", o.Remaining, o.Qty),
+		}
+	}
+	return []string{
+		fmt.Sprintf("&7Preço: &f%s NDSC&7 cada", ui.AddThousands(int(o.UnitPrice))),
+		fmt.Sprintf("&7Restante: &f%d&7 de &f%d unidades", o.Remaining, o.Qty),
+		fmt.Sprintf("&7Total restante: &f%s NDSC", ui.AddThousands(int(o.PriceFor(o.Remaining)))),
+	}
+}
 
 func (m *Module) renderOrders(ctx context.Context, req menu.Request) (menu.Fragment, error) {
 	claims, err := m.repo.ListOrderClaims(ctx, req.Player.UUID)
@@ -148,92 +143,68 @@ func (m *Module) renderOrders(ctx context.Context, req menu.Request) (menu.Fragm
 			"&7Ninguém publicou um pedido ainda.",
 			"&7Crie o primeiro pelo botão abaixo.",
 			"&eClique em &fNovo pedido&e para começar."))
-		items = append(items,
-			ui.Item{
-				Slot:     sellersSlot,
-				Key:      "orders.new",
-				Material: "WRITABLE_BOOK",
-				Name:     "&a&lNovo pedido",
-				Lore: []string{
-					"&7Peça um item e ofereça NDSC.",
-					"&7O valor fica guardado até a entrega.",
-					"",
-					"&eClique para começar.",
-				},
-				Amount: 1,
-			},
-		)
-		return menu.Fragment{Items: items}, nil
-	}
-	page := 1
-	if req.Slug != "" {
-		page = ui.PageOf(req.Slug)
-	}
-	start, end, pages, slots := ui.PageBand(req.Screen0.ListSlots, req.Screen0.Size, total, page)
-	for i := start; i < end; i++ {
-		slot := slots[i-start]
-		if i < len(claims) {
-			c := claims[i]
-			items = append(items, ui.Item{
-				Slot:     slot,
-				Key:      OrderClaimKeyPrefix + c.ID,
-				Material: c.Material,
-				Name:     "&a&lResgatar " + ui.StripColors(c.ItemName),
-				Lore: []string{
-					fmt.Sprintf("&7Pedido atendido por &f%s", ui.StripColors(c.ProviderName)),
-					fmt.Sprintf("&7Quantidade: &f%d", c.Qty),
-					"&7Entrega direto na sua mochila.",
-					"",
-					"&eClique para resgatar.",
-				},
-				Amount: clampAmount(c.Qty),
-				Glow:   true,
-			})
-			continue
+	} else {
+		page := 1
+		if req.Slug != "" {
+			page = ui.PageOf(req.Slug)
 		}
-		o := orders[i-len(claims)]
-		own := o.RequesterID == req.Player.UUID
-		key := "orders.fulfill." + o.ID
-		hint := "&eSegure o item pedido e clique para entregar."
-		if own {
-			key = "orders.cancel." + o.ID
-			hint = "&eClique para cancelar e recuperar o valor."
-		}
-		item := ui.Item{
-			Slot:     slot,
-			Key:      key,
-			Material: o.Material,
-			Name:     "&f&l" + ui.StripColors(o.ItemName),
-			Lore: []string{
+		start, end, pages, slots := ui.PageBand(listSlots(req.Screen0), req.Screen0.Size, total, page)
+		for i := start; i < end; i++ {
+			slot := slots[i-start]
+			if i < len(claims) {
+				c := claims[i]
+				items = append(items, ui.Item{
+					Slot:     slot,
+					Key:      OrderClaimKeyPrefix + c.ID,
+					Material: c.Material,
+					Name:     "&a&lResgatar " + ui.StripColors(c.ItemName),
+					Lore: []string{
+						fmt.Sprintf("&7Pedido atendido por &f%s", ui.StripColors(c.ProviderName)),
+						fmt.Sprintf("&7Quantidade: &f%d", c.Qty),
+						"&7Entrega direto na sua mochila.",
+						"",
+						"&eClique para resgatar.",
+					},
+					Amount: clampAmount(c.Qty),
+					Glow:   true,
+				})
+				continue
+			}
+			o := orders[i-len(claims)]
+			own := o.RequesterID == req.Player.UUID
+			key := "orders.fulfill." + o.ID
+			hint := "&eClique para entregar pelo baú."
+			if own {
+				key = "orders.cancel." + o.ID
+				hint = "&eClique para cancelar e recuperar o valor."
+			}
+			lore := []string{
 				fmt.Sprintf("&7Pedido de &f%s", ui.StripColors(o.RequesterName)),
-				fmt.Sprintf("&7Faltam: &f%d&7 de &f%d", o.Remaining, o.Qty),
-				fmt.Sprintf("&7Preço: &f%s NDSC&7 cada", ui.AddThousands(int(o.UnitPrice))),
-				fmt.Sprintf("&7Total restante: &f%s NDSC", ui.AddThousands(int(int64(o.Remaining)*o.UnitPrice))),
-				"",
-				hint,
-			},
-			Amount: clampAmount(o.Remaining),
+			}
+			lore = append(lore, orderPriceLore(o)...)
+			if o.PriceMode == PriceWholesale && !own {
+				lore = append(lore, "&7Entrega o lote inteiro de uma vez.")
+			}
+			lore = append(lore, "", hint)
+			item := ui.Item{
+				Slot:     slot,
+				Key:      key,
+				Material: o.Material,
+				Name:     "&f&l" + ui.StripColors(o.ItemName),
+				Lore:     lore,
+				Amount:   clampAmount(o.Remaining),
+			}
+			if own {
+				item.Glow = true
+			}
+			items = append(items, item)
 		}
-		if own {
-			item.Glow = true
-		}
-		items = append(items, item)
+		items = append(items, ui.PagerAt(page, pages, OrdersScreen, pagerPrevSlot, pagerNextSlot)...)
 	}
-	items = append(items, ui.PagerAt(page, pages, "shop_orders", pagerPrevSlot, pagerNextSlot)...)
 	items = append(items,
-		ui.Item{
-			Slot:     sellersSlot,
-			Key:      "orders.new",
-			Material: "WRITABLE_BOOK",
-			Name:     "&a&lNovo pedido",
-			Lore: []string{
-				"&7Peça um item e ofereça NDSC.",
-				"&7O valor fica guardado até a entrega.",
-				"",
-				"&eClique para começar.",
-			},
-			Amount: 1,
-		},
+		orderNewItem(),
+		orderBackItem(backSlot, "a Loja"),
+		orderCloseItem(),
 	)
 	return menu.Fragment{Items: items}, nil
 }
@@ -278,36 +249,34 @@ func (m *Module) renderOrderPick(ctx context.Context, req menu.Request) (menu.Fr
 	query, page := splitPickSlug(req.Slug)
 	items := []ui.Item{}
 	if len(req.Materials) == 0 {
-		items = append(items, notice(nil, "Catálogo indisponível",
+		items = append(items, notice(listSlots(req.Screen0), "Catálogo indisponível",
 			"&7O plugin não enviou a lista de itens.",
 			"&7Atualize o plugin para buscar pelo nome.", ""))
-		return menu.Fragment{Items: items}, nil
-	}
-	matches := matchMaterials(req.Materials, query)
-	if len(matches) == 0 {
-		items = append(items, notice(nil, "Nada encontrado",
-			"&7Nenhum item combina com &f"+truncate(query, 24)+"&7.",
-			"&7Clique em Buscar para tentar outro nome.", ""))
 	} else {
-		start, end, pages, slots := ui.PageBand(req.Screen0.ListSlots, req.Screen0.Size, len(matches), page)
-		for i, mat := range matches[start:end] {
-			items = append(items, ui.Item{
-				Slot:     slots[i],
-				Key:      OrderItemPrefix + mat.ID,
-				Material: mat.ID,
-				Name:     "&f&l" + ui.StripColors(mat.Name),
-				Lore: []string{
-					"&7Item: &f" + mat.ID,
-					"&7Escolha para informar a quantidade.",
-					"",
-					"&eClique para escolher.",
-				},
-				Amount: 1,
-			})
+		matches := matchMaterials(req.Materials, query)
+		if len(matches) == 0 {
+			items = append(items, notice(listSlots(req.Screen0), "Nada encontrado",
+				"&7Nenhum item combina com &f"+truncate(query, 24)+"&7.",
+				"&7Clique em Buscar para tentar outro nome.", ""))
+		} else {
+			start, end, pages, slots := ui.PageBand(listSlots(req.Screen0), req.Screen0.Size, len(matches), page)
+			for i, mat := range matches[start:end] {
+				items = append(items, ui.Item{
+					Slot:     slots[i],
+					Key:      OrderItemPrefix + mat.ID,
+					Material: mat.ID,
+					Name:     "&f&l" + ui.StripColors(mat.Name),
+					Lore: []string{
+						"&7Item: &f" + mat.ID,
+						"&7Escolha para informar a quantidade.",
+						"",
+						"&eClique para escolher.",
+					},
+					Amount: 1,
+				})
+			}
+			items = append(items, ui.PagerAt(page, pages, OrderPickScreen, pagerPrevSlot, pagerNextSlot)...)
 		}
-		encoded := url.QueryEscape(query)
-		items = append(items, ui.PagerAt(page, pages, "shop_order_pick", pagerPrevSlot, pagerNextSlot)...)
-		_ = encoded
 	}
 	items = append(items,
 		ui.Item{
@@ -315,90 +284,82 @@ func (m *Module) renderOrderPick(ctx context.Context, req menu.Request) (menu.Fr
 			Key:      "orders.search",
 			Material: "NAME_TAG",
 			Name:     "&e&lBuscar outro item",
-			Lore:     []string{"&7Digite outro nome no chat."},
+			Lore:     []string{"&7Digite o nome de outro item."},
 			Amount:   1,
 		},
+		orderBackItem(backSlot, "as Ordens"),
+		orderCloseItem(),
 	)
 	return menu.Fragment{Items: items}, nil
 }
 
-func splitOrderQtySlug(slug string) (material, digits string, ok bool) {
-	material, digits, found := strings.Cut(slug, ":")
-	if !found || material == "" {
-		return "", "", false
-	}
-	return normalizeMaterial(material), digits, true
-}
-
-func splitOrderPriceSlug(slug string) (material, qty, digits string, ok bool) {
+func splitOrderPriceSlug(slug string) (material string, qty int, ok bool) {
 	parts := strings.Split(slug, ":")
-	if len(parts) != 3 || parts[0] == "" {
-		return "", "", "", false
+	if len(parts) != 2 || parts[0] == "" {
+		return "", 0, false
 	}
-	return normalizeMaterial(parts[0]), parts[1], parts[2], true
+	q, okQty := parseQuantity(parts[1])
+	if !okQty || q <= 0 || q > MaxStack {
+		return "", 0, false
+	}
+	return normalizeMaterial(parts[0]), q, true
 }
 
-func (m *Module) renderOrderQtyPad(ctx context.Context, req menu.Request) (menu.Fragment, error) {
-	material, digits, ok := splitOrderQtySlug(req.Slug)
+// renderOrderPriceMode is the mode-choice screen: the price itself is typed in
+// the anvil prompt, but the player must first say whether that number is the
+// price of one unit or of the whole lot.
+func (m *Module) renderOrderPriceMode(ctx context.Context, req menu.Request) (menu.Fragment, error) {
+	material, qty, ok := splitOrderPriceSlug(req.Slug)
 	if !ok {
 		return menu.Fragment{}, errs.ErrNotFound
 	}
 	name := materialDisplayName(req.Materials, material)
-	shown := digits
-	if shown == "" {
-		shown = "_"
-	}
+	qtyText := strconv.Itoa(qty)
 	items := []ui.Item{
 		{
-			Slot:     groupInfoSlot,
+			Slot:     orderInfoSlot,
+			Key:      "orders.price.info",
 			Material: material,
-			Name:     "&e&lQuantas unidades?",
-			Lore: []string{
-				"&7Item: &f" + ui.StripColors(name),
-				fmt.Sprintf("&7Máximo por pedido: &f%d", MaxStack),
-				"",
-				"&7Quantidade:",
-				"&f&l" + shown + "&f unidades",
-				"",
-				"&8Use o teclado abaixo.",
-			},
-			Amount: 1,
-		},
-	}
-	items = append(items, orderKeypadItems(OrderQtyKeyPrefix+material, digits, "&a&lConfirmar quantidade")...)
-	return menu.Fragment{Items: items}, nil
-}
-
-func (m *Module) renderOrderPricePad(ctx context.Context, req menu.Request) (menu.Fragment, error) {
-	material, qtyText, digits, ok := splitOrderPriceSlug(req.Slug)
-	if !ok {
-		return menu.Fragment{}, errs.ErrNotFound
-	}
-	qty, _ := strconv.Atoi(qtyText)
-	name := materialDisplayName(req.Materials, material)
-	shown := digits
-	if shown == "" {
-		shown = "_"
-	}
-	items := []ui.Item{
-		{
-			Slot:     groupInfoSlot,
-			Material: material,
-			Name:     "&e&lQual o preço por unidade?",
+			Name:     "&e&lComo quer receber o preço?",
 			Lore: []string{
 				"&7Item: &f" + ui.StripColors(name),
 				fmt.Sprintf("&7Quantidade: &f%d", qty),
-				fmt.Sprintf("&7Custos: &f%s NDSC&7 por unidade", shown),
 				"",
-				"&7O valor total fica guardado",
-				"&7até a entrega ser concluída.",
-				"",
-				"&8Use o teclado abaixo.",
+				"&7Escolha cobrar por unidade",
+				"&7ou pelo lote inteiro (atacado).",
 			},
 			Amount: 1,
 		},
+		{
+			Slot:     orderUnitSlot,
+			Key:      OrderModePrefix + material + "|" + qtyText + "|unit",
+			Material: "EMERALD",
+			Name:     "&a&lPor unidade",
+			Lore: []string{
+				"&7Você define o preço de cada unidade.",
+				"&7O total é quantidade × preço por unidade.",
+				"",
+				"&eClique para digitar o preço por unidade.",
+			},
+			Amount: 1,
+		},
+		{
+			Slot:     orderWholesaleSlot,
+			Key:      OrderModePrefix + material + "|" + qtyText + "|wholesale",
+			Material: "CHEST",
+			Name:     "&6&lLote inteiro (atacado)",
+			Lore: []string{
+				"&7Você define um preço único",
+				fmt.Sprintf("&7pelas &f%d unidades&7 do lote.", qty),
+				"&7O pedido só é atendido de uma vez.",
+				"",
+				"&eClique para digitar o preço do lote inteiro.",
+			},
+			Amount: 1,
+		},
+		orderBackItem(backSlot, "as Ordens"),
+		orderCloseItem(),
 	}
-	items = append(items, orderKeypadItems(OrderPriceKeyPrefix+material+":"+qtyText, digits, "&a&lConfirmar preço")...)
 	return menu.Fragment{Items: items}, nil
 }
 
@@ -409,7 +370,7 @@ func (m *Module) openOrderSearch(ctx context.Context, req menu.Request, _ ui.Act
 		OK: true,
 		Prompt: &ui.Prompt{
 			ID:   PromptOrderSearch,
-			Text: "&7Digite o nome do item que você quer pedir.",
+			Text: "&eDigite o nome do item que quer pedir.",
 		},
 	}, nil, nil
 }
@@ -429,126 +390,120 @@ func (m *Module) answerOrderSearch(ctx context.Context, req menu.Request, action
 
 func (m *Module) pickOrderItem(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
 	material := normalizeMaterial(action.Ref)
-	if len(req.Materials) > 0 {
-		found := false
-		for _, mat := range req.Materials {
-			if normalizeMaterial(mat.ID) == material {
-				found = true
-				break
-			}
-		}
-		if !found {
-			return refused("&cEsse item não está no catálogo."), nil, nil
-		}
-	} else {
+	if material == "" {
+		return refused("&cEsse item não está no catálogo."), nil, nil
+	}
+	if len(req.Materials) == 0 {
 		return refused("&cCatálogo de itens indisponível. Atualize o plugin."), nil, nil
 	}
-	rendered, err := req.Render(ctx, OrderQtyScreen+":"+material+":")
+	found := false
+	for _, mat := range req.Materials {
+		if normalizeMaterial(mat.ID) == material {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return refused("&cEsse item não está no catálogo."), nil, nil
+	}
+	name := materialDisplayName(req.Materials, material)
+	return ui.Result{
+		OK: true,
+		Prompt: &ui.Prompt{
+			ID:   PromptOrderQty + ":" + material,
+			Text: fmt.Sprintf("&eDigite a quantidade de &f%s&e que quer pedir &7(1 a %d)&e.", ui.StripColors(name), MaxStack),
+		},
+	}, nil, nil
+}
+
+// answerOrderQty is the anvil answer with the quantity: it validates the range
+// and opens the mode-choice screen for that item and quantity.
+func (m *Module) answerOrderQty(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	material := normalizeMaterial(action.Ref)
+	if material == "" {
+		return refused("&cEsse item não existe no catálogo."), nil, nil
+	}
+	qty, ok := parseQuantity(action.Text)
+	if !ok {
+		return refused("&cDigite uma quantidade maior que zero."), nil, nil
+	}
+	if qty > MaxStack {
+		return refused(fmt.Sprintf("&cMáximo de %d unidades por pedido.", MaxStack)), nil, nil
+	}
+	rendered, err := req.Render(ctx, OrderPriceScreen+":"+material+":"+strconv.Itoa(qty))
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
 	return ui.Result{OK: true, Open: &rendered}, nil, nil
 }
 
-func (m *Module) orderQtyKey(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
-	material, digits, pressed, ok := splitKeypadRef(action.Ref)
-	if !ok {
-		return refused("&cEsse botão do teclado não existe."), nil, nil
-	}
-	material = normalizeMaterial(material)
-	switch pressed {
-	case "del":
-		if digits != "" {
-			digits = digits[:len(digits)-1]
-		}
-		rendered, err := req.Render(ctx, OrderQtyScreen+":"+material+":"+digits)
-		if err != nil {
-			return ui.Result{}, nil, err
-		}
-		return ui.Result{OK: true, Open: &rendered}, nil, nil
-	case "ok":
-		qty, ok := parseQuantity(digits)
-		if !ok {
-			return refused("&cDigite a quantidade antes de confirmar."), nil, nil
-		}
-		if qty > MaxStack {
-			return refused(fmt.Sprintf("&cMáximo de %d unidades por pedido.", MaxStack)), nil, nil
-		}
-		rendered, err := req.Render(ctx, OrderPriceScreen+":"+material+":"+strconv.Itoa(qty)+":")
-		if err != nil {
-			return ui.Result{}, nil, err
-		}
-		return ui.Result{OK: true, Open: &rendered}, nil, nil
-	default:
-		if pressed < "0" || pressed > "9" || len(pressed) != 1 {
-			return refused("&cEsse botão do teclado não existe."), nil, nil
-		}
-		if len(digits) >= 6 {
-			return refused("&cQuantidade longa demais."), nil, nil
-		}
-		if digits == "" && pressed == "0" {
-			return refused("&cA quantidade deve ser maior que zero."), nil, nil
-		}
-		rendered, err := req.Render(ctx, OrderQtyScreen+":"+material+":"+digits+pressed)
-		if err != nil {
-			return ui.Result{}, nil, err
-		}
-		return ui.Result{OK: true, Open: &rendered}, nil, nil
-	}
-}
-
-func (m *Module) orderPriceKey(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
-	parts := strings.Split(action.Ref, ":")
-	if len(parts) != 4 || parts[0] == "" || parts[3] == "" {
-		return refused("&cEsse botão do teclado não existe."), nil, nil
+// chooseOrderMode handles the click on "Por unidade" or "Lote inteiro": it asks
+// for the price in the anvil prompt, carrying material, quantity and mode in the
+// prompt id so no state is stored between clicks.
+func (m *Module) chooseOrderMode(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	parts := strings.Split(action.Ref, "|")
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return refused("&cEsse botão de preço não existe."), nil, nil
 	}
 	material := normalizeMaterial(parts[0])
-	qtyText, digits, pressed := parts[1], parts[2], parts[3]
-	switch pressed {
-	case "del":
-		if digits != "" {
-			digits = digits[:len(digits)-1]
-		}
-		rendered, err := req.Render(ctx, OrderPriceScreen+":"+material+":"+qtyText+":"+digits)
-		if err != nil {
-			return ui.Result{}, nil, err
-		}
-		return ui.Result{OK: true, Open: &rendered}, nil, nil
-	case "ok":
-		// handled below
-	default:
-		if len(pressed) != 1 || pressed < "0" || pressed > "9" {
-			return refused("&cEsse botão do teclado não existe."), nil, nil
-		}
-		if len(digits) >= 12 {
-			return refused("&cPreço longo demais."), nil, nil
-		}
-		if digits == "" && pressed == "0" {
-			return refused("&cO preço deve ser maior que zero."), nil, nil
-		}
-		rendered, err := req.Render(ctx, OrderPriceScreen+":"+material+":"+qtyText+":"+digits+pressed)
-		if err != nil {
-			return ui.Result{}, nil, err
-		}
-		return ui.Result{OK: true, Open: &rendered}, nil, nil
+	qty, ok := parseQuantity(parts[1])
+	if !ok || qty <= 0 || qty > MaxStack {
+		return refused("&cQuantidade inválida. Recomece o pedido."), nil, nil
 	}
+	mode := PricingMode(parts[2])
+	if mode != PriceUnit && mode != PriceWholesale {
+		return refused("&cModo de preço inválido. Recomece o pedido."), nil, nil
+	}
+	name := materialDisplayName(req.Materials, material)
+	text := fmt.Sprintf("&eDigite o preço por unidade de &f%s&e em NDSC.", ui.StripColors(name))
+	if mode == PriceWholesale {
+		text = fmt.Sprintf("&eDigite o preço do lote inteiro de &f%dx %s&e em NDSC.",
+			qty, ui.StripColors(name))
+	}
+	promptID := PromptOrderPrice + ":" + material + ":" + strconv.Itoa(qty) + ":" + string(mode)
+	return ui.Result{
+		OK: true,
+		Prompt: &ui.Prompt{
+			ID:   promptID,
+			Text: text,
+		},
+	}, nil, nil
+}
 
-	qty, qtyOK := parseQuantity(qtyText)
-	price, priceOK := parseQuantity(digits)
+// answerOrderPrice is the anvil answer with the price. It validates the number
+// and the overflow of the total for the chosen mode before creating the order.
+func (m *Module) answerOrderPrice(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	parts := strings.Split(action.Ref, ":")
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return refused("&cPedido inválido. Recomece o pedido."), nil, nil
+	}
+	material := normalizeMaterial(parts[0])
+	qty, qtyOK := parseQuantity(parts[1])
 	if !qtyOK || qty <= 0 || qty > MaxStack {
 		return refused("&cQuantidade inválida. Recomece o pedido."), nil, nil
 	}
+	mode := PricingMode(parts[2])
+	if mode != PriceUnit && mode != PriceWholesale {
+		return refused("&cModo de preço inválido. Recomece o pedido."), nil, nil
+	}
+	price, priceOK := parseQuantity(action.Text)
 	if !priceOK || int64(price) > MaxUnitPrice {
-		return refused("&cDigite um preço por unidade antes de confirmar."), nil, nil
+		return refused(fmt.Sprintf("&cDigite um preço válido de &f1&c a &f%s&c NDSC.",
+			ui.AddThousands(int(MaxUnitPrice)))), nil, nil
 	}
 	unitPrice := int64(price)
-	if int64(qty) > math.MaxInt64/unitPrice {
-		return refused("&cEsse pedido é grande demais para ser cobrado."), nil, nil
+	var total int64
+	if mode == PriceWholesale {
+		total = unitPrice
+	} else {
+		if int64(qty) > math.MaxInt64/unitPrice {
+			return refused("&cEsse pedido é grande demais para ser cobrado."), nil, nil
+		}
+		total = int64(qty) * unitPrice
 	}
-	total := int64(qty) * unitPrice
 	requester := Wallet{PlayerUUID: req.Player.UUID, PlayerName: req.Player.Name}
 	name := materialDisplayName(req.Materials, material)
-	order, err := m.repo.CreateOrder(ctx, requester, material, name, qty, unitPrice)
+	order, err := m.repo.CreateOrder(ctx, requester, material, name, qty, unitPrice, mode)
 	switch {
 	case errors.Is(err, ErrInsufficientFunds):
 		return refused(fmt.Sprintf(
@@ -570,17 +525,27 @@ func (m *Module) orderPriceKey(ctx context.Context, req menu.Request, action ui.
 		OrderID: order.ID, Requester: req.Player.Name, ItemName: order.ItemName,
 		Qty: order.Qty, UnitPrice: order.UnitPrice, Total: order.Total(), At: m.now(),
 	}}
-	return ui.Result{
-		OK: true,
-		Message: fmt.Sprintf(
-			"&aPedido publicado: &f%dx %s&a por &f%s NDSC&a cada. &7O valor ficou guardado até a entrega.",
+	message := fmt.Sprintf(
+		"&aPedido publicado: &f%dx %s&a por &f%s NDSC&a cada. &7O valor ficou guardado até a entrega.",
+		order.Qty, ui.StripColors(order.ItemName),
+		ui.AddThousands(int(order.UnitPrice)))
+	if order.PriceMode == PriceWholesale {
+		message = fmt.Sprintf(
+			"&aPedido publicado: &f%dx %s&a pelo lote inteiro por &f%s NDSC&a. &7O valor ficou guardado até a entrega.",
 			order.Qty, ui.StripColors(order.ItemName),
-			ui.AddThousands(int(order.UnitPrice))),
-		Sound: ui.SoundCreate,
-		Open:  &rendered,
+			ui.AddThousands(int(order.UnitPrice)))
+	}
+	return ui.Result{
+		OK:      true,
+		Message: message,
+		Sound:   ui.SoundCreate,
+		Open:    &rendered,
 	}, events, nil
 }
 
+// fulfillOrder opens the temporary native chest for delivering an order. The
+// items are deposited there; nothing is taken from the player's hand on this
+// click.
 func (m *Module) fulfillOrder(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
 	order, err := m.repo.Order(ctx, action.Ref)
 	switch {
@@ -595,22 +560,97 @@ func (m *Module) fulfillOrder(ctx context.Context, req menu.Request, action ui.A
 	if order.RequesterID == req.Player.UUID {
 		return refused("&cVocê não pode atender o seu próprio pedido."), nil, nil
 	}
-	held := req.Held
-	if held == nil || strings.TrimSpace(held.Data) == "" || held.Amount <= 0 {
-		return refused(fmt.Sprintf(
-			"&cSegure &f%s&c na mão para entregar esse pedido.",
-			ui.StripColors(order.ItemName))), nil, nil
+	return ui.Result{
+		OK: true,
+		Chest: &ui.Chest{
+			Screen:     OrderChestScreen + ":" + order.ID,
+			Title:      "&e&lEntregar pedido",
+			ConfirmKey: OrderChestConfirmKey,
+			CancelKey:  OrderChestCancelKey,
+			Slots:      36,
+		},
+	}, nil, nil
+}
+
+// cancelOrderChest closes the temporary chest without changing anything.
+func (m *Module) cancelOrderChest(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	return ui.Result{OK: true, Close: true}, nil, nil
+}
+
+// confirmOrderChest validates the items deposited in the order chest, records
+// the fulfillment and hands the claim to the requester. On refusal it returns
+// ok:false so the plugin keeps the chest open with the items still in it.
+func (m *Module) confirmOrderChest(ctx context.Context, req menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
+	orderID := strings.TrimSpace(req.Slug)
+	if orderID == "" {
+		return refused("&cEsse pedido não existe mais."), nil, nil
 	}
-	heldMaterial := normalizeMaterial(held.Material)
-	if heldMaterial != order.Material {
+	order, err := m.repo.Order(ctx, orderID)
+	switch {
+	case errors.Is(err, errs.ErrNotFound):
+		return refused("&cEsse pedido não existe mais."), nil, nil
+	case err != nil:
+		return ui.Result{}, nil, err
+	}
+	if !order.IsOpen() {
+		return refused("&cEsse pedido já foi encerrado."), nil, nil
+	}
+	if order.RequesterID == req.Player.UUID {
+		return refused("&cVocê não pode atender o seu próprio pedido."), nil, nil
+	}
+
+	var (
+		first     ui.ChestItem
+		totalQty  int
+		haveFirst bool
+	)
+	for _, it := range req.Chest {
+		// Tolerate a fully empty slot if the plugin ever sends the whole chest.
+		if strings.TrimSpace(it.Material) == "" && strings.TrimSpace(it.Data) == "" && it.Amount <= 0 {
+			continue
+		}
+		if strings.TrimSpace(it.Data) == "" || it.Amount <= 0 {
+			return refused("&cTem um item inválido no baú. Tire e coloque de novo."), nil, nil
+		}
+		mat := normalizeMaterial(it.Material)
+		if mat != order.Material {
+			return refused(fmt.Sprintf(
+				"&cEsse pedido quer &f%s&c, mas você colocou &f%s&c no baú.",
+				ui.StripColors(order.ItemName),
+				ui.StripColors(materialDisplayName(req.Materials, mat)))), nil, nil
+		}
+		if !haveFirst {
+			first = it
+			first.Material = mat
+			haveFirst = true
+		} else if mat != first.Material ||
+			it.Name != first.Name ||
+			it.Data != first.Data {
+			return refused("&cColoque no baú somente um tipo de item igual: não misture itens diferentes."), nil, nil
+		}
+		totalQty += it.Amount
+	}
+	if !haveFirst || totalQty <= 0 {
+		return refused("&cColoque o item pedido no baú antes de confirmar."), nil, nil
+	}
+	if totalQty > order.Remaining {
 		return refused(fmt.Sprintf(
-			"&cEsse pedido quer &f%s&c, mas você está segurando &f%s&c.",
-			ui.StripColors(order.ItemName),
-			ui.StripColors(materialDisplayName(req.Materials, heldMaterial)))), nil, nil
+			"&cVocê depositou mais unidades do que faltam no pedido: &f%d&c de &f%d&c.",
+			totalQty, order.Remaining)), nil, nil
+	}
+	if order.PriceMode == PriceWholesale && totalQty != order.Remaining {
+		return refused(fmt.Sprintf(
+			"&cEsse pedido é pelo lote inteiro: deposite as &f%d&c unidades restantes (você colocou &f%d&c).",
+			order.Remaining, totalQty)), nil, nil
+	}
+
+	itemName := strings.TrimSpace(first.Name)
+	if itemName == "" {
+		itemName = order.ItemName
 	}
 	provider := Wallet{PlayerUUID: req.Player.UUID, PlayerName: req.Player.Name}
 	f, updated, err := m.repo.FulfillOrder(ctx, order.ID, provider, order.Material,
-		held.Name, held.Data, held.Amount)
+		itemName, first.Data, totalQty)
 	switch {
 	case errors.Is(err, errs.ErrNotFound):
 		return refused("&cEsse pedido não existe mais."), nil, nil
@@ -621,7 +661,7 @@ func (m *Module) fulfillOrder(ctx context.Context, req menu.Request, action ui.A
 	case errors.Is(err, ErrTotalTooLarge):
 		return refused("&cEsse pedido é grande demais para ser cobrado."), nil, nil
 	case errors.Is(err, ErrOrderInvalid):
-		return refused("&cEsse item não serve para esse pedido."), nil, nil
+		return refused("&cO pedido mudou ou esse item não serve. Confira o baú e tente de novo."), nil, nil
 	case err != nil:
 		return ui.Result{}, nil, err
 	}
@@ -647,8 +687,6 @@ func (m *Module) fulfillOrder(ctx context.Context, req menu.Request, action ui.A
 			ui.AddThousands(int(paid)), ui.AddThousands(int(f.Tax)), remaining),
 		Sound:              ui.SoundCoin,
 		Open:               &rendered,
-		TakeHeld:           true,
-		TakeHeldAmount:     f.Qty,
 		OrderFulfillmentID: f.ID,
 	}, events, nil
 }
@@ -746,6 +784,8 @@ func (m *Module) TrimOrderFulfillment(ctx context.Context, command TrimOrderFulf
 		return cqrs.Outcome{Result: refused("&cA entrega não pode ter mais unidades do que foi registrado.")}, nil
 	case errors.Is(err, ErrOrderClaimed):
 		return cqrs.Outcome{Result: refused("&cEsse pedido já foi resgatado: não dá para ajustar a entrega depois do resgate.")}, nil
+	case errors.Is(err, ErrOrderInvalid):
+		return cqrs.Outcome{Result: refused("&cUm lote inteiro não pode ser ajustado para uma parte: desfaça a entrega ou mantenha o lote.")}, nil
 	case errors.Is(err, ErrInsufficientFunds):
 		return cqrs.Outcome{Result: refused("&cNão foi possível corrigir a entrega: o recebedor já gastou o valor.")}, nil
 	case err != nil:
@@ -768,20 +808,31 @@ func (m *Module) orderRenderers() map[string]menu.Renderer {
 	return map[string]menu.Renderer{
 		OrdersScreen:     m.renderOrders,
 		OrderPickScreen:  m.renderOrderPick,
-		OrderQtyScreen:   m.renderOrderQtyPad,
-		OrderPriceScreen: m.renderOrderPricePad,
+		OrderPriceScreen: m.renderOrderPriceMode,
+	}
+}
+
+// orderPrompts returns the Orders prompts (anvil fields), merged into the
+// module prompts map. The module's Prompts() lives in service.go; it must merge
+// this map the same way Actions()/Renderers() merge orderActions()/orderRenderers().
+func (m *Module) orderPrompts() map[string]menu.ActionHandler {
+	return map[string]menu.ActionHandler{
+		PromptOrderSearch: m.answerOrderSearch,
+		PromptOrderQty:    m.answerOrderQty,
+		PromptOrderPrice:  m.answerOrderPrice,
 	}
 }
 
 func (m *Module) orderActions() map[string]menu.ActionHandler {
 	return map[string]menu.ActionHandler{
-		ActionOrderNew:     m.openOrderSearch,
-		ActionOrderPick:    m.pickOrderItem,
-		ActionOrderQty:     m.orderQtyKey,
-		ActionOrderPrice:   m.orderPriceKey,
-		ActionOrderFulfill: m.fulfillOrder,
-		ActionOrderCancel:  m.cancelOrder,
-		ActionOrderClaim:   m.claimOrder,
+		ActionOrderNew:          m.openOrderSearch,
+		ActionOrderPick:         m.pickOrderItem,
+		ActionOrderMode:         m.chooseOrderMode,
+		ActionOrderFulfill:      m.fulfillOrder,
+		ActionOrderCancel:       m.cancelOrder,
+		ActionOrderClaim:        m.claimOrder,
+		ActionOrderChestConfirm: m.confirmOrderChest,
+		ActionOrderChestCancel:  m.cancelOrderChest,
 	}
 }
 
@@ -790,14 +841,24 @@ func (m *Module) resolveOrderKey(key string, req menu.Request) (ui.Action, bool)
 		return ui.Action{Type: ActionOrderNew}, true
 	}
 	if key == "orders.back" {
-		target := "shop_orders"
-		if req.Base == "shop_orders" {
+		target := OrdersScreen
+		if req.Base == OrdersScreen {
 			target = "nds_shop"
 		}
 		return ui.Action{Type: "open", Screen: target}, true
 	}
+	if key == "orders.close" ||
+		(key == "close" && (req.Base == OrdersScreen ||
+			req.Base == OrderPickScreen ||
+			req.Base == OrderPriceScreen ||
+			req.Base == OrderChestScreen)) {
+		return ui.Action{Type: "close"}, true
+	}
 	if rest, ok := strings.CutPrefix(key, OrderItemPrefix); ok {
 		return ui.Action{Type: ActionOrderPick, Ref: rest}, true
+	}
+	if rest, ok := strings.CutPrefix(key, OrderModePrefix); ok {
+		return ui.Action{Type: ActionOrderMode, Ref: rest}, true
 	}
 	if rest, ok := strings.CutPrefix(key, "orders.fulfill."); ok {
 		return ui.Action{Type: ActionOrderFulfill, Ref: rest}, true
@@ -808,13 +869,13 @@ func (m *Module) resolveOrderKey(key string, req menu.Request) (ui.Action, bool)
 	if rest, ok := strings.CutPrefix(key, OrderClaimKeyPrefix); ok {
 		return ui.Action{Type: ActionOrderClaim, Ref: rest}, true
 	}
-	if rest, ok := strings.CutPrefix(key, OrderQtyKeyPrefix); ok {
-		return ui.Action{Type: ActionOrderQty, Ref: rest}, true
+	switch key {
+	case OrderChestConfirmKey:
+		return ui.Action{Type: ActionOrderChestConfirm, Ref: req.Slug}, true
+	case OrderChestCancelKey:
+		return ui.Action{Type: ActionOrderChestCancel, Ref: req.Slug}, true
 	}
-	if rest, ok := strings.CutPrefix(key, OrderPriceKeyPrefix); ok {
-		return ui.Action{Type: ActionOrderPrice, Ref: rest}, true
-	}
-	if req.Base == "shop_orders" {
+	if req.Base == OrdersScreen {
 		switch {
 		case strings.HasSuffix(key, ".page.prev"):
 			page := ui.PageOf(req.Slug) - 1
@@ -826,7 +887,7 @@ func (m *Module) resolveOrderKey(key string, req menu.Request) (ui.Action, bool)
 			return ui.Action{Type: "open", Screen: pageOrdersScreen(ui.PageOf(req.Slug) + 1)}, true
 		}
 	}
-	if req.Base == "shop_order_pick" {
+	if req.Base == OrderPickScreen {
 		query, page := splitPickSlug(req.Slug)
 		switch {
 		case strings.HasSuffix(key, ".page.prev"):

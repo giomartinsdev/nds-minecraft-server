@@ -92,8 +92,3 @@ Feature: Trilha de auditoria única
     Then a tabela "event_journal" não existe
     And a tabela "storage_audit_log" não existe
     And a tabela "ui_icons_audit" não existe
-
-  Scenario: as tabelas da eleição antiga não existem mais
-    Then a tabela "elections" não existe
-    And a tabela "candidates" não existe
-    And a tabela "votes" não existe

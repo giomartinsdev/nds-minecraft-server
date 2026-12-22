@@ -11,7 +11,7 @@
 #      justamente para consertar entrega falha;
 #   2. esconder ou apagar o anúncio de outro jogador (`cancel`);
 #   3. estourar número em algum ponto que não o total da compra;
-#   4. forjar o teclado de compra para comprar de si mesmo e mover dinheiro em
+#   4. forjar o prompt de compra para comprar de si mesmo e mover dinheiro em
 #      círculo.
 #
 # Nada aqui testa "o servidor é educado". Testa se o dinheiro e o item
@@ -100,14 +100,14 @@ Feature: A loja resiste a abuso
   # --------------------------------------------------------- o próprio anúncio
   #
   # O vendedor que clica no próprio item REMOVE o anúncio — é o caminho certo.
-  # O ataque é outro: mandar a tecla de confirmar do teclado de compra com o id
-  # do próprio anúncio. Aí a compra não passa por clique nenhum, e a checagem de
-  # dono tem que estar no handler da compra.
+  # O ataque é outro: mandar a resposta do prompt de compra com o id do próprio
+  # anúncio. Aí a compra não passa por clique nenhum, e a checagem de dono tem
+  # que estar no handler da compra.
 
-  Scenario: confirmar a compra do próprio anúncio pelo teclado é recusado
+  Scenario: responder a compra do próprio anúncio pelo prompt é recusado
     Given o jogador "Bia" tem 100 NDSCoins
     And o jogador "Bia" anunciou 5 unidades de "gunpowder" a 10 NDSCoins cada
-    When o jogador "Bia" confirma a compra do anúncio dele com "5"
+    When o jogador "Bia" responde a compra do anúncio dele com "5"
     Then a resposta não é ok
     And a carteira de "Bia" tem 100 NDSCoins
     And o anúncio de "Bia" tem 5 unidades
@@ -123,7 +123,7 @@ Feature: A loja resiste a abuso
     And o jogador "Bia" tem 100 NDSCoins
     And o jogador "Bia" anunciou 5 unidades de "gunpowder" a 10 NDSCoins cada
     When o jogador "Alex" cancela o anúncio de "Bia" porque saíram 0 unidades
-    And o jogador "Bia" confirma a compra do anúncio dele com "5"
+    And o jogador "Bia" responde a compra do anúncio dele com "5"
     And o jogador "Alex" tenta comprar "192" unidades de "gunpowder" de "Bia"
     And o anúncio de "Bia" é restaurado sem caller
     Then o total de NDSCoins no servidor é 200

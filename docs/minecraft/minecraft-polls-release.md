@@ -2,6 +2,11 @@
 > the Minecraft stack. Paths were rewritten for this repository's layout
 > (`deploy/`, `modules/`); passages recounting old incidents may still use the
 > names from back then.
+>
+> **Update:** the old election system, its migration script and its tests were
+> removed from the project. Polls (`polls`/`poll_options`/`poll_votes`) are the
+> only voting system today; this document keeps the record of the 2026-11-17
+> release and the poll rules that still apply.
 
 # Plan: polls + professions in production
 

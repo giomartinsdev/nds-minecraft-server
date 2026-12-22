@@ -107,7 +107,7 @@ final class Craude {
         BukkitTask thinking = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             Player online = Bukkit.getPlayer(id);
             if (online != null) {
-                online.sendMessage(Renderer.text("&7O Craude ainda está pensando..."));
+                ActionBar.send(plugin, online, Renderer.text("&7O Craude ainda está pensando..."));
             }
         }, 100L, 100L);
 
@@ -209,7 +209,7 @@ final class Craude {
      * what we do NOT want for a raw model line.
      */
     private void broadcast(String legacy) {
-        Bukkit.getScheduler().runTask(plugin, () -> Bukkit.getServer().broadcast(Renderer.text(legacy)));
+        ActionBar.broadcast(plugin, legacy);
     }
 
     private static String shorten(String text, int max) {
@@ -222,7 +222,7 @@ final class Craude {
         Bukkit.getScheduler().runTask(plugin, () -> {
             Player online = Bukkit.getPlayer(id);
             if (online != null) {
-                online.sendMessage(Renderer.text(legacy));
+                ActionBar.send(plugin, online, Renderer.text(legacy));
             }
         });
     }

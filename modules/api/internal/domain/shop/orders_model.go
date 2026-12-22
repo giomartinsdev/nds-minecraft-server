@@ -1,6 +1,9 @@
 package shop
 
-import "time"
+import (
+	"math"
+	"time"
+)
 
 // Order is a buy request published in Loja → Ordens: the requester locks the
 // payment in escrow up front and any player can fulfill it by handing over the
@@ -13,17 +16,42 @@ type Order struct {
 	ItemName      string
 	Qty           int
 	Remaining     int
-	UnitPrice     int64
-	Escrow        int64
-	Status        string
-	CreatedAt     time.Time
+	// UnitPrice is the price of one unit, or of the whole batch when PriceMode
+	// is PriceWholesale. Read it through PriceFor/Total, never raw.
+	UnitPrice int64
+	PriceMode PricingMode
+	Escrow    int64
+	Status    string
+	CreatedAt time.Time
 	// Refunded is the escrow returned by the cancellation that produced this
 	// value; not persisted, only carried to the event.
 	Refunded int64
 }
 
+// priceForOrder is the single money calculation of an order: a wholesale order
+// charges its lot price once, a per-unit order charges qty * price saturated at
+// math.MaxInt64 so a multiplication can never wrap negative.
+func priceForOrder(unitPrice int64, mode PricingMode, qty int) int64 {
+	if mode == PriceWholesale {
+		return unitPrice
+	}
+	if unitPrice > 0 && int64(qty) > math.MaxInt64/unitPrice {
+		return math.MaxInt64
+	}
+	return int64(qty) * unitPrice
+}
+
+// PriceFor is what `qty` units of this order cost. A wholesale order is one lot
+// (or the whole remaining lot when partially open), so the answer is the lot
+// price regardless of qty.
+func (o Order) PriceFor(qty int) int64 {
+	return priceForOrder(o.UnitPrice, o.PriceMode, qty)
+}
+
 // Total is the full value of the order at creation.
-func (o Order) Total() int64 { return int64(o.Qty) * o.UnitPrice }
+func (o Order) Total() int64 {
+	return o.PriceFor(o.Qty)
+}
 
 // IsOpen reports whether the order still accepts fulfillments.
 func (o Order) IsOpen() bool { return o.Status == OrderOpen && o.Remaining > 0 }
@@ -46,8 +74,16 @@ type Fulfillment struct {
 	ItemName     string
 	Qty          int
 	UnitPrice    int64
+	PriceMode    PricingMode
 	Total        int64
 	Tax          int64
+}
+
+// PriceFor is what `qty` units of this fulfillment are worth, following the
+// order's PricingMode. Kept as a method next to Order.PriceFor so trim and
+// repositories never multiply a wholesale lot by its unit count.
+func (f Fulfillment) PriceFor(qty int) int64 {
+	return priceForOrder(f.UnitPrice, f.PriceMode, qty)
 }
 
 // OrderClaim is a pending delivery the requester can redeem into their
@@ -62,6 +98,7 @@ type OrderClaim struct {
 	ItemName      string
 	ItemData      string
 	Qty           int
+	PriceMode     PricingMode
 	CreatedAt     time.Time
 }
 

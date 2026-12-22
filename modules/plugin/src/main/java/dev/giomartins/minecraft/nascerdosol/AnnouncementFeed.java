@@ -4,7 +4,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 
 /**
- * The poll results the server owes its players, broadcast from the chat.
+ * The poll results the server owes its players, delivered on the Action Bar.
  *
  * <p>A poll ends by the CLOCK: nobody clicks for it. So this feed polls the API
  * on its own, exactly like {@link IconCache} polls the icons — but unlike an
@@ -16,7 +16,7 @@ import org.bukkit.plugin.Plugin;
  * replay the result of every poll that ever ended on the next boot.
  *
  * <p>Delivery order is broadcast THEN mark. A crash in between replays one line;
- * the other order would silently swallow the result of a poll the players voted
+ * the other order would silently swallow the result of a poll the players answered
  * on. When in doubt, say it twice.
  */
 final class AnnouncementFeed {
@@ -62,7 +62,7 @@ final class AnnouncementFeed {
                         if (announcement == null || announcement.line() == null) {
                             continue;
                         }
-                        Bukkit.getServer().broadcast(Renderer.text(announcement.line()));
+                        ActionBar.broadcast(plugin, announcement.line());
                         mark(announcement.slug());
                     }
                 } finally {

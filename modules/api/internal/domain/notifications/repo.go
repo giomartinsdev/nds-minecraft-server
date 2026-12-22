@@ -10,64 +10,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Repo reads the three things the feed adds that no other module owns:
-// the per-kind switches, the admin notices and the guild invites.
+// Repo reads the things the feed adds that no other module owns: the admin
+// notices, the guild invites and the guild chat.
 type Repo struct {
 	db *pgxpool.Pool
 }
 
 // NewRepo wires the pool.
 func NewRepo(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
-
-/* ------------------------------------------------------------- preferences */
-
-// Disabled returns the kinds the player turned off. Absence means ON: the table
-// stores exceptions, not a row per kind, so a fresh player receives everything
-// without a first write.
-func (r *Repo) Disabled(ctx context.Context, playerUUID string) (map[string]bool, error) {
-	rows, err := r.db.Query(ctx,
-		`SELECT kind FROM notification_prefs
-		 WHERE player_uuid = $1 AND enabled = false`, playerUUID)
-	if err != nil {
-		return nil, fmt.Errorf("notification prefs: %w", err)
-	}
-	defer rows.Close()
-
-	off := map[string]bool{}
-	for rows.Next() {
-		var kind string
-		if err := rows.Scan(&kind); err != nil {
-			return nil, fmt.Errorf("scan notification prefs: %w", err)
-		}
-		off[kind] = true
-	}
-	return off, rows.Err()
-}
-
-// Set stores one switch. The upsert keeps the last write, which is the
-// semantics a toggle should have.
-func (r *Repo) Set(ctx context.Context, playerUUID, kind string, enabled bool) error {
-	_, err := r.db.Exec(ctx, `
-		INSERT INTO notification_prefs (player_uuid, kind, enabled)
-		VALUES ($1, $2, $3)
-		ON CONFLICT (player_uuid, kind) DO UPDATE
-		SET enabled = EXCLUDED.enabled, updated_at = now()`,
-		playerUUID, kind, enabled)
-	if err != nil {
-		return fmt.Errorf("notification pref %s: %w", kind, err)
-	}
-	return nil
-}
-
-// Reset drops every exception of one player: back to the default, everything on.
-func (r *Repo) Reset(ctx context.Context, playerUUID string) error {
-	_, err := r.db.Exec(ctx,
-		`DELETE FROM notification_prefs WHERE player_uuid = $1`, playerUUID)
-	if err != nil {
-		return fmt.Errorf("notification prefs reset: %w", err)
-	}
-	return nil
-}
 
 /* ------------------------------------------------------------------ notices */
 
@@ -136,16 +86,17 @@ func (r *Repo) Invites(ctx context.Context, playerName string, since, now time.T
 	return scanEvents(rows)
 }
 
-/* -------------------------------------------------------------------- chat */
+/* ------------------------------------------------------------ guild chat */
 
-// GuildChat returns the guild lines that reached the player's guilds after
-// `since`, EXCLUDING the ones they wrote themselves: the sender already saw
-// the line in their own chat when they typed it, and echoing it back two
-// seconds later would duplicate every message for whoever sent it.
+// GuildChat returns the most recent guild lines that reached the player's
+// guilds after `since`, EXCLUDING the ones they wrote themselves: the sender
+// already knows the line they sent, and echoing it back two seconds later would
+// duplicate every message for whoever sent it. The plugin draws `guild_chat` on
+// the Action Bar like any other notification.
 //
 // ## Why it lives in the feed and not in a route of its own
 //
-// The chat is the ONE guild read whose audience is "every member, online,
+// The guild chat is the ONE guild read whose audience is "every member, online,
 // right now" — the same shape the notices already have. A route would need the
 // plugin to know who the members are; the feed already answers per player, and
 // the membership check happens here, in SQL, where it cannot be skipped.
@@ -156,7 +107,7 @@ func (r *Repo) Invites(ctx context.Context, playerName string, since, now time.T
 func (r *Repo) GuildChat(ctx context.Context, playerUUID string, since, now time.Time,
 	limit int) ([]FeedEvent, error) {
 	if limit < 1 {
-		limit = 12
+		limit = capChat
 	}
 	rows, err := r.db.Query(ctx, `
 		SELECT 'guild_chat:' || m.id, 'guild_chat', m.created_at,
@@ -170,7 +121,7 @@ func (r *Repo) GuildChat(ctx context.Context, playerUUID string, since, now time
 		  AND (EXISTS (SELECT 1 FROM guild_members mem
 		               WHERE mem.guild_id = m.guild_id AND mem.player_uuid = $1)
 		       OR g.owner_uuid = $1)
-		ORDER BY m.created_at ASC, m.id ASC
+		ORDER BY m.created_at DESC, m.id DESC
 		LIMIT $4`, playerUUID, since, now, limit)
 	if err != nil {
 		return nil, fmt.Errorf("guild chat feed: %w", err)

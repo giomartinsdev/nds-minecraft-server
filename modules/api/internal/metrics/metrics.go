@@ -11,7 +11,7 @@
 //
 // ## Why the route label is the chi pattern, and not the URL path
 //
-// `/v1/screens/nds` and `/v1/screens/elections` are the same route, and
+// `/v1/screens/nds` and `/v1/screens/shop:uuid` are the same route, and
 // `/v1/sales/9f3.../refund` is unbounded. Labelling by raw path would make one
 // series per screen id and per sale id — cardinality growth with player activity,
 // which is the one resource Loki and Prometheus cannot buy back. `RoutePattern`

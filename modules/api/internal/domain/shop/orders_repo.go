@@ -22,13 +22,17 @@ var (
 )
 
 const orderColumns = `id, requester_uuid, requester_name, material, item_name, qty,
-                      remaining, unit_price, escrow, status, created_at`
+                      remaining, unit_price, price_mode, escrow, status, created_at`
 
 func scanOrder(row pgx.Row) (Order, error) {
 	var o Order
+	var mode string
 	err := row.Scan(&o.ID, &o.RequesterID, &o.RequesterName, &o.Material,
-		&o.ItemName, &o.Qty, &o.Remaining, &o.UnitPrice, &o.Escrow,
+		&o.ItemName, &o.Qty, &o.Remaining, &o.UnitPrice, &mode, &o.Escrow,
 		&o.Status, &o.CreatedAt)
+	if err == nil {
+		o.PriceMode = modeOf(mode)
+	}
 	return o, err
 }
 
@@ -68,14 +72,33 @@ func (r *Repo) ListOrders(ctx context.Context) ([]Order, error) {
 }
 
 // CreateOrder debits the requester's wallet into escrow and writes the order.
-func (r *Repo) CreateOrder(ctx context.Context, requester Wallet, material, itemName string, qty int, unitPrice int64) (Order, error) {
+//
+// `mode` is optional for compatibility with callers written before the
+// wholesale mode existed: omitted means per-unit. Any explicit value other than
+// unit/wholesale is refused instead of silently defaulting.
+func (r *Repo) CreateOrder(ctx context.Context, requester Wallet, material, itemName string, qty int, unitPrice int64, mode ...PricingMode) (Order, error) {
+	priceMode := PriceUnit
+	if len(mode) > 0 {
+		switch mode[0] {
+		case PriceUnit, PriceWholesale:
+			priceMode = mode[0]
+		default:
+			return Order{}, ErrOrderInvalid
+		}
+	}
 	if qty <= 0 || qty > MaxStack || unitPrice <= 0 || unitPrice > MaxUnitPrice {
 		return Order{}, ErrOrderInvalid
 	}
-	if int64(qty) > math.MaxInt64/unitPrice {
-		return Order{}, ErrTotalTooLarge
+	var total int64
+	if priceMode == PriceWholesale {
+		// The lot price is stored once; qty is how many units the lot carries.
+		total = unitPrice
+	} else {
+		if int64(qty) > math.MaxInt64/unitPrice {
+			return Order{}, ErrTotalTooLarge
+		}
+		total = int64(qty) * unitPrice
 	}
-	total := int64(qty) * unitPrice
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return Order{}, fmt.Errorf("begin create order: %w", err)
@@ -100,11 +123,11 @@ func (r *Repo) CreateOrder(ctx context.Context, requester Wallet, material, item
 	o, err := scanOrder(tx.QueryRow(ctx, `
 		INSERT INTO shop_orders
 			(id, requester_uuid, requester_name, material, item_name, qty, remaining,
-			 unit_price, escrow, status)
-		VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8, 'open')
+			 unit_price, price_mode, escrow, status)
+		VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8, $9, 'open')
 		RETURNING `+orderColumns,
 		"ord_"+pgxdb.ShortID(), requester.PlayerUUID, requester.PlayerName,
-		material, itemName, qty, unitPrice, total))
+		material, itemName, qty, unitPrice, string(priceMode), total))
 	if err != nil {
 		return Order{}, fmt.Errorf("insert order: %w", err)
 	}
@@ -160,6 +183,10 @@ func (r *Repo) CancelOrder(ctx context.Context, orderID, requesterUUID string) (
 // provider minus tax, and records a pending claim for the requester. The item
 // is delivered straight into the requester's inventory by the claim action —
 // never through the virtual chest.
+//
+// A per-unit order accepts a partial delivery (qty = min(amount, remaining)).
+// A wholesale order is one lot: it can only be fulfilled by the whole remaining
+// batch in one go, otherwise the provider would be paid for a partial lot.
 func (r *Repo) FulfillOrder(ctx context.Context, orderID string, provider Wallet, material, itemName, itemData string, amount int) (Fulfillment, Order, error) {
 	if amount <= 0 {
 		return Fulfillment{}, Order{}, ErrOrderInvalid
@@ -187,14 +214,33 @@ func (r *Repo) FulfillOrder(ctx context.Context, orderID string, provider Wallet
 	if o.Material != material {
 		return Fulfillment{}, Order{}, ErrOrderInvalid
 	}
-	qty := o.Remaining
-	if amount < qty {
-		qty = amount
+	var qty int
+	if o.PriceMode == PriceWholesale {
+		if amount != o.Remaining {
+			return Fulfillment{}, Order{}, ErrOrderInvalid
+		}
+		qty = o.Remaining
+	} else {
+		qty = o.Remaining
+		if amount < qty {
+			qty = amount
+		}
 	}
-	if qty <= 0 || int64(qty) > math.MaxInt64/o.UnitPrice {
-		return Fulfillment{}, Order{}, ErrTotalTooLarge
+	if qty <= 0 {
+		return Fulfillment{}, Order{}, ErrOrderInvalid
 	}
-	total := int64(qty) * o.UnitPrice
+	var total int64
+	if o.PriceMode == PriceWholesale {
+		total = o.UnitPrice
+	} else {
+		if o.UnitPrice <= 0 || int64(qty) > math.MaxInt64/o.UnitPrice {
+			return Fulfillment{}, Order{}, ErrTotalTooLarge
+		}
+		total = int64(qty) * o.UnitPrice
+	}
+	if total <= 0 || total > o.Escrow {
+		return Fulfillment{}, Order{}, ErrOrderInvalid
+	}
 
 	percent, err := taxPercent(ctx, tx)
 	if err != nil {
@@ -232,16 +278,17 @@ func (r *Repo) FulfillOrder(ctx context.Context, orderID string, provider Wallet
 		ItemName:     itemName,
 		Qty:          qty,
 		UnitPrice:    o.UnitPrice,
+		PriceMode:    o.PriceMode,
 		Total:        total,
 		Tax:          tax,
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO shop_order_fulfillments
 			(id, order_id, provider_uuid, provider_name, material, item_name,
-			 item_data, qty, unit_price, total, tax)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+			 item_data, qty, unit_price, price_mode, total, tax)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 		f.ID, f.OrderID, f.ProviderID, f.ProviderName, f.Material, f.ItemName,
-		itemData, f.Qty, f.UnitPrice, f.Total, f.Tax); err != nil {
+		itemData, f.Qty, f.UnitPrice, string(f.PriceMode), f.Total, f.Tax); err != nil {
 		return Fulfillment{}, Order{}, fmt.Errorf("insert fulfillment: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -267,26 +314,35 @@ func (r *Repo) TrimOrderFulfillment(ctx context.Context, fulfillmentID, callerUU
 
 	var (
 		f       Fulfillment
+		mode    string
 		trimmed bool
 		claimed bool
 	)
 	err = tx.QueryRow(ctx, `
 		SELECT id, order_id, provider_uuid, provider_name, material, item_name,
-		       qty, unit_price, total, tax, trimmed_at IS NOT NULL, claimed_at IS NOT NULL
+		       qty, unit_price, price_mode, total, tax,
+		       trimmed_at IS NOT NULL, claimed_at IS NOT NULL
 		FROM shop_order_fulfillments WHERE id = $1 FOR UPDATE`, fulfillmentID).
 		Scan(&f.ID, &f.OrderID, &f.ProviderID, &f.ProviderName, &f.Material,
-			&f.ItemName, &f.Qty, &f.UnitPrice, &f.Total, &f.Tax, &trimmed, &claimed)
+			&f.ItemName, &f.Qty, &f.UnitPrice, &mode, &f.Total, &f.Tax, &trimmed, &claimed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Fulfillment{}, ErrFulfillmentMissing
 	}
 	if err != nil {
 		return Fulfillment{}, fmt.Errorf("lock fulfillment: %w", err)
 	}
+	f.PriceMode = modeOf(mode)
 	if f.ProviderID != callerUUID {
 		return Fulfillment{}, ErrNotOwner
 	}
 	if taken > f.Qty {
 		return Fulfillment{}, ErrTooManyTaken
+	}
+	// A wholesale fulfillment is one lot: it can be reversed whole (taken 0) or
+	// kept whole, never shrunk to a partial lot. A partial trim would charge a
+	// fraction of a lot price that was never agreed.
+	if f.PriceMode == PriceWholesale && taken != 0 && taken != f.Qty {
+		return Fulfillment{}, ErrOrderInvalid
 	}
 	if trimmed {
 		return f, nil
@@ -314,7 +370,18 @@ func (r *Repo) TrimOrderFulfillment(ctx context.Context, fulfillmentID, callerUU
 		return Fulfillment{}, fmt.Errorf("lock order of fulfillment: %w", err)
 	}
 
-	realTotal := int64(taken) * f.UnitPrice
+	var (
+		realTotal int64
+		refund    int64
+	)
+	if f.PriceMode == PriceWholesale {
+		// taken must be 0 here (partial and full cases already returned above).
+		realTotal = 0
+		refund = f.Total
+	} else {
+		realTotal = f.PriceFor(taken)
+		refund = f.PriceFor(missing)
+	}
 	percent, err := taxPercent(ctx, tx)
 	if err != nil {
 		return Fulfillment{}, err
@@ -337,7 +404,6 @@ func (r *Repo) TrimOrderFulfillment(ctx context.Context, fulfillmentID, callerUU
 
 	// The missing part goes back into the order's escrow so it can be fulfilled
 	// later, or refunded on cancel.
-	refund := int64(missing) * f.UnitPrice
 	newRemaining := o.Remaining + missing
 	if newRemaining > o.Qty {
 		return Fulfillment{}, ErrOrderInvalid
@@ -372,7 +438,7 @@ func (r *Repo) ListOrderClaims(ctx context.Context, requesterUUID string) ([]Ord
 	rows, err := r.db.Query(ctx, `
 		SELECT f.id, f.order_id, o.requester_uuid, o.requester_name,
 		       f.provider_name, f.material, f.item_name, f.item_data, f.qty,
-		       f.created_at
+		       f.price_mode, f.created_at
 		FROM shop_order_fulfillments f
 		JOIN shop_orders o ON o.id = f.order_id
 		WHERE o.requester_uuid = $1 AND f.claimed_at IS NULL AND f.qty > 0
@@ -384,11 +450,13 @@ func (r *Repo) ListOrderClaims(ctx context.Context, requesterUUID string) ([]Ord
 	out := []OrderClaim{}
 	for rows.Next() {
 		var c OrderClaim
+		var mode string
 		if err := rows.Scan(&c.ID, &c.OrderID, &c.RequesterID, &c.RequesterName,
 			&c.ProviderName, &c.Material, &c.ItemName, &c.ItemData, &c.Qty,
-			&c.CreatedAt); err != nil {
+			&mode, &c.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan order claim: %w", err)
 		}
+		c.PriceMode = modeOf(mode)
 		out = append(out, c)
 	}
 	return out, rows.Err()
@@ -405,24 +473,26 @@ func (r *Repo) ClaimOrder(ctx context.Context, fulfillmentID, requesterUUID stri
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var c OrderClaim
+	var mode string
 	var claimed bool
 	err = tx.QueryRow(ctx, `
 		SELECT f.id, f.order_id, o.requester_uuid, o.requester_name,
 		       f.provider_name, f.material, f.item_name, f.item_data, f.qty,
-		       f.created_at, f.claimed_at IS NOT NULL
+		       f.price_mode, f.created_at, f.claimed_at IS NOT NULL
 		FROM shop_order_fulfillments f
 		JOIN shop_orders o ON o.id = f.order_id
 		WHERE f.id = $1
 		FOR UPDATE OF f`, fulfillmentID).
 		Scan(&c.ID, &c.OrderID, &c.RequesterID, &c.RequesterName,
 			&c.ProviderName, &c.Material, &c.ItemName, &c.ItemData, &c.Qty,
-			&c.CreatedAt, &claimed)
+			&mode, &c.CreatedAt, &claimed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return OrderClaim{}, ErrFulfillmentMissing
 	}
 	if err != nil {
 		return OrderClaim{}, fmt.Errorf("lock claim: %w", err)
 	}
+	c.PriceMode = modeOf(mode)
 	if c.RequesterID != requesterUUID {
 		return OrderClaim{}, ErrNotOwner
 	}

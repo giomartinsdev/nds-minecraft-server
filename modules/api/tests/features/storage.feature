@@ -16,9 +16,11 @@ Feature: Baú virtual e prateleira de venda
     item. Um erro no meio não pode apagar os outros 35 slots.
   - O baú de um jogador não aparece, não conta e não é tocado por outro.
 
-  A prateleira de venda usa o MESMO mecanismo, com um andar a mais: anunciar
-  move o item do slot para `shop_listings` na MESMA transação, então não existe
-  um instante em que ele não esteja nem na prateleira nem na loja.
+  A prateleira de venda usa o MESMO mecanismo, com um andar a mais: o baú de
+  venda agrupa as pilhas iguais e grava as linhas da prateleira na MESMA
+  transação; o preço é escolhido na tela de preço e respondido no prompt; e
+  anunciar move a linha para `shop_listings` na MESMA transação, então não
+  existe um instante em que o item não esteja em custódia.
 
   Background:
     Given um servidor de teste com o seed aplicado
@@ -152,11 +154,14 @@ Feature: Baú virtual e prateleira de venda
     Then a resposta é ok
     And a resposta traz o id da retirada
 
-  Scenario: o depósito na prateleira devolve o id da linha
+  Scenario: o depósito na prateleira guarda as linhas sem pedir texto no chat
     Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
     When o jogador "Alex" deposita as "64" unidades de "diamond" na prateleira
     Then a resposta é ok
-    And a resposta traz o id da prateleira
+    And a mensagem menciona "Itens guardados"
+    And a resposta não pede texto no chat
+    And o menu aberto é a tela "shop_shelf"
+    And a prateleira de "Alex" tem 64 unidades de "diamond"
 
   Scenario: o depósito cujo item não saiu da mão é cancelado
     Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
@@ -254,11 +259,13 @@ Feature: Baú virtual e prateleira de venda
 
   # ------------------------------------------------- prateleira de venda
 
-  Scenario: pôr o item na prateleira manda o plugin tirar o item da mão
+  Scenario: pôr o item na prateleira pelo baú de venda não manda tirar o item da mão
     Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
     When o jogador "Alex" põe o item da mão na prateleira
     Then a resposta é ok
-    And a resposta manda tirar o item da mão
+    And a resposta não pede texto no chat
+    And a resposta não manda tirar o item da mão
+    And o menu aberto é a tela "shop_shelf"
     And a prateleira de "Alex" tem 64 unidades de "diamond"
 
   Scenario: depositar na prateleira não põe nada no baú
@@ -274,25 +281,30 @@ Feature: Baú virtual e prateleira de venda
     Then o baú de "Alex" tem 64 unidades de "diamond"
     And a prateleira de "Alex" tem 3 unidades de "gunpowder"
 
-  # O preço é digitado num teclado DENTRO do menu: nenhum texto no chat, e os
-  # dígitos viajam na chave do botão, então não existe preço meio digitado
-  # guardado em lugar nenhum.
+  # O preço não é digitado num teclado dentro do menu: a tela de preço escolhe
+  # POR UNIDADE ou LOTE INTEIRO e o clique abre uma pergunta no chat/Bigorna.
+  # O número viaja na resposta do prompt, sem estado meio digitado guardado em
+  # lugar nenhum.
 
-  Scenario: clicar num item sem preço abre o teclado
+  Scenario: clicar num item sem preço abre a tela de preço
     Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
     When o jogador "Alex" deposita as "64" unidades de "diamond" na prateleira
     And o jogador "Alex" clica no slot "0" da prateleira
     Then a resposta é ok
     And o menu aberto é a tela "shop_price"
-    And o menu aberto tem o item "1"
+    And o menu aberto tem o item "Por unidade"
+    And o menu aberto tem o item "Lote inteiro (atacado)"
+    And o menu aberto não tem o item "1"
     And o jogador "Alex" tem 0 anúncios
 
-  Scenario: digitar o preço no teclado e confirmar grava o preço
+  Scenario: escolher o modo e responder o preço no prompt grava o preço
     Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
     When o jogador "Alex" deposita as "64" unidades de "diamond" na prateleira
     And o jogador "Alex" define o preço do slot "0" da prateleira em "5"
     Then a resposta é ok
+    And a mensagem menciona "Preço definido"
     And a prateleira de "Alex" tem preço "5" no slot "0"
+    And o menu aberto é a loja de "Alex"
 
   Scenario: confirmar sem digitar nada é recusado e o item fica na prateleira
     Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
@@ -345,12 +357,12 @@ Feature: Baú virtual e prateleira de venda
     And a prateleira de "Alex" tem 64 unidades de "diamond"
 
   Scenario: tirar um item da prateleira devolve para a mochila
-    Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
-    When o jogador "Alex" deposita as "64" unidades de "diamond" na prateleira
+    Given o jogador "Alex" tem 64 unidades de "DIAMOND" na mochila
+    When o jogador "Alex" deposita as "64" unidades de "DIAMOND" na prateleira
     And o jogador "Alex" tira o item do slot "0" da prateleira
     Then a resposta é ok
     And a prateleira de "Alex" está vazia
-    And a resposta entrega o item "diamond" com 64 unidades
+    And a resposta entrega o item "DIAMOND" com 64 unidades
     And a resposta traz o id da prateleira
 
   Scenario: a prateleira mostra o item e o preço
@@ -362,17 +374,19 @@ Feature: Baú virtual e prateleira de venda
     And o menu aberto tem o item "diamond"
     And o lore do item "diamond" menciona "5 NDSC"
 
-  Scenario: o teclado do preço tem Voltar e Fechar
+  Scenario: a tela de preço tem Voltar, Guia, Tirar da prateleira e Fechar
     Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
     When o jogador "Alex" deposita as "64" unidades de "diamond" na prateleira
     And o jogador "Alex" clica no slot "0" da prateleira
     Then o menu aberto tem o item "Voltar"
     And o item chamado "Voltar" tem os padrões "rhombus:white,half_vertical_right:black,border:black"
+    And o menu aberto tem o item "Como funciona"
+    And o menu aberto tem o item "Tirar da prateleira"
     And o menu aberto tem o item "Fechar"
     And o item chamado "Fechar" tem os padrões "cross:red,border:black"
     And o menu aberto não tem dois itens no mesmo slot
 
-  Scenario: no teclado do preço, Voltar leva à prateleira
+  Scenario: na tela de preço, Voltar leva à prateleira
     Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
     When o jogador "Alex" deposita as "64" unidades de "diamond" na prateleira
     And o jogador "Alex" clica no slot "0" da prateleira
@@ -386,18 +400,18 @@ Feature: Baú virtual e prateleira de venda
     And o menu aberto tem o item "Fechar"
     And o menu aberto não tem dois itens no mesmo slot
 
-  Scenario: no teclado de compra, Voltar leva à loja do vendedor
+  Scenario: comprar um anúncio unitário pergunta a quantidade no chat
     Given o jogador "Alex" tem 100 NDSCoins
     And o jogador "Bia" anunciou 5 unidades de "gunpowder" a 10 NDSCoins cada
     When o jogador "Alex" abre a loja de "Bia"
     And o jogador "Alex" clica no item "gunpowder"
-    Then o menu aberto tem o item "Voltar"
-    And o item chamado "Voltar" tem os padrões "rhombus:white,half_vertical_right:black,border:black"
-    And o menu aberto tem o item "Fechar"
-    And o item chamado "Fechar" tem os padrões "cross:red,border:black"
-    And o menu aberto não tem dois itens no mesmo slot
-    When o jogador "Alex" clica no item "Voltar"
-    Then o menu aberto é a loja de "Bia"
+    Then a resposta é ok
+    And a resposta não abre menu
+    And a resposta pede a pergunta que começa com "shop_buy:"
+    When o jogador "Alex" responde "2" na pergunta que começa com "shop_buy:"
+    Then a resposta é ok
+    And a carteira de "Alex" tem 80 NDSCoins
+    And o anúncio de "Bia" tem 3 unidades
 
   # ------------------------------------------------------------- navegação
 

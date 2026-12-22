@@ -32,8 +32,6 @@ type Screen struct {
 	Renderer string
 	// ListSlots are the slots a list renderer fills, in drawing order.
 	ListSlots []int
-	// CandidateSlots are the slots candidate heads fill, in drawing order.
-	CandidateSlots []int
 	// HeadSlot is where the profile draws the viewer's own head.
 	HeadSlot int
 }
@@ -48,9 +46,8 @@ type Item struct {
 	Amount   int      `json:"amount"`
 	Glow     bool     `json:"glow"`
 	// Icon is the icon id the runtime overlay resolves FIRST, before the key.
-	// It exists because some items cannot be cataloged by key: the keypad digits
-	// carry the price typed so far in the key (`shelf_price:<id>:25:5`), which
-	// changes on every press — the ICON is the stable part.
+	// It exists because some derived items have dynamic keys while the icon is
+	// the stable part.
 	Icon string `json:"icon,omitempty"`
 	// ItemData is the opaque payload of the item this slot represents, when the
 	// slot represents a PLAYER ITEM (a listing, a bench row, a chest slot).
@@ -222,10 +219,9 @@ type Render struct {
 // Action is what a click on an item does. It is stored as JSON in the database
 // so a menu is data, not code.
 type Action struct {
-	Type      string `json:"type"`
-	Screen    string `json:"screen,omitempty"`
-	Text      string `json:"text,omitempty"`
-	Candidate string `json:"candidate,omitempty"`
+	Type   string `json:"type"`
+	Screen string `json:"screen,omitempty"`
+	Text   string `json:"text,omitempty"`
 	// Ref is the generic row id an action or a prompt points at. A prompt id
 	// cannot carry per-row state in the database (the prompt is asked while
 	// nothing is stored), so it travels as `shop_buy:<listing id>` and the
@@ -247,6 +243,32 @@ type HeldItem struct {
 	// needs for the icon editor travel as structured fields.
 	BannerPatterns []BannerPattern `json:"banner_patterns,omitempty"`
 	Amount         int             `json:"amount"`
+}
+
+// ChestItem is one stack the player deposited in a temporary native chest.
+// Like HeldItem, Data is an opaque plugin-produced serialization of ONE unit;
+// Amount is how many units the stack carries.
+type ChestItem struct {
+	Slot     int    `json:"slot"`
+	Material string `json:"material"`
+	Name     string `json:"name"`
+	Data     string `json:"data"`
+	Amount   int    `json:"amount"`
+}
+
+// Chest asks the plugin to open a temporary native chest (empty content slots)
+// with confirm/cancel controls. The player deposits items, and the confirm
+// click sends them back in ClickCommand.Chest.
+type Chest struct {
+	// Screen is the screen id the plugin sends back in ClickRequest.Screen on
+	// confirm/cancel. The slug may carry the order id.
+	Screen string `json:"screen"`
+	Title  string `json:"title"`
+	// ConfirmKey and CancelKey are the click keys the plugin sends.
+	ConfirmKey string `json:"confirm_key"`
+	CancelKey  string `json:"cancel_key"`
+	// Slots is how many content slots the chest offers (0 means 36).
+	Slots int `json:"slots,omitempty"`
 }
 
 // DeliveredItem is what the player must receive: the same opaque payload the
@@ -291,6 +313,10 @@ type Result struct {
 	Close   bool    `json:"close"`
 	Open    *Render `json:"open,omitempty"`
 	Prompt  *Prompt `json:"prompt,omitempty"`
+	// Chest, when set, asks the plugin to open a temporary native chest (flat
+	// content slots + confirm/cancel controls). Confirm sends the deposited
+	// items back through ClickCommand.Chest.
+	Chest *Chest `json:"chest,omitempty"`
 	// Command is a server line the PLUGIN runs as the player, without the
 	// slash. The API does not talk to Minecraft: it knows the menu, not the
 	// world. Whoever validates a voice password or picks a free bot is the
@@ -422,7 +448,8 @@ const (
 // the prompt itself:
 //
 //	"shop_buy:list_ab12" → ("shop_buy", "list_ab12")
-//	"election_title"     → ("election_title", "")
+//	"shelf_price:shelf_1:unit" → ("shelf_price", "shelf_1:unit")
+//	"shop_order_search"  → ("shop_order_search", "")
 //
 // Everything after the FIRST colon is the ref, so a ref may contain colons.
 func SplitPromptID(id string) (name, ref string) {
@@ -688,7 +715,7 @@ func (v VoiceState) GroupByID(id string) (VoiceGroup, bool) {
 // depend on state (hide vs show, close vs reopen). The derived item is the
 // correct version of that slot; without the swap the render would carry two
 // items in one slot and the client would pick one at random — which is how
-// "Reopen" once showed up on an open election.
+// "Reopen" once showed up on an open poll.
 func MergeBySlot(base, extra []Item) []Item {
 	bySlot := make(map[int]Item, len(base)+len(extra))
 	for _, item := range base {
@@ -805,8 +832,8 @@ func ListBand(size int) []int {
 func DefaultListSlots(size int) []int { return ListBand(size) }
 
 // PageBounds slices n items into pages of perPage items and CLAMPS page into
-// [1, pages]. The clamp is deliberate: a stale screen id ("elections:9" after
-// three elections were deleted) must show the last real page, not an empty one —
+// [1, pages]. The clamp is deliberate: a stale screen id ("shop:99" after
+// the page shrank) must show the last real page, not an empty one —
 // an empty page looks like the list vanished, which no player deserves to think.
 func PageBounds(n, perPage, page int) (start, end, pages int) {
 	if perPage < 1 {
@@ -864,7 +891,7 @@ const (
 )
 
 // Pager draws the page arrows for a list of `pages` pages currently showing
-// `page`. The base is the key prefix (`elections`, `forbes`, `shop`): the click
+// `page`. The base is the key prefix (`shop`, `forbes`, `shop_orders`): the click
 // resolves with the CURRENT page from the screen id and builds the next id, the
 // same way the navigation works — no state stored anywhere.
 func Pager(page, pages int, base string) []Item {

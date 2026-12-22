@@ -213,7 +213,7 @@ final class ChestService implements Listener {
     void open(Player player, Kind kind) {
         UUID id = player.getUniqueId();
         if (saving.contains(id)) {
-            player.sendMessage(Renderer.text("&eSeu " + kind.label + " está salvando agora. Tente de novo em instantes."));
+            ActionBar.send(plugin, player, Renderer.text("&eSeu " + kind.label + " está salvando agora. Tente de novo em instantes."));
             return;
         }
         // A container that is ALREADY open is one holder at one version. Opening
@@ -227,7 +227,7 @@ final class ChestService implements Listener {
         // while the first one is being used.
         Holder alreadyOpen = openHolderOf(player);
         if (blocksSecondOpen(alreadyOpen == null ? null : alreadyOpen.kind, kind)) {
-            player.sendMessage(Renderer.text("&eO seu " + kind.label + " já está aberto. "
+            ActionBar.send(plugin, player, Renderer.text("&eO seu " + kind.label + " já está aberto. "
                     + "Feche-o antes de abrir de novo."));
             return;
         }
@@ -242,7 +242,7 @@ final class ChestService implements Listener {
         // marked in flight forever.
         boolean wasLocked = locks.held(id, kind);
         if (locks.blocks(id, kind, journalExists(id, kind))) {
-            player.sendMessage(Renderer.text("&cSeu " + kind.label + " tem uma alteração que ainda não foi salva. "
+            ActionBar.send(plugin, player, Renderer.text("&cSeu " + kind.label + " tem uma alteração que ainda não foi salva. "
                     + "Use &f/nds " + kind.refreshCommand + "&c."));
             return;
         }
@@ -270,7 +270,7 @@ final class ChestService implements Listener {
                         return;
                     }
                     if (error != null) {
-                        player.sendMessage(Renderer.text("&cO " + kind.label + " está indisponível agora. Tente de novo."));
+                        ActionBar.send(plugin, player, Renderer.text("&cO " + kind.label + " está indisponível agora. Tente de novo."));
                         plugin.getLogger().warning(kind.label + " open failed for " + player.getName()
                                 + ": " + unwrap(error).getMessage());
                         return;
@@ -787,7 +787,7 @@ final class ChestService implements Listener {
                     plugin.getLogger().severe(holder.kind.label + " save failed for " + player.getName()
                             + ": " + unwrap(error).getMessage() + " — snapshot journalled");
                     if (player.isOnline()) {
-                        player.sendMessage(Renderer.text(
+                        ActionBar.send(plugin, player, Renderer.text(
                                 "&cNão foi possível salvar seu " + holder.kind.label + " agora. Nada foi perdido: "
                                         + "as alterações ficarão guardadas até o servidor conseguir salvar."));
                     }
@@ -880,7 +880,7 @@ final class ChestService implements Listener {
                 clearJournal(id, kind);
                 locks.release(id, kind);
                 if (player.isOnline()) {
-                    player.sendMessage(Renderer.text("&eA alteração pendente do seu " + kind.label
+                    ActionBar.send(plugin, player, Renderer.text("&eA alteração pendente do seu " + kind.label
                             + " não pôde ser lida. Recarreguei o último save."));
                 }
                 next.run();
@@ -888,7 +888,7 @@ final class ChestService implements Listener {
             }
             locks.hold(id, kind);
             opening.end(id, kind);
-            player.sendMessage(Renderer.text("&cSeu " + kind.label + " tem uma alteração que não pôde ser lida. "
+            ActionBar.send(plugin, player, Renderer.text("&cSeu " + kind.label + " tem uma alteração que não pôde ser lida. "
                     + "Use &f/nds " + kind.refreshCommand + "&c."));
             return;
         }
@@ -912,7 +912,7 @@ final class ChestService implements Listener {
             plugin.getLogger().severe(kind.label + " journal replay refused for " + player.getName()
                     + " (status " + status + "); stays locked");
             if (player.isOnline()) {
-                player.sendMessage(Renderer.text("&cSeu " + kind.label + " tem uma alteração pendente que não pôde "
+                ActionBar.send(plugin, player, Renderer.text("&cSeu " + kind.label + " tem uma alteração pendente que não pôde "
                         + "ser salva. Use &f/nds " + kind.refreshCommand + "&c para tentar de novo."));
             }
         }));
@@ -940,7 +940,7 @@ final class ChestService implements Listener {
                                 + " was already applied (v" + pending.version() + " -> v" + chest.version()
                                 + "); snapshot discarded and lock released");
                         if (player.isOnline()) {
-                            player.sendMessage(Renderer.text("&aSeu " + kind.label
+                            ActionBar.send(plugin, player, Renderer.text("&aSeu " + kind.label
                                     + " foi liberado: a última alteração já estava salva."));
                         }
                         next.run();
@@ -955,7 +955,7 @@ final class ChestService implements Listener {
                                 + (error == null ? "empty answer" : unwrap(error).getMessage())
                                 + "); stays locked");
                         if (player.isOnline()) {
-                            player.sendMessage(Renderer.text("&cNão consegui conferir o seu " + kind.label
+                            ActionBar.send(plugin, player, Renderer.text("&cNão consegui conferir o seu " + kind.label
                                     + " agora. Use &f/nds " + kind.refreshCommand + "&c de novo."));
                         }
                         return;
@@ -967,7 +967,7 @@ final class ChestService implements Listener {
                                 + " discarded by /nds " + kind.refreshCommand
                                 + " (status 409, stored content differs)");
                         if (player.isOnline()) {
-                            player.sendMessage(Renderer.text("&eA alteração pendente do seu " + kind.label
+                            ActionBar.send(plugin, player, Renderer.text("&eA alteração pendente do seu " + kind.label
                                     + " era de uma sessão antiga e não podia ser aplicada. "
                                     + "Recarreguei o último save."));
                         }
@@ -979,7 +979,7 @@ final class ChestService implements Listener {
                     plugin.getLogger().severe(kind.label + " journal replay refused for " + player.getName()
                             + " (status 409, stored content differs); stays locked");
                     if (player.isOnline()) {
-                        player.sendMessage(Renderer.text("&cSeu " + kind.label
+                        ActionBar.send(plugin, player, Renderer.text("&cSeu " + kind.label
                                 + " tem uma alteração pendente que não pôde ser salva. Use &f/nds "
                                 + kind.refreshCommand + "&c."));
                     }

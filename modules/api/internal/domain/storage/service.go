@@ -66,10 +66,12 @@ const (
 	infoSlot    = 4
 	contentFrom = 9
 	contentTo   = 45
-	depositAt   = 45
-	guideAt     = 46
-	backAt      = 51
-	closeAt     = 53
+	// Voltar owns the left corner (45) like every other screen; the guide and
+	// the deposit action sit beside it (46/47) and Fechar stays at 53.
+	backAt    = 45
+	guideAt   = 46
+	depositAt = 47
+	closeAt   = 53
 )
 
 // Module plugs the chest into the screen kernel.

@@ -79,14 +79,13 @@ Feature: Os ícones do sistema são configuráveis em runtime
     And o item do slot 53 usa o material "LIME_BANNER"
     And o item do slot 53 tem os padrões "cross:black,border:lime"
 
-  Scenario: o ícone do dígito vale nos teclados
+  Scenario: o ícone do dígito pode ser trocado no editor
     When o admin "PedroDkk" segura um "DIAMOND"
     And o admin "PedroDkk" clica no ícone "digit.7"
     Then a resposta é ok
-    When o jogador "Alex" deposita as "1" unidades de "diamond" na prateleira
-    And o jogador "Alex" clica no slot "0" da prateleira
-    Then o item chamado "7" usa o material "DIAMOND"
-    And o item chamado "Confirmar preço" tem os padrões "border:black"
+    And a resposta toca o som "entity.player.levelup"
+    And o ícone "digit.7" do editor usa o material "DIAMOND" e brilha
+    And o lore do ícone "digit.7" do editor menciona "PedroDkk"
 
   Scenario: o ícone dos botões da home troca pela chave
     When o admin "PedroDkk" segura um "DIAMOND_SWORD"

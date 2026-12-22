@@ -7,21 +7,17 @@
 -- which colour and what the click does — lives here. A new menu is an INSERT;
 -- changing a price is an UPDATE. None of that needs a new jar on the server.
 --
--- ## Elections: one row per election, candidates and votes scoped to it
+-- ## Polls (enquetes): one row per poll, options and votes scoped to it
 --
--- Each election is a row in `elections` with its own candidates and votes. The
--- screen of each one is the SAME template (`screens.id = 'election'`), opened as
--- `election:<slug>` — the slug comes from the screen id, so registering a new
--- election needs no new screen.
+-- Each poll is a row in `polls` with its own `poll_options` and `poll_votes`.
+-- The screen of each one is the SAME template (`screens.id = 'poll'`), opened
+-- as `poll:<slug>` — the slug comes from the screen id, so a new poll needs no
+-- new screen.
 --
--- ## Why there is no vote counter column
---
--- `votes` is the truth: one row per voter PER election (PK
--- `(election_slug, voter_uuid)`). The per-candidate total is `count(*)` at read
--- time. A counter that only goes up cannot go back: switching a vote from Bia to
--- Caio would return the vote to Bia only with special code. With the PK on the
--- voter, switching is an UPSERT and the count corrects itself. Removing the vote
--- is a DELETE and the count drops with no manual fix.
+-- There is no vote counter column: `poll_votes` is the truth (PK
+-- `(poll_slug, voter_uuid)`), and the per-option total is `count(*)` at read
+-- time. A voter changing their mind is an UPSERT; removing the vote is a
+-- DELETE that drops the count with no manual fix.
 
 CREATE TABLE IF NOT EXISTS screens (
     id         TEXT PRIMARY KEY,
@@ -30,10 +26,9 @@ CREATE TABLE IF NOT EXISTS screens (
     -- half-open inventory the client rejects at runtime.
     size       INT  NOT NULL DEFAULT 27 CHECK (size IN (9, 18, 27, 36, 45, 54)),
     -- 'static'         = only what is in screen_items
-    -- 'elections'      = fixed items + one item per election (list_slots)
-    -- 'election'       = fixed items + one head per candidate (`election:<slug>`)
-    -- 'admin'          = fixed items + one item per election (panel)
-    -- 'admin_election' = the controls of one election (`admin:election:<slug>`)
+    -- 'polls'          = fixed items + one item per poll (list_slots)
+    -- 'poll'           = fixed items + one option per vote (`poll:<slug>`)
+    -- 'admin_polls'    = the admin's poll panel
     -- 'profile'        = the viewer's head plus placeholder items
     -- 'profile_mobs' / 'profile_blocks' / 'profile_items' = profile detail lists
     -- 'voice' / 'voice_groups' / 'voice_group' = voice screens
@@ -45,7 +40,7 @@ CREATE TABLE IF NOT EXISTS screens (
 
 -- One item per slot (composite PK). `key` is the stable identifier the plugin
 -- returns on click: the slot moves, the key does not. Without it, reordering the
--- candidate list would make the click land on the neighbour.
+-- poll option list would make the click land on the neighbour.
 CREATE TABLE IF NOT EXISTS screen_items (
     screen_id TEXT NOT NULL REFERENCES screens(id) ON DELETE CASCADE,
     slot      INT  NOT NULL CHECK (slot BETWEEN 0 AND 53),
@@ -61,12 +56,11 @@ CREATE TABLE IF NOT EXISTS screen_items (
     amount    INT  NOT NULL DEFAULT 1 CHECK (amount BETWEEN 1 AND 64),
     glow      BOOLEAN NOT NULL DEFAULT false,
     banner_patterns JSONB NOT NULL DEFAULT '[]'::jsonb,
-    -- {"type":"open","screen":"elections"} | {"type":"close"}
+    -- {"type":"open","screen":"polls"} | {"type":"close"}
     -- {"type":"message","text":"..."} | {"type":"noop"}
-    -- {"type":"election_signup"} | {"type":"vote"} | {"type":"vote_clear"}
-    -- {"type":"admin_toggle_results"} | {"type":"admin_set_end","text":"1d"}
-    -- {"type":"admin_close_now"} | {"type":"admin_reopen"}
-    -- {"type":"admin_create"}
+    -- {"type":"poll_vote","ref":"<option id>"} | {"type":"poll_create"}
+    -- {"type":"poll_add_option"} | {"type":"poll_hide"}
+    -- {"type":"poll_extend","ref":"24h"} | {"type":"poll_delete"}
     action    JSONB NOT NULL DEFAULT '{"type":"noop"}'::jsonb,
     PRIMARY KEY (screen_id, slot),
     UNIQUE (screen_id, key)
@@ -133,17 +127,10 @@ CREATE INDEX IF NOT EXISTS poll_votes_option ON poll_votes (option_id);
 CREATE INDEX IF NOT EXISTS poll_votes_poll   ON poll_votes (poll_slug);
 CREATE INDEX IF NOT EXISTS poll_options_poll ON poll_options (poll_slug);
 
--- The elections feature (candidates who signed up) is KEPT, but nothing reads
--- it any more: polls replaced it. The tables are NOT dropped here.
---
--- ## Why the drop left
---
--- They used to be dropped on every boot, which was safe while they held only
--- test data. Production had a real election in progress (29 votes) when polls
--- shipped, so a boot would have thrown the votes away before anything could
--- copy them. Dropping is now a one-off the operator runs after
--- `ops/transpose-elections.sql` has moved the rows — a boot is not the place to
--- decide that data is disposable.
+-- Legacy election tables (`elections`/`candidates`/`votes`) are NOT created or
+-- read here any more: polls replaced them. They are only dropped by the guarded
+-- block further down when they still exist AND their votes are all represented
+-- in `poll_votes`; a boot is not the place to decide player data is disposable.
 
 -- The wallet. `balance` is BIGINT and never the sum of a ledger on read: a
 -- marketplace reads the balance on every render, and summing sales is O(n).
@@ -663,9 +650,9 @@ CREATE TABLE IF NOT EXISTS notices (
 CREATE INDEX IF NOT EXISTS notices_target ON notices (target_uuid, created_at DESC);
 CREATE INDEX IF NOT EXISTS notices_created ON notices (created_at DESC);
 
--- O que o jogador quer receber na tela. Ausência de linha significa LIGADO:
--- a tabela guarda só as exceções, e "Ligar tudo" apaga as linhas dele. O kind é
--- a mesma string do feed (`sale`, `pix_in`, `notice`...).
+-- Legado: preferências de notificação não existem mais no domínio (a tela mostra
+-- as notificações recentes e o feed entrega todos os eventos). A tabela fica no
+-- schema para não descartar dados de bancos antigos, mas nada a lê ou escreve.
 CREATE TABLE IF NOT EXISTS notification_prefs (
     player_uuid TEXT NOT NULL,
     kind        TEXT NOT NULL,
@@ -891,16 +878,10 @@ DROP TABLE IF EXISTS event_journal;
 DROP TABLE IF EXISTS storage_audit_log;
 DROP TABLE IF EXISTS ui_icons_audit;
 
--- A eleição antiga: `elections`/`candidates`/`votes` foram transpostas para
--- `polls`/`poll_options`/`poll_votes` por `ops/transpose-elections.sql`
--- (medido em produção: 29 votos legados, 29 casados, 0 órfãos). Nada lê as três.
---
--- ## Por que só derruba se a cópia está completa
---
--- DROP é irreversível. Se este boot rodar num banco onde o script nunca passou,
--- um `DROP` cego joga os votos fora — e um voto é dado de jogador, não lixo de
--- teste. A condição é a mesma que o script confere: todo voto legado tem linha
--- em `poll_votes`. Faltando um, as três ficam e o operador roda o script.
+-- As tabelas legadas de eleição (`elections`/`candidates`/`votes`) não são
+-- criadas nem lidas aqui: enquetes as substituíram. Se ainda existirem, são
+-- derrubadas APENAS quando todos os votos legados já estão representados em
+-- `poll_votes`; caso contrário ficam intactas para conferência manual.
 DO $$
 DECLARE
     missing INT := 0;
@@ -916,7 +897,7 @@ BEGIN
     END IF;
 
     IF missing > 0 THEN
-        RAISE NOTICE 'elections: % vote(s) not transposed yet — tables kept, run ops/transpose-elections.sql', missing;
+        RAISE NOTICE 'legacy elections: % vote(s) have no matching poll_votes row — tables kept', missing;
         RETURN;
     END IF;
 
@@ -1270,12 +1251,31 @@ CREATE TABLE IF NOT EXISTS shop_orders (
     qty            INT NOT NULL CHECK (qty > 0 AND qty <= 192),
     remaining      INT NOT NULL CHECK (remaining >= 0),
     unit_price     BIGINT NOT NULL CHECK (unit_price > 0),
+    -- Como ler `unit_price`: 'unit' (por unidade) ou 'wholesale' (pelo lote).
+    -- Mesma razão de `shop_listings.price_mode`.
+    price_mode     TEXT NOT NULL DEFAULT 'unit',
     escrow         BIGINT NOT NULL CHECK (escrow >= 0),
     status         TEXT NOT NULL CHECK (status IN ('open', 'done', 'cancelled')),
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
     closed_at      TIMESTAMPTZ
 );
+
+-- A coluna entrou depois da tabela: `CREATE TABLE IF NOT EXISTS` não altera
+-- tabela existente. Idempotente como o resto do schema.
+ALTER TABLE shop_orders
+    ADD COLUMN IF NOT EXISTS price_mode TEXT NOT NULL DEFAULT 'unit';
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'shop_orders_price_mode_valid'
+    ) THEN
+        ALTER TABLE shop_orders
+            ADD CONSTRAINT shop_orders_price_mode_valid
+            CHECK (price_mode IN ('unit', 'wholesale'));
+    END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS shop_orders_open
     ON shop_orders (status, created_at DESC) WHERE status = 'open';
@@ -1292,12 +1292,27 @@ CREATE TABLE IF NOT EXISTS shop_order_fulfillments (
     item_data    TEXT NOT NULL DEFAULT '',
     qty          INT NOT NULL CHECK (qty >= 0 AND qty <= 192),
     unit_price   BIGINT NOT NULL CHECK (unit_price > 0),
+    price_mode   TEXT NOT NULL DEFAULT 'unit',
     total        BIGINT NOT NULL CHECK (total >= 0),
     tax          BIGINT NOT NULL CHECK (tax >= 0),
     trimmed_at   TIMESTAMPTZ,
     claimed_at   TIMESTAMPTZ,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE shop_order_fulfillments
+    ADD COLUMN IF NOT EXISTS price_mode TEXT NOT NULL DEFAULT 'unit';
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'shop_order_fulfillments_price_mode_valid'
+    ) THEN
+        ALTER TABLE shop_order_fulfillments
+            ADD CONSTRAINT shop_order_fulfillments_price_mode_valid
+            CHECK (price_mode IN ('unit', 'wholesale'));
+    END IF;
+END $$;
 
 -- Claims replaced virtual-chest delivery. Existing fulfillments were already
 -- delivered into the chest, so they are backfilled as claimed once, when the

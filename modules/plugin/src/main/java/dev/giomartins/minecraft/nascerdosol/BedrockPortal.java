@@ -36,7 +36,7 @@ final class BedrockPortal implements PortalSurface {
     public void open(Player player, Dto.Render render, Consumer<String> choose) {
         List<Dto.Item> items = Portal.buttons(render);
         if (items.isEmpty()) {
-            player.sendMessage(Renderer.text("&cEste menu ainda não tem opções."));
+            ActionBar.send(player, "&cEste menu ainda não tem opções.");
             return;
         }
 
@@ -76,7 +76,7 @@ final class BedrockPortal implements PortalSurface {
         });
 
         if (!send(player, form.build())) {
-            player.sendMessage(Renderer.text("&cO formulário não pôde ser aberto agora."));
+            ActionBar.send(player, "&cO formulário não pôde ser aberto agora.");
         }
     }
 

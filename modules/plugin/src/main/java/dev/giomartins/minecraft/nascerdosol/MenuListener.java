@@ -84,7 +84,8 @@ final class MenuListener implements Listener {
                 session.professionsClickPayload(player, holder.screen()),
                 session.heartsClickPayload(player, holder.screen()),
                 session.heldItem(player),
-                session.materialsClickPayload(holder.screen()));
+                session.materialsClickPayload(holder.screen()),
+                null);
 
         Bukkit.getScheduler().runTask(session.plugin(), () -> session.handleClick(player, body));
     }

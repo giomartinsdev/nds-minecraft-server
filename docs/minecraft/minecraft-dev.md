@@ -136,8 +136,7 @@ touches the game server, which follows `main`.
 Like it? PR from `dev` to `main`. The merge is what builds the production image
 — and the merge that touches `minecraft-nds-dev` restarts the server.
 
-When the release involves data that exists in production (the mayor election, for
-example), the order of steps matters more than the merge:
+When the release involves data that exists in production (a poll, for example), the order of steps matters more than the merge:
 [`minecraft-polls-release.md`](minecraft-polls-release.md).
 
 ## Metrics and logs: who is calling the API
@@ -170,7 +169,7 @@ to it and only Prometheus reaches it, by the Service name inside the cluster.
 
 ### The route label is chi's pattern, not the path
 
-`/v1/screens/main` and `/v1/screens/elections` are the same route. Labeling by
+`/v1/screens/main` and `/v1/screens/polls` are the same route. Labeling by
 the raw path would create one series per screen id and per sale id —
 cardinality that grows with the game, in the one database where cardinality
 cannot be bought back. `chi.RouteContext().RoutePattern()` gives

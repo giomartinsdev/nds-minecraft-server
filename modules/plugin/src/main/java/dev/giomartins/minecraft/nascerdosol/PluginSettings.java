@@ -26,7 +26,6 @@ import org.bukkit.plugin.java.JavaPlugin;
  * @param ironGolemRadius block radius used by the golem limit
  * @param antiKickMinutes how often an idle player gets a minimal rotation nudge to
  *                        keep a keepalive/AFK check from kicking them; 0 disables it
- * @param hideArmorEnabled whether {@code /hidearmor} exists at all
  * @param craudeEnabled whether {@code /craude} exists at all
  * @param craudeCost NDSCoins charged per question (refunded when the API call fails)
  * @param craudeCooldownSeconds per-player cooldown between questions
@@ -47,7 +46,6 @@ record PluginSettings(
         int ironGolemLimit,
         int ironGolemRadius,
         int antiKickMinutes,
-        boolean hideArmorEnabled,
         boolean craudeEnabled,
         int craudeCost,
         int craudeCooldownSeconds) {
@@ -92,7 +90,6 @@ record PluginSettings(
                 // server that upgrades without editing config keeps the old
                 // behaviour only if the operator sets 0.
                 Math.max(0, config.getInt("anti-kick.minutes", 5)),
-                config.getBoolean("hidearmor.enabled", true),
                 config.getBoolean("craude.enabled", false),
                 Math.max(1, config.getInt("craude.cost", 2)),
                 Math.max(0, config.getInt("craude.cooldown-seconds", 12)));

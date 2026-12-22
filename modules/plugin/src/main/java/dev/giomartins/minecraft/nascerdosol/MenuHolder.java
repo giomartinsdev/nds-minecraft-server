@@ -10,7 +10,7 @@ import org.bukkit.inventory.InventoryHolder;
  * which key lives in each slot.
  *
  * <p>It exists because the slot moves: the candidate list is reordered on every
- * vote, so slot 11 may be Bia now and Caio later. The plugin keeps the map that
+ * poll, so slot 11 may be option B now and option C later. The plugin keeps the map that
  * came with the render and returns the key of the clicked slot — the key is
  * stable, the slot is not.
  *

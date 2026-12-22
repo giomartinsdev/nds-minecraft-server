@@ -87,7 +87,7 @@ final class ProfessionsBridge {
      *
      * <p>The ranking is the exception: it only travels when the click STARTS on a
      * professions screen, because that is the only click that can open the
-     * ranking. Sending 180 rows on every vote click would be work for a screen
+     * ranking. Sending 180 rows on every menu click would be work for a screen
      * nobody asked for.
      */
     Map<String, Object> clickPayload(Player player, String screen) {

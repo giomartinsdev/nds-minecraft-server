@@ -138,7 +138,7 @@ func (r *Repo) MarkRead(ctx context.Context, playerUUID string, at time.Time) er
 //
 // A poll is news for EVERYONE it concerns: the owner who created it and the
 // players who voted. Warning only the owner meant 31 voters never learned how
-// the election they decided ended.
+// the poll they decided ended.
 //
 // The subqueries mirror {@link Events} arm by arm. A badge that counts a row the
 // list does not draw (or the opposite) is worse than no badge, so the two

@@ -66,12 +66,11 @@ final class PromptListener implements Listener {
             // instead of leaving the player in a screen that cannot answer.
             pending.put(player.getUniqueId(),
                     new Request(screen, promptId, admin, System.currentTimeMillis()));
-            player.sendMessage(Renderer.text(
-                    "&8Escreva a resposta no chat, nesta linha."));
+            ActionBar.send(player, "&8Escreva a resposta no chat, nesta linha.");
             return;
         }
         anvils.put(player.getUniqueId(), prompt);
-        player.sendMessage(Renderer.text(value == null || value.isBlank()
+        ActionBar.send(session.plugin(), player, Renderer.text(value == null || value.isBlank()
                 ? "&8Escreva no campo e pegue o item para confirmar."
                 : "&8O campo já vem com o valor esperado: pegue o item para confirmar."));
         Bukkit.getScheduler().runTaskLater(session.plugin(),
@@ -145,7 +144,7 @@ final class PromptListener implements Listener {
         }
         String text = prompt.answer(anvilView);
         if (text.isEmpty()) {
-            player.sendMessage(Renderer.text("&cDigite o valor antes de confirmar."));
+            ActionBar.send(player, "&cDigite o valor antes de confirmar.");
             return;
         }
         // Empty the slots and remove BEFORE closing: the close event must not
@@ -245,7 +244,7 @@ final class PromptListener implements Listener {
         if (prompt.owns(player.getOpenInventory().getTopInventory())) {
             prompt.clear();
             player.closeInventory();
-            player.sendMessage(Renderer.text("&7Tempo esgotado. Nada foi alterado."));
+            ActionBar.send(player, "&7Tempo esgotado. Nada foi alterado.");
         }
     }
 }

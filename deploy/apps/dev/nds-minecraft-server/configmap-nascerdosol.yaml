@@ -32,9 +32,6 @@ data:
     anti-kick:
       minutes: 5
 
-    hidearmor:
-      enabled: true
-
     craude:
       enabled: true
       cost: 2

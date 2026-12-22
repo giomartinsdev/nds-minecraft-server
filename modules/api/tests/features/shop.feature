@@ -56,6 +56,213 @@ Feature: Loja de jogadores e NDSCoins
     When o jogador "Alex" abre o menu "shop"
     Then o menu aberto não tem dois itens no mesmo slot
 
+  # ------------------------------------------------ venda pelo baú de venda
+
+  # A venda começa no baú: o jogador abre "Vender item", deposita as pilhas e
+  # confirma. A API agrupa pilhas iguais, divide lotes acima do teto do anúncio
+  # (192 unidades) e grava a prateleira sem preço na MESMA transação. O preço
+  # vem depois, pela tela de preço + prompt do chat/Bigorna.
+
+  Scenario: abrir o baú de venda mostra o baú certo, sem pedir texto no chat
+    When o jogador "Alex" abre o baú de venda
+    Then a resposta é ok
+    And a resposta não pede texto no chat
+    And a resposta não abre menu
+    And a resposta abre o baú de venda
+    And o baú de venda aberto tem o título "Vender itens"
+
+  Scenario: cancelar o baú de venda fecha sem guardar nada
+    When o jogador "Alex" abre o baú de venda
+    And o jogador "Alex" cancela o baú de venda
+    Then a resposta é ok
+    And a resposta fecha o menu
+    And a prateleira de "Alex" está vazia
+
+  Scenario: o baú de venda agrupa pilhas iguais numa linha só
+    When o jogador "Alex" deposita no baú de venda:
+      | slot | material  | name      | qty |
+      | 0    | gunpowder | gunpowder | 10  |
+      | 1    | gunpowder | gunpowder | 6   |
+      | 2    | diamond   | diamond   | 3   |
+    Then a resposta é ok
+    And o menu aberto é a tela "shop_shelf"
+    And a mensagem menciona "Itens guardados"
+    And a resposta não pede texto no chat
+    And a prateleira de "Alex" tem 2 linhas
+    And a prateleira de "Alex" guarda 16 unidades de "gunpowder"
+    And a prateleira de "Alex" guarda 3 unidades de "diamond"
+
+  Scenario: o baú de venda separa itens com nomes diferentes
+    When o jogador "Alex" deposita no baú de venda:
+      | slot | material  | name       | qty |
+      | 0    | diamond   | Diamante A | 5   |
+      | 1    | diamond   | Diamante B | 7   |
+      | 2    | gunpowder | gunpowder  | 3   |
+    Then a resposta é ok
+    And a prateleira de "Alex" tem 3 linhas
+    And a prateleira de "Alex" guarda 12 unidades de "diamond"
+    And a prateleira de "Alex" guarda 3 unidades de "gunpowder"
+
+  Scenario: o baú de venda divide o lote acima do teto do anúncio
+    When o jogador "Alex" deposita no baú de venda:
+      | slot | material  | name      | qty |
+      | 0    | gunpowder | gunpowder | 64  |
+      | 1    | gunpowder | gunpowder | 64  |
+      | 2    | gunpowder | gunpowder | 64  |
+      | 3    | gunpowder | gunpowder | 10  |
+    Then a resposta é ok
+    And a prateleira de "Alex" tem 2 linhas
+    And a prateleira de "Alex" guarda 202 unidades de "gunpowder"
+
+  Scenario: item sem nome na prateleira recebe o nome do material
+    When o jogador "Alex" confirma o baú de venda com um item sem nome
+    Then a resposta é ok
+    And o menu aberto é a tela "shop_shelf"
+    And o menu aberto tem o item "DIAMOND"
+
+  Scenario: slot fora do baú é ignorado sem recusar o resto
+    When o jogador "Alex" deposita no baú de venda:
+      | slot | material  | name      | qty |
+      | 36   | gunpowder | gunpowder | 10  |
+      | 0    | diamond   | diamond   | 3   |
+    Then a resposta é ok
+    And a prateleira de "Alex" tem exatamente uma linha
+    And a prateleira de "Alex" guarda 3 unidades de "diamond"
+    And a prateleira de "Alex" guarda 0 unidades de "gunpowder"
+
+  Scenario: confirmar o baú de venda vazio não guarda nada
+    When o jogador "Alex" confirma o baú de venda vazio
+    Then a resposta não é ok
+    And a mensagem menciona "baú"
+    And a prateleira de "Alex" está vazia
+
+  Scenario: item sem payload no baú de venda é recusado
+    When o jogador "Alex" confirma o baú de venda com um item sem payload
+    Then a resposta não é ok
+    And a mensagem menciona "inválido"
+    And a prateleira de "Alex" está vazia
+
+  Scenario: item sem material no baú de venda é recusado
+    When o jogador "Alex" confirma o baú de venda com um item sem material
+    Then a resposta não é ok
+    And a mensagem menciona "inválido"
+    And a prateleira de "Alex" está vazia
+
+  Scenario: pilha vazia no baú de venda é recusada
+    When o jogador "Alex" deposita no baú de venda as "0" unidades de "diamond"
+    Then a resposta não é ok
+    And a mensagem menciona "vazia"
+    And a prateleira de "Alex" está vazia
+
+  Scenario: uma pilha acima de 64 unidades é recusada no baú de venda
+    When o jogador "Alex" deposita no baú de venda as "65" unidades de "diamond"
+    Then a resposta não é ok
+    And a mensagem menciona "64"
+    And a prateleira de "Alex" está vazia
+
+  Scenario: prateleira cheia recusa o depósito inteiro sem comer o item
+    Given a prateleira de "Alex" está cheia
+    When o jogador "Alex" deposita no baú de venda as "1" unidades de "diamond"
+    Then a resposta não é ok
+    And a mensagem menciona "cheia"
+    And a prateleira de "Alex" tem 36 linhas
+
+  # ------------------------------------------ preço e prateleira por prompt
+
+  Scenario: a prateleira vazia mostra um aviso, não um buraco
+    When o jogador "Alex" abre o menu "shop_shelf"
+    Then a resposta é 200
+    And o menu aberto é a tela "shop_shelf"
+    And o menu aberto tem o item "Prateleira vazia"
+    And o item do slot 9 é "Prateleira vazia"
+    And o menu aberto tem a chave "shelf.empty"
+    And o menu aberto não tem a chave "shelf.add"
+    And o menu aberto não tem o item "Adicionar item da mão"
+
+  Scenario: a tela de preço oferece os dois modos, sem teclado numérico
+    Given o jogador "Alex" deposita no baú de venda as "64" unidades de "diamond"
+    When o jogador "Alex" clica no slot "0" da prateleira
+    Then o menu aberto é a tela "shop_price"
+    And o menu aberto tem o item "Por unidade"
+    And o menu aberto tem o item "Lote inteiro (atacado)"
+    And o menu aberto tem o item "Tirar da prateleira"
+    And o menu aberto não tem o item "1"
+    And o lore do slot 4 menciona "unidade"
+    And o lore do slot 4 menciona "lote inteiro"
+
+  Scenario: escolher o modo unitário abre o prompt e grava o preço por unidade
+    Given o jogador "Alex" deposita no baú de venda as "64" unidades de "diamond"
+    When o jogador "Alex" clica no slot "0" da prateleira
+    And o jogador "Alex" clica no item "Por unidade"
+    Then a resposta pede um texto no chat
+    And a resposta pede a pergunta que começa com "shelf_price:"
+    And a pergunta menciona "por unidade"
+    When o jogador "Alex" responde "5" na pergunta que começa com "shelf_price:"
+    Then a resposta é ok
+    And a mensagem menciona "Preço definido"
+    And a mensagem menciona "por unidade"
+    And a mensagem não menciona "lote inteiro"
+    And a prateleira de "Alex" tem preço "5" no slot "0"
+    And o menu aberto é a loja de "Alex"
+
+  Scenario: escolher o modo atacado abre o prompt e grava o preço pelo lote
+    Given o jogador "Alex" deposita no baú de venda as "64" unidades de "diamond"
+    When o jogador "Alex" clica no slot "0" da prateleira
+    And o jogador "Alex" clica no item "Lote inteiro (atacado)"
+    Then a resposta pede um texto no chat
+    And a resposta pede a pergunta que começa com "shelf_price:"
+    And a pergunta menciona "lote inteiro"
+    When o jogador "Alex" responde "100" na pergunta que começa com "shelf_price:"
+    Then a resposta é ok
+    And a mensagem menciona "Preço definido"
+    And a mensagem menciona "pelo lote inteiro"
+    And a mensagem não menciona "cada"
+    And a prateleira de "Alex" tem preço de atacado "100" no slot "0"
+    And o menu aberto é a loja de "Alex"
+
+  Scenario: preço inválido no prompt não grava preço nem cria anúncio
+    Given o jogador "Alex" deposita no baú de venda as "64" unidades de "diamond"
+    When o jogador "Alex" tenta definir o preço do slot "0" da prateleira em "abc"
+    Then a resposta não é ok
+    And a mensagem menciona "Preço inválido"
+    And a prateleira de "Alex" não tem preço no slot "0"
+    And o jogador "Alex" tem 0 anúncios
+
+  Scenario: depois do preço, clicar na linha anuncia e abre a loja
+    Given o jogador "Alex" deposita no baú de venda as "64" unidades de "diamond"
+    When o jogador "Alex" define o preço da prateleira no slot "0" como "5" em "unitário"
+    And o jogador "Alex" anuncia o slot "0" da prateleira
+    Then a resposta é ok
+    And a mensagem menciona "Anúncio criado"
+    And a resposta toca o som "block.note_block.chime"
+    And o jogador "Alex" tem 1 anúncio
+    And o anúncio de "Alex" tem 64 unidades
+    And a prateleira de "Alex" está vazia
+    And o menu aberto é a loja de "Alex"
+    And o menu aberto tem o item "diamond"
+
+  Scenario: anunciar em atacado não diz cada e abre a loja
+    Given o jogador "Alex" deposita no baú de venda as "64" unidades de "gunpowder"
+    When o jogador "Alex" define o preço da prateleira no slot "0" como "100" em "atacado"
+    And o jogador "Alex" anuncia o slot "0" da prateleira
+    Then a resposta é ok
+    And a mensagem menciona "pelo lote inteiro"
+    And a mensagem não menciona "cada"
+    And o anúncio de "Alex" é de atacado
+    And o anúncio de "Alex" vale 100 NDSC
+    And o menu aberto é a loja de "Alex"
+
+  Scenario: tirar um item da prateleira devolve para a mochila
+    Given o jogador "Alex" deposita no baú de venda as "64" unidades de "diamond"
+    When o jogador "Alex" tira o item do slot "0" da prateleira
+    Then a resposta é ok
+    And a resposta entrega o item "DIAMOND" com 64 unidades
+    And a resposta traz o id da prateleira
+    And a prateleira de "Alex" está vazia
+    And o menu aberto é a tela "shop_shelf"
+    And o menu aberto tem o item "Prateleira vazia"
+    And a mensagem menciona "Voltou para a mochila"
+
   # ------------------------------------------------------- anunciar item
 
   Scenario: anunciar o item da mão cria o anúncio
@@ -196,16 +403,10 @@ Feature: Loja de jogadores e NDSCoins
     And a carteira de "Alex" tem 100 NDSCoins
     And o anúncio de "Bia" tem 2 unidades
 
-  Scenario: sem item na mão não dá para anunciar
+  Scenario: sem item na mão o baú de venda fica vazio e não cria anúncio
     When o jogador "Alex" tenta anunciar o item da mão por "5"
     Then a resposta não é ok
-    And a mensagem menciona "mão"
-    And o jogador "Alex" tem 0 anúncios
-
-  Scenario: mais de 192 unidades não cabe num anúncio
-    Given o jogador "Alex" está com 193 unidades de "gunpowder" na mão
-    When o jogador "Alex" tenta anunciar o item da mão por "5"
-    Then a resposta não é ok
+    And a mensagem menciona "baú"
     And o jogador "Alex" tem 0 anúncios
 
   # --------------------------------------------------------- a lista
@@ -309,6 +510,29 @@ Feature: Loja de jogadores e NDSCoins
     When o jogador "Alex" tenta comprar "0" unidades de "gunpowder" de "Bia"
     Then a resposta não é ok
     And a carteira de "Alex" tem 100 NDSCoins
+
+  Scenario: comprar um anúncio unitário pergunta a quantidade no chat
+    Given o jogador "Alex" tem 100 NDSCoins
+    And o jogador "Bia" anunciou 5 unidades de "gunpowder" a 10 NDSCoins cada
+    When o jogador "Alex" abre a loja de "Bia"
+    And o jogador "Alex" clica no item "gunpowder"
+    Then a resposta é ok
+    And a resposta não abre menu
+    And a resposta pede a pergunta que começa com "shop_buy:"
+    And a pergunta menciona "unidades"
+    When o jogador "Alex" responde "2" na pergunta que começa com "shop_buy:"
+    Then a resposta é ok
+    And a carteira de "Alex" tem 80 NDSCoins
+    And o anúncio de "Bia" tem 3 unidades
+
+  Scenario: quantidade negativa não compra
+    Given o jogador "Alex" tem 100 NDSCoins
+    And o jogador "Bia" anunciou 10 unidades de "gunpowder" a 5 NDSCoins cada
+    When o jogador "Alex" tenta comprar "-1" unidades de "gunpowder" de "Bia"
+    Then a resposta não é ok
+    And a mensagem menciona "válida"
+    And a carteira de "Alex" tem 100 NDSCoins
+    And nenhuma venda foi registrada
 
   Scenario: uma compra queima só o imposto
     Given o jogador "Alex" tem 100 NDSCoins

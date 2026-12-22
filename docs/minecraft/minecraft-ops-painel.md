@@ -110,7 +110,7 @@ as `tar` finishes — the pipe does not need to download the rest.
 | `/plugins/NDSProfessions/professions.db` | everyone's level/XP | **profession progress wiped** |
 | `/plugins/NascerDoSol/config.yml` | `api-key`, shop, sidebar, Craude | menus stop (401) until reconfigured |
 | `/plugins/NascerDoSol/playtime.json` | playtime | hours leaderboard wiped |
-| `/plugins/NascerDoSol/hidearmor.json` | who hides armor | each player runs `/hidearmor` again |
+| `/plugins/NascerDoSol/hidearmor.json` | legacy hide armor state (the `HideArmor` plugin stores it in playerdata/PDC) | each player runs `/hidearmor` again |
 | `/plugins/NascerDoSol/pending_storage/` | chest journal | pending save from that instant is lost |
 | `/plugins/CoreProtect/database.db` | history of blocks, chests, deaths, and chat | old investigations and rollback remain only in the backup |
 | `/plugins/CoreProtect/config.yml` | block log config | reverts to default on next boot |

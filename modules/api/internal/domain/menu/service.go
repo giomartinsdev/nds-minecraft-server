@@ -72,6 +72,9 @@ type Request struct {
 	// the hand). It rides the click, never a separate upload: the item and the
 	// intention arrive together or not at all.
 	Held *ui.HeldItem
+	// Chest carries the stacks deposited in a temporary chest when the plugin
+	// sends a confirm/cancel click for that chest.
+	Chest []ui.ChestItem
 	// Render renders another screen for the SAME player, so a module can
 	// redraw what the click came from without owning a second copy of the
 	// kernel's rules (placeholders, merge, admin check).
@@ -366,6 +369,8 @@ type RenderQuery struct {
 	Professions ui.Professions
 	Hearts      ui.Hearts
 	Materials   []ui.Material
+	Held        *ui.HeldItem
+	Chest       []ui.ChestItem
 }
 
 // Render is the query handler. Stats and voice travel as PARAMETERS and not as
@@ -419,6 +424,8 @@ func (s *Service) renderScreen(ctx context.Context, query RenderQuery) (ui.Rende
 		Professions: query.Professions,
 		Hearts:      query.Hearts,
 		Materials:   query.Materials,
+		Held:        query.Held,
+		Chest:       query.Chest,
 		Now:         s.now(),
 		Render: func(ctx context.Context, screenID string) (ui.Render, error) {
 			return s.renderScreen(ctx, RenderQuery{
@@ -430,6 +437,8 @@ func (s *Service) renderScreen(ctx context.Context, query RenderQuery) (ui.Rende
 				Professions: query.Professions,
 				Hearts:      query.Hearts,
 				Materials:   query.Materials,
+				Held:        query.Held,
+				Chest:       query.Chest,
 			})
 		},
 	}
@@ -689,12 +698,12 @@ func OverrideRenderable(override ui.IconOverride) bool {
 }
 
 // iconIDs lists the catalog ids an item can claim, in priority order: the
-// explicit `Icon` field first (the keypads' digits, whose keys are dynamic),
-// then the exact key (the main-menu buttons, whose icon ids ARE the item keys),
-// then the generic control suffixes shared by every screen.
+// explicit `Icon` field first, then the exact key (the main-menu buttons, whose
+// icon ids ARE the item keys), then the generic control suffixes shared by
+// every screen.
 //
 // An id that is not in the catalog simply never matches a row — the rules can
-// over-generate candidates safely.
+// over-generate ids safely.
 func iconIDs(item ui.Item) []string {
 	var ids []string
 	if item.Icon != "" {
@@ -747,14 +756,17 @@ type ClickCommand struct {
 	// only meaningful for a prompt answer that lists it (the price prompt), and
 	// the API never parses the payload.
 	Held *ui.HeldItem
+	// Chest is the list of stacks deposited in a temporary chest, sent on the
+	// confirm/cancel click of that chest.
+	Chest []ui.ChestItem
 	// Materials is the plugin's item catalog on shop_order clicks.
 	Materials []ui.Material
 }
 
-// Click is the command handler. Business refusals (voting for yourself, a
-// candidate that no longer exists) come back as `ok:false` with a message: the
-// plugin shows it in chat and keeps the menu open. Only infrastructure errors
-// (database down) are returned as errors.
+// Click is the command handler. Business refusals (a clicked item that is no
+// longer available, a value out of range) come back as `ok:false` with a
+// message: the plugin shows it in the Action Bar and keeps the menu open. Only
+// infrastructure errors (database down) are returned as errors.
 func (s *Service) Click(ctx context.Context, command ClickCommand) (cqrs.Outcome, error) {
 	base, slug := ParseScreenID(command.Screen)
 	if IsAdminScreen(base) && !command.Admin {
@@ -789,6 +801,7 @@ func (s *Service) Click(ctx context.Context, command ClickCommand) (cqrs.Outcome
 		Professions: command.Professions,
 		Hearts:      command.Hearts,
 		Held:        command.Held,
+		Chest:       command.Chest,
 		Materials:   command.Materials,
 		Now:         s.now(),
 		Render: func(ctx context.Context, screenID string) (ui.Render, error) {
@@ -801,6 +814,8 @@ func (s *Service) Click(ctx context.Context, command ClickCommand) (cqrs.Outcome
 				Professions: command.Professions,
 				Hearts:      command.Hearts,
 				Materials:   command.Materials,
+				Held:        command.Held,
+				Chest:       command.Chest,
 			})
 		},
 	}
@@ -859,6 +874,8 @@ func (s *Service) run(ctx context.Context, req Request, action ui.Action) (ui.Re
 			Professions: req.Professions,
 			Hearts:      req.Hearts,
 			Materials:   req.Materials,
+			Held:        req.Held,
+			Chest:       req.Chest,
 		})
 		if err != nil {
 			return ui.Result{}, nil, err
@@ -937,7 +954,7 @@ func (s *Service) resolveAction(ctx context.Context, command ClickCommand, req R
 		for _, module := range s.modules {
 			// A disabled module does not answer its derived keys: the click
 			// falls through to the database and dies as a noop, the same way a
-			// removed candidate row does.
+			// removed row does.
 			if !s.moduleEnabled(ctx, module.Name()) {
 				continue
 			}
@@ -957,8 +974,8 @@ func (s *Service) resolveAction(ctx context.Context, command ClickCommand, req R
 		case !isNotFound(err):
 			return ui.Action{}, err
 		}
-		// Unknown key: it may be a candidate that left the list. If the slot
-		// came too, try it before giving up.
+		// Unknown key: it may be a row that left the list. If the slot came
+		// too, try it before giving up.
 	}
 	if command.Slot != nil {
 		action, err := s.store.ItemAction(ctx, req.Base, *command.Slot)
@@ -1129,8 +1146,8 @@ func ParseScreenID(id string) (base, slug string) {
 	if rest, ok := strings.CutPrefix(id, "shop:"); ok {
 		return "shop", rest
 	}
-	// Orders screens. Each keypad carries its state in the slug, like the shop
-	// quantity/price keypads.
+	// Orders screens. The dynamic suffix carries state in the slug (material,
+	// quantity, mode), the same pattern as the shop and price screens.
 	if rest, ok := strings.CutPrefix(id, "shop_orders:"); ok {
 		return "shop_orders", rest
 	}
@@ -1143,15 +1160,25 @@ func ParseScreenID(id string) (base, slug string) {
 	if rest, ok := strings.CutPrefix(id, "shop_order_price:"); ok {
 		return "shop_order_price", rest
 	}
-	// The price keypad of a selling bench. The slug is `<row id>:<digits typed
-	// so far>`, which is why it needs its own prefix: the digits are state that
-	// travels in the id instead of being stored somewhere between two clicks.
+	// The price-mode screen of a selling bench: the slug is the row id.
 	if rest, ok := strings.CutPrefix(id, "shop_price:"); ok {
 		return "shop_price", rest
 	}
-	// The purchase keypad. Same idea: `<listing id>:<digits typed so far>`.
+	// The purchase prompt. The listing id travels as the prompt ref.
 	if rest, ok := strings.CutPrefix(id, "shop_buy:"); ok {
 		return "shop_buy", rest
+	}
+	// Temporary chests: selling (no slug) and order fulfillment (slug = order
+	// id). They have no template in the database; the click resolves the key
+	// directly through the owning module.
+	if rest, ok := strings.CutPrefix(id, "shop_sell_chest:"); ok {
+		return "shop_sell_chest", rest
+	}
+	if id == "shop_sell_chest" {
+		return "shop_sell_chest", ""
+	}
+	if rest, ok := strings.CutPrefix(id, "shop_order_chest:"); ok {
+		return "shop_order_chest", rest
 	}
 	// O seletor de cabeça do dar/tirar XP: o slug é o verbo (give/take).
 	if rest, ok := strings.CutPrefix(id, "admin_professions_pick:"); ok {
@@ -1176,9 +1203,8 @@ func ParseScreenID(id string) (base, slug string) {
 	if rest, ok := strings.CutPrefix(id, "hearts_transfer:"); ok {
 		return "hearts_transfer", rest
 	}
-	// The heart price keypad: `<kind>:<digits typed so far>`, the same trick as
-	// the shop keypads. It belongs HERE and not to the hearts prefix because the
-	// confirm CREATES a market listing.
+	// The heart price prompt/screen: `<kind>`. It belongs HERE and not to the
+	// hearts prefix because the answer CREATES a market listing.
 	if rest, ok := strings.CutPrefix(id, "hearts_price:"); ok {
 		return "hearts_price", rest
 	}

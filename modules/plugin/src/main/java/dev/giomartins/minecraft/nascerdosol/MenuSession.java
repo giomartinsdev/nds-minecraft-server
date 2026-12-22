@@ -51,6 +51,8 @@ final class MenuSession {
     private final Pending pending = new Pending();
     /** Native chest: null keeps the old menu behaviour (nothing native opens). */
     private ChestService chest;
+    /** Temporary deposit chest (orders/shop): in-memory, no persistence. */
+    private TempChestService tempChest;
 
     private volatile PluginSettings settings;
 
@@ -102,7 +104,7 @@ final class MenuSession {
                 if (!player.isOnline()) {
                     return;
                 }
-                player.sendMessage(Renderer.text("&6&l+&e" + answer.amount()
+                ActionBar.send(plugin, player, Renderer.text("&6&l+&e" + answer.amount()
                         + " NDSCoins&6 de boas-vindas! &7Seu saldo: &f"
                         + answer.balance() + " NDSC&7."));
             });
@@ -131,6 +133,11 @@ final class MenuSession {
     /** Wires the native chest. Called once on enable, before any menu opens. */
     void chest(ChestService chest) {
         this.chest = chest;
+    }
+
+    /** Wires the temporary deposit chest. Called once on enable. */
+    void tempChest(TempChestService tempChest) {
+        this.tempChest = tempChest;
     }
 
     /** Applies reloaded settings to new requests. In-flight requests use the old ones. */
@@ -168,7 +175,7 @@ final class MenuSession {
             return;
         }
         if (shopBlocked(screen)) {
-            player.sendMessage(Renderer.text(settings.shopClosedMessage()));
+            ActionBar.send(plugin, player, Renderer.text(settings.shopClosedMessage()));
             return;
         }
         long token = pending.begin(player.getUniqueId());
@@ -201,7 +208,7 @@ final class MenuSession {
      */
     void openPortal(Player player, String screen) {
         if (Portal.isAdminPortal(screen) && !isAdmin(player)) {
-            player.sendMessage(Renderer.text(settings.permissionMessage()));
+            ActionBar.send(plugin, player, Renderer.text(settings.permissionMessage()));
             return;
         }
         long token = pending.begin(player.getUniqueId());
@@ -227,7 +234,7 @@ final class MenuSession {
      */
     private void openPortalRender(Player player, Dto.Render render) {
         if (render == null || render.screen() == null) {
-            player.sendMessage(Renderer.text(settings.errorMessage()));
+            ActionBar.send(plugin, player, Renderer.text(settings.errorMessage()));
             return;
         }
         // Java has the resource pack: the portal itself is the skinned chest,
@@ -274,7 +281,8 @@ final class MenuSession {
                 professions.clickPayload(player, render.screen(), true),
                 hearts.payload(player, render.screen()),
                 heldItem(player),
-                materialsClickPayload(render.screen()));
+                materialsClickPayload(render.screen()),
+                null);
         handleClick(player, body);
     }
 
@@ -313,7 +321,7 @@ final class MenuSession {
      */
     void refreshHearts(Player player, String screen) {
         if (!hearts.available()) {
-            player.sendMessage(Renderer.text(
+            ActionBar.send(plugin, player, Renderer.text(
                     "&cA coleção de corações não está disponível neste servidor."));
             return;
         }
@@ -336,7 +344,8 @@ final class MenuSession {
                 professions.clickPayload(player, screen),
                 hearts.payload(player, screen),
                 heldItem(player),
-                materialsClickPayload(screen));
+                materialsClickPayload(screen),
+                null);
         api.click(body).whenComplete((result, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (!player.isOnline() || !pending.isLatest(player.getUniqueId(), token)) {
                 return;
@@ -355,7 +364,7 @@ final class MenuSession {
      */
     private void draw(Player player, Dto.Render render) {
         if (render == null || render.screen() == null) {
-            player.sendMessage(Renderer.text(settings.errorMessage()));
+            ActionBar.send(plugin, player, Renderer.text(settings.errorMessage()));
             return;
         }
         // A v2 screen is a form on Bedrock and a skinned chest on Java.
@@ -399,7 +408,7 @@ final class MenuSession {
                     render, MenuHolder.from(render), !PortalSurfaces.isBedrock(player)));
         } catch (RuntimeException e) {
             plugin.getLogger().warning("failed to draw screen " + render.screen() + ": " + e);
-            player.sendMessage(Renderer.text(settings.errorMessage()));
+            ActionBar.send(plugin, player, Renderer.text(settings.errorMessage()));
         }
     }
 
@@ -432,7 +441,7 @@ final class MenuSession {
         // closure is decided here, before the request leaves the server.
         if (shopBlocked(body.screen())) {
             player.closeInventory();
-            player.sendMessage(Renderer.text(settings.shopClosedMessage()));
+            ActionBar.send(plugin, player, Renderer.text(settings.shopClosedMessage()));
             return;
         }
         long token = pending.begin(player.getUniqueId());
@@ -480,7 +489,7 @@ final class MenuSession {
      */
     void submitPrompt(Player player, String screen, String promptId, boolean admin, String text) {
         if (shopBlocked(screen)) {
-            player.sendMessage(Renderer.text(settings.shopClosedMessage()));
+            ActionBar.send(plugin, player, Renderer.text(settings.shopClosedMessage()));
             return;
         }
         long token = pending.begin(player.getUniqueId());
@@ -492,7 +501,7 @@ final class MenuSession {
                         dtoOf(player), null, voiceIfNeeded(player, screen),
                         professionsClickPayload(player, screen),
                         heartsClickPayload(player, screen), held,
-                        materialsClickPayload(screen)))
+                        materialsClickPayload(screen), null))
                 .whenComplete((result, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
                     if (!player.isOnline()) {
                         return;
@@ -520,7 +529,7 @@ final class MenuSession {
      * <p>{@code token} names the request this answers, so a superseded answer
      * can still finish its transaction without redrawing the screen.
      */
-    private void apply(Player player, Dto.Result result, Dto.ItemPayload requestHeld, long token) {
+    void apply(Player player, Dto.Result result, Dto.ItemPayload requestHeld, long token) {
         if (result == null) {
             return;
         }
@@ -591,7 +600,7 @@ final class MenuSession {
         }
 
         if (result.message() != null && !result.message().isEmpty()) {
-            player.sendMessage(Renderer.text(result.message()));
+            ActionBar.send(plugin, player, Renderer.text(result.message()));
         }
         // The API names the moment that deserves an ear mark (an icon applied
         // sounds different from a reset); this plugin owns the speakers.
@@ -599,7 +608,7 @@ final class MenuSession {
             player.playSound(player.getLocation(), result.sound(), 1f, 1f);
         }
         if (result.announce() != null && !result.announce().isBlank()) {
-            Bukkit.getServer().broadcast(Renderer.text(result.announce()));
+            ActionBar.broadcast(plugin, result.announce());
         }
 
         // The OTHER direction of the same idea: a created listing takes the item
@@ -653,6 +662,12 @@ final class MenuSession {
                 Bukkit.getScheduler().runTask(plugin, () -> refreshHearts(player, screen));
             }
         }
+        if (result.chest() != null) {
+            if (tempChest != null) {
+                tempChest.open(player, result.chest());
+            }
+            return;
+        }
         if (result.open() != null) {
             draw(player, result.open());
             return;
@@ -677,7 +692,7 @@ final class MenuSession {
             // The target screen is the last one drawn — `closeInventory` does not
             // erase what is in `pending`.
             if (result.prompt().text() != null && !result.prompt().text().isBlank()) {
-                player.sendMessage(Renderer.text(result.prompt().text()));
+                ActionBar.send(plugin, player, Renderer.text(result.prompt().text()));
             }
             String screen = pending.lastScreen(player.getUniqueId());
             prompts.ask(player, screen == null ? settings.rootScreen() : screen,
@@ -734,13 +749,13 @@ final class MenuSession {
             plugin.getLogger().warning("custody of " + requestHeld.material() + " x"
                     + requestHeld.amount() + " taken from " + player.getName()
                     + " but the item is no longer in the inventory");
-            player.sendMessage(Renderer.text(
+            ActionBar.send(plugin, player, Renderer.text(
                     "&eO item foi guardado, mas não estava mais na sua mochila."));
         } else {
             plugin.getLogger().warning("custody of " + requestHeld.material() + " x"
                     + requestHeld.amount() + " taken from " + player.getName()
                     + " but only " + removed + " units were in the inventory");
-            player.sendMessage(Renderer.text(
+            ActionBar.send(plugin, player, Renderer.text(
                     "&eO item foi guardado, mas só &f" + removed
                     + "&e unidades estavam na sua mochila."));
         }
@@ -977,7 +992,7 @@ final class MenuSession {
         }
         // The jar already told the player why ("não está mais com o vendedor",
         // "já trocou de dono o limite"). Only the money side is this method's.
-        player.sendMessage(Renderer.text(
+        ActionBar.send(plugin, player, Renderer.text(
                 "&cA compra do coração foi desfeita e o dinheiro voltou."));
         refund(result.saleId());
         return false;
@@ -1003,21 +1018,21 @@ final class MenuSession {
         String shelfId = result.shelfId();
 
         if (claimId != null && !claimId.isBlank()) {
-            player.sendMessage(Renderer.text(
+            ActionBar.send(plugin, player, Renderer.text(
                     "&cSua mochila não tem espaço: o pedido continua disponível em "
                     + "&fLoja › Ordens&c. Esvazie a mochila e resgate de novo."));
             restoreOrderClaim(player.getUniqueId().toString(), claimId);
             return;
         }
         if (saleId != null && !saleId.isBlank()) {
-            player.sendMessage(Renderer.text(
+            ActionBar.send(plugin, player, Renderer.text(
                     "&cSua mochila não tem espaço: a compra foi desfeita e o "
                     + "dinheiro voltou. Esvazie a mochila e compre de novo."));
             refund(saleId);
             return;
         }
         if (listingId != null && !listingId.isBlank()) {
-            player.sendMessage(Renderer.text(
+            ActionBar.send(plugin, player, Renderer.text(
                     "&cSua mochila não tem espaço: o anúncio foi mantido na loja. "
                     + "Esvazie a mochila e clique de novo."));
             restore(player.getUniqueId().toString(), listingId);
@@ -1036,7 +1051,7 @@ final class MenuSession {
         }
         // No compensation key: the API handed an item without a transaction to
         // undo. That is a contract violation, not a player error.
-        player.sendMessage(Renderer.text(
+        ActionBar.send(plugin, player, Renderer.text(
                 "&cNão foi possível entregar o item e não há como desfazer. "
                 + "Avise um administrador."));
         plugin.getLogger().severe("item delivered with no transaction id: "
@@ -1174,7 +1189,7 @@ final class MenuSession {
                     }
                     if (answer.ok()) {
                         if (tell && player != null) {
-                            player.sendMessage(Renderer.text(
+                            ActionBar.send(plugin, player, Renderer.text(
                                     "&cSua mochila não tem espaço: o item voltou para o baú. "
                                     + "Esvazie a mochila e tente de novo."));
                         }
@@ -1183,7 +1198,7 @@ final class MenuSession {
                     plugin.getLogger().warning("chest row " + storageId
                             + " could not return: " + answer.message());
                     if (tell && player != null) {
-                        player.sendMessage(Renderer.text(
+                        ActionBar.send(plugin, player, Renderer.text(
                                 "&cSua mochila não tem espaço e o baú está cheio: o item "
                                 + "ficou guardado no servidor. Avise um administrador."));
                     }
@@ -1209,7 +1224,7 @@ final class MenuSession {
                     }
                     if (answer.ok()) {
                         if (tell && player != null) {
-                            player.sendMessage(Renderer.text(
+                            ActionBar.send(plugin, player, Renderer.text(
                                     "&cSua mochila não tem espaço: o item voltou para a "
                                     + "prateleira. Esvazie a mochila e tente de novo."));
                         }
@@ -1218,7 +1233,7 @@ final class MenuSession {
                     plugin.getLogger().warning("bench row " + shelfId
                             + " could not return: " + answer.message());
                     if (tell && player != null) {
-                        player.sendMessage(Renderer.text("&c" + answer.message()));
+                        ActionBar.send(plugin, player, Renderer.text("&c" + answer.message()));
                     }
                 });
     }
@@ -1287,12 +1302,12 @@ final class MenuSession {
                     ? Bukkit.dispatchCommand(Bukkit.getConsoleSender(), line)
                     : Bukkit.dispatchCommand(player, line);
             if (!ran) {
-                player.sendMessage(Renderer.text(
+                ActionBar.send(plugin, player, Renderer.text(
                         "&cO comando &f/" + line + "&c não existe neste servidor."));
             }
         } catch (RuntimeException e) {
             plugin.getLogger().warning("failed to run /" + line + ": " + e);
-            player.sendMessage(Renderer.text(settings.errorMessage()));
+            ActionBar.send(plugin, player, Renderer.text(settings.errorMessage()));
         }
     }
 
@@ -1312,11 +1327,11 @@ final class MenuSession {
                 : "";
         List<String> messages = hearts.apply(player, args);
         if (messages.isEmpty()) {
-            player.sendMessage(Renderer.text(
+            ActionBar.send(plugin, player, Renderer.text(
                     "&cA coleção de corações não está disponível neste servidor."));
         }
         for (String message : messages) {
-            player.sendMessage(Renderer.text(message));
+            ActionBar.send(plugin, player, Renderer.text(message));
         }
         // Doar muda a POSSE: a lista "para quem?" perdeu o objeto. As demais
         // telas (coleção, grade do admin) se redesenham com o retrato novo.
@@ -1353,11 +1368,11 @@ final class MenuSession {
         String[] rest = java.util.Arrays.copyOfRange(parts, 3, parts.length);
         List<String> lines = professions.admin(player, verb, rest);
         if (lines.isEmpty()) {
-            player.sendMessage(Renderer.text("&cAs profissões estão indisponíveis agora."));
+            ActionBar.send(plugin, player, "&cAs profissões estão indisponíveis agora.");
             return true;
         }
         for (String text : lines) {
-            player.sendMessage(Renderer.text(text));
+            ActionBar.send(plugin, player, Renderer.text(text));
         }
         return true;
     }
@@ -1378,12 +1393,12 @@ final class MenuSession {
         }
         List<String> lines = professions.apply(player, parsed.verb(), parsed.ref());
         if (lines.isEmpty()) {
-            player.sendMessage(Renderer.text(
+            ActionBar.send(plugin, player, Renderer.text(
                     "&cAs profissões estão indisponíveis agora."));
             return true;
         }
         for (String text : lines) {
-            player.sendMessage(Renderer.text(text));
+            ActionBar.send(plugin, player, Renderer.text(text));
         }
         // A escolha mudou a ficha no jar, e o render que veio com o comando é o
         // de antes: reabrir o hub com um retrato novo é o que mostra a escolha
@@ -1395,12 +1410,17 @@ final class MenuSession {
 
     /* ------------------------------------------------------------- errors */
 
+    /** Starts a request token for an extra click path (temporary chest confirm). */
+    long beginRequest(Player player) {
+        return pending.begin(player.getUniqueId());
+    }
+
     /** Transport/protocol error: config message + log, never a stack trace in chat. */
-    private void fail(Player player, Throwable error) {
+    void fail(Player player, Throwable error) {
         Throwable cause = unwrap(error);
         plugin.getLogger().warning("failed talking to the API: " + cause.getMessage());
         if (player.isOnline()) {
-            player.sendMessage(Renderer.text(isForbidden(cause)
+            ActionBar.send(plugin, player, Renderer.text(isForbidden(cause)
                     ? settings.permissionMessage()
                     : settings.errorMessage()));
         }
@@ -1468,7 +1488,7 @@ final class MenuSession {
      *
      * <p>Same logic as {@link #statsIfNeeded}: session, groups and members cost a
      * walk over online players, and the main menu draws none of it. Sending
-     * always would pay that on every vote click.
+     * always would pay that on every menu click.
      *
      * <p>The prefix is per screen: `voice`, `voice_groups` and
      * `voice_group:<uuid>` all start with "voice".
@@ -1657,7 +1677,7 @@ final class MenuSession {
      * 3 a.m. The operator sees in the console exactly what the player would see.
      *
      * <p>The console sender has no player permission, so the test asks as ADMIN:
-     * that is the path that breaks most (derived screens, per-vote items) and the
+     * that is the path that breaks most (derived screens, per-row items) and the
      * one the operator needs to see.
      */
     void selftest(java.util.function.Consumer<String> reply) {

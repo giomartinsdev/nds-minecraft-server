@@ -10,12 +10,11 @@
 // cannot sell. So the bench is custody WITHOUT a price: the item left the
 // inventory, only its owner sees it, and it waits for a number.
 //
-// ## No chat
+// ## Prices are asked by prompt
 //
-// The price is typed on an in-menu keypad, and the digits typed so far travel in
-// the button key itself (`shelf_price:<id>:25:ok`). The API stores no half-typed
-// price, so a restart mid-typing loses nothing — the next render rebuilds the
-// keypad from the digits the click carried.
+// The seller clicks how the row is priced (per unit or for the whole batch)
+// and the price arrives through a chat/Bigorna prompt (`shelf_price:<id>:unit`
+// or `shelf_price:<id>:wholesale`). The API stores no half-typed price.
 //
 // ## Every exit has a compensation
 //
@@ -50,59 +49,54 @@ const (
 	// ItemPrefix + row id is one item on the bench.
 	ItemPrefix = "shelf.item."
 	// AnnouncePrefix + row id announces a priced row directly, without the
-	// courtesy click that opens the keypad first. It exists so the "announce
-	// without a price" case is addressable as its own action instead of being
-	// reachable only through the branch inside a click.
+	// courtesy click that opens the price screen first.
 	AnnouncePrefix = "shelf.announce."
-	// AddKey puts the item in the hand onto the bench.
+	// AddKey is kept for the legacy held-item handler; the bench screen no
+	// longer draws it.
 	AddKey = "shelf.add"
 	// GuideKey opens the how-it-works book.
 	GuideKey = "shelf.guide"
-	// BackKey goes to the shop (from the bench).
+	// BackKey goes to the owner's shop (from the bench).
 	BackKey = "shelf.back"
-	// KeypadBackKey goes to the bench (from the price keypad). It exists apart
+	// KeypadBackKey goes to the bench (from the price screen). It exists apart
 	// from BackKey because "one level up" means a different screen depending on
 	// where the player is, and one key cannot answer both.
 	KeypadBackKey = "shelf.price.back"
 
-	// ActionAdd is the click behind AddKey.
+	// ActionAdd is the legacy click behind AddKey.
 	ActionAdd = "shelf_add"
-	// ActionOpenItem is the click on an item: it opens the price keypad.
+	// ActionOpenItem is the click on an item: it opens the price screen when
+	// there is no price yet, and announces straight away when there is one.
 	ActionOpenItem = "shelf_item"
 	// ActionAnnounce turns a priced row into a listing.
 	ActionAnnounce = "shelf_announce"
 	// ActionWithdraw takes one row back to the inventory.
 	ActionWithdraw = "shelf_withdraw"
-	// ActionPrice handles one keypad key.
+	// ActionPrice opens the price prompt for the chosen mode (`unit` or
+	// `wholesale`).
 	ActionPrice = "shelf_price"
+	// PromptPrice is the prompt handler that receives the typed price. The row
+	// id and the mode travel in the prompt id:
+	// `shelf_price:<row id>:<unit|wholesale>`.
+	PromptPrice = "shelf_price"
 
-	// PriceKeyPrefix begins a keypad key:
-	// `shelf_price:<row id>:<digits>:<mode>:<digit|del|ok|withdraw|mode>`.
-	//
-	// The mode travels in the key like the digits do. It is what makes the
-	// answer stateless: a click that says "wholesale" is a click made on a
-	// keypad that was showing wholesale, so the confirm cannot save a price in
-	// the mode the player stopped looking at.
-	//
-	// The segment is optional on the way IN: a key without it means per unit,
-	// which is what an older plugin sends and what every listing written before
-	// the mode existed meant.
+	// PriceKeyPrefix begins a mode button key and the prompt id it returns:
+	// `shelf_price:<row id>:<unit|wholesale>`. The suffix `:withdraw` is the
+	// screen's secondary button to take the row back to the inventory.
 	PriceKeyPrefix = "shelf_price:"
-	// PriceScreen is the keypad template id, opened as
-	// `shop_price:<row id>:<digits>:<mode>`.
+	// PriceScreen is the price choice template id, opened as
+	// `shop_price:<row id>`.
 	PriceScreen = "shop_price"
 )
 
-// Grid of the bench and of the keypad. Both are 54-slot screens with the same
-// header/content/buttons rows as every other screen.
+// Grid of the bench and of the price choice screen. Both are 54-slot screens
+// with the same header/content/buttons rows as every other screen.
 const (
 	infoSlot  = 4
 	contentAt = 9
-	addAt     = 45
 	guideAt   = 46
-	backAt    = 51
+	backAt    = 45
 	closeAt   = 53
-	keypadAt  = 10
 )
 
 // Module plugs the bench into the screen kernel.
@@ -120,7 +114,7 @@ func (*Module) Name() string { return "shelf" }
 func (m *Module) Renderers() map[string]menu.Renderer {
 	return map[string]menu.Renderer{
 		"shop_shelf": m.renderBench,
-		"shop_price": m.renderKeypad,
+		"shop_price": m.renderPriceChoice,
 	}
 }
 
@@ -137,25 +131,13 @@ func (m *Module) renderBench(ctx context.Context, req menu.Request) (menu.Fragme
 			Material: "CHEST",
 			Name:     "&6&lPrateleira de venda",
 			Lore: []string{
-				"&7Ponha aqui o que você quer",
-				"&7vender e defina o preço.",
+				"&7Os itens guardados no baú",
+				"&7esperam o preço para vender.",
 				"",
 				fmt.Sprintf("&7Itens: &f%d&7/&f%d", len(entries), Slots),
 				"",
 				"&8Nada aqui aparece para os",
 				"&8outros até você anunciar.",
-			},
-		},
-		{
-			Slot:     addAt,
-			Key:      AddKey,
-			Material: "HOPPER",
-			Name:     "&a&lAdicionar item da mão",
-			Lore: []string{
-				"&7Segure o item na mão e",
-				"&7clique aqui.",
-				"",
-				"&8Cada clique põe uma pilha.",
 			},
 		},
 		{
@@ -171,7 +153,7 @@ func (m *Module) renderBench(ctx context.Context, req menu.Request) (menu.Fragme
 			Material:       ui.ControlBackMaterial,
 			BannerPatterns: ui.ControlBannerPatterns("back"),
 			Name:           "&cVoltar",
-			Lore:           []string{"&7Volta para a loja."},
+			Lore:           []string{"&7Volta para a sua loja."},
 		},
 		{
 			Slot:           closeAt,
@@ -192,8 +174,8 @@ func (m *Module) renderBench(ctx context.Context, req menu.Request) (menu.Fragme
 			Lore: []string{
 				"&7Nada aqui ainda.",
 				"",
-				"&eSegure o item e clique em",
-				"&e\"Adicionar item da mão\".",
+				"&eClique em \"Vender item\" na loja",
+				"&epara depositar itens no baú.",
 			},
 		})
 		return menu.Fragment{Items: items}, nil
@@ -231,16 +213,11 @@ func benchItem(slot int, entry Entry) ui.Item {
 	}
 }
 
-// renderKeypad draws the price screen for one row.
-//
-// The digits typed so far and the pricing mode come from the screen id
-// (`shop_price:<id>:25:wholesale`), not from any stored state: the API keeps no
-// half-typed price, so closing the menu mid-typing loses nothing.
-//
-// The mode lives in the same place as the digits for the same reason: it is the
-// seller's pending choice, not a fact yet. It becomes a fact on "confirm".
-func (m *Module) renderKeypad(ctx context.Context, req menu.Request) (menu.Fragment, error) {
-	id, digits, mode, ok := splitPriceSlug(req.Slug)
+// renderPriceChoice draws the price choice screen for one row: the seller picks
+// whether the row is sold per unit or as a whole batch, and the click opens the
+// chat/Bigorna prompt for that mode. There are no digits here any more.
+func (m *Module) renderPriceChoice(ctx context.Context, req menu.Request) (menu.Fragment, error) {
+	id, ok := priceEntryID(req.Slug)
 	if !ok {
 		return menu.Fragment{}, errs.ErrNotFound
 	}
@@ -249,16 +226,15 @@ func (m *Module) renderKeypad(ctx context.Context, req menu.Request) (menu.Fragm
 		return menu.Fragment{}, err
 	}
 
-	shown := digits
-	if shown == "" {
-		shown = "_"
+	lore := []string{
+		fmt.Sprintf("&7Quantidade: &f%d", entry.Qty),
+		"",
+		"&7Escolha como quer cobrar:",
+		"&fPor unidade &7ou &flote inteiro&7.",
 	}
-
-	priceLine := "&7Preço de UMA unidade:"
-	what := "por unidade"
-	if mode == shop.PriceWholesale {
-		priceLine = "&7Preço do estoque inteiro:"
-		what = "pelo lote todo"
+	if entry.UnitPrice != nil {
+		lore = append(lore, "", "&7Preço atual:")
+		lore = append(lore, shop.PriceLore(*entry.UnitPrice, entry.PriceMode, entry.Qty)...)
 	}
 
 	items := []ui.Item{
@@ -266,25 +242,36 @@ func (m *Module) renderKeypad(ctx context.Context, req menu.Request) (menu.Fragm
 			Slot:     infoSlot,
 			Key:      "price.info",
 			Material: entry.Material,
+			ItemData: entry.ItemData,
 			Name:     "&e&lPreço de " + ui.StripColors(entry.ItemName),
-			Lore: []string{
-				fmt.Sprintf("&7Quantidade: &f%d", entry.Qty),
-				"",
-				priceLine,
-				"&f&l" + shown + "&f NDSC",
-				"",
-				"&7Cobrando " + what + ".",
-				"",
-				"&8Use o teclado abaixo.",
-			},
-			Amount: clampAmount(entry.Qty),
+			Lore:     lore,
+			Amount:   clampAmount(entry.Qty),
 		},
 		{
-			Slot:     keypadAt + 6,
-			Key:      PriceKeyPrefix + id + ":" + digits + ":" + string(mode) + ":mode",
-			Material: "COMPARATOR",
-			Name:     "&b&lModo de preço",
-			Lore:     modeLore(mode),
+			Slot:     20,
+			Key:      PriceKeyPrefix + id + ":unit",
+			Material: "EMERALD",
+			Name:     "&a&lPor unidade",
+			Lore: []string{
+				"&7O comprador escolhe quantas",
+				"&7unidades quer comprar, pagando",
+				"&7o preço de cada uma.",
+				"",
+				"&eClique e digite o preço.",
+			},
+		},
+		{
+			Slot:     24,
+			Key:      PriceKeyPrefix + id + ":wholesale",
+			Material: "CHEST",
+			Name:     "&6&lLote inteiro (atacado)",
+			Lore: []string{
+				"&7O comprador leva todas as",
+				fmt.Sprintf("&f%d unidades&7 de uma vez,", entry.Qty),
+				"&7por um preço só.",
+				"",
+				"&eClique e digite o preço.",
+			},
 		},
 		{
 			Slot:           backAt,
@@ -295,6 +282,20 @@ func (m *Module) renderKeypad(ctx context.Context, req menu.Request) (menu.Fragm
 			Lore:           []string{"&7Volta para a prateleira."},
 		},
 		{
+			Slot:     guideAt,
+			Key:      GuideKey,
+			Material: "WRITTEN_BOOK",
+			Name:     "&e&lComo funciona",
+			Lore:     []string{"&7O passo a passo.", "", "&eClique para ler."},
+		},
+		{
+			Slot:     47,
+			Key:      PriceKeyPrefix + id + ":withdraw",
+			Material: "BARREL",
+			Name:     "&e&lTirar da prateleira",
+			Lore:     []string{"&7Devolve o item para a mochila."},
+		},
+		{
 			Slot:           closeAt,
 			Key:            "close",
 			Material:       ui.ControlCloseMaterial,
@@ -303,95 +304,7 @@ func (m *Module) renderKeypad(ctx context.Context, req menu.Request) (menu.Fragm
 			Lore:           []string{"&7Fecha o menu."},
 		},
 	}
-
-	// Keypad: 1..9 in a 3x3 block, 0 and the actions on the row below, so it
-	// reads like a phone.
-	digitsPad := []struct {
-		slot  int
-		label string
-		press string
-	}{
-		{keypadAt, "&f&l1", "1"}, {keypadAt + 1, "&f&l2", "2"}, {keypadAt + 2, "&f&l3", "3"},
-		{keypadAt + 9, "&f&l4", "4"}, {keypadAt + 10, "&f&l5", "5"}, {keypadAt + 11, "&f&l6", "6"},
-		{keypadAt + 18, "&f&l7", "7"}, {keypadAt + 19, "&f&l8", "8"}, {keypadAt + 20, "&f&l9", "9"},
-		{keypadAt + 27, "&f&l0", "0"},
-	}
-	for _, key := range digitsPad {
-		items = append(items, ui.Item{
-			Slot: key.slot,
-			Key:  priceKey(id, digits, mode, key.press),
-			// The key changes with every press (it carries the digits typed so
-			// far); the Icon is what the runtime overlay resolves.
-			Icon:           "digit." + key.press,
-			Material:       ui.ControlDigitMaterial,
-			BannerPatterns: ui.DigitBannerPatterns(key.press),
-			Name:           key.label,
-			Lore:           []string{"&7Digita " + key.press + "."},
-		})
-	}
-	items = append(items,
-		ui.Item{
-			Slot:           keypadAt + 28,
-			Key:            priceKey(id, digits, mode, "del"),
-			Icon:           "delete",
-			Material:       ui.ControlDeleteMaterial,
-			BannerPatterns: ui.ControlBannerPatterns("delete"),
-			Name:           "&c&lApagar",
-			Lore:           []string{"&7Apaga o último dígito."},
-		},
-		ui.Item{
-			Slot:           keypadAt + 29,
-			Key:            priceKey(id, digits, mode, "ok"),
-			Icon:           "confirm",
-			Material:       ui.ControlConfirmMaterial,
-			BannerPatterns: ui.ControlBannerPatterns("confirm"),
-			Name:           "&a&lConfirmar preço",
-			Lore:           confirmLore(mode),
-		},
-		ui.Item{
-			Slot:     keypadAt + 15,
-			Key:      priceKey(id, digits, mode, "withdraw"),
-			Material: "BARREL",
-			Name:     "&e&lTirar da prateleira",
-			Lore:     []string{"&7Devolve o item para a mochila."},
-		},
-	)
 	return menu.Fragment{Items: items}, nil
-}
-
-// priceKey builds one keypad key. The mode travels in it so the confirm cannot
-// disagree with the screen the player was looking at.
-func priceKey(id, digits string, mode shop.PricingMode, pressed string) string {
-	return PriceKeyPrefix + id + ":" + digits + ":" + string(mode) + ":" + pressed
-}
-
-// modeLore says what the mode does and what clicking does. It names the two
-// readings with the same words the lore of the item uses, because the seller has
-// to recognise the choice on the finished announcement.
-func modeLore(mode shop.PricingMode) []string {
-	if mode == shop.PriceWholesale {
-		return []string{
-			"&7Agora: &f&lestoque inteiro",
-			"&7O comprador leva tudo de uma vez,",
-			"&7pelo valor digitado.",
-			"",
-			"&eClique para cobrar por unidade.",
-		}
-	}
-	return []string{
-		"&7Agora: &f&lpor unidade",
-		"&7O comprador escolhe quantas quer,",
-		"&7pagando o valor digitado por cada.",
-		"",
-		"&eClique para cobrar pelo estoque inteiro.",
-	}
-}
-
-func confirmLore(mode shop.PricingMode) []string {
-	if mode == shop.PriceWholesale {
-		return []string{"&7Salva o preço do &flote inteiro&7."}
-	}
-	return []string{"&7Salva o preço de &fcada unidade&7."}
 }
 
 /* ----------------------------------------------------------------- actions */
@@ -402,13 +315,21 @@ func (m *Module) Actions() map[string]menu.ActionHandler {
 		ActionOpenItem: m.openItem,
 		ActionAnnounce: m.announce,
 		ActionWithdraw: m.withdraw,
-		ActionPrice:    m.price,
+		ActionPrice:    m.priceChoice,
+		// The sell chest controls live here because the shelf owns the bench
+		// and the shop cannot import it (the shelf imports shop).
+		shop.ActionSellConfirm: m.sellConfirm,
+		shop.ActionSellCancel:  m.sellCancel,
 	}
 }
 
-func (*Module) Prompts() map[string]menu.ActionHandler { return nil }
+func (m *Module) Prompts() map[string]menu.ActionHandler {
+	return map[string]menu.ActionHandler{
+		PromptPrice: m.answerPrice,
+	}
+}
 
-func (*Module) ResolveKey(_ context.Context, key string, _ menu.Request) (ui.Action, bool) {
+func (*Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui.Action, bool) {
 	if rest, ok := strings.CutPrefix(key, PriceKeyPrefix); ok {
 		return ui.Action{Type: ActionPrice, Ref: rest}, true
 	}
@@ -419,6 +340,10 @@ func (*Module) ResolveKey(_ context.Context, key string, _ menu.Request) (ui.Act
 		return ui.Action{Type: ActionAnnounce, Ref: id}, true
 	}
 	switch key {
+	case shop.SellConfirmKey:
+		return ui.Action{Type: shop.ActionSellConfirm}, true
+	case shop.SellCancelKey:
+		return ui.Action{Type: shop.ActionSellCancel}, true
 	case AddKey:
 		return ui.Action{Type: ActionAdd}, true
 	case GuideKey:
@@ -426,6 +351,9 @@ func (*Module) ResolveKey(_ context.Context, key string, _ menu.Request) (ui.Act
 	case KeypadBackKey:
 		return ui.Action{Type: "open", Screen: "shop_shelf"}, true
 	case BackKey:
+		if req.Player.UUID != "" {
+			return ui.Action{Type: "open", Screen: "shop:" + req.Player.UUID}, true
+		}
 		return ui.Action{Type: "open", Screen: "shop"}, true
 	case "close":
 		return ui.Action{Type: "close"}, true
@@ -480,8 +408,8 @@ func (m *Module) add(ctx context.Context, req menu.Request, _ ui.Action) (ui.Res
 	}, nil, nil
 }
 
-// openItem sends the player to the keypad when there is no price yet, and
-// announces straight away when there is one.
+// openItem opens the price choice screen when the row has no price yet, and
+// announces straight away when it already has one.
 func (m *Module) openItem(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
 	entry, err := m.repo.Entry(ctx, action.Ref, req.Player.UUID)
 	switch {
@@ -495,64 +423,76 @@ func (m *Module) openItem(ctx context.Context, req menu.Request, action ui.Actio
 	if entry.UnitPrice != nil {
 		return m.announce(ctx, req, ui.Action{Ref: entry.ID})
 	}
-	return m.keypad(ctx, req, entry.ID, "", shop.PriceUnit)
-}
-
-// price handles one keypad click. The digits so far and the key pressed both
-// arrive in the ref, so the API needs no state between clicks.
-func (m *Module) price(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
-	id, digits, mode, pressed, ok := splitPriceRef(action.Ref)
-	if !ok {
-		return refused("&cEsse botão do teclado não existe."), nil, nil
-	}
-
-	switch pressed {
-	case "del":
-		if digits != "" {
-			digits = digits[:len(digits)-1]
-		}
-		return m.keypad(ctx, req, id, digits, mode)
-	case "mode":
-		// Switching the mode keeps the digits: the seller is choosing how to
-		// read the number they already typed, not starting over.
-		if mode == shop.PriceWholesale {
-			mode = shop.PriceUnit
-		} else {
-			mode = shop.PriceWholesale
-		}
-		return m.keypad(ctx, req, id, digits, mode)
-	case "withdraw":
-		return m.withdraw(ctx, req, ui.Action{Ref: id})
-	case "ok":
-		return m.setPrice(ctx, req, id, digits, mode)
-	}
-	if len(digits) >= 10 {
-		return refused("&cPreço longo demais."), nil, nil
-	}
-	if digits == "" && pressed == "0" {
-		// A leading zero is noise: "05" is 5.
-		return m.keypad(ctx, req, id, digits, mode)
-	}
-	return m.keypad(ctx, req, id, digits+pressed, mode)
-}
-
-func (m *Module) keypad(ctx context.Context, req menu.Request, id, digits string, mode shop.PricingMode) (ui.Result, []cqrs.Event, error) {
-	rendered, err := req.Render(ctx, PriceScreen+":"+id+":"+digits+":"+string(mode))
+	rendered, err := req.Render(ctx, PriceScreen+":"+entry.ID)
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
 	return ui.Result{OK: true, Open: &rendered}, nil, nil
 }
 
-// setPrice stores the price and the mode it was typed in, and returns to the
-// owner's shop.
-func (m *Module) setPrice(ctx context.Context, req menu.Request, id, digits string, mode shop.PricingMode) (ui.Result, []cqrs.Event, error) {
-	price, ok := parsePrice(digits)
+// priceChoice handles a click on the price choice screen: per unit, whole
+// batch, or withdraw. The first two open a chat/Bigorna prompt for the price.
+func (m *Module) priceChoice(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	id, choice, ok := splitPriceChoiceRef(action.Ref)
+	if !ok {
+		return refused("&cEsse botão de preço não existe."), nil, nil
+	}
+	if choice == "withdraw" {
+		return m.withdraw(ctx, req, ui.Action{Ref: id})
+	}
+	mode, ok := priceModeOf(choice)
+	if !ok {
+		return refused("&cEsse botão de preço não existe."), nil, nil
+	}
+	entry, err := m.repo.Entry(ctx, id, req.Player.UUID)
+	switch {
+	case errors.Is(err, errs.ErrNotFound):
+		return refused("&cEsse item não está mais na prateleira."), nil, nil
+	case errors.Is(err, ErrNotOwner):
+		return refused("&cEsse item não é seu."), nil, nil
+	case err != nil:
+		return ui.Result{}, nil, err
+	}
+	text := fmt.Sprintf(
+		"&eDigite o preço por unidade de &f%s&e em NDSC (1 a %s).",
+		ui.StripColors(entry.ItemName), ui.AddThousands(int(shop.MaxUnitPrice)))
+	if mode == shop.PriceWholesale {
+		text = fmt.Sprintf(
+			"&eDigite o preço pelo lote inteiro (%d un. de &f%s&e) em NDSC (1 a %s).",
+			entry.Qty, ui.StripColors(entry.ItemName), ui.AddThousands(int(shop.MaxUnitPrice)))
+	}
+	return ui.Result{
+		OK: true,
+		Prompt: &ui.Prompt{
+			ID:   PriceKeyPrefix + id + ":" + string(mode),
+			Text: text,
+		},
+	}, nil, nil
+}
+
+// answerPrice receives the price typed in the prompt (`shelf_price:<id>:<mode>`)
+// and saves it in the chosen mode.
+func (m *Module) answerPrice(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
+	id, modeName, ok := strings.Cut(action.Ref, ":")
+	if !ok || id == "" {
+		return refused("&cEsse pedido de preço não existe mais."), nil, nil
+	}
+	mode, ok := priceModeOf(modeName)
+	if !ok {
+		return refused("&cEsse pedido de preço não existe mais."), nil, nil
+	}
+	price, ok := parsePrice(action.Text)
 	if !ok {
 		return refused(fmt.Sprintf(
 			"&cPreço inválido. Digite um número de 1 a %s NDSC.",
 			ui.AddThousands(int(shop.MaxUnitPrice)))), nil, nil
 	}
+	return m.setPrice(ctx, req, id, price, mode)
+}
+
+// setPrice stores the price and the mode chosen on the price screen, and
+// returns to the owner's shop.
+func (m *Module) setPrice(ctx context.Context, req menu.Request, id string, price int64, mode shop.PricingMode) (ui.Result, []cqrs.Event, error) {
 	entry, err := m.repo.SetPrice(ctx, id, req.Player.UUID, price, mode)
 	switch {
 	case errors.Is(err, errs.ErrNotFound):
@@ -572,10 +512,119 @@ func (m *Module) setPrice(ctx context.Context, req menu.Request, id, digits stri
 	message := fmt.Sprintf("&aPreço definido: &f%s NDSC&a por unidade de &f%s&a.",
 		ui.AddThousands(int(price)), ui.StripColors(entry.ItemName))
 	if mode == shop.PriceWholesale {
-		message = fmt.Sprintf("&aPreço definido: &f%s NDSC&a pelo estoque inteiro (%d de &f%s&a).",
+		message = fmt.Sprintf("&aPreço definido: &f%s NDSC&a pelo lote inteiro (%d un. de &f%s&a).",
 			ui.AddThousands(int(price)), entry.Qty, ui.StripColors(entry.ItemName))
 	}
-	return ui.Result{OK: true, Message: message, Open: &rendered}, nil, nil
+	return ui.Result{OK: true, Message: message, Sound: ui.SoundCreate, Open: &rendered}, nil, nil
+}
+
+// sellConfirm groups the stacks deposited in the selling chest and writes them
+// on the bench in ONE transaction, with no price.
+//
+// The grouping identity is (normalized material, item name, item data): two
+// stacks of the same enchanted sword become one row, an enchanted and a plain
+// sword stay apart. A group larger than shop.MaxStack (192 units, the listing
+// ceiling) is split into several rows of at most 192 units; each row becomes
+// its own announcement later. If the bench cannot hold every row, nothing is
+// written and the chest stays open so the player loses nothing.
+func (m *Module) sellConfirm(ctx context.Context, req menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
+	type groupKey struct {
+		material string
+		name     string
+		data     string
+	}
+	type group struct {
+		key    groupKey
+		total  int
+		stacks int
+	}
+
+	groups := make([]*group, 0)
+	byKey := make(map[groupKey]*group)
+	for _, item := range req.Chest {
+		// Slots outside the chest are noise from an older/newer client: ignore
+		// them instead of refusing the whole deposit.
+		if item.Slot < 0 || item.Slot >= Slots {
+			continue
+		}
+		material := strings.ToUpper(strings.TrimSpace(item.Material))
+		if material == "" || strings.TrimSpace(item.Data) == "" {
+			return refused("&cO baú tem um item inválido. Retire-o e tente de novo."), nil, nil
+		}
+		if item.Amount <= 0 {
+			return refused("&cO baú tem uma pilha vazia. Retire-a e tente de novo."), nil, nil
+		}
+		// A real Minecraft stack fits 64 units. Refuse anything larger instead
+		// of silently truncating the player's deposit.
+		if item.Amount > 64 {
+			return refused("&cCada pilha do baú pode ter no máximo 64 unidades."), nil, nil
+		}
+		name := strings.TrimSpace(item.Name)
+		if name == "" {
+			name = material
+		}
+		key := groupKey{material: material, name: name, data: item.Data}
+		g, found := byKey[key]
+		if !found {
+			g = &group{key: key}
+			byKey[key] = g
+			groups = append(groups, g)
+		}
+		g.total += item.Amount
+		g.stacks++
+	}
+	if len(groups) == 0 {
+		return refused("&cColoque os itens no baú antes de confirmar."), nil, nil
+	}
+
+	entries := make([]Entry, 0, len(groups))
+	for _, g := range groups {
+		remaining := g.total
+		for remaining > 0 {
+			qty := remaining
+			if qty > MaxStack {
+				qty = MaxStack
+			}
+			entries = append(entries, Entry{
+				SellerID:   req.Player.UUID,
+				SellerName: req.Player.Name,
+				Material:   g.key.material,
+				ItemName:   g.key.name,
+				ItemData:   g.key.data,
+				Qty:        qty,
+			})
+			remaining -= qty
+		}
+	}
+
+	if _, err := m.repo.AddMany(ctx, entries); err != nil {
+		if errors.Is(err, ErrBenchFull) {
+			return refused("&cSua prateleira está cheia. Anuncie ou tire algo antes."), nil, nil
+		}
+		return ui.Result{}, nil, err
+	}
+
+	rendered, err := req.Render(ctx, "shop_shelf")
+	if err != nil {
+		return ui.Result{}, nil, err
+	}
+	parts := make([]string, 0, len(groups))
+	for _, g := range groups {
+		parts = append(parts, fmt.Sprintf("&f%dx %s (%d un.)",
+			g.stacks, ui.StripColors(g.key.name), g.total))
+	}
+	return ui.Result{
+		OK:      true,
+		Message: "&aItens guardados: " + strings.Join(parts, "&a, ") + "&a.",
+		Sound:   ui.SoundSell,
+		Open:    &rendered,
+	}, nil, nil
+}
+
+// sellCancel closes the selling chest without writing anything. The plugin
+// returns the deposited stacks to the player's inventory.
+func (m *Module) sellCancel(_ context.Context, _ menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
+	return ui.Result{OK: true, Close: true}, nil, nil
 }
 
 // announce turns a priced bench row into a listing.
@@ -603,13 +652,19 @@ func (m *Module) announce(ctx context.Context, req menu.Request, action ui.Actio
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
-	return ui.Result{
-		OK: true,
-		Message: fmt.Sprintf("&aAnúncio criado: &f%dx %s&a por &f%s NDSC&a cada.",
+	message := fmt.Sprintf("&aAnúncio criado: &f%dx %s&a por &f%s NDSC&a cada.",
+		listing.Qty, ui.StripColors(listing.ItemName),
+		ui.AddThousands(int(listing.UnitPrice)))
+	if listing.PriceMode == shop.PriceWholesale {
+		message = fmt.Sprintf("&aAnúncio criado: &f%dx %s&a por &f%s NDSC&a pelo lote inteiro.",
 			listing.Qty, ui.StripColors(listing.ItemName),
-			ui.AddThousands(int(listing.UnitPrice))),
-		Sound: ui.SoundCreate,
-		Open:  &rendered,
+			ui.AddThousands(int(listing.UnitPrice)))
+	}
+	return ui.Result{
+		OK:      true,
+		Message: message,
+		Sound:   ui.SoundCreate,
+		Open:    &rendered,
 	}, []cqrs.Event{shop.ListingCreated{
 		ListingID: listing.ID,
 		SellerID:  listing.SellerID,
@@ -713,76 +768,46 @@ func (m *Module) Trim(ctx context.Context, command TrimCommand) (cqrs.Outcome, e
 
 /* ---------------------------------------------------------------- support */
 
-// splitSlug reads "<id>:<digits>" from a screen slug.
-// splitSlug reads "<id>:<digits>" from the price keypad screen. Kept for the
-// callers that only need the two first fields; the keypad itself uses
-// splitPriceSlug because it also carries the mode.
-func splitSlug(slug string) (id, digits string, ok bool) {
-	id, digits, found := strings.Cut(slug, ":")
-	if !found || id == "" {
+// priceEntryID reads the bench row id from the `shop_price:<row id>` slug.
+// A legacy suffix after the id is ignored: the price screen only needs the row.
+func priceEntryID(slug string) (string, bool) {
+	id, _, _ := strings.Cut(slug, ":")
+	if id == "" {
+		return "", false
+	}
+	return id, true
+}
+
+// splitPriceChoiceRef reads "<row id>:<unit|wholesale|withdraw>" from a price
+// screen button key.
+func splitPriceChoiceRef(ref string) (id, choice string, ok bool) {
+	id, choice, found := strings.Cut(ref, ":")
+	if !found || id == "" || choice == "" {
 		return "", "", false
 	}
-	return id, digits, true
+	return id, choice, true
 }
 
-// splitPriceSlug reads "<id>:<digits>:<mode>" from the price keypad screen id.
-// The mode segment is optional: a screen opened by an older plugin has no mode,
-// and per-unit is what that keypad meant.
-func splitPriceSlug(slug string) (id, digits string, mode shop.PricingMode, ok bool) {
-	id, rest, found := strings.Cut(slug, ":")
-	if !found || id == "" {
-		return "", "", "", false
+// priceModeOf maps the button/prompt suffix to the pricing mode.
+func priceModeOf(name string) (shop.PricingMode, bool) {
+	switch name {
+	case string(shop.PriceUnit):
+		return shop.PriceUnit, true
+	case string(shop.PriceWholesale):
+		return shop.PriceWholesale, true
 	}
-	digits, modeName, hasMode := strings.Cut(rest, ":")
-	if !hasMode {
-		return id, digits, shop.PriceUnit, true
-	}
-	if shop.PricingMode(modeName) == shop.PriceWholesale {
-		return id, digits, shop.PriceWholesale, true
-	}
-	return id, digits, shop.PriceUnit, true
+	return "", false
 }
 
-// splitPriceRef reads "<id>:<digits>:<mode>:<pressed>" from a keypad key.
-//
-// Two formats are accepted on purpose:
-//
-//   - four segments: the current plugin, which sends the mode it was showing;
-//   - three segments ("<id>:<digits>:<pressed>"): an older plugin, and per-unit
-//     is the only reading that format ever meant.
-//
-// The id and the digits carry no colons, so splitting from the left is exact and
-// the mode is a known word — there is no ambiguity to guess at.
-func splitPriceRef(ref string) (id, digits string, mode shop.PricingMode, pressed string, ok bool) {
-	parts := strings.Split(ref, ":")
-	switch len(parts) {
-	case 4:
-		if parts[0] == "" {
-			return "", "", "", "", false
-		}
-		return parts[0], parts[1], parseMode(parts[2]), parts[3], true
-	case 3:
-		if parts[0] == "" {
-			return "", "", "", "", false
-		}
-		return parts[0], parts[1], shop.PriceUnit, parts[2], true
-	}
-	return "", "", "", "", false
-}
-
-func parseMode(name string) shop.PricingMode {
-	if shop.PricingMode(name) == shop.PriceWholesale {
-		return shop.PriceWholesale
-	}
-	return shop.PriceUnit
-}
-
-// parsePrice reads digits as an NDSCoin amount inside the allowed range.
-func parsePrice(digits string) (int64, bool) {
-	if digits == "" {
+// parsePrice reads a typed NDSCoin amount inside the allowed range.
+func parsePrice(text string) (int64, bool) {
+	clean := strings.TrimSpace(text)
+	clean = strings.TrimSuffix(clean, ",00")
+	clean = strings.TrimSuffix(clean, ".00")
+	if clean == "" {
 		return 0, false
 	}
-	price, err := strconv.ParseInt(digits, 10, 64)
+	price, err := strconv.ParseInt(clean, 10, 64)
 	if err != nil || price <= 0 || price > shop.MaxUnitPrice {
 		return 0, false
 	}

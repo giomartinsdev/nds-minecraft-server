@@ -160,6 +160,9 @@ func (b BenchRow) Total() int64 {
 	if b.PriceMode == PriceWholesale {
 		return *b.UnitPrice
 	}
+	if *b.UnitPrice > 0 && int64(b.Qty) > math.MaxInt64 / *b.UnitPrice {
+		return math.MaxInt64
+	}
 	return int64(b.Qty) * *b.UnitPrice
 }
 
@@ -285,6 +288,9 @@ func PriceLore(price int64, mode PricingMode, qty int) []string {
 		}
 	}
 	total := int64(qty) * price
+	if price > 0 && int64(qty) > math.MaxInt64/price {
+		total = math.MaxInt64
+	}
 	return []string{
 		fmt.Sprintf("&7Preço: &f%s NDSC&7 cada", ui.AddThousands(int(price))),
 		fmt.Sprintf("&7Total: &f%s NDSC", ui.AddThousands(int(total))),

@@ -25,7 +25,7 @@ func NewScreenRepo(db pgxdb.Querier) *ScreenRepo {
 
 // Screen reads a template with its static items already sorted by slot.
 //
-// A state-dependent renderer (an election, a voice group) calls Screen and then
+// A state-dependent renderer (a shop, a voice group) calls Screen and then
 // adds its heads — reading both together here would make the store know menu
 // rules.
 func (r *ScreenRepo) Screen(ctx context.Context, id string) (ui.Screen, []ui.Item, error) {
@@ -44,14 +44,12 @@ func (r *ScreenRepo) Screen(ctx context.Context, id string) (ui.Screen, []ui.Ite
 	}
 	if len(config) > 0 {
 		var parsed struct {
-			CandidateSlots []int `json:"candidate_slots"`
-			ListSlots      []int `json:"list_slots"`
-			HeadSlot       int   `json:"head_slot"`
+			ListSlots []int `json:"list_slots"`
+			HeadSlot  int   `json:"head_slot"`
 		}
 		if err := json.Unmarshal(config, &parsed); err != nil {
 			return ui.Screen{}, nil, fmt.Errorf("config of screen %q: %w", id, err)
 		}
-		screen.CandidateSlots = parsed.CandidateSlots
 		screen.ListSlots = parsed.ListSlots
 		screen.HeadSlot = parsed.HeadSlot
 	}
