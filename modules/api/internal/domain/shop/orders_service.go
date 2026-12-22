@@ -165,7 +165,7 @@ func (m *Module) renderOrders(ctx context.Context, req menu.Request) (menu.Fragm
 						"",
 						"&eClique para resgatar.",
 					},
-					Amount: clampAmount(c.Qty),
+					Amount: 1,
 					Glow:   true,
 				})
 				continue
@@ -192,7 +192,7 @@ func (m *Module) renderOrders(ctx context.Context, req menu.Request) (menu.Fragm
 				Material: o.Material,
 				Name:     "&f&l" + ui.StripColors(o.ItemName),
 				Lore:     lore,
-				Amount:   clampAmount(o.Remaining),
+				Amount:   1,
 			}
 			if own {
 				item.Glow = true

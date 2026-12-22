@@ -187,7 +187,7 @@ func (m *Module) renderChest(ctx context.Context, req menu.Request) (menu.Fragme
 				"&eClique para pegar.",
 				"&8O item volta para a mochila.",
 			},
-			Amount: clampAmount(entry.Qty),
+			Amount: 1,
 		})
 	}
 	return menu.Fragment{Items: items}, nil
@@ -447,16 +447,6 @@ func itemNameOr(name, material string) string {
 		return material
 	}
 	return "Item"
-}
-
-func clampAmount(qty int) int {
-	if qty <= 0 {
-		return 1
-	}
-	if qty > 64 {
-		return 64
-	}
-	return qty
 }
 
 func refused(message string) ui.Result {

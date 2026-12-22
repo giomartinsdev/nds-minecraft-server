@@ -208,7 +208,7 @@ func benchItem(slot int, entry Entry) ui.Item {
 		ItemData: entry.ItemData,
 		Name:     "&f&l" + ui.StripColors(entry.ItemName),
 		Lore:     lore,
-		Amount:   clampAmount(entry.Qty),
+		Amount:   1,
 		Glow:     entry.UnitPrice != nil,
 	}
 }
@@ -245,7 +245,7 @@ func (m *Module) renderPriceChoice(ctx context.Context, req menu.Request) (menu.
 			ItemData: entry.ItemData,
 			Name:     "&e&lPreço de " + ui.StripColors(entry.ItemName),
 			Lore:     lore,
-			Amount:   clampAmount(entry.Qty),
+			Amount:   1,
 		},
 		{
 			Slot:     20,
@@ -829,16 +829,6 @@ func itemNameOr(name, material string) string {
 		return material
 	}
 	return "Item"
-}
-
-func clampAmount(qty int) int {
-	if qty <= 0 {
-		return 1
-	}
-	if qty > 64 {
-		return 64
-	}
-	return qty
 }
 
 func refused(message string) ui.Result {
