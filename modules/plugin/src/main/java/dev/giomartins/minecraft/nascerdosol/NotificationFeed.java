@@ -30,16 +30,21 @@ import org.bukkit.plugin.Plugin;
  *
  * <p>The answer is drawn on the MAIN thread (an action bar is a client packet),
  * and the queue is per player so three things that happened at once do not
- * overwrite each other in the same tick.
+ * overwrite each other in the same tick. One notice owns the action bar for
+ * {@link #NOTICE_TICKS} (2.5s); the next queued one starts right after, and a
+ * single notice is never re-sent after fading out.
  */
 final class NotificationFeed {
 
     /**
-     * Three seconds: fast enough to feel live, slow enough to be a cheap poll —
-     * and long enough that each notice stays on the action bar before the next
-     * one replaces it (one notice per poll).
+     * Three seconds: fast enough to feel live, slow enough to be a cheap poll.
+     * The queue pacing is independent of the poll cadence, so a burst of events
+     * still shows one at a time.
      */
     private static final long POLL_TICKS = 60L;
+
+    /** How long one notice stays on the action bar before the next queued one. */
+    static final long NOTICE_TICKS = 50L;
 
     /** How many event ids one player's dedupe ring remembers. */
     private static final int SEEN_LIMIT = 256;
@@ -66,12 +71,16 @@ final class NotificationFeed {
 
     /** Per player: the instant of the last notice shown, as the API sent it. */
     private final Map<UUID, String> cursors = new HashMap<>();
-    /** Per player: notices waiting their three seconds on the action bar. */
+    /** Per player: notices waiting their turn on the action bar. */
     private final Map<UUID, Deque<Dto.NotificationEvent>> queues = new HashMap<>();
+    /** Per player: next tick when the queue may show another notice. */
+    private final Map<UUID, Long> nextNoticeAt = new HashMap<>();
     /** Per player: ids already queued, so a boundary event is not shown twice. */
     private final Map<UUID, Set<String>> seen = new HashMap<>();
     /** Per player: the inbox badge, read by the sidebar. */
     private final Map<UUID, Integer> unread = new HashMap<>();
+    /** Monotonic scheduler tick used for queue pacing. */
+    private long ticks;
 
     NotificationFeed(Plugin plugin, ApiClient api, StatsCache stats) {
         this.plugin = plugin;
@@ -85,6 +94,10 @@ final class NotificationFeed {
         // Main thread on purpose: the online list is Bukkit state, and the HTTP
         // round trip inside ApiClient is already asynchronous.
         Bukkit.getScheduler().runTaskTimer(plugin, this::poll, POLL_TICKS, POLL_TICKS);
+        // A ticker drains each player's queue independently of the poll: an
+        // action bar is a client packet and the bell is Bukkit state, so both
+        // stay on the main thread.
+        Bukkit.getScheduler().runTaskTimer(plugin, this::tickQueue, 1L, 1L);
     }
 
     /** The inbox badge of one player; zero until the first answer. */
@@ -101,6 +114,7 @@ final class NotificationFeed {
         if (online.isEmpty()) {
             cursors.clear();
             queues.clear();
+            nextNoticeAt.clear();
             seen.clear();
             unread.clear();
             return;
@@ -155,8 +169,8 @@ final class NotificationFeed {
                 cursors.put(uuid, now);
             }
             // Toda comunicação do plugin vai para a Action Bar, inclusive o
-            // chat de guilda: um aviso por poll, sem poluir o chat.
-            showNext(player);
+            // chat de guilda. O tickQueue mostra um aviso por vez, respeitando
+            // a fila e a duração de 2,5s de cada um.
         }
     }
 
@@ -184,18 +198,50 @@ final class NotificationFeed {
         }
     }
 
-    private void showNext(Player player) {
+    /** Paces one queued notice per player, never re-sending one that already faded. */
+    private void tickQueue() {
+        ticks++;
+        if (queues.isEmpty()) {
+            return;
+        }
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            UUID uuid = player.getUniqueId();
+            Deque<Dto.NotificationEvent> queue = queues.get(uuid);
+            if (queue == null || queue.isEmpty()) {
+                nextNoticeAt.remove(uuid);
+                continue;
+            }
+            Long due = nextNoticeAt.get(uuid);
+            if (due != null && ticks < due) {
+                continue;
+            }
+            if (showNext(player)) {
+                nextNoticeAt.put(uuid, ticks + NOTICE_TICKS);
+            } else {
+                nextNoticeAt.remove(uuid);
+            }
+        }
+    }
+
+    private boolean showNext(Player player) {
         Deque<Dto.NotificationEvent> queue = queues.get(player.getUniqueId());
-        if (queue == null || queue.isEmpty()) {
-            return;
+        if (queue == null) {
+            return false;
         }
-        Dto.NotificationEvent event = queue.removeFirst();
-        String line = KIND_GUILD_CHAT.equals(event.kind()) ? chatLine(event) : line(event);
-        if (line == null) {
-            return;
+        while (!queue.isEmpty()) {
+            Dto.NotificationEvent event = queue.removeFirst();
+            if (event == null) {
+                continue;
+            }
+            String line = KIND_GUILD_CHAT.equals(event.kind()) ? chatLine(event) : line(event);
+            if (line == null) {
+                continue;
+            }
+            ActionBar.send(plugin, player, Renderer.text(line));
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.6f, 1.6f);
+            return true;
         }
-        ActionBar.send(plugin, player, Renderer.text(line));
-        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.6f, 1.6f);
+        return false;
     }
 
     /**

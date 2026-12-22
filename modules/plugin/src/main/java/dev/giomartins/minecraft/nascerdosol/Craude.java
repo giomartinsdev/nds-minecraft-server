@@ -24,8 +24,9 @@ import org.bukkit.scheduler.BukkitTask;
  *
  * <p>The API owns the prompt, the read-only sources, the model loop and the
  * audit log. The plugin only charges NDSCoins, calls {@code /v1/craude/ask} and
- * broadcasts the neutral line it gets back. It holds no AI key and no server
- * panel token.
+ * broadcasts the neutral line it gets back in chat. The action bar is only one
+ * short line and breaks long answers, so {@code /craude} keeps to chat. It holds
+ * no AI key and no server panel token.
  *
  * <p>## Why it costs coins
  *
@@ -107,7 +108,7 @@ final class Craude {
         BukkitTask thinking = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             Player online = Bukkit.getPlayer(id);
             if (online != null) {
-                ActionBar.send(plugin, online, Renderer.text("&7O Craude ainda está pensando..."));
+                online.sendMessage(Renderer.text("&7O Craude ainda está pensando..."));
             }
         }, 100L, 100L);
 
@@ -203,13 +204,14 @@ final class Craude {
     }
 
     /**
-     * The answer goes through the server audience (Adventure), not the
+     * The answer goes to chat through the server audience (Adventure), not the
      * {@code say} command — the panel console rejects {@code §}, and a command
      * would also re-route through the chat formatter (SIR), which is exactly
      * what we do NOT want for a raw model line.
      */
     private void broadcast(String legacy) {
-        ActionBar.broadcast(plugin, legacy);
+        Bukkit.getScheduler().runTask(plugin,
+                () -> Bukkit.getServer().broadcast(Renderer.text(legacy)));
     }
 
     private static String shorten(String text, int max) {
@@ -222,7 +224,7 @@ final class Craude {
         Bukkit.getScheduler().runTask(plugin, () -> {
             Player online = Bukkit.getPlayer(id);
             if (online != null) {
-                ActionBar.send(plugin, online, Renderer.text(legacy));
+                online.sendMessage(Renderer.text(legacy));
             }
         });
     }

@@ -12,9 +12,9 @@ player: /craude <question>
   → POST /v1/craude/ask  (X-Api-Key)
   → API reads the Enxada panel (read-only)
   → model with read tools + auditing
-  → plugin broadcasts a neutral line with player, question, and answer:
-    &b&lCraude &8» &f&e&l@<Player> &7asked: &f<question> &8— &f<answer>
-While waiting, every 5s the player receives a private tell "O Craude ainda está pensando..."
+  → plugin broadcasts a neutral line in CHAT with player, question, and answer:
+    &b&lCraude &8» &f&e&l@<Player> &7perguntou: &f<question> &8— &f<answer>
+While waiting, every 5s the player receives a private chat tell "O Craude ainda está pensando..."
 ```
 
 If the API fails, the plugin refunds the NDSCoins. The plugin does **not** store
