@@ -586,7 +586,8 @@ func (*Module) join(_ context.Context, req menu.Request, _ ui.Action) (ui.Result
 			OK:    true,
 			Close: true,
 			Prompt: &ui.Prompt{
-				ID: PromptPassword,
+				ID:    PromptPassword,
+				Title: "Senha do grupo",
 				Text: fmt.Sprintf("&eDigite no chat a senha do grupo &f%s&e (ou 'cancelar'):",
 					ui.StripColors(group.Name)),
 			},

@@ -209,8 +209,9 @@ func (*Module) askAll(_ context.Context, _ menu.Request, _ ui.Action) (ui.Result
 		OK:    true,
 		Close: true,
 		Prompt: &ui.Prompt{
-			ID:   PromptNoticeAll,
-			Text: "&eDigite a mensagem para todos (ou 'cancelar'):",
+			ID:    PromptNoticeAll,
+			Title: "Mensagem para todos",
+			Text:  "&eDigite a mensagem para todos (ou 'cancelar'):",
 		},
 	}, nil, nil
 }
@@ -230,8 +231,9 @@ func (*Module) askTyped(_ context.Context, _ menu.Request, _ ui.Action) (ui.Resu
 		OK:    true,
 		Close: true,
 		Prompt: &ui.Prompt{
-			ID:   PromptNoticePlayer,
-			Text: "&eDigite 'Jogador: mensagem' (ou 'cancelar'):",
+			ID:    PromptNoticePlayer,
+			Title: "Jogador: mensagem",
+			Text:  "&eDigite 'Jogador: mensagem' (ou 'cancelar'):",
 		},
 	}, nil, nil
 }
@@ -248,8 +250,9 @@ func (*Module) askPicked(_ context.Context, _ menu.Request, action ui.Action) (u
 		OK:    true,
 		Close: true,
 		Prompt: &ui.Prompt{
-			ID:   PromptNoticeTo + ":" + uuid + "|" + name,
-			Text: fmt.Sprintf("&eDigite a mensagem para &f%s&e (ou 'cancelar'):", name),
+			ID:    PromptNoticeTo + ":" + uuid + "|" + name,
+			Title: "Mensagem",
+			Text:  fmt.Sprintf("&eDigite a mensagem para &f%s&e (ou 'cancelar'):", name),
 		},
 	}, nil, nil
 }

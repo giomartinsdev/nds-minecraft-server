@@ -403,6 +403,12 @@ type Result struct {
 type Prompt struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
+	// Title is the short label of WHAT the field expects ("Preço em NDSC",
+	// "Nome do item", "Quantidade"). The Java client paints every anvil with
+	// the fixed title "Repair & Name"; the plugin replaces that with this
+	// label so the screen says what to type instead of the vanilla caption.
+	// It also names the empty field, so "Digite aqui" is only the last resort.
+	Title string `json:"title,omitempty"`
 	// Value is the answer this prompt expects, when there is exactly one. The
 	// dialog's field is PRE-FILLED with it, so confirming is taking the item
 	// instead of typing over a placeholder that cancels on a typo. Empty means

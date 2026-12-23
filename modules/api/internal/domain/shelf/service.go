@@ -456,16 +456,19 @@ func (m *Module) priceChoice(ctx context.Context, req menu.Request, action ui.Ac
 	text := fmt.Sprintf(
 		"&eDigite o preço por unidade de &f%s&e em NDSC (1 a %s).",
 		ui.StripColors(entry.ItemName), ui.AddThousands(int(shop.MaxUnitPrice)))
+	title := "Preço por unidade"
 	if mode == shop.PriceWholesale {
 		text = fmt.Sprintf(
 			"&eDigite o preço pelo lote inteiro (%d un. de &f%s&e) em NDSC (1 a %s).",
 			entry.Qty, ui.StripColors(entry.ItemName), ui.AddThousands(int(shop.MaxUnitPrice)))
+		title = "Preço do lote"
 	}
 	return ui.Result{
 		OK: true,
 		Prompt: &ui.Prompt{
-			ID:   PriceKeyPrefix + id + ":" + string(mode),
-			Text: text,
+			ID:    PriceKeyPrefix + id + ":" + string(mode),
+			Title: title,
+			Text:  text,
 		},
 	}, nil, nil
 }

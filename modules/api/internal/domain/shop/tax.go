@@ -131,6 +131,7 @@ func (m *Module) askTax(ctx context.Context, req menu.Request, _ ui.Action) (ui.
 	}
 	return ui.Result{OK: true, Prompt: &ui.Prompt{
 		ID:    PromptTax,
+		Title: "Nova taxa (%)",
 		Value: strconv.FormatInt(percent, 10),
 		Text: fmt.Sprintf(
 			"&7Taxa hoje: &f%d%%&7. Digite a nova taxa &f(0 a %d, 0 isenta)&7.",

@@ -988,7 +988,8 @@ func (m *Module) openItem(ctx context.Context, req menu.Request, action ui.Actio
 	return ui.Result{
 		OK: true,
 		Prompt: &ui.Prompt{
-			ID: PromptBuy + ":" + listing.ID,
+			ID:    PromptBuy + ":" + listing.ID,
+			Title: "Quantidade",
 			Text: fmt.Sprintf(
 				"&eDigite quantas unidades de &f%s&e você quer comprar (1 a %d).",
 				ui.StripColors(listing.ItemName), listing.Qty),
