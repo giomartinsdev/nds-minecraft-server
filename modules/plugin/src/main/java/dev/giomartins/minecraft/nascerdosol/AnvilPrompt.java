@@ -40,13 +40,16 @@ final class AnvilPrompt {
     private final String promptId;
     private final boolean admin;
     private final AnvilInventory inventory;
+    /** Name shown by an untouched field; also stripped from the answer. */
+    private final String placeholder;
 
     private AnvilPrompt(String screen, String promptId, boolean admin,
-                        AnvilInventory inventory) {
+                        AnvilInventory inventory, String placeholder) {
         this.screen = screen;
         this.promptId = promptId;
         this.admin = admin;
         this.inventory = inventory;
+        this.placeholder = placeholder;
     }
 
     /**
@@ -64,12 +67,17 @@ final class AnvilPrompt {
      *     back to the chat line instead of leaving the player in a dead screen.
      */
     static AnvilPrompt open(Player player, String screen, String promptId, boolean admin,
-                            String value) {
+                            String title, String value) {
         InventoryView view = player.openAnvil(player.getLocation(), true);
         if (view == null || !(view.getTopInventory() instanceof AnvilInventory anvil)) {
             return null;
         }
-        AnvilPrompt prompt = new AnvilPrompt(screen, promptId, admin, anvil);
+        String label = title == null || title.isBlank() ? PLACEHOLDER : title.trim();
+        // Vanilla paints every anvil as "Repair & Name". The prompt is not a
+        // repair: the title carries what the player must type ("Preço em NDSC",
+        // "Nome do item"), so the window itself says what it is asking for.
+        view.setTitle(label);
+        AnvilPrompt prompt = new AnvilPrompt(screen, promptId, admin, anvil, label);
         prompt.prefill(value);
         return prompt;
     }
@@ -80,13 +88,14 @@ final class AnvilPrompt {
      * in force). The client copies the item's name into the anvil field and
      * sends it back, so confirming is taking the item instead of typing over a
      * placeholder — which is exactly how a typo turned a confirmation into a
-     * cancel.
+     * cancel. With free text the field starts with the prompt label, so the
+     * player reads what to type instead of the generic "Digite aqui".
      */
     private void prefill(String value) {
         ItemStack input = new ItemStack(Material.NAME_TAG);
         ItemMeta meta = input.getItemMeta();
         meta.displayName(Component.text(value == null || value.isBlank()
-                ? PLACEHOLDER
+                ? placeholder
                 : value));
         input.setItemMeta(meta);
         // The client answers a slot-0 change by filling the rename field and
@@ -141,7 +150,7 @@ final class AnvilPrompt {
                     : PlainTextComponentSerializer.plainText().serialize(name);
         }
         text = text.trim();
-        return text.equals(PLACEHOLDER) ? "" : text;
+        return text.equals(placeholder) ? "" : text;
     }
 
     /**

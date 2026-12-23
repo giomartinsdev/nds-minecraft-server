@@ -186,8 +186,9 @@ func (m *Module) askAmount(_ context.Context, req menu.Request, action ui.Action
 		return refusal("&cVocê não pode enviar um Pix para si mesmo.")
 	}
 	return ui.Result{OK: true, Prompt: &ui.Prompt{
-		ID:   fmt.Sprintf("%s:%s:%s:%s", PromptAmount, m.newID(), targetUUID, targetName),
-		Text: fmt.Sprintf("&aPix para &f%s&a. Digite o valor em NDSC.", targetName),
+		ID:    fmt.Sprintf("%s:%s:%s:%s", PromptAmount, m.newID(), targetUUID, targetName),
+		Title: "Valor em NDSC",
+		Text:  fmt.Sprintf("&aPix para &f%s&a. Digite o valor em NDSC.", targetName),
 	}}, nil, nil
 }
 

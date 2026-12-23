@@ -392,8 +392,9 @@ func (m *Module) create(_ context.Context, req menu.Request, _ ui.Action) (ui.Re
 		OK:    true,
 		Close: true,
 		Prompt: &ui.Prompt{
-			ID:   PromptTitle,
-			Text: "&eDigite no chat o nome da sua enquete (ou 'cancelar'):",
+			ID:    PromptTitle,
+			Title: "Nome da enquete",
+			Text:  "&eDigite no chat o nome da sua enquete (ou 'cancelar'):",
 		},
 	}, nil, nil
 }
@@ -490,8 +491,9 @@ func (m *Module) addOption(ctx context.Context, req menu.Request, _ ui.Action) (
 		OK:    true,
 		Close: true,
 		Prompt: &ui.Prompt{
-			ID:   PromptOption,
-			Text: "&eDigite no chat o texto da opção (ou 'cancelar'):",
+			ID:    PromptOption,
+			Title: "Texto da opção",
+			Text:  "&eDigite no chat o texto da opção (ou 'cancelar'):",
 		},
 	}, nil, nil
 }
@@ -623,7 +625,8 @@ func (m *Module) askDelete(ctx context.Context, req menu.Request, _ ui.Action) (
 		OK:    true,
 		Close: true,
 		Prompt: &ui.Prompt{
-			ID: PromptDelete,
+			ID:    PromptDelete,
+			Title: "Confirmação",
 			// The field opens with the word: the player takes the item instead
 			// of typing over "Digite aqui" and accidentally cancelling.
 			Value: "confirmar",

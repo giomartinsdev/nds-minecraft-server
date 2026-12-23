@@ -139,7 +139,8 @@ func (m *Module) openHeartPricePrompt(_ context.Context, req menu.Request, actio
 	return ui.Result{
 		OK: true,
 		Prompt: &ui.Prompt{
-			ID: PromptHeartPrice + ":" + kind,
+			ID:    PromptHeartPrice + ":" + kind,
+			Title: "Preço em NDSC",
 			Text: fmt.Sprintf(
 				"&dDigite o preço em NDSC para anunciar %s (1 a %s).",
 				ui.StripColors(name), ui.AddThousands(int(MaxUnitPrice))),

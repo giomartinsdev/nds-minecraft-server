@@ -142,13 +142,17 @@ public final class Dto {
      * line, returning it in a click with {@code prompt} = {@code id}. Exists
      * because a poll title does not fit in a chest slot.
      *
+     * <p>{@code title} is the short label of what to type ("Preço em NDSC",
+     * "Nome do item"). The Java anvil always paints "Repair & Name"; the plugin
+     * replaces that title and names the empty field with this label.
+     *
      * <p>{@code value} is the answer the API expects when there is exactly one
      * (the word that confirms a loss, the cap in force). The anvil's field opens
      * PRE-FILLED with it: the player takes the item instead of typing over a
      * placeholder — which is exactly how a typo turned a confirmation into a
      * cancel. Empty means free text.
      */
-    public record Prompt(String id, String text, String value) {}
+    public record Prompt(String id, String title, String text, String value) {}
 
     /** Outcome of a click. {@code open}, when present, is a whole menu. */
     public record Result(

@@ -845,8 +845,8 @@ func (m *Module) Prompts() map[string]menu.ActionHandler {
 	}
 }
 
-func ask(id, text, value string) ui.Result {
-	return ui.Result{OK: true, Close: true, Prompt: &ui.Prompt{ID: id, Text: text, Value: value}}
+func ask(id, title, text, value string) ui.Result {
+	return ui.Result{OK: true, Close: true, Prompt: &ui.Prompt{ID: id, Title: title, Text: text, Value: value}}
 }
 
 func denied(message string) ui.Result {
@@ -854,7 +854,7 @@ func denied(message string) ui.Result {
 }
 
 func (m *Module) askCreate(_ context.Context, _ menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
-	return ask(PromptName, "&eDigite no chat o nome da sua guilda (ou 'cancelar'):", ""), nil, nil
+	return ask(PromptName, "Nome da guilda", "&eDigite no chat o nome da sua guilda (ou 'cancelar'):", ""), nil, nil
 }
 
 // createFromName validates the name and keeps it as a draft for the tag answer.
@@ -870,7 +870,7 @@ func (m *Module) createFromName(ctx context.Context, req menu.Request, action ui
 	if err := m.repo.SaveDraft(ctx, req.Player.UUID, name); err != nil {
 		return ui.Result{}, nil, err
 	}
-	return ask(PromptTag, fmt.Sprintf(
+	return ask(PromptTag, "Tag da guilda", fmt.Sprintf(
 		"&eAgora digite a tag de &f%s&e no chat: 2 a %d letras MAIÚSCULAS (ou 'cancelar').",
 		name, maxTagLength), ""), nil, nil
 }
@@ -1178,7 +1178,7 @@ func (m *Module) askSay(ctx context.Context, req menu.Request, _ ui.Action) (ui.
 	if !member && !req.Admin {
 		return denied("&cVocê não é membro desta guilda."), nil, nil
 	}
-	return ask(PromptSay, "&eDigite no chat a mensagem para a guilda (ou 'cancelar'):", ""), nil, nil
+	return ask(PromptSay, "Mensagem", "&eDigite no chat a mensagem para a guilda (ou 'cancelar'):", ""), nil, nil
 }
 
 func (m *Module) sayFromText(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
@@ -1291,7 +1291,7 @@ func (m *Module) askDeactivate(ctx context.Context, req menu.Request, _ ui.Actio
 	if !g.Active {
 		return denied("&cEsta guilda já está inativa."), nil, nil
 	}
-	return ask(PromptDeactivate, fmt.Sprintf(
+	return ask(PromptDeactivate, "Confirmação", fmt.Sprintf(
 		"&cInativar &f%s&c? Ela some das listas e do placar, mas membros e chat ficam guardados. "+
 			"Digite &fINATIVAR&c para confirmar.", g.Name), "INATIVAR"), nil, nil
 }
@@ -1362,7 +1362,7 @@ func (m *Module) askRename(ctx context.Context, req menu.Request, _ ui.Action) (
 	if !canManage(req.Admin, g, req.Player.UUID) {
 		return denied("&cSó o dono da guilda faz isso."), nil, nil
 	}
-	return ask(PromptRename, "&eDigite no chat o novo nome da guilda (ou 'cancelar'):", ""), nil, nil
+	return ask(PromptRename, "Novo nome", "&eDigite no chat o novo nome da guilda (ou 'cancelar'):", ""), nil, nil
 }
 
 func (m *Module) renameFromText(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
@@ -1400,7 +1400,7 @@ func (m *Module) askRetag(ctx context.Context, req menu.Request, _ ui.Action) (u
 	if !canManage(req.Admin, g, req.Player.UUID) {
 		return denied("&cSó o dono da guilda faz isso."), nil, nil
 	}
-	return ask(PromptRetag, fmt.Sprintf(
+	return ask(PromptRetag, "Nova tag", fmt.Sprintf(
 		"&eDigite no chat a nova tag (2 a %d letras MAIÚSCULAS), ou 'cancelar':", maxTagLength), ""), nil, nil
 }
 

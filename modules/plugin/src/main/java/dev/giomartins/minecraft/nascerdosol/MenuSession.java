@@ -696,7 +696,8 @@ final class MenuSession {
             }
             String screen = pending.lastScreen(player.getUniqueId());
             prompts.ask(player, screen == null ? settings.rootScreen() : screen,
-                    result.prompt().id(), isAdmin(player), result.prompt().value());
+                    result.prompt().id(), isAdmin(player),
+                    result.prompt().title(), result.prompt().value());
         }
     }
 

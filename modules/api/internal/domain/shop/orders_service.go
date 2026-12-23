@@ -369,8 +369,9 @@ func (m *Module) openOrderSearch(ctx context.Context, req menu.Request, _ ui.Act
 	return ui.Result{
 		OK: true,
 		Prompt: &ui.Prompt{
-			ID:   PromptOrderSearch,
-			Text: "&eDigite o nome do item que quer pedir.",
+			ID:    PromptOrderSearch,
+			Title: "Nome do item",
+			Text:  "&eDigite o nome do item que quer pedir.",
 		},
 	}, nil, nil
 }
@@ -410,8 +411,9 @@ func (m *Module) pickOrderItem(ctx context.Context, req menu.Request, action ui.
 	return ui.Result{
 		OK: true,
 		Prompt: &ui.Prompt{
-			ID:   PromptOrderQty + ":" + material,
-			Text: fmt.Sprintf("&eDigite a quantidade de &f%s&e que quer pedir &7(1 a %d)&e.", ui.StripColors(name), MaxStack),
+			ID:    PromptOrderQty + ":" + material,
+			Title: "Quantidade",
+			Text:  fmt.Sprintf("&eDigite a quantidade de &f%s&e que quer pedir &7(1 a %d)&e.", ui.StripColors(name), MaxStack),
 		},
 	}, nil, nil
 }
@@ -456,16 +458,19 @@ func (m *Module) chooseOrderMode(ctx context.Context, req menu.Request, action u
 	}
 	name := materialDisplayName(req.Materials, material)
 	text := fmt.Sprintf("&eDigite o preço por unidade de &f%s&e em NDSC.", ui.StripColors(name))
+	title := "Preço por unidade"
 	if mode == PriceWholesale {
 		text = fmt.Sprintf("&eDigite o preço do lote inteiro de &f%dx %s&e em NDSC.",
 			qty, ui.StripColors(name))
+		title = "Preço do lote"
 	}
 	promptID := PromptOrderPrice + ":" + material + ":" + strconv.Itoa(qty) + ":" + string(mode)
 	return ui.Result{
 		OK: true,
 		Prompt: &ui.Prompt{
-			ID:   promptID,
-			Text: text,
+			ID:    promptID,
+			Title: title,
+			Text:  text,
 		},
 	}, nil, nil
 }

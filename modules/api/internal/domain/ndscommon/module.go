@@ -162,6 +162,7 @@ func (m *Module) ask(ctx context.Context, req menu.Request, action ui.Action) (u
 	}
 	return ui.Result{OK: true, Prompt: &ui.Prompt{
 		ID:    PromptEdit + ":" + entry.Key,
+		Title: "Novo valor",
 		Value: value,
 		Text: fmt.Sprintf("&7%s&7: hoje &f%s&7. Digite o novo valor &f(%s a %s)&7.",
 			entry.Label, display(entry, value),

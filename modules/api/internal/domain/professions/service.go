@@ -163,10 +163,10 @@ func askTypedAdmin(_ context.Context, req menu.Request, action ui.Action) (ui.Re
 		return ui.Result{OK: true, Message: "&cSó para admins."}, nil, nil
 	}
 	if action.Type == ActionAdminTypedTake {
-		return adminPrompt(PromptAdminTake, "",
+		return adminPrompt(PromptAdminTake, "Jogador e quantidade", "",
 			"&7De quem e quanto? Digite &fjogador quantidade&7. Ex.: &fAlex 250")
 	}
-	return adminPrompt(PromptAdminGive, "",
+	return adminPrompt(PromptAdminGive, "Jogador e quantidade", "",
 		"&7Quem recebe e quanto? Digite &fjogador quantidade&7. Ex.: &fAlex 500")
 }
 
@@ -183,7 +183,7 @@ func askAdminAmount(_ context.Context, req menu.Request, action ui.Action) (ui.R
 	if verb == "take" {
 		label = "tirar"
 	}
-	return adminPrompt(PromptAdminAmount+":"+verb+"|"+name, "", fmt.Sprintf(
+	return adminPrompt(PromptAdminAmount+":"+verb+"|"+name, "Quantidade de carisma", "", fmt.Sprintf(
 		"&7Quanto de carisma para &f%s&7? Digite só o número para %s.", name, label))
 }
 
@@ -200,6 +200,7 @@ func askChange(_ context.Context, req menu.Request, action ui.Action) (ui.Result
 			Close: true,
 			Prompt: &ui.Prompt{
 				ID:    PromptConfirm + ":" + action.Ref,
+				Title: "Confirmação",
 				Value: confirmWord,
 				Text: fmt.Sprintf("&cTrocar para &f%s&c apaga &f%s&c nível &f%d&c, junto com as habilidades que ela já abriu. Digite &f%s&c para aceitar (ou qualquer outra coisa para cancelar).",
 					name, nameOf(req.Professions.Catalog, self.MainID), self.MainLevel, confirmWord),
@@ -405,15 +406,15 @@ func askAdmin(_ context.Context, req menu.Request, action ui.Action) (ui.Result,
 		if cap < 0 {
 			cap = 0
 		}
-		return adminPrompt(PromptAdminCap, strconv.Itoa(cap), fmt.Sprintf(
+		return adminPrompt(PromptAdminCap, "Novo limite", strconv.Itoa(cap), fmt.Sprintf(
 			"&7Cap hoje: &f%s&7. Digite o novo limite &f(0 desliga, 1 a %d)&7.",
 			capText(cap), maxLevel))
 	}
 	return ui.Result{}, nil, nil
 }
 
-func adminPrompt(id, value, text string) (ui.Result, []cqrs.Event, error) {
-	return ui.Result{OK: true, Prompt: &ui.Prompt{ID: id, Value: value, Text: text}}, nil, nil
+func adminPrompt(id, title, value, text string) (ui.Result, []cqrs.Event, error) {
+	return ui.Result{OK: true, Prompt: &ui.Prompt{ID: id, Title: title, Value: value, Text: text}}, nil, nil
 }
 
 // answerAdmin parses the typed answer into the line the plugin applies. Every

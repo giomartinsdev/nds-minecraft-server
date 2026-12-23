@@ -51,7 +51,8 @@ final class PromptListener implements Listener {
      * Asks for text. Java gets the anvil; Bedrock keeps the chat line because
      * its native surface is a form, not a container.
      */
-    void ask(Player player, String screen, String promptId, boolean admin, String value) {
+    void ask(Player player, String screen, String promptId, boolean admin,
+             String title, String value) {
         prune();
         if (PortalSurfaces.isBedrock(player)) {
             // The chat line already carries the question and the expected word;
@@ -60,7 +61,7 @@ final class PromptListener implements Listener {
                     new Request(screen, promptId, admin, System.currentTimeMillis()));
             return;
         }
-        AnvilPrompt prompt = AnvilPrompt.open(player, screen, promptId, admin, value);
+        AnvilPrompt prompt = AnvilPrompt.open(player, screen, promptId, admin, title, value);
         if (prompt == null) {
             // No real anvil menu (unexpected): keep the chat line working
             // instead of leaving the player in a screen that cannot answer.
