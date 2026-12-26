@@ -293,7 +293,7 @@ final class MenuSession {
                 voice.snapshot(player),
                 professions.clickPayload(player, render.screen(), true),
                 hearts.payload(player, render.screen()),
-                pets.payload(player, render.screen()),
+                petsClickPayload(player, render.screen()),
                 heldItem(player),
                 materialsClickPayload(render.screen()),
                 null);
@@ -383,7 +383,7 @@ final class MenuSession {
                 dtoOf(player), stats.get(player), voiceIfNeeded(player, screen),
                 professions.clickPayload(player, screen),
                 hearts.payload(player, screen),
-                pets.payload(player, screen),
+                petsClickPayload(player, screen),
                 heldItem(player),
                 materialsClickPayload(screen),
                 null);
@@ -1723,12 +1723,12 @@ final class MenuSession {
 
     /** O retrato de pets para o GET, só nas telas que podem desenhar pets. */
     java.util.Map<String, Object> petsIfNeeded(Player player, String screen) {
-        return pets.payload(player, screen);
+        return pets.payload(player, screen, false);
     }
 
     /** O retrato de pets do clique (carrega o roster admin no corpo). */
     java.util.Map<String, Object> petsClickPayload(Player player, String screen) {
-        return pets.payload(player, screen);
+        return pets.payload(player, screen, true);
     }
 
     /**

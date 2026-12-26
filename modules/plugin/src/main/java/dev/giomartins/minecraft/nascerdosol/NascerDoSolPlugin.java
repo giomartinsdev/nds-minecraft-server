@@ -158,7 +158,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         if (settings.sidebarEnabled()) {
             this.wallets = new WalletFeed(this, api);
             wallets.start();
-            new Sidebar(this, wallets, notifications, settings.sidebarTitle()).start();
+            new Sidebar(this, wallets, notifications, session.pets(), settings.sidebarTitle()).start();
         }
 
         // The stats of EVERYBODY, read from the world files and sent in one

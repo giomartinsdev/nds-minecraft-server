@@ -39,29 +39,29 @@ const (
 	confirmSlot   = 21
 	adminCatalog  = 49
 
-	speciesPrefix        = "pets.species."
-	lockedPrefix         = "pets.locked."
-	alreadyPrefix        = "pets.already."
-	confirmPrefix        = "pets.confirm."
-	ownedPrefix          = "pets.manage."
-	equipPrefix          = "pets.equip."
-	unequipPrefix        = "pets.unequip."
-	renamePrefix         = "pets.rename."
-	adminPlayerPrefix    = "pets.admin.player."
-	adminGiveOpenPrefix  = "pets.admin.give.open."
-	adminGivePrefix      = "pets.admin.give."
-	adminReleasePrefix   = "pets.admin.release."
-	adminCatalogRowPre   = "pets.admin.catalog."
-	adminTogglePrefix    = "pets.admin.toggle."
-	adminPricePrefix     = "pets.admin.price."
-	adminCatalogKey      = "pets.admin.catalog"
-	refreshKey           = "pets.refresh"
-	ActionBuy            = "pets_buy"
-	ActionRenameAsk      = "pets_rename_ask"
-	ActionPriceAsk       = "pets_price_ask"
-	ActionToggle         = "pets_toggle"
-	PromptRename         = "pets_rename"
-	PromptPrice          = "pets_price"
+	speciesPrefix       = "pets.species."
+	lockedPrefix        = "pets.locked."
+	alreadyPrefix       = "pets.already."
+	confirmPrefix       = "pets.confirm."
+	ownedPrefix         = "pets.manage."
+	equipPrefix         = "pets.equip."
+	unequipPrefix       = "pets.unequip."
+	renamePrefix        = "pets.rename."
+	adminPlayerPrefix   = "pets.admin.player."
+	adminGiveOpenPrefix = "pets.admin.give.open."
+	adminGivePrefix     = "pets.admin.give."
+	adminReleasePrefix  = "pets.admin.release."
+	adminCatalogRowPre  = "pets.admin.catalog."
+	adminTogglePrefix   = "pets.admin.toggle."
+	adminPricePrefix    = "pets.admin.price."
+	adminCatalogKey     = "pets.admin.catalog"
+	refreshKey          = "pets.refresh"
+	ActionBuy           = "pets_buy"
+	ActionRenameAsk     = "pets_rename_ask"
+	ActionPriceAsk      = "pets_price_ask"
+	ActionToggle        = "pets_toggle"
+	PromptRename        = "pets_rename"
+	PromptPrice         = "pets_price"
 )
 
 // SeedFlag: the module ships ON. The row is only a default; the admin switch
@@ -118,6 +118,21 @@ func (*Module) Placeholders(context.Context, menu.Request) (map[string]string, e
 
 // ResolveKey recognizes derived keys before the database is consulted.
 func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui.Action, bool) {
+	switch key {
+	case "pets_shop.back":
+		if strings.HasPrefix(req.Slug, "buy:") {
+			return ui.Action{Type: "open", Screen: screenShop}, true
+		}
+	case "admin_pets.back":
+		switch {
+		case strings.HasPrefix(req.Slug, "@catalog:"):
+			return ui.Action{Type: "open", Screen: screenAdmin + ":@catalog"}, true
+		case strings.HasPrefix(req.Slug, "@give:"):
+			return ui.Action{Type: "open", Screen: screenAdmin + ":" + strings.TrimPrefix(req.Slug, "@give:")}, true
+		case req.Slug != "" && !strings.HasPrefix(req.Slug, "@"):
+			return ui.Action{Type: "open", Screen: screenAdmin}, true
+		}
+	}
 	if key == refreshKey {
 		return ui.Action{Type: "open", Screen: req.Screen}, true
 	}
@@ -252,7 +267,7 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 
 /* --------------------------------------------------------------- renderers */
 
-func (m *Module) renderAlbum(_ context.Context, req menu.Request) (menu.Fragment, error) {
+func (m *Module) renderAlbum(ctx context.Context, req menu.Request) (menu.Fragment, error) {
 	slots := listSlots(req.Screen0)
 	if !req.Pets.Available {
 		return menu.Fragment{Items: []ui.Item{notice(slots, "Pets indisponíveis",
@@ -276,8 +291,17 @@ func (m *Module) renderAlbum(_ context.Context, req menu.Request) (menu.Fragment
 		},
 		Amount: 1,
 	}}
+	entries, err := m.repo.Catalog(ctx)
+	if err != nil {
+		return menu.Fragment{}, err
+	}
+	abilities := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		abilities[entry.ID] = entry.AbilityDescription
+	}
 	for i, slot := range band {
-		items = append(items, petAlbumItem(slot, req.Pets.Owned[start+i]))
+		pet := req.Pets.Owned[start+i]
+		items = append(items, petAlbumItem(slot, pet, abilities[pet.Species]))
 	}
 	if len(req.Pets.Owned) == 0 {
 		items = append(items, notice(slots, "Nenhum pet ainda",
@@ -361,6 +385,10 @@ func (m *Module) renderShopDetail(ctx context.Context, req menu.Request, slots [
 		fmt.Sprintf("&7Preço: &f%s NDSC", ui.AddThousands(int(entry.Price))),
 		fmt.Sprintf("&7Seu saldo: &f%s NDSC", ui.AddThousands(int(balance))),
 	}
+	if ability := abilityLore(entry.AbilityDescription); len(ability) > 0 {
+		lore = append(lore, "", "&eHabilidade:")
+		lore = append(lore, ability...)
+	}
 	if entry.Description != "" {
 		lore = append(lore, "", "&7"+entry.Description)
 	}
@@ -407,7 +435,7 @@ func (m *Module) renderShopDetail(ctx context.Context, req menu.Request, slots [
 	return menu.Fragment{Items: items}, nil
 }
 
-func (m *Module) renderManage(_ context.Context, req menu.Request) (menu.Fragment, error) {
+func (m *Module) renderManage(ctx context.Context, req menu.Request) (menu.Fragment, error) {
 	slots := listSlots(req.Screen0)
 	pet, ok := petByID(req.Pets.Owned, req.Slug)
 	if !ok {
@@ -419,19 +447,26 @@ func (m *Module) renderManage(_ context.Context, req menu.Request) (menu.Fragmen
 	if pet.Equipped {
 		state = "&a&lAtivo"
 	}
+	ability := ""
+	if entry, err := m.repo.Entry(ctx, pet.Species); err == nil {
+		ability = entry.AbilityDescription
+	}
+	lore := []string{
+		fmt.Sprintf("&7Espécie: &f%s", displaySpecies(req.Pets.Catalog, pet.Species)),
+		fmt.Sprintf("&7Estado: %s", state),
+	}
+	if lines := abilityLore(ability); len(lines) > 0 {
+		lore = append(lore, "", "&eHabilidade:")
+		lore = append(lore, lines...)
+	}
+	lore = append(lore, "", "&8Ativo: aparece e segue você.", "&8Desativado: descansa guardado.")
 	items := []ui.Item{{
 		Slot:     manageInfo,
 		Key:      "pets.manage.info",
 		Material: "BONE",
 		Name:     "&a&l" + petDisplay(pet),
-		Lore: []string{
-			fmt.Sprintf("&7Espécie: &f%s", displaySpecies(req.Pets.Catalog, pet.Species)),
-			fmt.Sprintf("&7Estado: %s", state),
-			"",
-			"&8Ativo: aparece e segue você.",
-			"&8Desativado: descansa guardado.",
-		},
-		Amount: 1,
+		Lore:     lore,
+		Amount:   1,
 	}}
 	if pet.Equipped {
 		items = append(items, ui.Item{
@@ -497,7 +532,7 @@ func (m *Module) renderAdmin(ctx context.Context, req menu.Request) (menu.Fragme
 		return m.renderAdminGive(ctx, req, slots, strings.TrimPrefix(slug, "@give:"))
 	default:
 		if slug != "" && !strings.HasPrefix(slug, "@") {
-			return m.renderAdminTarget(req, slots, slug)
+			return m.renderAdminTarget(ctx, req, slots, slug)
 		}
 		return m.renderAdminRoster(req, slots, strings.TrimPrefix(slug, "@"))
 	}
@@ -561,7 +596,13 @@ func (m *Module) renderAdminRoster(req menu.Request, slots []int, pageRaw string
 	return menu.Fragment{Items: items}, nil
 }
 
-func (m *Module) renderAdminTarget(req menu.Request, slots []int, name string) (menu.Fragment, error) {
+func (m *Module) renderAdminTarget(ctx context.Context, req menu.Request, slots []int, name string) (menu.Fragment, error) {
+	abilities := map[string]string{}
+	if entries, err := m.repo.Catalog(ctx); err == nil {
+		for _, entry := range entries {
+			abilities[entry.ID] = entry.AbilityDescription
+		}
+	}
 	target, ok := ownerByName(req.Pets.Roster, name)
 	if !ok {
 		return menu.Fragment{Items: []ui.Item{notice(slots, "Jogador não encontrado",
@@ -585,19 +626,22 @@ func (m *Module) renderAdminTarget(req menu.Request, slots []int, name string) (
 	_ = pages
 	for i, slot := range band {
 		pet := target.Pets[start+i]
+		petLore := []string{
+			fmt.Sprintf("&7Espécie: &f%s", displaySpecies(req.Pets.Catalog, pet.Species)),
+			fmt.Sprintf("&7ID: &8%s", pet.ID),
+		}
+		if lines := abilityLore(abilities[pet.Species]); len(lines) > 0 {
+			petLore = append(petLore, "", "&eHabilidade:")
+			petLore = append(petLore, lines...)
+		}
+		petLore = append(petLore, "", "&cClique para soltar este pet.", "&7Ele será removido para sempre.")
 		items = append(items, ui.Item{
 			Slot:     slot,
 			Key:      adminReleasePrefix + target.Name + "." + pet.ID,
 			Material: "BONE",
 			Name:     "&f" + petDisplay(pet),
-			Lore: []string{
-				fmt.Sprintf("&7Espécie: &f%s", displaySpecies(req.Pets.Catalog, pet.Species)),
-				fmt.Sprintf("&7ID: &8%s", pet.ID),
-				"",
-				"&cClique para soltar este pet.",
-				"&7Ele será removido para sempre.",
-			},
-			Amount: 1,
+			Lore:     petLore,
+			Amount:   1,
 		})
 	}
 	if len(target.Pets) == 0 {
@@ -654,30 +698,36 @@ func (m *Module) renderAdminGive(ctx context.Context, req menu.Request, slots []
 		if !known {
 			material = "BARRIER"
 		}
+		ability := abilityLore(entry.AbilityDescription)
 		if has {
+			lore := []string{"&7" + target.Name + " já tem essa espécie."}
+			if len(ability) > 0 {
+				lore = append(lore, "", "&eHabilidade:")
+				lore = append(lore, ability...)
+			}
 			items = append(items, ui.Item{
 				Slot:     slot,
 				Key:      "pets.noop",
 				Material: "GRAY_STAINED_GLASS_PANE",
 				Name:     "&8&l" + displayEntry(entry, info),
-				Lore: []string{
-					"&7" + target.Name + " já tem essa espécie.",
-				},
-				Amount: 1,
+				Lore:     lore,
+				Amount:   1,
 			})
 			continue
 		}
+		lore := []string{"&7Entrega um " + displayEntry(entry, info) + "."}
+		if len(ability) > 0 {
+			lore = append(lore, "", "&eHabilidade:")
+			lore = append(lore, ability...)
+		}
+		lore = append(lore, "", "&eClique para dar.")
 		items = append(items, ui.Item{
 			Slot:     slot,
 			Key:      adminGivePrefix + target.Name + "." + entry.ID,
 			Material: material,
 			Name:     "&a&l" + displayEntry(entry, info),
-			Lore: []string{
-				"&7Entrega um " + displayEntry(entry, info) + ".",
-				"",
-				"&eClique para dar.",
-			},
-			Amount: 1,
+			Lore:     lore,
+			Amount:   1,
 		})
 	}
 	return menu.Fragment{Items: items}, nil
@@ -712,18 +762,22 @@ func (m *Module) renderAdminCatalog(ctx context.Context, req menu.Request, slots
 			state = "&cDesativado"
 			material = "GRAY_STAINED_GLASS_PANE"
 		}
+		lore := []string{
+			fmt.Sprintf("&7Preço: &f%s NDSC", ui.AddThousands(int(entry.Price))),
+			fmt.Sprintf("&7Loja: %s", state),
+		}
+		if ability := abilityLore(entry.AbilityDescription); len(ability) > 0 {
+			lore = append(lore, "", "&eHabilidade:")
+			lore = append(lore, ability...)
+		}
+		lore = append(lore, "", "&eClique para editar.")
 		items = append(items, ui.Item{
 			Slot:     slot,
 			Key:      adminCatalogRowPre + entry.ID,
 			Material: material,
 			Name:     "&6&l" + displayEntry(entry, info),
-			Lore: []string{
-				fmt.Sprintf("&7Preço: &f%s NDSC", ui.AddThousands(int(entry.Price))),
-				fmt.Sprintf("&7Loja: %s", state),
-				"",
-				"&eClique para editar.",
-			},
-			Amount: 1,
+			Lore:     lore,
+			Amount:   1,
 		})
 	}
 	return menu.Fragment{Items: items}, nil
@@ -747,19 +801,24 @@ func (m *Module) renderAdminCatalogDetail(ctx context.Context, req menu.Request,
 		toggleLabel = "&a&lAtivar na loja"
 		toggleLore = "&7O pet volta a aparecer na loja."
 	}
+	detailLore := []string{
+		fmt.Sprintf("&7Preço: &f%s NDSC", ui.AddThousands(int(entry.Price))),
+		fmt.Sprintf("&7Loja: %s", state),
+		"",
+		"&7Espécie: &f" + entry.ID,
+	}
+	if ability := abilityLore(entry.AbilityDescription); len(ability) > 0 {
+		detailLore = append(detailLore, "", "&eHabilidade:")
+		detailLore = append(detailLore, ability...)
+	}
 	items := []ui.Item{
 		{
 			Slot:     headerSlot,
 			Key:      "admin_pets.catalog.detail",
 			Material: iconOf(info),
 			Name:     "&6&l" + displayEntry(entry, info),
-			Lore: []string{
-				fmt.Sprintf("&7Preço: &f%s NDSC", ui.AddThousands(int(entry.Price))),
-				fmt.Sprintf("&7Loja: %s", state),
-				"",
-				"&7Espécie: &f" + entry.ID,
-			},
-			Amount: 1,
+			Lore:     detailLore,
+			Amount:   1,
 		},
 		{
 			Slot:     20,
@@ -933,20 +992,25 @@ func refused(message string) ui.Result {
 
 /* ------------------------------------------------------------------- items */
 
-func petAlbumItem(slot int, pet ui.Pet) ui.Item {
+func petAlbumItem(slot int, pet ui.Pet, ability string) ui.Item {
 	state := "&7Desativado"
-	lore := []string{}
 	if pet.Equipped {
 		state = "&a&lAtivo"
+	}
+	lore := []string{
+		fmt.Sprintf("&7Espécie: &f%s", pet.Species),
+		fmt.Sprintf("&7Estado: %s", state),
+	}
+	if lines := abilityLore(ability); len(lines) > 0 {
+		lore = append(lore, "", "&eHabilidade:")
+		lore = append(lore, lines...)
+	}
+	lore = append(lore, "")
+	if pet.Equipped {
 		lore = append(lore, "&aEste é o seu pet ativo.")
 	} else {
 		lore = append(lore, "&7Clique para ativar ou renomear.")
 	}
-	lore = append([]string{
-		fmt.Sprintf("&7Espécie: &f%s", pet.Species),
-		fmt.Sprintf("&7Estado: %s", state),
-		"",
-	}, lore...)
 	return ui.Item{
 		Slot:     slot,
 		Key:      ownedPrefix + pet.ID,
@@ -960,22 +1024,32 @@ func petAlbumItem(slot int, pet ui.Pet) ui.Item {
 
 func (m *Module) shopItem(slot int, entry Entry, catalog []ui.PetSpecies, owned []ui.Pet, balance int64) ui.Item {
 	info, known := speciesInfo(catalog, entry.ID)
+	ability := abilityLore(entry.AbilityDescription)
 	if known && speciesOwned(owned, entry.ID) {
+		lore := []string{
+			"&7Você já tem esse pet.",
+			"&8Ative-o na sua coleção.",
+		}
+		if len(ability) > 0 {
+			lore = append(lore, "", "&eHabilidade:")
+			lore = append(lore, ability...)
+		}
 		return ui.Item{
 			Slot:     slot,
 			Key:      alreadyPrefix + entry.ID,
 			Material: iconOf(info),
 			Name:     "&8&l" + displayEntry(entry, info),
-			Lore: []string{
-				"&7Você já tem esse pet.",
-				"&8Ative-o na sua coleção.",
-			},
-			Amount: 1,
+			Lore:     lore,
+			Amount:   1,
 		}
 	}
 	if !entry.Enabled || !known {
 		lore := []string{
 			fmt.Sprintf("&7Preço: &f%s NDSC", ui.AddThousands(int(entry.Price))),
+		}
+		if len(ability) > 0 {
+			lore = append(lore, "", "&eHabilidade:")
+			lore = append(lore, ability...)
 		}
 		if !known {
 			lore = append(lore, "&cIndisponível: espécie não encontrada.")
@@ -994,8 +1068,12 @@ func (m *Module) shopItem(slot int, entry Entry, catalog []ui.PetSpecies, owned 
 	lore := []string{
 		fmt.Sprintf("&7Preço: &f%s NDSC", ui.AddThousands(int(entry.Price))),
 	}
+	if len(ability) > 0 {
+		lore = append(lore, "", "&eHabilidade:")
+		lore = append(lore, ability...)
+	}
 	if entry.Description != "" {
-		lore = append(lore, "&7"+entry.Description)
+		lore = append(lore, "", "&7"+entry.Description)
 	}
 	lore = append(lore, "")
 	if balance >= entry.Price {
@@ -1015,6 +1093,41 @@ func (m *Module) shopItem(slot int, entry Entry, catalog []ui.PetSpecies, owned 
 }
 
 /* ----------------------------------------------------------------- helpers */
+
+// abilityLore wraps the technical ability text into short, prefixed lore lines.
+func abilityLore(ability string) []string {
+	ability = strings.TrimSpace(ability)
+	if ability == "" {
+		return nil
+	}
+	words := strings.Fields(ability)
+	if len(words) == 0 {
+		return nil
+	}
+	const width = 38
+	lines := make([]string, 0, 4)
+	line := ""
+	flush := func() {
+		if line != "" {
+			lines = append(lines, "&7"+line)
+			line = ""
+		}
+	}
+	for _, word := range words {
+		if line == "" {
+			line = word
+			continue
+		}
+		if len([]rune(line))+1+len([]rune(word)) > width {
+			flush()
+			line = word
+			continue
+		}
+		line += " " + word
+	}
+	flush()
+	return lines
+}
 
 func speciesInfo(catalog []ui.PetSpecies, id string) (ui.PetSpecies, bool) {
 	for _, species := range catalog {
