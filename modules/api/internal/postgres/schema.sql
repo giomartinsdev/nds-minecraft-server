@@ -1346,15 +1346,18 @@ CREATE INDEX IF NOT EXISTS storage_slots_source_fulfillment
 -- jogador); aqui ficam só o preço/disponibilidade de cada espécie e o registro
 -- da compra, para o dinheiro e a entrega nunca saírem de sincronia.
 CREATE TABLE IF NOT EXISTS pet_species (
-    id           TEXT PRIMARY KEY,
-    display_name TEXT NOT NULL DEFAULT '',
-    description  TEXT NOT NULL DEFAULT '',
-    price        BIGINT NOT NULL DEFAULT 0 CHECK (price >= 0),
-    enabled      BOOLEAN NOT NULL DEFAULT TRUE,
-    sort_order   INT NOT NULL DEFAULT 0,
-    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+    id                 TEXT PRIMARY KEY,
+    display_name       TEXT NOT NULL DEFAULT '',
+    description        TEXT NOT NULL DEFAULT '',
+    ability_description TEXT NOT NULL DEFAULT '',
+    price              BIGINT NOT NULL DEFAULT 0 CHECK (price >= 0),
+    enabled            BOOLEAN NOT NULL DEFAULT TRUE,
+    sort_order         INT NOT NULL DEFAULT 0,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE pet_species
+    ADD COLUMN IF NOT EXISTS ability_description TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS pet_purchases (
     id          TEXT PRIMARY KEY,

@@ -1,11 +1,14 @@
 package dev.giomartins.minecraft.nascerdosol;
 
+import io.papermc.paper.scoreboard.numbers.NumberFormat;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scoreboard.Criteria;
 import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.scoreboard.Objective;
+import org.bukkit.scoreboard.Score;
 import org.bukkit.scoreboard.Scoreboard;
 
 /**
@@ -17,13 +20,15 @@ import org.bukkit.scoreboard.Scoreboard;
  * line. Whoever wants the full picture reads {@link WalletFeed#snapshot()}, so a
  * different screen can be built later without polling differently.
  *
- * <p>## Why the entry is a fixed label and the score is the balance
+ * <p>## Why the entry is fixed and the score controls order
  *
  * <p>A sidebar line is "entry text ......... score". The entry is what the player
- * reads, the score is the number in the column. With a CONSTANT label the text
- * never changes, so each tick writes only a number — nothing is removed and
- * re-added, which is what makes a sidebar flicker. A label carrying the balance
- * would rewrite the whole line every second.
+ * reads, the score is the number in the column. The entries are CONSTANT labels,
+ * so nothing is removed and re-added every tick (which is what makes a sidebar
+ * flicker). The numeric column displays the real value through Paper's
+ * {@link NumberFormat#fixed(Component)}, while the score itself is a fixed rank:
+ * wallet above notices above "Pets liberados", so the pet count always stays at
+ * the end even when the player has zero coins.
  *
  * <p>## Why one board per player
  *
@@ -49,15 +54,26 @@ final class Sidebar {
      */
     private static final String NOTICES = "Novidades";
 
+    /** The last line: how many pets the player has unlocked in FMM. */
+    private static final String PETS = "Pets liberados";
+
+    /** Fixed scoreboard ranks, from top to bottom. */
+    private static final int RANK_WALLET = 3;
+    private static final int RANK_NOTICES = 2;
+    private static final int RANK_PETS = 1;
+
     private final Plugin plugin;
     private final WalletFeed wallets;
     private final NotificationFeed notifications;
+    private final PetsBridge pets;
     private final String title;
 
-    Sidebar(Plugin plugin, WalletFeed wallets, NotificationFeed notifications, String title) {
+    Sidebar(Plugin plugin, WalletFeed wallets, NotificationFeed notifications,
+            PetsBridge pets, String title) {
         this.plugin = plugin;
         this.wallets = wallets;
         this.notifications = notifications;
+        this.pets = pets;
         this.title = title;
     }
 
@@ -81,17 +97,27 @@ final class Sidebar {
             objective.setDisplaySlot(DisplaySlot.SIDEBAR);
             viewer.setScoreboard(board);
         }
-        objective.getScore(LABEL).setScore(scoreOf(viewer));
+        drawValue(objective, LABEL, RANK_WALLET, scoreOf(viewer));
 
         // The badge line: drawn from the live feed's last answer, never from a
         // second request. A zero news count removes the line instead of drawing
         // a constant zero.
         int news = notifications == null ? 0 : notifications.unreadOf(viewer.getUniqueId());
         if (news > 0) {
-            objective.getScore(NOTICES).setScore(Math.min(Integer.MAX_VALUE, news));
+            drawValue(objective, NOTICES, RANK_NOTICES, Math.min(Integer.MAX_VALUE, news));
         } else {
             board.resetScores(NOTICES);
         }
+
+        int owned = pets == null ? 0 : pets.ownedCount(viewer);
+        drawValue(objective, PETS, RANK_PETS, Math.min(Integer.MAX_VALUE, Math.max(0, owned)));
+    }
+
+    /** Draws a constant label with the real number shown in the right column. */
+    private static void drawValue(Objective objective, String label, int rank, int value) {
+        Score score = objective.getScore(label);
+        score.setScore(rank);
+        score.numberFormat(NumberFormat.fixed(Component.text(Integer.toString(value))));
     }
 
     /** The score column is an int; the balance is a long, but not by that much. */
