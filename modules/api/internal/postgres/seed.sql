@@ -1762,7 +1762,7 @@ DELETE FROM screen_items
 WHERE key LIKE '%.glass.%' AND screen_id = 'admin' AND slot = 25;
 
 INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
-    ('nds', 25, 'main.pets', 'BONE', '&a&lPets',
+    ('nds', 41, 'main.pets', 'BONE', '&a&lPets',
      '["&7Seus pets, a loja e o","&7nome de cada um.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"pets"}'::jsonb),
     ('ndsa', 40, 'ndsa.pets', 'BONE', '&a&lPets',
