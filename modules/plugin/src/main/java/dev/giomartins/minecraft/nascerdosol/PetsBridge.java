@@ -175,6 +175,63 @@ final class PetsBridge {
         }
     }
 
+    /**
+     * Lista os pets de um jogador online para o painel/console: id, espécie,
+     * nome e se está ativo. Útil para o admin soltar um pet sem abrir o menu.
+     */
+    List<String> ownedSummary(Player target) {
+        Object manager = manager();
+        if (manager == null) {
+            return List.of("&cOs pets não estão disponíveis neste servidor.");
+        }
+        try {
+            Object collection = collection(manager, target);
+            List<String> out = new ArrayList<>();
+            for (Object record : petsOf(collection)) {
+                String id = String.valueOf(field(record, "id"));
+                String species = String.valueOf(field(record, "species"));
+                Object nameValue = field(record, "name");
+                String name = nameValue == null ? "" : String.valueOf(nameValue);
+                boolean equipped = Boolean.TRUE.equals(field(record, "equipped"));
+                out.add("&f" + id + " &7| &a" + species + " &7| &f"
+                        + (name.isBlank() ? "(sem nome)" : name)
+                        + " &7| " + (equipped ? "&aativo" : "&7inativo"));
+            }
+            if (out.isEmpty()) {
+                out.add("&7Nenhum pet.");
+            }
+            return out;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Throwable cause = unwrap(e);
+            plugin.getLogger().warning("pets bridge: listar pets de " + target.getName()
+                    + " falhou: " + cause);
+            return List.of("&cNão foi possível listar os pets.");
+        }
+    }
+
+    /** Solta um pet pelo id, sem passar pela permissão do ator (console/admin). */
+    List<String> adminRelease(Player target, String petId) {
+        Object manager = manager();
+        if (manager == null) {
+            return List.of("&cOs pets não estão disponíveis neste servidor.");
+        }
+        try {
+            Object collection = collection(manager, target);
+            Object record = findRecord(collection, petId);
+            if (record == null) {
+                return List.of("&7Esse pet não é de " + target.getName() + ".");
+            }
+            call(manager, "release", new Class<?>[] {Player.class, record.getClass()},
+                    target, record);
+            return List.of("&aPet solto de " + target.getName() + ".");
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Throwable cause = unwrap(e);
+            plugin.getLogger().warning("pets bridge: soltar pet '" + petId + "' de "
+                    + target.getName() + " falhou: " + cause);
+            return List.of("&cNão foi possível soltar esse pet.");
+        }
+    }
+
     /** Whether the FMM plugin answered. */
     boolean available() {
         return manager() != null;

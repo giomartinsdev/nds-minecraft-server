@@ -549,6 +549,11 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             return true;
         }
 
+        if (sub.equals("pets")) {
+            petsCommand(sender, args);
+            return true;
+        }
+
         if (sub.equals("codec")) {
             // Runs on the main thread through the command dispatcher, which is
             // what the codec needs: the registry Paper resolves materials
@@ -581,6 +586,43 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // botões dela, não um segundo menu em paralelo.
         session.openPortal(player, Portal.ADMIN);
         return true;
+    }
+
+    /**
+     * {@code /ndsa pets listar <jogador>} e {@code /ndsa pets soltar <jogador> <petID>}:
+     * o painel de pets abre no jogo, mas o console/admin também precisa enxergar e
+     * soltar um pet de quem está online sem depender de clique.
+     */
+    private void petsCommand(CommandSender sender, String[] args) {
+        if (args.length < 3) {
+            reply(sender, Component.text(
+                    "Uso: /ndsa pets listar <jogador> | /ndsa pets soltar <jogador> <petID>"));
+            return;
+        }
+        Player target = Bukkit.getPlayerExact(args[2]);
+        if (target == null) {
+            reply(sender, Component.text("Esse jogador precisa estar online."));
+            return;
+        }
+        String verb = args[1].toLowerCase(java.util.Locale.ROOT);
+        if (verb.equals("listar") || verb.equals("lista")) {
+            for (String line : session.pets().ownedSummary(target)) {
+                reply(sender, Renderer.text(line));
+            }
+            return;
+        }
+        if (verb.equals("soltar")) {
+            if (args.length < 4) {
+                reply(sender, Component.text("Qual pet? Use o id de /ndsa pets listar."));
+                return;
+            }
+            for (String line : session.pets().adminRelease(target, args[3])) {
+                reply(sender, Renderer.text(line));
+            }
+            return;
+        }
+        reply(sender, Component.text(
+                "Uso: /ndsa pets listar <jogador> | /ndsa pets soltar <jogador> <petID>"));
     }
 
     /**
