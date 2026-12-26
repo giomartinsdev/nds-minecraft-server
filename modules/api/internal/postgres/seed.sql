@@ -1783,10 +1783,44 @@ INSERT INTO pet_species (id, display_name, description, price, enabled, sort_ord
     ('coelho_lunar', 'Coelho Lunar', 'Coelho místico de pelo prateado que brilha sob a lua.', 1200, TRUE, 160)
 ON CONFLICT (id) DO NOTHING;
 
+-- Descrição técnica da habilidade de cada espécie (coluna `habilidade` do
+-- catálogo). Só preenche quando ainda está vazia: edição feita no banco vence.
+UPDATE pet_species AS p
+SET ability_description = v.ability,
+    updated_at = now()
+FROM (VALUES
+    ('corvo', 'Bicada do corvo: bica quem atacar você e mobs hostis que chegarem perto, causando 2 corações de dano e Lentidão I por 3 s (recarga de 2 s)'),
+    ('capivara', 'Calma da capivara: Resistência II (40% menos dano) para o dono a até 16 blocos'),
+    ('panda_vermelho', 'Pulo do panda-vermelho: Salto II (pula cerca de 2 blocos) para o dono a até 16 blocos'),
+    ('raposa_do_deserto', 'Velocidade II (40% mais rápido) para o dono a até 16 blocos'),
+    ('corgi', 'Mordida de guarda: fere mobs hostis próximos em 2 corações e aplica Fraqueza I por 6 s (recarga de 2,5 s)'),
+    ('coruja', 'Visão Noturna para o dono a até 24 blocos'),
+    ('pinguim', 'Montaria aquática: com sela, anda mais rápido na terra (velocidade 0,22, salto 0,45) e mergulha a até 14 blocos/s; sela com SADDLE, monte com a mão vazia e tire com tesoura'),
+    ('lontra_marinha', 'Respiração aquática para o dono a até 24 blocos'),
+    ('guaxinim', 'Mãos rápidas de guaxinim: Pressa I (mineração e ataque mais rápidos) para o dono a até 16 blocos'),
+    ('cervo', 'Montaria terrestre: com sela, galopa mais rápido (velocidade 0,32, salto 0,62, perto do cavalo máximo); sela com SADDLE, monte com a mão vazia e tire com tesoura'),
+    ('falcao', 'Bicada de caça: fere mobs hostis próximos em 3,5 corações e aplica Lentidão II por 5 s (recarga de 2 s)'),
+    ('wyvern', 'Mordida dracônica: fere mobs hostis próximos em 5 corações e aplica Fraqueza II por 7 s (recarga de 2,5 s)'),
+    ('fenix', 'Chama protetora: Resistência ao Fogo para o dono a até 24 blocos'),
+    ('jabuti', 'Mordida teimosa: fere mobs hostis próximos em 2 corações e aplica Lentidão II por 5 s (recarga de 2,5 s)'),
+    ('beija_flor', 'Néctar do beija-flor: a cada 8 s, o dono ganha Regeneração I por 3 s a até 16 blocos'),
+    ('coelho_lunar', 'Pulo lunar: Velocidade II (40% mais rápido) para o dono a até 24 blocos')
+) AS v(id, ability)
+WHERE p.id = v.id AND p.ability_description = '';
+
 -- O vidro genérico já ocupou o slot da porta admin num banco semeado antes
 -- deste bloco; vidro não carrega estado, então a vaga é devolvida antes.
 DELETE FROM screen_items
 WHERE key LIKE '%.glass.%' AND screen_id = 'admin' AND slot = 25;
+
+-- O vidro genérico (que roda antes deste bloco) também ocupou as vagas de
+-- Voltar/Guia/Fechar (e da Loja) num banco já semeado com as telas de pets.
+-- Vidro não carrega estado; as vagas são devolvidas antes dos controles.
+DELETE FROM screen_items
+WHERE key LIKE '%.glass.%' AND (
+    (screen_id = 'pets' AND slot IN (45, 46, 49, 53)) OR
+    (screen_id IN ('pets_shop', 'pets_manage', 'admin_pets') AND slot IN (45, 46, 53))
+);
 
 INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('nds', 41, 'main.pets', 'BONE', '&a&lPets',
@@ -1801,6 +1835,9 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('pets', 45, 'pets.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta ao menu principal."]'::jsonb, 1,
      '{"type":"open","screen":"nds"}'::jsonb),
+    ('pets', 46, 'pets.guide', 'WRITTEN_BOOK', '&e&lComo funciona',
+     '["&7Um livro com o passo a passo","&7dos pets, da loja e da sela.","","&eClique para ler."]'::jsonb, 1,
+     '{"type":"guide","screen":"pets"}'::jsonb),
     ('pets', 49, 'pets.shop', 'EMERALD', '&a&lLoja de Pets',
      '["&7Compre novos pets com","&7NDSCoins.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"pets_shop"}'::jsonb),
@@ -1810,18 +1847,27 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('pets_shop', 45, 'pets_shop.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta aos seus pets."]'::jsonb, 1,
      '{"type":"open","screen":"pets"}'::jsonb),
+    ('pets_shop', 46, 'pets_shop.guide', 'WRITTEN_BOOK', '&e&lComo funciona',
+     '["&7Um livro com o passo a passo","&7dos pets, da loja e da sela.","","&eClique para ler."]'::jsonb, 1,
+     '{"type":"guide","screen":"pets"}'::jsonb),
     ('pets_shop', 53, 'pets_shop.close', 'BLACK_BANNER', '&cFechar',
      '["&7Fecha o menu."]'::jsonb, 1,
      '{"type":"close"}'::jsonb),
     ('pets_manage', 45, 'pets_manage.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta aos seus pets."]'::jsonb, 1,
      '{"type":"open","screen":"pets"}'::jsonb),
+    ('pets_manage', 46, 'pets_manage.guide', 'WRITTEN_BOOK', '&e&lComo funciona',
+     '["&7Um livro com o passo a passo","&7dos pets, da loja e da sela.","","&eClique para ler."]'::jsonb, 1,
+     '{"type":"guide","screen":"pets"}'::jsonb),
     ('pets_manage', 53, 'pets_manage.close', 'BLACK_BANNER', '&cFechar',
      '["&7Fecha o menu."]'::jsonb, 1,
      '{"type":"close"}'::jsonb),
     ('admin_pets', 45, 'admin_pets.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta à central do admin."]'::jsonb, 1,
      '{"type":"open","screen":"ndsa"}'::jsonb),
+    ('admin_pets', 46, 'admin_pets.guide', 'WRITTEN_BOOK', '&e&lComo funciona',
+     '["&7Um livro com o passo a passo","&7dos pets, da loja e da sela.","","&eClique para ler."]'::jsonb, 1,
+     '{"type":"guide","screen":"pets"}'::jsonb),
     ('admin_pets', 53, 'admin_pets.close', 'BLACK_BANNER', '&cFechar',
      '["&7Fecha o menu."]'::jsonb, 1,
      '{"type":"close"}'::jsonb)

@@ -14,21 +14,22 @@ import (
 )
 
 var (
-	ErrUnknownSpecies     = errors.New("pets: espécie desconhecida")
-	ErrSpeciesDisabled    = errors.New("pets: espécie desativada")
-	ErrInsufficientFunds  = errors.New("pets: saldo insuficiente")
-	ErrPurchaseNotFound   = errors.New("pets: compra não encontrada")
-	ErrInvalidPrice       = errors.New("pets: preço inválido")
+	ErrUnknownSpecies    = errors.New("pets: espécie desconhecida")
+	ErrSpeciesDisabled   = errors.New("pets: espécie desativada")
+	ErrInsufficientFunds = errors.New("pets: saldo insuficiente")
+	ErrPurchaseNotFound  = errors.New("pets: compra não encontrada")
+	ErrInvalidPrice      = errors.New("pets: preço inválido")
 )
 
 // Entry is one species as configured for the NDS shop.
 type Entry struct {
-	ID          string
-	DisplayName string
-	Description string
-	Price       int64
-	Enabled     bool
-	SortOrder   int
+	ID                 string
+	DisplayName        string
+	Description        string
+	AbilityDescription string
+	Price              int64
+	Enabled            bool
+	SortOrder          int
 }
 
 // Purchase is one charged pet purchase awaiting delivery confirmation.
@@ -51,7 +52,7 @@ func NewRepo(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 // Catalog returns every configured species in display order.
 func (r *Repo) Catalog(ctx context.Context) ([]Entry, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT id, display_name, description, price, enabled, sort_order
+		SELECT id, display_name, description, ability_description, price, enabled, sort_order
 		FROM pet_species
 		ORDER BY sort_order, id`)
 	if err != nil {
@@ -62,7 +63,7 @@ func (r *Repo) Catalog(ctx context.Context) ([]Entry, error) {
 	for rows.Next() {
 		var entry Entry
 		if err := rows.Scan(&entry.ID, &entry.DisplayName, &entry.Description,
-			&entry.Price, &entry.Enabled, &entry.SortOrder); err != nil {
+			&entry.AbilityDescription, &entry.Price, &entry.Enabled, &entry.SortOrder); err != nil {
 			return nil, fmt.Errorf("scan pet catalog: %w", err)
 		}
 		out = append(out, entry)
@@ -82,10 +83,10 @@ type queryRower interface {
 func entryIn(ctx context.Context, q queryRower, id string) (Entry, error) {
 	var entry Entry
 	err := q.QueryRow(ctx, `
-		SELECT id, display_name, description, price, enabled, sort_order
+		SELECT id, display_name, description, ability_description, price, enabled, sort_order
 		FROM pet_species WHERE id = $1`, id).Scan(
-		&entry.ID, &entry.DisplayName, &entry.Description, &entry.Price,
-		&entry.Enabled, &entry.SortOrder)
+		&entry.ID, &entry.DisplayName, &entry.Description, &entry.AbilityDescription,
+		&entry.Price, &entry.Enabled, &entry.SortOrder)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Entry{}, errs.ErrNotFound
 	}
