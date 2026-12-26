@@ -28,6 +28,8 @@ final class Guides {
     static final String STORAGE = "storage";
     /** The selling bench: item first, price second, then the shop. */
     static final String SHELF = "shop_shelf";
+    /** Pets: album, shop, active pet, rename and saddled mounts. */
+    static final String PETS = "pets";
 
     private static final String AUTHOR = "Nascer do Sol";
 
@@ -71,6 +73,7 @@ final class Guides {
         return switch (guide) {
             case STORAGE -> "Baú virtual";
             case SHELF -> "Prateleira de venda";
+            case PETS -> "Pets";
             default -> "Como funciona";
         };
     }
@@ -79,6 +82,7 @@ final class Guides {
         return switch (guide) {
             case STORAGE -> storagePages();
             case SHELF -> shelfPages();
+            case PETS -> petPages();
             default -> List.of("Este guia ainda não existe.");
         };
     }
@@ -157,5 +161,48 @@ final class Guides {
                 No teclado do preço, use "Tirar da prateleira".
 
                 O item volta para a mochila. Se ela estiver cheia, ele continua aqui.""");
+    }
+
+    /** The pet guide: collection, shop, active pet, rename and riding mounts. */
+    private static List<String> petPages() {
+        return List.of(
+                """
+                §lPets
+
+                Cada pet é permanente e fica guardado na sua coleção.
+
+                Só um pet pode ficar ativo por vez.""",
+                """
+                §lColeção
+
+                Abra /nds e entre em Pets.
+
+                Clique num pet para ativar, desativar ou renomear. O pet ativo aparece no mundo e segue você.""",
+                """
+                §lLoja de Pets
+
+                No botão Loja de Pets você vê o preço e a habilidade de cada espécie.
+
+                Clique numa espécie para ler os detalhes e confirmar a compra com NDSCoins.""",
+                """
+                §lHabilidades
+
+                Cada espécie tem uma habilidade própria, descrita na página dela.
+
+                Alguns pets dão efeito ao dono por perto; outros atacam mobs hostis.""",
+                """
+                §lMontarias
+
+                Cervo e Pinguim podem ser montados.
+
+                Compre ou tenha o pet ativo, use uma SELA no pet e depois clique nele com a mão vazia para montar.
+
+                Para desmontar, agache. Para tirar a sela, use TESOURA.""",
+                """
+                §lPinguim na água
+
+                No Pinguim montado, mergulhe em água funda para nadar rápido como um nautilus.
+
+                Na terra ele também anda mais rápido que antes.""");
     }
 }

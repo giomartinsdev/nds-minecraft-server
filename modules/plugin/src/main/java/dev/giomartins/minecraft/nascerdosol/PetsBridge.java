@@ -46,9 +46,14 @@ final class PetsBridge {
     /**
      * O retrato de pets que as telas da API desenham.
      *
+     * <p>O roster admin só vai no corpo do clique (64 KB). Num GET ele viaja na
+     * URL, e o catálogo de 16 espécies somado à lista de online estoura o
+     * limite do ingress/Cloudflare (414 Request-URI Too Large).
+     *
+     * @param withRoster inclui a lista de pets dos jogadores online (só clique)
      * @return {@code null} quando a tela não usa pets ou o FMM não está lá
      */
-    Map<String, Object> payload(Player viewer, String screen) {
+    Map<String, Object> payload(Player viewer, String screen, boolean withRoster) {
         if (!relevant(screen)) {
             return null;
         }
@@ -69,7 +74,7 @@ final class PetsBridge {
             out.put("owned", ownedOf(manager, viewer, names));
 
             List<Map<String, Object>> roster = new ArrayList<>();
-            if (viewer.hasPermission(ApiClient.ADMIN_PERMISSION)) {
+            if (withRoster && viewer.hasPermission(ApiClient.ADMIN_PERMISSION)) {
                 for (Player online : Bukkit.getOnlinePlayers()) {
                     Map<String, Object> row = new LinkedHashMap<>();
                     row.put("uuid", online.getUniqueId().toString());
@@ -235,6 +240,21 @@ final class PetsBridge {
     /** Whether the FMM plugin answered. */
     boolean available() {
         return manager() != null;
+    }
+
+    /** How many pets the player has in the FMM collection (0 when unavailable). */
+    int ownedCount(Player player) {
+        Object manager = manager();
+        if (manager == null) {
+            return 0;
+        }
+        try {
+            return petsOf(collection(manager, player)).size();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Throwable cause = unwrap(e);
+            warnOnce("pets bridge: contar pets falhou: " + cause);
+            return 0;
+        }
     }
 
     /** As telas que podem desenhar (ou abrir pelo clique) o retrato de pets. */
