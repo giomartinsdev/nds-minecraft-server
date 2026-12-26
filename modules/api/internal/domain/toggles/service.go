@@ -59,6 +59,7 @@ var Labels = map[string]string{
 	"ndscoin":       "NDSCoin",
 	"guilds":        "Guildas",
 	"notifications": "Notificações",
+	"pets":          "Pets",
 	"icon":          "Ícones",
 	"toggles":       "Módulos",
 }
@@ -67,7 +68,7 @@ var Labels = map[string]string{
 var knownModules = ModuleNames{
 	Toggleable: []string{"poll", "shop", "storage", "shelf", "voice", "statistics",
 		"professions", "ledger", "inbox", "hearts", "pix", "ndscoin", "guilds",
-		"notifications"},
+		"notifications", "pets"},
 	Always: []string{"icon", "toggles"},
 }
 

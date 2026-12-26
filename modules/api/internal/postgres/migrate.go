@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/hearts"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/pets"
 )
 
 //go:embed schema.sql
@@ -64,6 +65,9 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 	// turning the module on in the panel must survive every restart.
 	if _, err := pool.Exec(ctx, hearts.SeedFlag); err != nil {
 		return fmt.Errorf("seed the hearts flag: %w", err)
+	}
+	if _, err := pool.Exec(ctx, pets.SeedFlag); err != nil {
+		return fmt.Errorf("seed the pets flag: %w", err)
 	}
 	return nil
 }

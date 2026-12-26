@@ -1340,3 +1340,33 @@ ALTER TABLE storage_slots
     ADD COLUMN IF NOT EXISTS source_fulfillment_id TEXT;
 CREATE INDEX IF NOT EXISTS storage_slots_source_fulfillment
     ON storage_slots (source_fulfillment_id) WHERE source_fulfillment_id IS NOT NULL;
+
+-- ---------------------------------------------------------------------------
+-- Pets: catálogo da loja e compras. A POSSE mora no FreeMinecraftModels (no
+-- jogador); aqui ficam só o preço/disponibilidade de cada espécie e o registro
+-- da compra, para o dinheiro e a entrega nunca saírem de sincronia.
+CREATE TABLE IF NOT EXISTS pet_species (
+    id           TEXT PRIMARY KEY,
+    display_name TEXT NOT NULL DEFAULT '',
+    description  TEXT NOT NULL DEFAULT '',
+    price        BIGINT NOT NULL DEFAULT 0 CHECK (price >= 0),
+    enabled      BOOLEAN NOT NULL DEFAULT TRUE,
+    sort_order   INT NOT NULL DEFAULT 0,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS pet_purchases (
+    id          TEXT PRIMARY KEY,
+    player_uuid TEXT NOT NULL,
+    player_name TEXT NOT NULL,
+    species     TEXT NOT NULL,
+    price       BIGINT NOT NULL CHECK (price >= 0),
+    status      TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'delivered', 'refunded')),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS pet_purchases_player
+    ON pet_purchases (player_uuid, created_at DESC);

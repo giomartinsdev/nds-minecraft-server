@@ -83,6 +83,7 @@ final class MenuListener implements Listener {
                 session.voiceIfNeeded(player, holder.screen()),
                 session.professionsClickPayload(player, holder.screen()),
                 session.heartsClickPayload(player, holder.screen()),
+                session.petsClickPayload(player, holder.screen()),
                 session.heldItem(player),
                 session.materialsClickPayload(holder.screen()),
                 null);

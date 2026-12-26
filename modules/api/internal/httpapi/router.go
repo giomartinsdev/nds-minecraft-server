@@ -35,6 +35,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/inbox"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/menu"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/notifications"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/pets"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shelf"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shop"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/statistics"
@@ -76,6 +77,11 @@ const professionsQueryKey = "professions"
 // viewer owns and the online roster. It is the same one-object pattern, for the
 // same reason — the API cannot read a chest or an ownership table.
 const heartsQueryKey = "hearts"
+
+// petsQueryKey carries the pet portrait (collection, species catalog, roster).
+// It rides the click body for the same reason as hearts: the catalog does not
+// fit the ingress URL budget.
+const petsQueryKey = "pets"
 
 // Handlers carries the bus and the key.
 type Handlers struct {
@@ -201,6 +207,9 @@ func NewRouter(h *Handlers) http.Handler {
 		router.Get("/v1/shelf", h.GetShelf)
 		router.Post("/v1/shelf/sync", h.SyncShelf)
 		router.Post("/v1/sales/{id}/refund", h.RefundSale)
+		// Pets: delivery confirmation and refund of a charged pet purchase.
+		router.Post("/v1/pets/purchases/{id}/deliver", h.PetPurchaseDeliver)
+		router.Post("/v1/pets/purchases/{id}/refund", h.PetPurchaseRefund)
 
 		// The plugin reports a join here; the route credits the one-time
 		// welcome bonus. A route and not part of a screen render because the
@@ -308,6 +317,36 @@ func (h *Handlers) RefundSale(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	outcome, err := h.Bus.Send(r.Context(), shop.RefundCommand{SaleID: id})
+	if err != nil {
+		h.mapError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, outcome.Result)
+}
+
+// PetPurchaseDeliver confirms that the FMM bridge granted the pet.
+func (h *Handlers) PetPurchaseDeliver(w http.ResponseWriter, r *http.Request) {
+	id := idParam(r)
+	if id == "" {
+		writeErr(w, http.StatusBadRequest, "id da compra é obrigatório")
+		return
+	}
+	outcome, err := h.Bus.Send(r.Context(), pets.DeliverCommand{PurchaseID: id})
+	if err != nil {
+		h.mapError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, outcome.Result)
+}
+
+// PetPurchaseRefund reverses a charged pet purchase whose grant failed.
+func (h *Handlers) PetPurchaseRefund(w http.ResponseWriter, r *http.Request) {
+	id := idParam(r)
+	if id == "" {
+		writeErr(w, http.StatusBadRequest, "id da compra é obrigatório")
+		return
+	}
+	outcome, err := h.Bus.Send(r.Context(), pets.RefundCommand{PurchaseID: id})
 	if err != nil {
 		h.mapError(w, err)
 		return
@@ -685,6 +724,7 @@ func (h *Handlers) Screen(w http.ResponseWriter, r *http.Request) {
 		Voice:       voiceFromQuery(r),
 		Professions: professionsFromQuery(r),
 		Hearts:      heartsFromQuery(r),
+		Pets:        petsFromQuery(r),
 	})
 	if err != nil {
 		h.mapError(w, err)
@@ -778,6 +818,8 @@ func (h *Handlers) Click(w http.ResponseWriter, r *http.Request) {
 		// The hearts portrait rides EVERY click too: the collection, the
 		// donation list and the admin grid can all be the answer to a click.
 		Hearts ui.Hearts `json:"hearts"`
+		// Pets portrait rides every click while the player is on pets screens.
+		Pets ui.Pets `json:"pets"`
 		// Held is the item in the player's hand when a prompt asks for a price.
 		// It rides the answer to the prompt, so the item and the intention
 		// arrive in the same request — there is no window where the APi knows
@@ -840,6 +882,7 @@ func (h *Handlers) Click(w http.ResponseWriter, r *http.Request) {
 		Voice:       body.Voice,
 		Professions: body.Professions,
 		Hearts:      body.Hearts,
+		Pets:        body.Pets,
 		Held:        body.Held,
 		Chest:       body.Chest,
 		Materials:   body.Materials,
@@ -955,6 +998,20 @@ func heartsFromQuery(r *http.Request) ui.Hearts {
 	var payload ui.Hearts
 	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
 		return ui.Hearts{}
+	}
+	return payload
+}
+
+// petsFromQuery reads the pet portrait, with the same graceful fallback as
+// hearts: broken JSON becomes an empty portrait.
+func petsFromQuery(r *http.Request) ui.Pets {
+	raw := r.URL.Query().Get(petsQueryKey)
+	if raw == "" {
+		return ui.Pets{}
+	}
+	var payload ui.Pets
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+		return ui.Pets{}
 	}
 	return payload
 }
