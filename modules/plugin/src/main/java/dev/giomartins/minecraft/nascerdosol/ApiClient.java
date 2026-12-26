@@ -70,7 +70,8 @@ public final class ApiClient {
     CompletableFuture<Dto.Render> screen(String screenId, Dto.Player player, boolean admin,
                                          Dto.Stats stats, Dto.Voice voice,
                                          java.util.Map<String, Object> professions,
-                                         java.util.Map<String, Object> hearts) {
+                                         java.util.Map<String, Object> hearts,
+                                         java.util.Map<String, Object> pets) {
         String url = baseUrl + "/v1/screens/" + encode(screenId)
                 + "?uuid=" + encode(player.uuid())
                 + "&name=" + encode(player.name())
@@ -78,7 +79,8 @@ public final class ApiClient {
                 + statsQuery(stats)
                 + voiceQuery(voice)
                 + professionsQuery(professions)
-                + heartsQuery(hearts);
+                + heartsQuery(hearts)
+                + petsQuery(pets);
         return send(request(url).GET().build(), Dto.Render.class);
     }
 
@@ -121,6 +123,20 @@ public final class ApiClient {
      */
     CompletableFuture<Dto.Result> refund(String saleId) {
         return send(request(baseUrl + "/v1/sales/" + encode(saleId) + "/refund")
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build(), Dto.Result.class);
+    }
+
+    /** Confirms that a charged pet purchase was granted by the FMM bridge. */
+    CompletableFuture<Dto.Result> petPurchaseDeliver(String purchaseId) {
+        return send(request(baseUrl + "/v1/pets/purchases/" + encode(purchaseId) + "/deliver")
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build(), Dto.Result.class);
+    }
+
+    /** Reverses a charged pet purchase whose FMM grant failed. Idempotent. */
+    CompletableFuture<Dto.Result> petPurchaseRefund(String purchaseId) {
+        return send(request(baseUrl + "/v1/pets/purchases/" + encode(purchaseId) + "/refund")
                 .POST(HttpRequest.BodyPublishers.noBody())
                 .build(), Dto.Result.class);
     }
@@ -438,6 +454,14 @@ public final class ApiClient {
             return "";
         }
         return "&hearts=" + encode(GSON.toJson(hearts));
+    }
+
+    /** The pets portrait: one object, same rule as hearts/professions. */
+    static String petsQuery(java.util.Map<String, Object> pets) {
+        if (pets == null || pets.isEmpty()) {
+            return "";
+        }
+        return "&pets=" + encode(GSON.toJson(pets));
     }
 
     static String voiceQuery(Dto.Voice voice) {

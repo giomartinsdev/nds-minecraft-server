@@ -48,6 +48,8 @@ final class MenuSession {
      * avisa "indisponível" em vez de derrubar o menu.
      */
     private final HeartsBridge hearts;
+    /** A ponte de pets: retrato do FreeMinecraftModels e verbos `pets ...`. */
+    private final PetsBridge pets;
     private final Pending pending = new Pending();
     /** Native chest: null keeps the old menu behaviour (nothing native opens). */
     private ChestService chest;
@@ -66,6 +68,7 @@ final class MenuSession {
         this.stats = new StatsCache(playtime);
         this.professions = new ProfessionsBridge(plugin);
         this.hearts = new HeartsBridge(plugin);
+        this.pets = new PetsBridge(plugin);
         this.prompts = new PromptListener(this);
     }
 
@@ -130,6 +133,11 @@ final class MenuSession {
         return hearts;
     }
 
+    /** The pets bridge: FMM portrait and `pets ...` verbs. */
+    PetsBridge pets() {
+        return pets;
+    }
+
     /** Wires the native chest. Called once on enable, before any menu opens. */
     void chest(ChestService chest) {
         this.chest = chest;
@@ -174,6 +182,10 @@ final class MenuSession {
             refreshHearts(player, screen);
             return;
         }
+        if (isPetsScreen(screen)) {
+            refreshPets(player, screen);
+            return;
+        }
         if (shopBlocked(screen)) {
             ActionBar.send(plugin, player, Renderer.text(settings.shopClosedMessage()));
             return;
@@ -181,7 +193,7 @@ final class MenuSession {
         long token = pending.begin(player.getUniqueId());
         api.screen(screen, dtoOf(player), isAdmin(player), statsIfNeeded(player, screen),
                         voiceIfNeeded(player, screen), professionsIfNeeded(player, screen),
-                        null)
+                        null, petsIfNeeded(player, screen))
                 .whenComplete((render, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
                     if (!player.isOnline() || !pending.isLatest(player.getUniqueId(), token)) {
                         return;
@@ -213,7 +225,8 @@ final class MenuSession {
         }
         long token = pending.begin(player.getUniqueId());
         api.screen(screen, dtoOf(player), isAdmin(player), null, null,
-                        professionsIfNeeded(player, screen), null)
+                        professionsIfNeeded(player, screen), null,
+                        petsIfNeeded(player, screen))
                 .whenComplete((render, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
                     if (!player.isOnline() || !pending.isLatest(player.getUniqueId(), token)) {
                         return;
@@ -280,6 +293,7 @@ final class MenuSession {
                 voice.snapshot(player),
                 professions.clickPayload(player, render.screen(), true),
                 hearts.payload(player, render.screen()),
+                pets.payload(player, render.screen()),
                 heldItem(player),
                 materialsClickPayload(render.screen()),
                 null);
@@ -328,6 +342,32 @@ final class MenuSession {
         refresh(player, screen, "hearts.refresh");
     }
 
+    /** Telas desenhadas com o retrato de pets (a API resolve `pets.refresh`). */
+    static boolean isPetsScreen(String screen) {
+        if (screen == null) {
+            return false;
+        }
+        String base = screen.contains(":")
+                ? screen.substring(0, screen.indexOf(':'))
+                : screen;
+        return base.equals("pets")
+                || base.equals("pets_shop")
+                || base.equals("pets_manage")
+                || base.equals("admin_pets");
+    }
+
+    /**
+     * Reabre uma tela de pets com retrato NOVO. Mesmo quando o FMM está
+     * ausente, o refresh renderiza a tela com "indisponível" em vez de deixar
+     * o jogador sem resposta.
+     */
+    void refreshPets(Player player, String screen) {
+        if (player == null || !player.isOnline() || screen == null) {
+            return;
+        }
+        refresh(player, screen, "pets.refresh");
+    }
+
     /**
      * Reabre uma tela com um retrato NOVO depois de aplicar um comando.
      *
@@ -343,6 +383,7 @@ final class MenuSession {
                 dtoOf(player), stats.get(player), voiceIfNeeded(player, screen),
                 professions.clickPayload(player, screen),
                 hearts.payload(player, screen),
+                pets.payload(player, screen),
                 heldItem(player),
                 materialsClickPayload(screen),
                 null);
@@ -500,7 +541,8 @@ final class MenuSession {
         api.click(new Dto.ClickRequest(screen, null, null, admin, promptId, text,
                         dtoOf(player), null, voiceIfNeeded(player, screen),
                         professionsClickPayload(player, screen),
-                        heartsClickPayload(player, screen), held,
+                        heartsClickPayload(player, screen),
+                        petsClickPayload(player, screen), held,
                         materialsClickPayload(screen), null))
                 .whenComplete((result, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
                     if (!player.isOnline()) {
@@ -599,6 +641,15 @@ final class MenuSession {
             heartSold = true;
         }
 
+        // A pet purchase charged the wallet and the FMM grant is the last step.
+        // Like the heart sale it runs even when superseded: money already moved
+        // and the pet must be delivered (or refunded) regardless of navigation.
+        boolean petPurchase = false;
+        if (isPetPurchase(result)) {
+            applyPetPurchase(player, result);
+            petPurchase = true;
+        }
+
         if (result.message() != null && !result.message().isEmpty()) {
             ActionBar.send(plugin, player, Renderer.text(result.message()));
         }
@@ -634,7 +685,7 @@ final class MenuSession {
         // The command runs BEFORE the next menu opens: "start voice" closes the
         // menu and the player stays on the voice screen to see "stop". Running it
         // after would draw the state BEFORE the command.
-        if (result.command() != null && !result.command().isBlank() && !heartSold) {
+        if (result.command() != null && !result.command().isBlank() && !heartSold && !petPurchase) {
             dispatch(player, result.command());
             // Voice commands change memory in Simple Voice Chat / the DVC. The
             // screen that came with this answer was built BEFORE the command,
@@ -1082,6 +1133,17 @@ final class MenuSession {
      * operator should be able to see it happened.
      */
     private void abandon(String callerUUID, Dto.Result result) {
+        if (result.petPurchaseId() != null && !result.petPurchaseId().isBlank()) {
+            String purchaseId = result.petPurchaseId();
+            plugin.getLogger().info("player left mid-pet purchase: refunding " + purchaseId);
+            api.petPurchaseRefund(purchaseId).whenComplete((ignored, error) -> {
+                if (error != null) {
+                    plugin.getLogger().severe("refund of pet purchase " + purchaseId
+                            + " failed: " + unwrap(error).getMessage());
+                }
+            });
+            return;
+        }
         String orderClaimId = result.orderClaimId();
         if (orderClaimId != null && !orderClaimId.isBlank()) {
             plugin.getLogger().info("player left mid-order claim: restoring claim "
@@ -1282,6 +1344,9 @@ final class MenuSession {
         if (applyHearts(player, line)) {
             return;
         }
+        if (applyPets(player, line)) {
+            return;
+        }
         // `prof` is not a command anymore (it showed up as `ndsprofessions:prof`
         // in tab-complete). The API still names the verb, so the line is parsed
         // here and applied by the professions jar directly.
@@ -1347,6 +1412,122 @@ final class MenuSession {
                 : screen.startsWith("hearts_price") ? HeartsBridge.SCREEN : screen;
         Bukkit.getScheduler().runTask(plugin, () -> refreshHearts(player, target));
         return true;
+    }
+
+    /**
+     * Aplica uma linha {@code pets ...} decidida pela API.
+     *
+     * <p>As compras passam por aqui como {@code pets entregar <purchaseID>
+     * <species>}: o FMM é quem entrega de fato, e por isso a resposta desta
+     * ponte decide entre confirmar a entrega ou estornar a compra na API.
+     * Os demais verbos (equipar, desequipar, renomear, admin dar/soltar) são
+     * aplicados direto no FMM e a tela atual é reaberta com retrato novo.
+     */
+    private boolean applyPets(Player player, String line) {
+        if (!line.equals("pets") && !line.startsWith("pets ")) {
+            return false;
+        }
+        String args = line.length() > "pets".length()
+                ? line.substring("pets".length()).trim()
+                : "";
+        String[] parts = args.isEmpty() ? new String[0] : args.split("\\s+", 3);
+        if (parts.length >= 2 && parts[0].equalsIgnoreCase("entregar")) {
+            String purchaseId = parts[1];
+            String species = parts.length >= 3 ? parts[2].trim() : "";
+            completePetPurchase(player, purchaseId, species);
+            return true;
+        }
+        List<String> messages = pets.apply(player, args);
+        if (messages.isEmpty()) {
+            ActionBar.send(plugin, player, Renderer.text(
+                    "&cOs pets não estão disponíveis neste servidor."));
+        }
+        for (String message : messages) {
+            ActionBar.send(plugin, player, Renderer.text(message));
+        }
+        schedulePetsRefresh(player);
+        return true;
+    }
+
+    /** Reconoce a resposta de uma compra de pet que precisa entregar/estornar. */
+    private static boolean isPetPurchase(Dto.Result result) {
+        if (result.petPurchaseId() != null && !result.petPurchaseId().isBlank()) {
+            return true;
+        }
+        String command = result.command();
+        return command != null && command.startsWith("pets entregar ");
+    }
+
+    /** Aplica a entrega de uma compra de pet (ou estorna se o FMM recusar). */
+    private void applyPetPurchase(Player player, Dto.Result result) {
+        String command = result.command() == null ? "" : result.command().trim();
+        String[] parts = command.isEmpty() ? new String[0] : command.split("\\s+");
+        String purchaseId = result.petPurchaseId();
+        if ((purchaseId == null || purchaseId.isBlank()) && parts.length >= 3) {
+            purchaseId = parts[2];
+        }
+        String species = parts.length >= 4 ? parts[3] : "";
+        if (purchaseId == null || purchaseId.isBlank()) {
+            return;
+        }
+        completePetPurchase(player, purchaseId, species);
+    }
+
+    private void completePetPurchase(Player player, String purchaseId, String species) {
+        String petId = pets.givePet(player, species);
+        if (petId != null) {
+            ActionBar.send(plugin, player, Renderer.text(
+                    "&aPet entregue! Ative-o no menu de Pets."));
+            confirmPetPurchase(player, purchaseId);
+        } else {
+            ActionBar.send(plugin, player, Renderer.text(
+                    "&cNão foi possível entregar o pet; o valor voltou para a sua carteira."));
+            refundPetPurchase(player, purchaseId);
+        }
+    }
+
+    /** Confirma a entrega na API e redesenha a tela de pets com o retrato novo. */
+    private void confirmPetPurchase(Player player, String purchaseId) {
+        api.petPurchaseDeliver(purchaseId).whenComplete((answer, error) -> {
+            if (error != null) {
+                plugin.getLogger().severe("confirm of pet purchase " + purchaseId
+                        + " failed: " + unwrap(error).getMessage());
+            } else if (answer != null && !answer.ok()) {
+                plugin.getLogger().warning("pet purchase " + purchaseId
+                        + " could not be confirmed: " + answer.message());
+            }
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (player.isOnline()) {
+                    schedulePetsRefresh(player);
+                }
+            });
+        });
+    }
+
+    /** Estorna a compra quando o FMM recusou a entrega. Idempotente. */
+    private void refundPetPurchase(Player player, String purchaseId) {
+        api.petPurchaseRefund(purchaseId).whenComplete((answer, error) -> {
+            if (error != null) {
+                plugin.getLogger().severe("refund of pet purchase " + purchaseId
+                        + " failed: " + unwrap(error).getMessage());
+            } else if (answer != null && !answer.ok()) {
+                plugin.getLogger().warning("pet purchase " + purchaseId
+                        + " could not be refunded: " + answer.message());
+            }
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (player.isOnline()) {
+                    schedulePetsRefresh(player);
+                }
+            });
+        });
+    }
+
+    private void schedulePetsRefresh(Player player) {
+        String screen = pending.lastScreen(player.getUniqueId());
+        if (screen == null) {
+            return;
+        }
+        Bukkit.getScheduler().runTask(plugin, () -> refreshPets(player, screen));
     }
 
     /**
@@ -1540,6 +1721,16 @@ final class MenuSession {
         return hearts.payload(player, screen);
     }
 
+    /** O retrato de pets para o GET, só nas telas que podem desenhar pets. */
+    java.util.Map<String, Object> petsIfNeeded(Player player, String screen) {
+        return pets.payload(player, screen);
+    }
+
+    /** O retrato de pets do clique (carrega o roster admin no corpo). */
+    java.util.Map<String, Object> petsClickPayload(Player player, String screen) {
+        return pets.payload(player, screen);
+    }
+
     /**
      * The item catalog on Orders clicks. Null on every other screen: the list is
      * a few thousand Material entries, and only the Orders name search reads it.
@@ -1685,7 +1876,7 @@ final class MenuSession {
         String root = settings.rootScreen();
         reply.accept("Pedindo " + root + " para " + api + " …");
         api.screen(root, new Dto.Player("00000000-0000-0000-0000-000000000000", "Teste"), true,
-                        null, null, null, null)
+                        null, null, null, null, null)
                 .whenComplete((render, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
                     if (error != null) {
                         reply.accept(settings.errorMessage());

@@ -31,6 +31,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/menu"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/ndscoin"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/notifications"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/pets"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/pix"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/poll"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/professions"
@@ -415,6 +416,7 @@ func (w *world) reset() error {
 		          guild_tag_choices, guild_creations, guilds,
 		          nds_hearts_owners, nds_hearts_transfers, nds_hearts_progress,
 		          nds_hearts_cooldowns,
+		          pet_purchases, pet_species,
 		          screen_items, screens CASCADE`); err != nil {
 		return fmt.Errorf("clean database: %w", err)
 	}
@@ -538,6 +540,7 @@ func composeForTests(
 	clans := guilds.NewModule(guildRepo)
 	coin := ndscoin.NewModule(ndscoin.NewRepo(pool), clock)
 	notify := notifications.NewModule(notifications.NewRepo(pool), mail, coin, switches, clock)
+	petsModule := pets.NewModule(pets.NewRepo(pool))
 	modules := []menu.Module{
 		pollModule,
 		shopModule,
@@ -556,6 +559,7 @@ func composeForTests(
 		switches,
 		voice.NewModule(),
 		icon.NewModule(iconsRepo),
+		petsModule,
 	}
 	kernel := menu.New(menu.Deps{Store: screens, Log: testLog, Icons: iconsRepo,
 		Flags: switches, Stopped: switches, Modules: modules, Hidden: hiddenKeys()})
@@ -579,6 +583,8 @@ func composeForTests(
 	cqrs.Command(bus, storageModule.Trim)
 	cqrs.Command(bus, shelfModule.Restore)
 	cqrs.Command(bus, shelfModule.Trim)
+	cqrs.Command(bus, petsModule.Deliver)
+	cqrs.Command(bus, petsModule.Refund)
 	cqrs.Query(bus, pollModule.AnnounceQueue)
 	cqrs.Command(bus, pollModule.Announce)
 	return bus, mail, clans, notify
@@ -1217,6 +1223,11 @@ func hiddenKeys() map[string][]menu.Hidden {
 	for base, keys := range voice.HiddenKeys() {
 		for _, key := range keys {
 			out[base] = append(out[base], menu.Hidden{Key: key, Module: voice.Name})
+		}
+	}
+	for base, keys := range pets.HiddenKeys() {
+		for _, key := range keys {
+			out[base] = append(out[base], menu.Hidden{Key: key, Module: pets.Name})
 		}
 	}
 	return out

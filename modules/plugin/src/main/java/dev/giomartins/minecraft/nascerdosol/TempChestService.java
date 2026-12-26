@@ -370,6 +370,7 @@ final class TempChestService implements Listener {
                 session.voiceIfNeeded(player, state.chest.screen()),
                 session.professionsClickPayload(player, state.chest.screen()),
                 session.heartsClickPayload(player, state.chest.screen()),
+                session.petsClickPayload(player, state.chest.screen()),
                 session.heldItem(player),
                 session.materialsClickPayload(state.chest.screen()),
                 items);

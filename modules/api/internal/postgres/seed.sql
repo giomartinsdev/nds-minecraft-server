@@ -1741,3 +1741,70 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '["&7Fecha o menu."]'::jsonb, 1,
      '{"type":"close"}'::jsonb)
 ON CONFLICT (screen_id, slot) DO NOTHING;
+
+-- ---------------------------------------------------------------------------
+-- Pets: telas do álbum, loja, gerenciar e painel admin. A lista é derivada do
+-- retrato que o plugin manda; o seed só guarda a moldura e as portas.
+INSERT INTO screens (id, title, size, renderer, config) VALUES
+    ('pets', '&a&lPets', 54, 'pets', '{}'::jsonb),
+    ('pets_shop', '&a&lLoja de Pets', 54, 'pets_shop', '{}'::jsonb),
+    ('pets_manage', '&a&lMeu pet', 54, 'pets_manage', '{}'::jsonb),
+    ('admin_pets', '&c&lPets &8› &c&lCentral', 54, 'admin_pets', '{}'::jsonb)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO pet_species (id, display_name, description, price, enabled, sort_order) VALUES
+    ('corvo', 'Corvo', 'Um corvo fiel que voa ao seu redor e espanta o perigo.', 1500, TRUE, 10)
+ON CONFLICT (id) DO NOTHING;
+
+-- O vidro genérico já ocupou o slot da porta admin num banco semeado antes
+-- deste bloco; vidro não carrega estado, então a vaga é devolvida antes.
+DELETE FROM screen_items
+WHERE key LIKE '%.glass.%' AND screen_id = 'admin' AND slot = 25;
+
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('nds', 25, 'main.pets', 'BONE', '&a&lPets',
+     '["&7Seus pets, a loja e o","&7nome de cada um.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"pets"}'::jsonb),
+    ('ndsa', 40, 'ndsa.pets', 'BONE', '&a&lPets',
+     '["&7Dê ou solte pets de jogadores","&7e configure a loja.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_pets"}'::jsonb),
+    ('admin', 25, 'admin.pets', 'BONE', '&a&lPets',
+     '["&7Pets dos jogadores e catálogo.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_pets"}'::jsonb),
+    ('pets', 45, 'pets.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta ao menu principal."]'::jsonb, 1,
+     '{"type":"open","screen":"nds"}'::jsonb),
+    ('pets', 49, 'pets.shop', 'EMERALD', '&a&lLoja de Pets',
+     '["&7Compre novos pets com","&7NDSCoins.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"pets_shop"}'::jsonb),
+    ('pets', 53, 'pets.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+    ('pets_shop', 45, 'pets_shop.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta aos seus pets."]'::jsonb, 1,
+     '{"type":"open","screen":"pets"}'::jsonb),
+    ('pets_shop', 53, 'pets_shop.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+    ('pets_manage', 45, 'pets_manage.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta aos seus pets."]'::jsonb, 1,
+     '{"type":"open","screen":"pets"}'::jsonb),
+    ('pets_manage', 53, 'pets_manage.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+    ('admin_pets', 45, 'admin_pets.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta à central do admin."]'::jsonb, 1,
+     '{"type":"open","screen":"ndsa"}'::jsonb),
+    ('admin_pets', 53, 'admin_pets.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+-- Moldura de vidro das telas novas (o preenchimento genérico roda antes delas
+-- no seed; num banco já semeado as linhas reais acima vencem o conflito).
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
+       '{"type":"noop"}'::jsonb
+FROM screens s, generate_series(0, 53) AS g(slot)
+WHERE s.id IN ('pets', 'pets_shop', 'pets_manage', 'admin_pets')
+ON CONFLICT (screen_id, slot) DO NOTHING;

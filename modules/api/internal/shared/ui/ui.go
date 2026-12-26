@@ -370,6 +370,10 @@ type Result struct {
 	// ShelfID is the bench row a withdrawal took off, and the key the plugin
 	// sends back to `POST /v1/shelf/{id}/restore` when the delivery fails.
 	ShelfID string `json:"shelf_id,omitempty"`
+	// PetPurchaseID is the pet purchase this result charged. The plugin grants
+	// the pet through FMM and confirms delivery, or reports a failure to
+	// `POST /v1/pets/purchases/{id}/refund` so the wallet gets the coins back.
+	PetPurchaseID string `json:"pet_purchase_id,omitempty"`
 	// Guide is the name of a how-it-works book the player asked to read.
 	//
 	// The TEXT lives in the plugin, not here: a book is a client-side item with
@@ -640,6 +644,45 @@ type Hearts struct {
 	// Release is the handshake for "abrir mão" (give the heart back to the
 	// world). Separate from Trade because the two land in different jars.
 	Release bool `json:"release,omitempty"`
+}
+
+// Pet is one pet in a player's collection, as reported by the FMM bridge.
+// The API never owns the pet records: FMM stores them on the player and the
+// plugin sends the portrait with every pets click.
+type Pet struct {
+	ID          string `json:"id"`
+	Species     string `json:"species"`
+	Model       string `json:"model"`
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name"`
+	Baby        bool   `json:"baby"`
+	Equipped    bool   `json:"equipped"`
+}
+
+// PetSpecies is one species the FMM plugin knows how to spawn. Its name, model
+// and icon come from the plugin; the price and availability live in Postgres.
+type PetSpecies struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Model string `json:"model"`
+	Icon  string `json:"icon"`
+}
+
+// PetOwner is one online player and the pets they carry, used by the admin
+// screens to give or release pets.
+type PetOwner struct {
+	UUID string `json:"uuid"`
+	Name string `json:"name"`
+	Pets []Pet  `json:"pets"`
+}
+
+// Pets is the whole pets portrait of a request: whether the FMM bridge answered,
+// what the viewer owns, which species exist and the online roster.
+type Pets struct {
+	Available bool         `json:"available"`
+	Owned     []Pet        `json:"owned"`
+	Catalog   []PetSpecies `json:"catalog"`
+	Roster    []PetOwner   `json:"roster"`
 }
 
 // Stats is the player profile data, read from Paper by the plugin. It is never

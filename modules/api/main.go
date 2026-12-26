@@ -63,6 +63,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/ndscoin"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/ndscommon"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/notifications"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/pets"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/pix"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/poll"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/professions"
@@ -330,6 +331,11 @@ func hiddenKeys() map[string][]menu.Hidden {
 			out[base] = append(out[base], menu.Hidden{Key: key, Module: voice.Name})
 		}
 	}
+	for base, keys := range pets.HiddenKeys() {
+		for _, key := range keys {
+			out[base] = append(out[base], menu.Hidden{Key: key, Module: pets.Name})
+		}
+	}
 	return out
 }
 
@@ -356,6 +362,7 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 	// A tela de preferências e o feed usam a MESMA instância da caixa: o feed
 	// não pode re-derivar o UNION de novidades num segundo lugar.
 	notify := notifications.NewModule(notifications.NewRepo(pool), mail, coin, switches, time.Now)
+	petsModule := pets.NewModule(pets.NewRepo(pool))
 
 	modules := []menu.Module{
 		polls,
@@ -379,6 +386,7 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 		// `ndscommon.*`. A mesma instância desenha e grava; o repo stateless
 		// do handler lê o que ela escreveu.
 		ndscommon.NewModule(ndscommon.NewRepo(pool)),
+		petsModule,
 	}
 	kernel := menu.New(menu.Deps{
 		Store:   menu.NewScreenRepo(pool),
@@ -409,6 +417,8 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 	cqrs.Command(bus, chest.Trim)
 	cqrs.Command(bus, bench.Restore)
 	cqrs.Command(bus, bench.Trim)
+	cqrs.Command(bus, petsModule.Deliver)
+	cqrs.Command(bus, petsModule.Refund)
 	cqrs.Query(bus, polls.AnnounceQueue)
 	cqrs.Command(bus, polls.Announce)
 

@@ -65,6 +65,10 @@ type Request struct {
 	// what the viewer owns and the online roster. Same reason as Professions —
 	// the API cannot read the world, it only draws what arrived.
 	Hearts ui.Hearts
+	// Pets is the pet portrait the FreeMinecraftModels bridge sent: the viewer's
+	// collection, the live species catalog and the online roster. Same rule as
+	// Hearts: the API only draws what arrived.
+	Pets ui.Pets
 	// Materials is the plugin's item catalog on shop_order screens.
 	Materials []ui.Material
 	Now       time.Time
@@ -368,6 +372,7 @@ type RenderQuery struct {
 	Voice       ui.VoiceState
 	Professions ui.Professions
 	Hearts      ui.Hearts
+	Pets        ui.Pets
 	Materials   []ui.Material
 	Held        *ui.HeldItem
 	Chest       []ui.ChestItem
@@ -423,6 +428,7 @@ func (s *Service) renderScreen(ctx context.Context, query RenderQuery) (ui.Rende
 		Voice:       query.Voice,
 		Professions: query.Professions,
 		Hearts:      query.Hearts,
+		Pets:        query.Pets,
 		Materials:   query.Materials,
 		Held:        query.Held,
 		Chest:       query.Chest,
@@ -436,6 +442,7 @@ func (s *Service) renderScreen(ctx context.Context, query RenderQuery) (ui.Rende
 				Voice:       query.Voice,
 				Professions: query.Professions,
 				Hearts:      query.Hearts,
+				Pets:        query.Pets,
 				Materials:   query.Materials,
 				Held:        query.Held,
 				Chest:       query.Chest,
@@ -752,6 +759,9 @@ type ClickCommand struct {
 	// Hearts rides the click for the same reason: the answer may OPEN the
 	// collection, the donation list or the admin grid.
 	Hearts ui.Hearts
+	// Pets rides the click for the same reason: the answer may OPEN the pets
+	// album, shop or admin panel.
+	Pets ui.Pets
 	// Held is the item in the player's hand, serialized by the plugin. It is
 	// only meaningful for a prompt answer that lists it (the price prompt), and
 	// the API never parses the payload.
@@ -800,6 +810,7 @@ func (s *Service) Click(ctx context.Context, command ClickCommand) (cqrs.Outcome
 		Voice:       command.Voice,
 		Professions: command.Professions,
 		Hearts:      command.Hearts,
+		Pets:        command.Pets,
 		Held:        command.Held,
 		Chest:       command.Chest,
 		Materials:   command.Materials,
@@ -813,6 +824,7 @@ func (s *Service) Click(ctx context.Context, command ClickCommand) (cqrs.Outcome
 				Voice:       command.Voice,
 				Professions: command.Professions,
 				Hearts:      command.Hearts,
+				Pets:        command.Pets,
 				Materials:   command.Materials,
 				Held:        command.Held,
 				Chest:       command.Chest,
@@ -873,6 +885,7 @@ func (s *Service) run(ctx context.Context, req Request, action ui.Action) (ui.Re
 			Voice:       req.Voice,
 			Professions: req.Professions,
 			Hearts:      req.Hearts,
+			Pets:        req.Pets,
 			Materials:   req.Materials,
 			Held:        req.Held,
 			Chest:       req.Chest,
@@ -1189,6 +1202,20 @@ func ParseScreenID(id string) (base, slug string) {
 	if rest, ok := strings.CutPrefix(id, "professions_trail:"); ok {
 		return "professions_trail", rest
 	}
+	// Pets album pages, the shop (catalog and detail), one pet's manage screen
+	// and the admin panel slugs. The base templates are the four pet screens.
+	if rest, ok := strings.CutPrefix(id, "pets:"); ok {
+		return "pets", rest
+	}
+	if rest, ok := strings.CutPrefix(id, "pets_shop:"); ok {
+		return "pets_shop", rest
+	}
+	if rest, ok := strings.CutPrefix(id, "pets_manage:"); ok {
+		return "pets_manage", rest
+	}
+	if rest, ok := strings.CutPrefix(id, "admin_pets:"); ok {
+		return "admin_pets", rest
+	}
 	// A PAGE of the heart album. The catalogue is the plugin's and grows, so the
 	// page number is data: one template draws every page.
 	if rest, ok := strings.CutPrefix(id, "hearts:"); ok {
@@ -1249,5 +1276,6 @@ func IsAdminScreen(base string) bool {
 	return base == "admin" || base == "admin_polls" || base == "admin_modules" ||
 		base == "admin_icons" || base == "admin_guilds" || base == "admin_guild" ||
 		base == "admin_guild_members" || base == "admin_notices" || base == "ndsa" ||
-		base == "notice_pick" || base == "admin_professions_pick" || base == "admin_mounts"
+		base == "notice_pick" || base == "admin_professions_pick" || base == "admin_mounts" ||
+		base == "admin_pets"
 }

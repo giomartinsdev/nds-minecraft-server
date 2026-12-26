@@ -249,6 +249,12 @@ public final class Dto {
              */
             @SerializedName("order_claim_id") String orderClaimId,
             /**
+             * The pet purchase this result charged. The plugin confirms
+             * delivery through {@code POST /v1/pets/purchases/{id}/deliver}
+             * or refunds through {@code .../refund} when the FMM grant fails.
+             */
+            @SerializedName("pet_purchase_id") String petPurchaseId,
+            /**
              * A vanilla sound key the plugin plays at the clicker
              * ("entity.player.levelup"). The API knows WHEN a moment deserves
              * an ear mark — an icon applied, a reset — and this plugin owns the
@@ -429,6 +435,12 @@ public final class Dto {
              * buffers for a menu URL.
              */
             java.util.Map<String, Object> hearts,
+            /**
+             * The pets portrait (owned collection, species catalog, online
+             * roster). Same reason as hearts: it only rides screens that can
+             * draw or open pets, and the click body carries the roster.
+             */
+            java.util.Map<String, Object> pets,
             /**
              * The item in the player's hand, serialized by the plugin.
              *
