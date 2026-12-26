@@ -1752,8 +1752,35 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
     ('admin_pets', '&c&lPets &8› &c&lCentral', 54, 'admin_pets', '{}'::jsonb)
 ON CONFLICT (id) DO NOTHING;
 
+-- Catálogo final de pets (v7): 16 espécies com preços 300–1500 NDSCoins.
+-- O Corvo já existia em produção com o catálogo antigo (1500); o UPDATE
+-- abaixo só o move quando os valores AINDA são os do seed antigo, para não
+-- sobrescrever um preço/descrição que o admin tenha editado depois.
+UPDATE pet_species
+SET display_name = 'Corvo',
+    description = 'Um corvo fiel que voa ao redor do dono e sai em defesa de quem ele acompanha.',
+    price = 300,
+    sort_order = 10,
+    updated_at = now()
+WHERE id = 'corvo' AND price = 1500 AND description = 'Um corvo fiel que voa ao seu redor e espanta o perigo.';
+
 INSERT INTO pet_species (id, display_name, description, price, enabled, sort_order) VALUES
-    ('corvo', 'Corvo', 'Um corvo fiel que voa ao seu redor e espanta o perigo.', 1500, TRUE, 10)
+    ('corvo', 'Corvo', 'Um corvo fiel que voa ao redor do dono e sai em defesa de quem ele acompanha.', 300, TRUE, 10),
+    ('capivara', 'Capivara', 'A capivara mais tranquila do servidor. Nada, descansa e encara todo mundo com a maior paz.', 400, TRUE, 20),
+    ('panda_vermelho', 'Panda-vermelho', 'Um panda-vermelho fofinho de cauda listrada, sempre curioso e ágil como quem vive nas árvores.', 500, TRUE, 30),
+    ('raposa_do_deserto', 'Raposa-do-deserto', 'Raposa de orelhas enormes e jeitinho esperto, sempre ligeira na areia.', 550, TRUE, 40),
+    ('corgi', 'Corgi', 'O pãozinho de pernas curtas mais animado do NDS. Corre, senta e faz festa.', 500, TRUE, 50),
+    ('coruja', 'Coruja', 'Coruja marrom de voo silencioso que observa tudo do alto.', 600, TRUE, 60),
+    ('pinguim', 'Pinguim', 'Pinguim desengonçado no chão, mas com sela vira uma montaria anfíbia que mergulha como nautilus.', 550, TRUE, 70),
+    ('lontra_marinha', 'Lontra-marinha', 'Lontra fofa que boia de costas na água e nada em volta do dono.', 600, TRUE, 80),
+    ('guaxinim', 'Guaxinim', 'Guaxinim ladrãozinho de olheiras e mãos muito rápidas, sempre mexendo em tudo.', 400, TRUE, 90),
+    ('cervo', 'Cervo-vermelho', 'Cervo adulto de galhada imponente e calmo; com sela, vira uma montaria terrestre veloz e equilibrada.', 700, TRUE, 100),
+    ('falcao', 'Falcão-peregrino', 'Falcão veloz de peito listrado, o predador dos céus.', 700, TRUE, 110),
+    ('wyvern', 'Filhote de Wyvern', 'Um dragãozinho alado com jeito de filhote: anda, voa e morde.', 1500, TRUE, 120),
+    ('fenix', 'Fênix', 'Ave lendária de penas flamejantes que ilumina e protege o caminho do dono.', 1300, TRUE, 130),
+    ('jabuti', 'Jabuti-do-deserto', 'Jabuti tranquilo de casco resistente, devagar e sempre.', 350, TRUE, 140),
+    ('beija_flor', 'Beija-flor', 'Minúsculo e irrequieto, bate as asas tão rápido que quase some — e traz néctar curativo para o dono.', 900, TRUE, 150),
+    ('coelho_lunar', 'Coelho Lunar', 'Coelho místico de pelo prateado que brilha sob a lua.', 1200, TRUE, 160)
 ON CONFLICT (id) DO NOTHING;
 
 -- O vidro genérico já ocupou o slot da porta admin num banco semeado antes
