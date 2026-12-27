@@ -5,36 +5,30 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
-/** NDSChestsImprovements: locks and upgraded chests, API-first. */
+/** NDSChestsImprovements: locks of chests and containers, API-first. */
 public final class ChestSimPlugin extends JavaPlugin {
 
     private ApiClient api;
     private StateStore store;
-    private ItemCatalog itemCatalog;
     private LockService lockService;
     private GuiManager guiManager;
-    private VisualRenderer visualRenderer;
     private BukkitTask syncTask;
-    private BukkitTask visualTask;
     private final AtomicBoolean syncing = new AtomicBoolean(false);
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         store = new StateStore();
-        itemCatalog = new ItemCatalog(this);
         api = new ApiClient(this,
                 getConfig().getString("api-url", ""),
                 getConfig().getString("api-key", ""),
                 getConfig().getInt("timeout-seconds", 5));
-        lockService = new LockService(this, api, store, itemCatalog);
-        guiManager = new GuiManager(this, lockService, store, itemCatalog, api);
-        visualRenderer = new VisualRenderer(this, store);
+        lockService = new LockService(this, api, store);
+        guiManager = new GuiManager(this, lockService, store, api);
 
-        itemCatalog.registerRecipes();
         getServer().getPluginManager().registerEvents(guiManager, this);
         getServer().getPluginManager().registerEvents(
-                new ProtectionListener(this, lockService, store, itemCatalog, guiManager), this);
+                new ProtectionListener(this, lockService, store, guiManager), this);
 
         ChestSimCommand command = new ChestSimCommand(this);
         if (getCommand("ndschestsim") != null) {
@@ -51,17 +45,12 @@ public final class ChestSimPlugin extends JavaPlugin {
         int syncSeconds = Math.max(3, getConfig().getInt("sync-seconds", 10));
         syncTask = getServer().getScheduler().runTaskTimerAsynchronously(
                 this, this::syncState, syncSeconds * 20L, syncSeconds * 20L);
-        visualTask = getServer().getScheduler().runTaskTimer(this, visualRenderer::reconcile, 20L, 20L);
     }
 
     private void stopTasks() {
         if (syncTask != null) {
             syncTask.cancel();
             syncTask = null;
-        }
-        if (visualTask != null) {
-            visualTask.cancel();
-            visualTask = null;
         }
     }
 
@@ -85,10 +74,7 @@ public final class ChestSimPlugin extends JavaPlugin {
                 api.logFailure("sync state", err);
                 return;
             }
-            sync(() -> {
-                store.replaceFromState(state);
-                visualRenderer.requestReconcile();
-            });
+            sync(() -> store.replaceFromState(state));
         });
     }
 
@@ -117,19 +103,11 @@ public final class ChestSimPlugin extends JavaPlugin {
         return store;
     }
 
-    public ItemCatalog items() {
-        return itemCatalog;
-    }
-
     public LockService lock() {
         return lockService;
     }
 
     public GuiManager gui() {
         return guiManager;
-    }
-
-    public VisualRenderer visuals() {
-        return visualRenderer;
     }
 }
