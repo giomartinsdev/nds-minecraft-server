@@ -61,6 +61,9 @@ final class ScreenNpcs implements Listener {
                 ensureOne(npc);
             }
         }
+        for (PetExampleConfig example : current.petExamples()) {
+            ensureExample(example);
+        }
     }
 
     private static boolean anyEnabled(PluginSettings settings) {
@@ -69,7 +72,7 @@ final class ScreenNpcs implements Listener {
                 return true;
             }
         }
-        return false;
+        return !settings.petExamples().isEmpty();
     }
 
     private void ensureOne(NpcConfig config) {
@@ -108,6 +111,20 @@ final class ScreenNpcs implements Listener {
             }
         }
         configure(npc, config);
+    }
+
+    private void ensureExample(PetExampleConfig example) {
+        World world = Bukkit.getWorld(example.world());
+        if (world == null) {
+            plugin.getLogger().warning("Pet de exemplo '" + example.species() + "': mundo '"
+                    + example.world() + "' não existe; exemplo não nasceu.");
+            return;
+        }
+        Location target = new Location(world, example.x(), example.y(), example.z());
+        // O chunk primeiro: se o FMM já restaurou o pet persistido, a busca o
+        // encontra em vez de criar um segundo exemplar.
+        world.getChunkAt(target).load();
+        session.pets().ensureExample(example.species(), target);
     }
 
     private void configure(Villager npc, NpcConfig config) {

@@ -191,8 +191,9 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // mundo; o item é marcado por PDC, nunca pelo nome.
         new Backpack(this, chest).register();
 
-        // Os aldeões-porta (contratos, guildas, profissões): cada um só aparece
-        // quando o config real liga e diz onde. O NPC é a entrada dessas telas.
+        // Os aldeões-porta (contratos, guildas, profissões, pets): cada um só
+        // aparece quando o config real liga e diz onde. O NPC é a entrada dessas
+        // telas; ao lado do de pets podem ficar exemplares do catálogo do FMM.
         this.screenNpcs = new ScreenNpcs(this, session, settings);
         screenNpcs.start();
 
