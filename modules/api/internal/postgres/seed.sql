@@ -997,7 +997,7 @@ SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' '
        '{"type":"noop"}'::jsonb
 FROM screens s, generate_series(0, 53) AS g(slot)
 WHERE s.size = 54
-  AND s.id NOT IN ('nds', 'nds_shop', 'ndsa', 'admin_professions',
+  AND s.id NOT IN ('nds', 'nds_canary', 'nds_shop', 'ndsa', 'admin_professions',
                    'hearts', 'hearts_catalog', 'hearts_transfer', 'hearts_admin', 'pix',
                    'ndscoin', 'contracts')
 ON CONFLICT (screen_id, slot) DO NOTHING;
@@ -1945,4 +1945,76 @@ SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' '
        '{"type":"noop"}'::jsonb
 FROM screens s, generate_series(0, 53) AS g(slot)
 WHERE s.id = 'admin_changelog'
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+-- ===========================================================================
+-- CANARY da home nova (`/nds-canary`).
+--
+-- A home oficial (`nds`) continua no layout atual até o dono testar e mandar
+-- promover. Esta cópia usa a grade 3x3 da imagem nova, e o comando do plugin
+-- abre `nds_canary`; quando o teste passar, o layout sobe para `nds` e esta
+-- tela some. As chaves são as MESMAS de propósito: o catálogo de ícones, o
+-- head do jogador e os módulos derivados (corações, pets, voz, notificações,
+-- NDSCoin) valem para as duas cópias pelo id da tela.
+-- ===========================================================================
+INSERT INTO screens (id, title, size, renderer, config) VALUES
+    ('nds_canary', '&6☀ &e&lNascer do Sol &8› &fMenu', 54, 'static', '{}'::jsonb)
+ON CONFLICT (id) DO NOTHING;
+
+-- Mesma regra de migração da home: move linhas que ficaram em slot antigo por
+-- chave e larga as portas que não existem na grade nova.
+DELETE FROM screen_items
+WHERE screen_id = 'nds_canary'
+  AND key IN ('nds.info', 'nds.close', 'main.guilds', 'main.polls',
+              'main.professions');
+DELETE FROM screen_items
+WHERE screen_id = 'nds_canary'
+  AND (
+       (key = 'main.profile'       AND slot <> 1)
+    OR (key = 'main.ranks'         AND slot <> 4)
+    OR (key = 'main.hearts'        AND slot <> 7)
+    OR (key = 'main.shop'          AND slot <> 19)
+    OR (key = 'main.ndscoin'       AND slot <> 22)
+    OR (key = 'main.storage'       AND slot <> 25)
+    OR (key = 'main.notifications' AND slot <> 37)
+    OR (key = 'main.voice'         AND slot <> 40)
+    OR (key = 'main.pets'          AND slot <> 43)
+  );
+
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    -- A grade 3x3 da home canary (teste antes de promover para `nds`): cada card ocupa 3 colunas x 2 fileiras, e o item
+    -- clicável fica no slot de cima da coluna central do card. A arte do
+    -- pacote (gui/nds_home.png) desenha os cards e os rótulos; o item só
+    -- recebe o clique, o ícone e o tooltip.
+    ('nds_canary', 1, 'main.profile', 'PLAYER_HEAD', '&f&lPerfil',
+     '["&7Jogador: &f{player}","","&7Seus números, sua profissão","&7e sua evolução.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"profile"}'::jsonb),
+    ('nds_canary', 4, 'main.ranks', 'GOLD_BLOCK', '&6&lPlacar',
+     '["&7Os recordes do servidor: tempo,","&7mobs, blocos, NDSCoins e profissão.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"ranks"}'::jsonb),
+    ('nds_canary', 7, 'main.hearts', 'HEART_OF_THE_SEA', '&d&lCorações',
+     '["&7Sua coleção de corações.","&7Colete e ganhe vida e","&7habilidades. PvP não rouba.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"hearts"}'::jsonb),
+    ('nds_canary', 19, 'main.shop', 'CHEST', '&6&lLoja',
+     '["&7Compre e venda com outros","&7jogadores usando NDSCoins.","","&eClique para entrar."]'::jsonb, 1,
+     '{"type":"open","screen":"nds_shop"}'::jsonb),
+    ('nds_canary', 22, 'main.ndscoin', 'GOLD_INGOT', '&6&lCoins',
+     '["&7Seu saldo e as missões","&7do dia em um lugar só.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"ndscoin"}'::jsonb),
+    ('nds_canary', 25, 'main.storage', 'ENDER_CHEST', '&d&lBaú Virtual',
+     '["&7Seu baú pessoal, acessível","&7de qualquer lugar.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"storage"}'::jsonb),
+    ('nds_canary', 37, 'main.notifications', 'BELL', '&e&lNotificações',
+     '["&7O que chega para você:","&7avisos na tela e a caixa","&7de entrada.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"notifications"}'::jsonb),
+    -- O Voice Mobile tem card próprio na grade nova. O módulo `voice` esconde
+    -- a linha quando desligado, sem apagar nada.
+    ('nds_canary', 40, 'main.voice', 'NOTE_BLOCK', '&b&lVoiceMobile',
+     '["&7Fale e ouça no celular pela","&7ponte do Discord. Inicie, pare","&7e entre em grupos de voz.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"voice"}'::jsonb),
+    -- Pets abre o álbum no modo /nds (`pets:@nds`): a loja fica no aldeão do
+    -- spawn, como na home oficial.
+    ('nds_canary', 43, 'main.pets', 'BONE', '&a&lPets',
+     '["&7Troque, ative ou renomeie","&7os seus pets.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"pets:@nds"}'::jsonb)
 ON CONFLICT (screen_id, slot) DO NOTHING;

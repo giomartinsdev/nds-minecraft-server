@@ -179,6 +179,56 @@ Feature: Uma grade só em todas as telas
     And o menu aberto não tem o item "Caixa de entrada"
     And o menu aberto não tem dois itens no mesmo slot
 
+  # ------------------------------------------------------------ home canary
+
+  Scenario: a home canary usa a grade 3x3 de cards
+    Given o módulo "hearts" está ligado
+    When o jogador "Alex" abre o menu "nds_canary"
+    Then o menu aberto tem 54 slots
+    And o menu aberto tem o título "&6☀ &e&lNascer do Sol &8› &fMenu"
+    And o item do slot 1 é "Perfil"
+    And o item do slot 4 é "Placar"
+    And o item do slot 7 é "Corações"
+    And o item do slot 19 é "Loja"
+    And o item do slot 22 é "Coins"
+    And o item do slot 25 é "Baú Virtual"
+    And o item do slot 37 é "Notificações"
+    And o item do slot 40 é "VoiceMobile"
+    And o item do slot 43 é "Pets"
+    And o slot 0 está vazio
+    And o slot 20 está vazio
+    And o slot 53 está vazio
+    And a home não tem "Voltar", porque não há para onde voltar
+    And a home não tem "Fechar"
+    # Guildas, Profissões, Enquetes e Fechar não estão na imagem da home.
+    And o menu aberto não tem o item "Guildas"
+    And o menu aberto não tem o item "Profissões"
+    And o menu aberto não tem o item "Enquetes"
+    And o menu aberto não tem o item "Fechar"
+    And o menu aberto não tem o item "Painel do admin"
+    And o menu aberto não tem o item "Minha loja"
+    And o menu aberto não tem dois itens no mesmo slot
+
+  Scenario: os ícones novos da home canary existem no resource pack
+    When o jogador "Alex" abre o menu "nds_canary"
+    Then o item chamado "Perfil" usa o modelo "icons/perfil"
+    And o item chamado "Baú Virtual" usa o modelo "icons/bau_virtual"
+    And o item chamado "Notificações" usa o modelo "icons/notificacoes"
+    And o item chamado "VoiceMobile" usa o modelo "icons/voice"
+    And o item chamado "Pets" usa o modelo "icons/pets"
+    And o modelo "icons/perfil" existe no resource pack
+    And o modelo "icons/bau_virtual" existe no resource pack
+    And o modelo "icons/notificacoes" existe no resource pack
+    And o modelo "icons/voice" existe no resource pack
+    And o modelo "icons/pets" existe no resource pack
+
+  Scenario: a home oficial não mudou enquanto o canary é testado
+    When o jogador "Alex" abre o menu "nds"
+    Then o item do slot 21 é "Meu Perfil"
+    And o item do slot 31 é "NDSCoin"
+    And o item do slot 53 é "Fechar"
+    And o menu aberto não tem o item "VoiceMobile"
+
   # ---------------------------------------------------------------- enquetes
 
   Scenario: a lista de enquetes usa a grade de 54 slots

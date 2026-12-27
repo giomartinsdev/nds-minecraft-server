@@ -23,6 +23,19 @@ public final class PortalCheck {
     public static void main(String[] args) {
         // Doors: only the three ids, including the plain ones, are portals.
         check(Portal.isPortal("nds"), "nds is a portal");
+        check(Portal.isPortal("nds_canary"), "nds_canary is a portal");
+        reject(Portal.isHome("nds"), "official nds keeps the generic skin until promotion");
+        check(Portal.isHome("nds_canary"), "nds_canary uses the card skin");
+        reject(Portal.isHome("nds_shop"), "nds_shop is not the home");
+        Dto.Render canary = new Dto.Render("nds_canary", "&6Menu", 54, List.of(
+                item(4, "main.ranks", "GOLD_BLOCK"),
+                item(1, "main.profile", "PLAYER_HEAD")));
+        reject(Portal.header(canary) != null, "canary home has no header item");
+        check(Portal.buttons(canary).size() == 2, "canary slot 4 is a button");
+        check(Portal.buttons(canary).get(0).key().equals("main.profile"),
+                "canary first button is slot 1");
+        check(Portal.buttons(canary).get(1).key().equals("main.ranks"),
+                "canary second button is slot 4");
         check(Portal.isPortal("ndsa"), "ndsa is a portal");
         check(Portal.isPortal("nds_shop"), "nds_shop is a portal");
         check(Portal.isPortal("nds_shop:abc"), "a suffixed portal is a portal");
