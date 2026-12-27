@@ -22,7 +22,6 @@ import (
 
 const (
 	Name     = "pets"
-	MainKey  = "main.pets"
 	AdminKey = "admin.pets"
 	// AdminPanelKey is the door on the new /ndsa hub.
 	AdminPanelKey = "ndsa.pets"
@@ -72,7 +71,6 @@ ON CONFLICT (module) DO NOTHING;`
 // HiddenKeys hides the seed doors while the module is turned off.
 func HiddenKeys() map[string][]string {
 	return map[string][]string{
-		"nds":   {MainKey},
 		"ndsa":  {AdminPanelKey},
 		"admin": {AdminKey},
 	}

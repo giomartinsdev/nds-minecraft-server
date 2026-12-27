@@ -117,6 +117,7 @@ Feature: Uma grade só em todas as telas
     And o menu aberto tem o item "Baú virtual"
     And o menu aberto não tem o item "Profissões"
     And o menu aberto não tem o item "Guildas"
+    And o menu aberto não tem o item "Pets"
     And o menu aberto tem o item "Placar"
     And o menu aberto tem o item "Notificações"
     # "Minha loja" saiu da home: a prateleira própria fica dentro da Loja.
@@ -144,10 +145,18 @@ Feature: Uma grade só em todas as telas
     And o item do slot 32 é "Baú Virtual"
     And o item do slot 33 é "Notificações"
     And o item do slot 40 é "Voice Mobile"
+    And o slot 41 está vazio
     And o slot 25 está vazio
     And o slot 18 está vazio
     And o slot 19 está vazio
     And o slot 26 está vazio
+
+  Scenario: a porta de Pets sai da home num banco já semeado
+    Given um banco antigo com a porta de Pets no slot 41
+    When o servidor sobe e aplica o seed de novo
+    And o jogador "Alex" abre o menu "nds"
+    Then o slot 41 está vazio
+    And o menu aberto não tem o item "Pets"
 
   Scenario: um banco antigo com a home espalhada adota a grade nova
     # O dev já estava semeado com as nove portas no layout antigo. O seed roda
