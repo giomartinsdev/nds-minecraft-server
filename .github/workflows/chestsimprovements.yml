@@ -1,6 +1,6 @@
 name: Plugin NDSChestsImprovements
 
-# Builda o `NDSChestsImprovements.jar` (locks, baús melhorados e pipes) numa imagem mínima.
+# Builda o `NDSChestsImprovements.jar` (locks de baús e containers) numa imagem mínima.
 #
 # ## dev → imagem + digest no manifesto
 #

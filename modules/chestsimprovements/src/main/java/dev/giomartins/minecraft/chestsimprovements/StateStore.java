@@ -1,6 +1,5 @@
 package dev.giomartins.minecraft.chestsimprovements;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
@@ -11,31 +10,13 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** Local cache of the API state, refreshed periodically and updated on every mutation. */
+/** Local cache of the API lock state, refreshed periodically and updated on every mutation. */
 public final class StateStore {
-
-    public record Tier(String id, String name, int capacity, int pageSize) {}
 
     private volatile Map<String, ContainerInfo> containers = new ConcurrentHashMap<>();
     private volatile Map<UUID, String> players = new ConcurrentHashMap<>();
-    private volatile List<Tier> tiers = new ArrayList<>();
     private final AtomicLong lastSyncMs = new AtomicLong();
     private volatile boolean lastOk;
-
-    public static int defaultCapacity(String tier) {
-        return switch (tier == null ? "vanilla" : tier) {
-            case "copper" -> 45;
-            case "iron" -> 54;
-            case "gold" -> 72;
-            case "diamond" -> 90;
-            case "netherite" -> 108;
-            default -> 27;
-        };
-    }
-
-    public static int defaultPageSize() {
-        return 45;
-    }
 
     public ContainerInfo container(BlockKey key) {
         return containers.get(key.toString());
@@ -49,25 +30,12 @@ public final class StateStore {
         return players;
     }
 
-    public List<Tier> tiers() {
-        return tiers;
-    }
-
     public long lastSyncMs() {
         return lastSyncMs.get();
     }
 
     public boolean lastOk() {
         return lastOk;
-    }
-
-    public int capacityFor(String tier) {
-        for (Tier t : tiers) {
-            if (t.id().equals(tier)) {
-                return t.capacity();
-            }
-        }
-        return defaultCapacity(tier);
     }
 
     public void replaceFromState(JsonObject state) {
@@ -96,24 +64,8 @@ public final class StateStore {
                 }
             }
         }
-        List<Tier> nextTiers = new ArrayList<>();
-        if (state.has("tiers") && state.get("tiers").isJsonArray()) {
-            for (JsonElement el : state.getAsJsonArray("tiers")) {
-                if (el.isJsonObject()) {
-                    JsonObject t = el.getAsJsonObject();
-                    nextTiers.add(new Tier(
-                            t.has("id") ? t.get("id").getAsString() : "vanilla",
-                            t.has("name") ? t.get("name").getAsString() : "Baú",
-                            t.has("capacity") ? t.get("capacity").getAsInt() : 27,
-                            t.has("page_size") ? t.get("page_size").getAsInt() : 45));
-                }
-            }
-        }
         containers = nextContainers;
         players = nextPlayers;
-        if (!nextTiers.isEmpty()) {
-            tiers = nextTiers;
-        }
         lastSyncMs.set(System.currentTimeMillis());
         lastOk = true;
     }
@@ -129,7 +81,7 @@ public final class StateStore {
         containers.put(info.key.toString(), info);
     }
 
-    /** Applies a Container JSON response, preserving cached items when absent. */
+    /** Applies a Container JSON response from the API. */
     public ContainerInfo applyContainer(JsonObject json) {
         if (json == null) {
             return null;
@@ -137,24 +89,6 @@ public final class StateStore {
         ContainerInfo incoming = ContainerInfo.fromJson(json);
         if (incoming.key == null || incoming.key.world() == null || incoming.key.world().isBlank()) {
             return null;
-        }
-        ContainerInfo old = containers.get(incoming.key.toString());
-        if (incoming.items == null && old != null && old.items != null) {
-            // Responses that only change metadata (tier, double flag, coords)
-            // omit items; keep the cached inventory and let the capacity
-            // padding/truncation below resize it for the new tier/double state.
-            incoming.items = new ArrayList<>(old.items);
-        }
-        if (incoming.expanded() && incoming.items == null) {
-            incoming.items = new ArrayList<>();
-        }
-        if (incoming.expanded() && incoming.items != null) {
-            while (incoming.items.size() < incoming.capacity) {
-                incoming.items.add(null);
-            }
-            if (incoming.items.size() > incoming.capacity) {
-                incoming.items = new ArrayList<>(incoming.items.subList(0, incoming.capacity));
-            }
         }
         containers.put(incoming.key.toString(), incoming);
         if (incoming.ownerUuid != null) {
@@ -184,19 +118,5 @@ public final class StateStore {
     /** All players known to the server (online heads are merged by the GUI). */
     public List<Map.Entry<UUID, String>> knownPlayers() {
         return new ArrayList<>(players.entrySet());
-    }
-
-    /** Guard for the client GUI to show only valid tier names. */
-    public List<String> tierIds() {
-        Map<String, Boolean> seen = new LinkedHashMap<>();
-        for (Tier t : tiers) {
-            seen.put(t.id(), true);
-        }
-        if (seen.isEmpty()) {
-            for (String id : List.of("vanilla", "copper", "iron", "gold", "diamond", "netherite")) {
-                seen.put(id, true);
-            }
-        }
-        return new ArrayList<>(seen.keySet());
     }
 }

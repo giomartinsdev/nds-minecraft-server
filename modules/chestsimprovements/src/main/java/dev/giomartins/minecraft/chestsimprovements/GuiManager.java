@@ -36,28 +36,24 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.inventory.view.AnvilView;
 
-/** All screens: lock management, player selector, hopper faces, anvil prompts and expanded chests. */
+/** All lock screens: management menu, player selector, hopper faces and anvil prompts. */
 public final class GuiManager implements Listener {
 
-    public enum Kind { MENU, TRUSTED, HOPPER, CHEST }
+    public enum Kind { MENU, TRUSTED, HOPPER }
 
     public static final class GuiHolder implements InventoryHolder {
         public final Kind kind;
         public final BlockKey key;
         public int page;
-        public final String tier;
-        public List<String> draft;
         public List<PlayerEntry> candidates = new ArrayList<>();
         public List<PlayerEntry> trusted = new ArrayList<>();
         public String query = "";
-        public boolean bypass;
         public Inventory inventory;
 
-        GuiHolder(Kind kind, BlockKey key, int page, String tier) {
+        GuiHolder(Kind kind, BlockKey key, int page) {
             this.kind = kind;
             this.key = key;
             this.page = page;
-            this.tier = tier;
         }
 
         @Override
@@ -87,15 +83,13 @@ public final class GuiManager implements Listener {
     private final ChestSimPlugin plugin;
     private final LockService lock;
     private final StateStore store;
-    private final ItemCatalog items;
     private final ApiClient api;
     private final Map<UUID, AnvilSession> anvils = new ConcurrentHashMap<>();
 
-    public GuiManager(ChestSimPlugin plugin, LockService lock, StateStore store, ItemCatalog items, ApiClient api) {
+    public GuiManager(ChestSimPlugin plugin, LockService lock, StateStore store, ApiClient api) {
         this.plugin = plugin;
         this.lock = lock;
         this.store = store;
-        this.items = items;
         this.api = api;
     }
 
@@ -115,7 +109,7 @@ public final class GuiManager implements Listener {
             msg(player, "&cEsse bloco ainda não está registrado.");
             return;
         }
-        GuiHolder holder = new GuiHolder(Kind.MENU, key, 0, info.tier);
+        GuiHolder holder = new GuiHolder(Kind.MENU, key, 0);
         Inventory inv = Bukkit.createInventory(holder, 27, ItemCatalog.text("&8Baú — Gerenciar"));
         holder.inventory = inv;
         fill(inv, Material.GRAY_STAINED_GLASS_PANE);
@@ -125,8 +119,7 @@ public final class GuiManager implements Listener {
         inv.setItem(10, icon(Material.PAPER, "&fInformações",
                 List.of("&7Dono: &f" + info.ownerName,
                         "&7Senha: " + (info.passwordSet ? "&aDefinida" : "&cNão definida"),
-                        "&7Autorizados: &f" + info.trusted.size(),
-                        "&7Tier: &f" + info.tier)));
+                        "&7Autorizados: &f" + info.trusted.size())));
         inv.setItem(12, icon(Material.PLAYER_HEAD, "&aAdicionar jogador",
                 List.of("&7Escolha um jogador para autorizar.")));
         inv.setItem(14, icon(Material.NAME_TAG, "&eDefinir senha",
@@ -158,7 +151,7 @@ public final class GuiManager implements Listener {
             return;
         }
         String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        GuiHolder holder = new GuiHolder(Kind.TRUSTED, key, page, info.tier);
+        GuiHolder holder = new GuiHolder(Kind.TRUSTED, key, page);
         holder.query = needle;
         Map<UUID, String> roster = new LinkedHashMap<>();
         for (Map.Entry<UUID, String> e : store.knownPlayers()) {
@@ -279,7 +272,7 @@ public final class GuiManager implements Listener {
         if (info == null) {
             return;
         }
-        GuiHolder holder = new GuiHolder(Kind.HOPPER, key, 0, info.tier);
+        GuiHolder holder = new GuiHolder(Kind.HOPPER, key, 0);
         Inventory inv = Bukkit.createInventory(holder, 54, ItemCatalog.text("&8Faces do funil"));
         holder.inventory = inv;
         fill(inv, Material.GRAY_STAINED_GLASS_PANE);
@@ -335,129 +328,6 @@ public final class GuiManager implements Listener {
             case "SOUTH" -> "trás (SOUTH)";
             default -> face;
         };
-    }
-
-    /* ------------------------------------------------------ expanded chest */
-
-    public void openExpandedChestForPlayer(Player player, BlockKey key) {
-        ContainerInfo info = store.container(key);
-        if (info == null) {
-            msg(player, "&cBaú não encontrado.");
-            return;
-        }
-        boolean bypass = canAdmin(player);
-        if (info.expanded() && info.items == null) {
-            lock.fetchChestItems(key, player.getUniqueId(), bypass).whenComplete((res, err) -> {
-                if (err != null) {
-                    apiError(player, "abrir baú", err);
-                    return;
-                }
-                plugin.sync(() -> {
-                    JsonObject container = res.has("container") ? res.getAsJsonObject("container") : null;
-                    if (container != null) {
-                        ContainerInfo applied = store.applyContainer(container);
-                        if (applied != null && res.has("items") && res.get("items").isJsonArray()) {
-                            applied.items = copyItems(res.getAsJsonArray("items"), applied.capacity);
-                        }
-                    }
-                    ContainerInfo fresh = store.container(key);
-                    if (fresh != null) {
-                        openExpandedChest(player, fresh, 0, stripFiller(fresh.items), bypass);
-                    }
-                });
-            });
-            return;
-        }
-        openExpandedChest(player, info, 0, stripFiller(info.items), bypass);
-    }
-
-    private static List<String> copyItems(JsonArray arr, int capacity) {
-        List<String> list = new ArrayList<>(capacity);
-        for (JsonElement el : arr) {
-            list.add(el == null || el.isJsonNull() ? null : el.getAsString());
-        }
-        while (list.size() < capacity) {
-            list.add(null);
-        }
-        if (list.size() > capacity) {
-            list = new ArrayList<>(list.subList(0, capacity));
-        }
-        return list;
-    }
-
-    private void openExpandedChest(Player player, ContainerInfo info, int page, List<String> draft, boolean bypass) {
-        int capacity = info.capacity;
-        while (draft.size() < capacity) {
-            draft.add(null);
-        }
-        int pages = Math.max(1, (capacity + 44) / 45);
-        int safePage = Math.max(0, Math.min(pages - 1, page));
-        GuiHolder holder = new GuiHolder(Kind.CHEST, info.key, safePage, info.tier);
-        holder.draft = draft;
-        holder.bypass = bypass;
-        String tierName = info.tier;
-        for (StateStore.Tier t : store.tiers()) {
-            if (t.id().equals(info.tier)) {
-                tierName = t.name();
-            }
-        }
-        Inventory inv = Bukkit.createInventory(holder, 54,
-                ItemCatalog.text("&8" + tierName + " &7(" + (safePage + 1) + "/" + pages + ")"));
-        holder.inventory = inv;
-        // Only the navigation row gets glass panes. Storage slots must stay
-        // empty so closing the screen never captures decoration panes as
-        // real chest items (and later drops them when the chest breaks).
-        ItemStack navPane = fillerPane(Material.GRAY_STAINED_GLASS_PANE);
-        for (int i = 45; i < 54; i++) {
-            inv.setItem(i, navPane);
-        }
-        int start = safePage * 45;
-        for (int i = 0; i < 45; i++) {
-            int idx = start + i;
-            if (idx < draft.size()) {
-                ItemStack stack = ItemCodec.decodeStack(draft.get(idx));
-                if (stack != null && !isFillerPane(stack)) {
-                    inv.setItem(i, stack);
-                }
-            }
-        }
-        if (safePage > 0) {
-            inv.setItem(45, icon(Material.ARROW, "&7Página anterior", List.of("&7Volta uma página.")));
-        }
-        inv.setItem(49, icon(Material.BARRIER, "&7Fechar", List.of("&7Salva e fecha.")));
-        if (safePage < pages - 1) {
-            inv.setItem(53, icon(Material.ARROW, "&7Próxima página", List.of("&7Avança uma página.")));
-        }
-        player.openInventory(inv);
-    }
-
-    private void capturePage(GuiHolder holder, Inventory top) {
-        int start = holder.page * 45;
-        for (int i = 0; i < 45; i++) {
-            int idx = start + i;
-            if (idx >= holder.draft.size()) {
-                continue;
-            }
-            ItemStack stack = top.getItem(i);
-            holder.draft.set(idx, isFillerPane(stack) ? null : ItemCodec.encodeStack(stack));
-        }
-    }
-
-    private void saveDraft(Player player, GuiHolder holder, Inventory top) {
-        capturePage(holder, top);
-        List<String> snapshot = new ArrayList<>(holder.draft);
-        lock.saveChestItems(holder.key, player.getUniqueId(), snapshot, holder.bypass).whenComplete((info, err) -> {
-            if (err != null) {
-                apiError(player, "salvar baú", err);
-                return;
-            }
-            plugin.sync(() -> {
-                ContainerInfo cur = store.container(holder.key);
-                if (cur != null) {
-                    cur.items = new ArrayList<>(snapshot);
-                }
-            });
-        });
     }
 
     /* ------------------------------------------------------------- vanilla */
@@ -591,18 +461,6 @@ public final class GuiManager implements Listener {
         if (!(top.getHolder() instanceof GuiHolder holder)) {
             return;
         }
-        if (holder.kind == Kind.CHEST) {
-            int raw = event.getRawSlot();
-            if (raw >= 45 && raw < 54) {
-                event.setCancelled(true);
-                onChestNav(player, holder, top, raw);
-                return;
-            }
-            // Storage slots (0..44) and the player's own inventory are free.
-            // Shift-clicking from below is allowed; the nav row is filled so
-            // the vanilla loop skips it.
-            return;
-        }
         event.setCancelled(true);
         int slot = event.getRawSlot();
         if (slot < 0 || slot >= top.getSize()) {
@@ -615,24 +473,6 @@ public final class GuiManager implements Listener {
             default -> {
             }
         }
-    }
-
-    private void onChestNav(Player player, GuiHolder holder, Inventory top, int slot) {
-        if (slot == 49) {
-            player.closeInventory();
-            return;
-        }
-        if (slot != 45 && slot != 53) {
-            return;
-        }
-        capturePage(holder, top);
-        ContainerInfo info = store.container(holder.key);
-        if (info == null) {
-            player.closeInventory();
-            return;
-        }
-        int target = holder.page + (slot == 53 ? 1 : -1);
-        openExpandedChest(player, info, target, holder.draft, holder.bypass);
     }
 
     private void onMenuClick(Player player, GuiHolder holder, int slot) {
@@ -662,19 +502,6 @@ public final class GuiManager implements Listener {
             });
             case 22 -> player.closeInventory();
             case 26 -> {
-                if (info.expanded() && info.items != null) {
-                    boolean hasItems = false;
-                    for (String encoded : info.items) {
-                        if (encoded != null) {
-                            hasItems = true;
-                            break;
-                        }
-                    }
-                    if (hasItems) {
-                        msg(player, "&cEsvazie o baú melhorado antes de destrancar.");
-                        return;
-                    }
-                }
                 lock.deleteContainer(holder.key, player.getUniqueId()).whenComplete((res, err) -> {
                     if (err != null) {
                         apiError(player, "destrancar baú", err);
@@ -801,8 +628,7 @@ public final class GuiManager implements Listener {
             event.setCancelled(true);
             return;
         }
-        if (event.getView().getTopInventory().getHolder() instanceof GuiHolder holder
-                && holder.kind != Kind.CHEST) {
+        if (event.getView().getTopInventory().getHolder() instanceof GuiHolder) {
             event.setCancelled(true);
         }
     }
@@ -817,9 +643,6 @@ public final class GuiManager implements Listener {
             clearAnvil(session);
             anvils.remove(player.getUniqueId(), session);
             return;
-        }
-        if (event.getInventory().getHolder() instanceof GuiHolder holder && holder.kind == Kind.CHEST) {
-            saveDraft(player, holder, event.getInventory());
         }
     }
 
@@ -870,12 +693,7 @@ public final class GuiManager implements Listener {
                     return;
                 }
                 lock.grantSession(player.getUniqueId(), session.key);
-                ContainerInfo info = store.container(session.key);
-                if (info != null && info.expanded()) {
-                    openExpandedChestForPlayer(player, session.key);
-                } else {
-                    openVanillaContainer(player, session.key);
-                }
+                openVanillaContainer(player, session.key);
             });
         });
     }
@@ -886,41 +704,6 @@ public final class GuiManager implements Listener {
     }
 
     /* ------------------------------------------------------------- helpers */
-
-    private static List<String> stripFiller(List<String> items) {
-        List<String> out = new ArrayList<>();
-        if (items != null) {
-            for (String encoded : items) {
-                if (encoded == null) {
-                    out.add(null);
-                    continue;
-                }
-                ItemStack stack = ItemCodec.decodeStack(encoded);
-                out.add(isFillerPane(stack) ? null : encoded);
-            }
-        }
-        return out;
-    }
-
-    private static boolean isFillerPane(ItemStack stack) {
-        if (stack == null || stack.getType() != Material.GRAY_STAINED_GLASS_PANE || !stack.hasItemMeta()) {
-            return false;
-        }
-        Component name = stack.getItemMeta().displayName();
-        if (name == null) {
-            return false;
-        }
-        String plain = PlainTextComponentSerializer.plainText().serialize(name);
-        return plain.trim().isEmpty();
-    }
-
-    private static ItemStack fillerPane(Material material) {
-        ItemStack pane = new ItemStack(material);
-        ItemMeta meta = pane.getItemMeta();
-        meta.displayName(Component.text(" "));
-        pane.setItemMeta(meta);
-        return pane;
-    }
 
     private static void fill(Inventory inv, Material material) {
         ItemStack pane = new ItemStack(material);

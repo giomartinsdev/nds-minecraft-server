@@ -20,12 +20,8 @@ type Container struct {
 	OwnerUUID   string          `json:"owner_uuid"`
 	OwnerName   string          `json:"owner_name"`
 	PasswordSet bool            `json:"password_set"`
-	Tier        string          `json:"tier"`
-	IsDouble    bool            `json:"double"`
-	Capacity    int             `json:"capacity"`
 	HopperFaces map[string]bool `json:"hopper_faces"`
 	Trusted     []Trusted       `json:"trusted"`
-	Items       []*string       `json:"items,omitempty"`
 	CreatedAt   string          `json:"created_at,omitempty"`
 }
 
@@ -74,7 +70,6 @@ type PlayerRef struct {
 type State struct {
 	Containers []Container `json:"containers"`
 	Players    []PlayerRef `json:"players"`
-	Tiers      []Tier      `json:"tiers"`
 }
 
 // MigrationLock is one row from ChestLockLite's chest_locks table.

@@ -1,5 +1,5 @@
 # NDSChestsImprovements — só a credencial e os tempos moram aqui.
-# Todo o estado (locks, confiança, senha, faces de funil, baús) vive no
+# Todo o estado (locks, confiança, senha, faces de funil) vive no
 # Postgres e é decidido pela API Go; o plugin é I/O.
 
 api-url: "http://nds-minecraft-api.dev.svc.cluster.local:8099"

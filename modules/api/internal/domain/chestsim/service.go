@@ -21,38 +21,16 @@ var (
 	ErrWrongPassword  = errors.New("senha incorreta")
 )
 
-// Service is the state owner of locks, upgraded chests and migration.
+// Service is the state owner of locks and migration.
 type Service struct {
 	db *pgxpool.Pool
 }
 
 func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
 
-func containerCapacity(c Container) int {
-	capacity := TierByID(c.Tier).Capacity
-	if c.IsDouble {
-		capacity *= 2
-	}
-	return capacity
-}
-
-// withItems attaches the upgraded chest inventory padded to the container's
-// current capacity. Vanilla containers never own a stored inventory.
-func (s *Service) withItems(ctx context.Context, c Container) (Container, error) {
-	if c.Tier == "vanilla" {
-		return c, nil
-	}
-	items, err := s.loadChestItems(ctx, c.ID, c.Capacity)
-	if err != nil {
-		return c, err
-	}
-	c.Items = items
-	return c, nil
-}
-
 /* --------------------------------------------------------------- containers */
 
-func (s *Service) Ensure(ctx context.Context, world string, x, y, z int, blockType, ownerUUID, ownerName, tier string) (Container, error) {
+func (s *Service) Ensure(ctx context.Context, world string, x, y, z int, blockType, ownerUUID, ownerName string) (Container, error) {
 	if world == "" || ownerUUID == "" || ownerName == "" {
 		return Container{}, ErrBadRequest
 	}
@@ -60,34 +38,21 @@ func (s *Service) Ensure(ctx context.Context, world string, x, y, z int, blockTy
 	if blockType == "" {
 		blockType = "CHEST"
 	}
-	if tier == "" || !validTier(tier) {
-		tier = "vanilla"
-	}
 	id := uuid.NewString()
 	faces := "{}"
 	_, err := s.db.Exec(ctx, `
-		INSERT INTO csi_containers (id, world, x, y, z, block_type, owner_uuid, owner_name, tier, hopper_faces)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'vanilla',$9::jsonb)
+		INSERT INTO csi_containers (id, world, x, y, z, block_type, owner_uuid, owner_name, hopper_faces)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)
 		ON CONFLICT (world, x, y, z) DO NOTHING`,
 		id, world, x, y, z, blockType, ownerUUID, ownerName, faces)
 	if err != nil {
 		return Container{}, fmt.Errorf("ensure container: %w", err)
 	}
-	c, hash, err := s.loadContainerAt(ctx, world, x, y, z)
+	c, _, err := s.loadContainerAt(ctx, world, x, y, z)
 	if err != nil {
 		return Container{}, err
 	}
-	_ = hash
-	if tier != "vanilla" && c.Tier == "vanilla" {
-		if _, err := s.SetChestTier(ctx, Coords{world, x, y, z}, ownerUUID, tier); err != nil && !errors.Is(err, ErrForbidden) && !errors.Is(err, ErrBadRequest) {
-			return Container{}, err
-		}
-		c, _, err = s.loadContainerAt(ctx, world, x, y, z)
-		if err != nil {
-			return Container{}, err
-		}
-	}
-	return s.withItems(ctx, c)
+	return c, nil
 }
 
 func (s *Service) DeleteContainer(ctx context.Context, world string, x, y, z int, actorUUID string) error {
@@ -105,8 +70,8 @@ func (s *Service) DeleteContainer(ctx context.Context, world string, x, y, z int
 }
 
 // MoveContainer rekeys an existing lock to a new coordinate without losing
-// trusted players, password, tier or expanded chest contents. It is used when
-// a chest becomes a double chest and its canonical (right) half changes.
+// trusted players or password. It is used when a chest becomes a double chest
+// and its canonical (right) half changes.
 func (s *Service) MoveContainer(ctx context.Context, world string, from, to Coords) (Container, error) {
 	if world == "" {
 		return Container{}, ErrBadRequest
@@ -116,7 +81,7 @@ func (s *Service) MoveContainer(ctx context.Context, world string, from, to Coor
 		if err != nil {
 			return Container{}, err
 		}
-		return s.withItems(ctx, c)
+		return c, nil
 	}
 	if _, _, err := s.loadContainerAt(ctx, world, from.X, from.Y, from.Z); err != nil {
 		return Container{}, err
@@ -127,7 +92,7 @@ func (s *Service) MoveContainer(ctx context.Context, world string, from, to Coor
 		if err != nil {
 			return Container{}, err
 		}
-		return s.withItems(ctx, c)
+		return c, nil
 	} else if !errors.Is(err, ErrNotFound) {
 		return Container{}, err
 	}
@@ -143,63 +108,7 @@ func (s *Service) MoveContainer(ctx context.Context, world string, from, to Coor
 	if err != nil {
 		return Container{}, err
 	}
-	return s.withItems(ctx, c)
-}
-
-// SetDouble marks a chest as a double chest and resizes its stored inventory
-// to twice the tier capacity (or back to the single capacity when a half is
-// broken). It returns the container with its resized items so the plugin can
-// drop overflow safely.
-func (s *Service) SetDouble(ctx context.Context, world string, x, y, z int, isDouble bool) (Container, error) {
-	c, _, err := s.loadContainerAt(ctx, world, x, y, z)
-	if err != nil {
-		return Container{}, err
-	}
-	if c.IsDouble == isDouble {
-		return s.withItems(ctx, c)
-	}
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return Container{}, err
-	}
-	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `UPDATE csi_containers SET is_double=$1, updated_at=now() WHERE id=$2`,
-		isDouble, c.ID); err != nil {
-		return Container{}, err
-	}
-	capacity := TierByID(c.Tier).Capacity
-	if isDouble {
-		capacity *= 2
-	}
-	var raw []byte
-	err = tx.QueryRow(ctx, `SELECT items FROM csi_chests WHERE container_id=$1 FOR UPDATE`, c.ID).Scan(&raw)
-	if err == nil {
-		var items []*string
-		if len(raw) > 0 {
-			if err := json.Unmarshal(raw, &items); err != nil {
-				return Container{}, fmt.Errorf("decode chest items: %w", err)
-			}
-		}
-		padded := padItems(items, capacity)
-		encoded, err := json.Marshal(padded)
-		if err != nil {
-			return Container{}, err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE csi_chests SET items=$1::jsonb, updated_at=now() WHERE container_id=$2`,
-			string(encoded), c.ID); err != nil {
-			return Container{}, err
-		}
-	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return Container{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return Container{}, err
-	}
-	c, _, err = s.loadContainerAt(ctx, world, x, y, z)
-	if err != nil {
-		return Container{}, err
-	}
-	return s.withItems(ctx, c)
+	return c, nil
 }
 
 func (s *Service) loadContainerAt(ctx context.Context, world string, x, y, z int) (Container, string, error) {
@@ -208,11 +117,11 @@ func (s *Service) loadContainerAt(ctx context.Context, world string, x, y, z int
 	var facesBytes []byte
 	err := s.db.QueryRow(ctx, `
 		SELECT id, world, x, y, z, block_type, owner_uuid, owner_name,
-		       password_hash, tier, is_double, hopper_faces, created_at::text
+		       password_hash, hopper_faces, created_at::text
 		FROM csi_containers WHERE world=$1 AND x=$2 AND y=$3 AND z=$4`,
 		world, x, y, z).Scan(
 		&c.ID, &c.World, &c.X, &c.Y, &c.Z, &c.BlockType, &c.OwnerUUID, &c.OwnerName,
-		&hash, &c.Tier, &c.IsDouble, &facesBytes, &c.CreatedAt)
+		&hash, &facesBytes, &c.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Container{}, "", ErrNotFound
 	}
@@ -221,9 +130,6 @@ func (s *Service) loadContainerAt(ctx context.Context, world string, x, y, z int
 	}
 	c.PasswordSet = hash != ""
 	c.HopperFaces = decodeFaces(facesBytes)
-	tier := TierByID(c.Tier)
-	c.Tier = tier.ID
-	c.Capacity = containerCapacity(c)
 	c.Trusted, err = s.trustedOf(ctx, c.ID)
 	if err != nil {
 		return Container{}, "", err
@@ -487,151 +393,13 @@ func validFace(f string) bool {
 	return false
 }
 
-/* ------------------------------------------------------------------ chests */
-
-func (s *Service) SetChestTier(ctx context.Context, coords Coords, actorUUID, tier string) (Container, error) {
-	c, _, err := s.loadContainerAt(ctx, coords.World, coords.X, coords.Y, coords.Z)
-	if err != nil {
-		return Container{}, err
-	}
-	if c.OwnerUUID != actorUUID {
-		return Container{}, ErrForbidden
-	}
-	tier = strings.ToLower(strings.TrimSpace(tier))
-	if !validTier(tier) {
-		return Container{}, ErrBadRequest
-	}
-	t := TierByID(tier)
-	if t.Capacity < TierByID(c.Tier).Capacity {
-		return Container{}, ErrBadRequest
-	}
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return Container{}, err
-	}
-	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `UPDATE csi_containers SET tier=$1, updated_at=now() WHERE id=$2`, tier, c.ID); err != nil {
-		return Container{}, err
-	}
-	if _, err = tx.Exec(ctx, `
-		INSERT INTO csi_chests (container_id, tier, items)
-		VALUES ($1,$2,'[]'::jsonb)
-		ON CONFLICT (container_id) DO UPDATE SET tier=EXCLUDED.tier, updated_at=now()`, c.ID, tier); err != nil {
-		return Container{}, err
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return Container{}, err
-	}
-	c, _, err = s.loadContainerAt(ctx, coords.World, coords.X, coords.Y, coords.Z)
-	if err != nil {
-		return Container{}, err
-	}
-	return s.withItems(ctx, c)
-}
-
-func (s *Service) GetChestItems(ctx context.Context, world string, x, y, z int, actorUUID string, bypass bool) (Container, []*string, error) {
-	auth, c, err := s.Authorize(ctx, world, x, y, z, actorUUID, "open", bypass)
-	if err != nil {
-		return Container{}, nil, err
-	}
-	if !auth.Allowed {
-		if auth.NeedsPassword {
-			return c, nil, ErrPasswordNeeded
-		}
-		return c, nil, ErrForbidden
-	}
-	items, err := s.loadChestItems(ctx, c.ID, containerCapacity(c))
-	if err != nil {
-		return Container{}, nil, err
-	}
-	return c, items, nil
-}
-
-func (s *Service) loadChestItems(ctx context.Context, containerID string, capacity int) ([]*string, error) {
-	var raw []byte
-	err := s.db.QueryRow(ctx, `SELECT items FROM csi_chests WHERE container_id=$1`, containerID).Scan(&raw)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return padItems(nil, capacity), nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("load chest items: %w", err)
-	}
-	var items []*string
-	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &items); err != nil {
-			return nil, fmt.Errorf("decode chest items: %w", err)
-		}
-	}
-	return padItems(items, capacity), nil
-}
-
-func padItems(items []*string, capacity int) []*string {
-	if len(items) > capacity {
-		items = items[:capacity]
-	}
-	for len(items) < capacity {
-		items = append(items, nil)
-	}
-	return items
-}
-
-func (s *Service) SaveChestItems(ctx context.Context, world string, x, y, z int, actorUUID string, items []*string, bypass bool) (Container, error) {
-	auth, c, err := s.Authorize(ctx, world, x, y, z, actorUUID, "open", bypass)
-	if err != nil {
-		return Container{}, err
-	}
-	if !auth.Allowed {
-		if auth.NeedsPassword {
-			return Container{}, ErrPasswordNeeded
-		}
-		return Container{}, ErrForbidden
-	}
-	cap := containerCapacity(c)
-	if len(items) > cap {
-		return Container{}, fmt.Errorf("%w: inventário tem %d slots, máximo %d", ErrBadRequest, len(items), cap)
-	}
-	padded := padItems(append([]*string(nil), items...), cap)
-	raw, err := json.Marshal(padded)
-	if err != nil {
-		return Container{}, err
-	}
-	_, err = s.db.Exec(ctx, `
-		INSERT INTO csi_chests (container_id, tier, items)
-		VALUES ($1,$2,$3::jsonb)
-		ON CONFLICT (container_id) DO UPDATE SET items=EXCLUDED.items, tier=EXCLUDED.tier, updated_at=now()`,
-		c.ID, c.Tier, string(raw))
-	if err != nil {
-		return Container{}, fmt.Errorf("save chest items: %w", err)
-	}
-	return c, nil
-}
-
-func (s *Service) SaveChestItemsBySystem(ctx context.Context, world string, x, y, z int, items []*string) error {
-	c, _, err := s.loadContainerAt(ctx, world, x, y, z)
-	if err != nil {
-		return err
-	}
-	cap := containerCapacity(c)
-	padded := padItems(append([]*string(nil), items...), cap)
-	raw, err := json.Marshal(padded)
-	if err != nil {
-		return err
-	}
-	_, err = s.db.Exec(ctx, `
-		INSERT INTO csi_chests (container_id, tier, items)
-		VALUES ($1,$2,$3::jsonb)
-		ON CONFLICT (container_id) DO UPDATE SET items=EXCLUDED.items, updated_at=now()`,
-		c.ID, c.Tier, string(raw))
-	return err
-}
-
 /* ------------------------------------------------------------------- state */
 
 func (s *Service) State(ctx context.Context, world string) (State, error) {
-	st := State{Tiers: Tiers()}
+	st := State{}
 	rows, err := s.db.Query(ctx, `
 		SELECT id, world, x, y, z, block_type, owner_uuid, owner_name,
-		       password_hash, tier, is_double, hopper_faces, created_at::text
+		       password_hash, hopper_faces, created_at::text
 		FROM csi_containers
 		WHERE ($1 = '' OR world = $1)
 		ORDER BY world, x, y, z`, world)
@@ -645,15 +413,12 @@ func (s *Service) State(ctx context.Context, world string) (State, error) {
 		var hash string
 		var facesBytes []byte
 		if err := rows.Scan(&c.ID, &c.World, &c.X, &c.Y, &c.Z, &c.BlockType,
-			&c.OwnerUUID, &c.OwnerName, &hash, &c.Tier, &c.IsDouble, &facesBytes, &c.CreatedAt); err != nil {
+			&c.OwnerUUID, &c.OwnerName, &hash, &facesBytes, &c.CreatedAt); err != nil {
 			rows.Close()
 			return State{}, err
 		}
 		c.PasswordSet = hash != ""
 		c.HopperFaces = decodeFaces(facesBytes)
-		t := TierByID(c.Tier)
-		c.Tier = t.ID
-		c.Capacity = containerCapacity(c)
 		c.Trusted = []Trusted{}
 		byID[c.ID] = len(containers)
 		containers = append(containers, c)
@@ -692,36 +457,6 @@ func (s *Service) State(ctx context.Context, world string) (State, error) {
 		return State{}, err
 	}
 	trows.Close()
-
-	// Items of upgraded chests travel with the state so the break
-	// handler never have to block the main thread on a fetch.
-	irows, err := s.db.Query(ctx, `
-		SELECT c.id, ch.items FROM csi_containers c
-		JOIN csi_chests ch ON ch.container_id = c.id
-		WHERE ($1 = '' OR c.world = $1)`, world)
-	if err != nil {
-		return State{}, err
-	}
-	for irows.Next() {
-		var cid string
-		var raw []byte
-		if err := irows.Scan(&cid, &raw); err != nil {
-			irows.Close()
-			return State{}, err
-		}
-		idx, ok := byID[cid]
-		if !ok {
-			continue
-		}
-		var items []*string
-		_ = json.Unmarshal(raw, &items)
-		containers[idx].Items = padItems(items, containers[idx].Capacity)
-	}
-	if err := irows.Err(); err != nil {
-		irows.Close()
-		return State{}, err
-	}
-	irows.Close()
 
 	plist := make([]PlayerRef, 0, len(players))
 	for _, p := range players {
@@ -773,8 +508,8 @@ func (s *Service) Migrate(ctx context.Context, req MigrationRequest) (MigrationR
 		created := time.Now().UTC()
 		_, err := tx.Exec(ctx, `
 			INSERT INTO csi_containers
-				(id, world, x, y, z, block_type, owner_uuid, owner_name, password_hash, tier, hopper_faces, created_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'vanilla',$10::jsonb,$11)
+				(id, world, x, y, z, block_type, owner_uuid, owner_name, password_hash, hopper_faces, created_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11)
 			ON CONFLICT (world, x, y, z) DO UPDATE SET
 				owner_uuid = EXCLUDED.owner_uuid,
 				owner_name = EXCLUDED.owner_name,
@@ -834,7 +569,6 @@ type Stats struct {
 	Trusted    int `json:"trusted"`
 	Passwords  int `json:"passwords"`
 	HopperOn   int `json:"hopper_on"`
-	TierChests int `json:"tier_chests"`
 }
 
 func (s *Service) Stats(ctx context.Context) (Stats, error) {
@@ -844,8 +578,7 @@ func (s *Service) Stats(ctx context.Context) (Stats, error) {
 			(SELECT count(*) FROM csi_containers),
 			(SELECT count(*) FROM csi_trusted),
 			(SELECT count(*) FROM csi_containers WHERE password_hash <> ''),
-			(SELECT count(*) FROM csi_containers WHERE hopper_faces::text LIKE '%true%'),
-			(SELECT count(*) FROM csi_containers WHERE tier <> 'vanilla')
-	`).Scan(&st.Containers, &st.Trusted, &st.Passwords, &st.HopperOn, &st.TierChests)
+			(SELECT count(*) FROM csi_containers WHERE hopper_faces::text LIKE '%true%')
+	`).Scan(&st.Containers, &st.Trusted, &st.Passwords, &st.HopperOn)
 	return st, err
 }
