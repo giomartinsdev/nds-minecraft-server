@@ -656,4 +656,19 @@ public final class Dto {
             @SerializedName("title") String title,
             @SerializedName("detail") String detail,
             @SerializedName("material") String material) {}
+
+    /* ------------------------------------------------------------- changelog */
+
+    /** The newest published changelog entry, or null when none exists. */
+    public record ChangelogSnapshot(
+            @SerializedName("latest") ChangelogEntry latest) {}
+
+    /** One published changelog entry, shown on the world board. */
+    public record ChangelogEntry(
+            @SerializedName("id") long id,
+            @SerializedName("title") String title,
+            @SerializedName("body") String body,
+            @SerializedName("author_uuid") String authorUuid,
+            @SerializedName("author_name") String authorName,
+            @SerializedName("created_at") String createdAt) {}
 }
