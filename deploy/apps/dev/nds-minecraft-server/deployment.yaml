@@ -939,72 +939,158 @@ spec:
                 path: pack.yml
               - key: items_chest_copper.json
                 path: assets/ndschestsimprovements/items/chest_copper.json
+              - key: items_chest_copper_double.json
+                path: assets/ndschestsimprovements/items/chest_copper_double.json
               - key: items_chest_diamond.json
                 path: assets/ndschestsimprovements/items/chest_diamond.json
+              - key: items_chest_diamond_double.json
+                path: assets/ndschestsimprovements/items/chest_diamond_double.json
               - key: items_chest_gold.json
                 path: assets/ndschestsimprovements/items/chest_gold.json
+              - key: items_chest_gold_double.json
+                path: assets/ndschestsimprovements/items/chest_gold_double.json
               - key: items_chest_iron.json
                 path: assets/ndschestsimprovements/items/chest_iron.json
+              - key: items_chest_iron_double.json
+                path: assets/ndschestsimprovements/items/chest_iron_double.json
               - key: items_chest_netherite.json
                 path: assets/ndschestsimprovements/items/chest_netherite.json
+              - key: items_chest_netherite_double.json
+                path: assets/ndschestsimprovements/items/chest_netherite_double.json
               - key: items_pipe.json
                 path: assets/ndschestsimprovements/items/pipe.json
+              - key: items_pipe_arm_down.json
+                path: assets/ndschestsimprovements/items/pipe_arm_down.json
+              - key: items_pipe_arm_east.json
+                path: assets/ndschestsimprovements/items/pipe_arm_east.json
+              - key: items_pipe_arm_north.json
+                path: assets/ndschestsimprovements/items/pipe_arm_north.json
+              - key: items_pipe_arm_south.json
+                path: assets/ndschestsimprovements/items/pipe_arm_south.json
+              - key: items_pipe_arm_up.json
+                path: assets/ndschestsimprovements/items/pipe_arm_up.json
+              - key: items_pipe_arm_west.json
+                path: assets/ndschestsimprovements/items/pipe_arm_west.json
+              - key: items_pipe_core.json
+                path: assets/ndschestsimprovements/items/pipe_core.json
               - key: items_wrench.json
                 path: assets/ndschestsimprovements/items/wrench.json
               - key: models_block_chest_copper.json
                 path: assets/ndschestsimprovements/models/block/chest_copper.json
+              - key: models_block_chest_copper_double.json
+                path: assets/ndschestsimprovements/models/block/chest_copper_double.json
               - key: models_block_chest_diamond.json
                 path: assets/ndschestsimprovements/models/block/chest_diamond.json
+              - key: models_block_chest_diamond_double.json
+                path: assets/ndschestsimprovements/models/block/chest_diamond_double.json
               - key: models_block_chest_gold.json
                 path: assets/ndschestsimprovements/models/block/chest_gold.json
+              - key: models_block_chest_gold_double.json
+                path: assets/ndschestsimprovements/models/block/chest_gold_double.json
               - key: models_block_chest_iron.json
                 path: assets/ndschestsimprovements/models/block/chest_iron.json
+              - key: models_block_chest_iron_double.json
+                path: assets/ndschestsimprovements/models/block/chest_iron_double.json
               - key: models_block_chest_netherite.json
                 path: assets/ndschestsimprovements/models/block/chest_netherite.json
+              - key: models_block_chest_netherite_double.json
+                path: assets/ndschestsimprovements/models/block/chest_netherite_double.json
+              - key: models_block_pipe_arm_down.json
+                path: assets/ndschestsimprovements/models/block/pipe_arm_down.json
+              - key: models_block_pipe_arm_east.json
+                path: assets/ndschestsimprovements/models/block/pipe_arm_east.json
+              - key: models_block_pipe_arm_north.json
+                path: assets/ndschestsimprovements/models/block/pipe_arm_north.json
+              - key: models_block_pipe_arm_south.json
+                path: assets/ndschestsimprovements/models/block/pipe_arm_south.json
+              - key: models_block_pipe_arm_up.json
+                path: assets/ndschestsimprovements/models/block/pipe_arm_up.json
+              - key: models_block_pipe_arm_west.json
+                path: assets/ndschestsimprovements/models/block/pipe_arm_west.json
+              - key: models_block_pipe_core.json
+                path: assets/ndschestsimprovements/models/block/pipe_core.json
+              - key: models_block_pipe_item.json
+                path: assets/ndschestsimprovements/models/block/pipe_item.json
               - key: models_item_chest_copper.json
                 path: assets/ndschestsimprovements/models/item/chest_copper.json
+              - key: models_item_chest_copper_double.json
+                path: assets/ndschestsimprovements/models/item/chest_copper_double.json
               - key: models_item_chest_diamond.json
                 path: assets/ndschestsimprovements/models/item/chest_diamond.json
+              - key: models_item_chest_diamond_double.json
+                path: assets/ndschestsimprovements/models/item/chest_diamond_double.json
               - key: models_item_chest_gold.json
                 path: assets/ndschestsimprovements/models/item/chest_gold.json
+              - key: models_item_chest_gold_double.json
+                path: assets/ndschestsimprovements/models/item/chest_gold_double.json
               - key: models_item_chest_iron.json
                 path: assets/ndschestsimprovements/models/item/chest_iron.json
+              - key: models_item_chest_iron_double.json
+                path: assets/ndschestsimprovements/models/item/chest_iron_double.json
               - key: models_item_chest_netherite.json
                 path: assets/ndschestsimprovements/models/item/chest_netherite.json
+              - key: models_item_chest_netherite_double.json
+                path: assets/ndschestsimprovements/models/item/chest_netherite_double.json
               - key: models_item_pipe.json
                 path: assets/ndschestsimprovements/models/item/pipe.json
+              - key: models_item_pipe_arm_down.json
+                path: assets/ndschestsimprovements/models/item/pipe_arm_down.json
+              - key: models_item_pipe_arm_east.json
+                path: assets/ndschestsimprovements/models/item/pipe_arm_east.json
+              - key: models_item_pipe_arm_north.json
+                path: assets/ndschestsimprovements/models/item/pipe_arm_north.json
+              - key: models_item_pipe_arm_south.json
+                path: assets/ndschestsimprovements/models/item/pipe_arm_south.json
+              - key: models_item_pipe_arm_up.json
+                path: assets/ndschestsimprovements/models/item/pipe_arm_up.json
+              - key: models_item_pipe_arm_west.json
+                path: assets/ndschestsimprovements/models/item/pipe_arm_west.json
+              - key: models_item_pipe_core.json
+                path: assets/ndschestsimprovements/models/item/pipe_core.json
               - key: models_item_wrench.json
                 path: assets/ndschestsimprovements/models/item/wrench.json
               - key: textures_block_chest_copper_front.png
                 path: assets/ndschestsimprovements/textures/block/chest_copper_front.png
+              - key: textures_block_chest_copper_latch.png
+                path: assets/ndschestsimprovements/textures/block/chest_copper_latch.png
               - key: textures_block_chest_copper_side.png
                 path: assets/ndschestsimprovements/textures/block/chest_copper_side.png
               - key: textures_block_chest_copper_top.png
                 path: assets/ndschestsimprovements/textures/block/chest_copper_top.png
               - key: textures_block_chest_diamond_front.png
                 path: assets/ndschestsimprovements/textures/block/chest_diamond_front.png
+              - key: textures_block_chest_diamond_latch.png
+                path: assets/ndschestsimprovements/textures/block/chest_diamond_latch.png
               - key: textures_block_chest_diamond_side.png
                 path: assets/ndschestsimprovements/textures/block/chest_diamond_side.png
               - key: textures_block_chest_diamond_top.png
                 path: assets/ndschestsimprovements/textures/block/chest_diamond_top.png
               - key: textures_block_chest_gold_front.png
                 path: assets/ndschestsimprovements/textures/block/chest_gold_front.png
+              - key: textures_block_chest_gold_latch.png
+                path: assets/ndschestsimprovements/textures/block/chest_gold_latch.png
               - key: textures_block_chest_gold_side.png
                 path: assets/ndschestsimprovements/textures/block/chest_gold_side.png
               - key: textures_block_chest_gold_top.png
                 path: assets/ndschestsimprovements/textures/block/chest_gold_top.png
               - key: textures_block_chest_iron_front.png
                 path: assets/ndschestsimprovements/textures/block/chest_iron_front.png
+              - key: textures_block_chest_iron_latch.png
+                path: assets/ndschestsimprovements/textures/block/chest_iron_latch.png
               - key: textures_block_chest_iron_side.png
                 path: assets/ndschestsimprovements/textures/block/chest_iron_side.png
               - key: textures_block_chest_iron_top.png
                 path: assets/ndschestsimprovements/textures/block/chest_iron_top.png
               - key: textures_block_chest_netherite_front.png
                 path: assets/ndschestsimprovements/textures/block/chest_netherite_front.png
+              - key: textures_block_chest_netherite_latch.png
+                path: assets/ndschestsimprovements/textures/block/chest_netherite_latch.png
               - key: textures_block_chest_netherite_side.png
                 path: assets/ndschestsimprovements/textures/block/chest_netherite_side.png
               - key: textures_block_chest_netherite_top.png
                 path: assets/ndschestsimprovements/textures/block/chest_netherite_top.png
+              - key: textures_block_pipe.png
+                path: assets/ndschestsimprovements/textures/block/pipe.png
               - key: textures_item_chest_copper.png
                 path: assets/ndschestsimprovements/textures/item/chest_copper.png
               - key: textures_item_chest_diamond.png

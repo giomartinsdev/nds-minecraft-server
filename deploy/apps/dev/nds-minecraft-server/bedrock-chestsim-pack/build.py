@@ -20,7 +20,7 @@ DIST = os.path.join(HERE, "dist")
 
 PACK_UUID_NS = uuid.UUID("6f2f3a4c-9d10-4d6e-b2a1-1f0e9c8b7a65")
 PACK_NAME = "NDS Chests Improvements"
-PACK_VERSION = [1, 0, 0]
+PACK_VERSION = [1, 1, 0]
 
 ITEMS = [
     ("chest_copper", "minecraft:chest", "Baú de Cobre"),
