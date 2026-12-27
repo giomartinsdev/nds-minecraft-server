@@ -13,7 +13,6 @@ import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
@@ -33,6 +32,8 @@ final class PetsBridge {
     private static final String PLUGIN_NAME = "FreeMinecraftModels";
     private static final String MANAGER_CLASS =
             "com.magmaguy.freeminecraftmodels.pets.PetManager";
+    private static final String PROP_CLASS =
+            "com.magmaguy.freeminecraftmodels.customentity.PropEntity";
 
     private final Plugin plugin;
     /** Resolvido uma vez, depois confiado enquanto o plugin estiver ligado. */
@@ -245,12 +246,13 @@ final class PetsBridge {
     }
 
     /**
-     * Garante um pet de EXEMPLO (selvagem, sem dono) naquele ponto.
+     * Garante um pet de EXEMPLO (prop estático do FMM) naquele ponto.
      *
      * <p>Usado pelos aldeões decorativos: o pet é só uma vitrine viva do FMM,
-     * não pertence a ninguém. Se já existe um selvagem da mesma espécie perto
-     * dali (inclusive restaurado pelo FMM depois de descarregar o chunk), ele é
-     * reaproveitado; nunca nasce um segundo no reload do plugin.
+     * não pertence a ninguém. Pets selvagens não servem aqui porque o FMM os
+     * recolhe no modo COSMETIC; um {@code PropEntity} é persistente, restaurado
+     * pelo próprio FMM ao carregar o chunk e não tem IA nem dono. Se já existe
+     * um prop do mesmo modelo no mesmo bloco, reaproveita em vez de duplicar.
      */
     boolean ensureExample(String speciesId, Location location) {
         Object manager = manager();
@@ -264,35 +266,25 @@ final class PetsBridge {
                         + "' não existe no FMM; exemplo não nasceu.");
                 return false;
             }
-            Object controls = call(manager, "pets", new Class<?>[] {});
-            if (controls instanceof Collection<?> live) {
-                for (Object control : live) {
-                    if (!Boolean.TRUE.equals(call(control, "isWild", new Class<?>[] {}))) {
-                        continue;
-                    }
-                    Object controlSpecies = call(control, "species", new Class<?>[] {});
-                    Object id = call(controlSpecies, "id", new Class<?>[] {});
-                    if (!speciesId.equalsIgnoreCase(String.valueOf(id))) {
-                        continue;
-                    }
-                    Object body = call(control, "body", new Class<?>[] {});
-                    if (body instanceof Entity entity && near(entity.getLocation(), location)) {
-                        return true;
-                    }
-                }
-            }
             Object model = call(species, "model", new Class<?>[] {});
-            String worn = model == null ? speciesId : String.valueOf(model);
-            Object spawned = call(manager, "spawnWild",
-                    new Class<?>[] {species.getClass(), Location.class, String.class},
-                    species, location, worn);
+            String modelId = model == null ? speciesId : String.valueOf(model);
+            Class<?> propClass = Class.forName(PROP_CLASS);
+            Object existing = propClass
+                    .getMethod("hasLoadedPropOnSameBlock", String.class, Location.class)
+                    .invoke(null, modelId, location);
+            if (Boolean.TRUE.equals(existing)) {
+                return true;
+            }
+            Object spawned = propClass
+                    .getMethod("spawnPropEntity", String.class, Location.class)
+                    .invoke(null, modelId, location);
             if (spawned == null) {
                 plugin.getLogger().warning("pets bridge: FMM recusou o exemplo '"
-                        + speciesId + "' em " + shortLocation(location));
+                        + speciesId + "' (" + modelId + ") em " + shortLocation(location));
                 return false;
             }
             plugin.getLogger().info("pets bridge: pet de exemplo '" + speciesId
-                    + "' criado em " + shortLocation(location));
+                    + "' (" + modelId + ") criado em " + shortLocation(location));
             return true;
         } catch (ReflectiveOperationException | RuntimeException e) {
             Throwable cause = unwrap(e);
@@ -300,11 +292,6 @@ final class PetsBridge {
                     + "' falhou: " + cause);
             return false;
         }
-    }
-
-    private static boolean near(Location a, Location b) {
-        return a.getWorld() != null && a.getWorld().equals(b.getWorld())
-                && a.distanceSquared(b) <= 12.0 * 12.0;
     }
 
     private static String shortLocation(Location location) {

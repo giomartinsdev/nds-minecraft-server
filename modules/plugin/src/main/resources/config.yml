@@ -194,10 +194,10 @@ pets:
 
   # ## Pets de exemplo
   #
-  # Vitrine viva ao lado do aldeão: espécies do catálogo do FreeMinecraftModels
-  # criadas como pets selvagens (sem dono), só para mostrar o visual. O FMM já
-  # persiste o selvagem no chunk; no reload o plugin reconhece o exemplar perto
-  # da coordenada e não cria outro. Desligado por padrão.
+  # Vitrine viva ao lado do aldeão: modelos do catálogo do FreeMinecraftModels
+  # criados como props estáticos (sem dono, sem IA), só para mostrar o visual.
+  # O FMM persiste o prop no chunk; no reload o plugin reconhece o prop do
+  # mesmo modelo no mesmo bloco e não cria outro. Desligado por padrão.
   examples:
     enabled: false
     world: "world"

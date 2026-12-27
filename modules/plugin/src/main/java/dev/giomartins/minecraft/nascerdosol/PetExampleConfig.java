@@ -8,9 +8,10 @@ import org.bukkit.configuration.file.FileConfiguration;
 /**
  * Um pet de exemplo (espécie do FreeMinecraftModels) exibido ao lado de um NPC.
  *
- * <p>É só vitrine: o plugin não dá posse nem cria PetRecord. O FMM cria o pet
- * como selvagem, que já persiste sozinho no chunk; o marcador aqui é a espécie
- * e a posição, usadas para não nascer um segundo exemplar no reload.
+ * <p>É só vitrine: o plugin não dá posse nem cria PetRecord. O FMM cria o
+ * modelo como prop estático, que persiste sozinho no chunk e é restaurado ao
+ * carregar; a espécie e a posição identificam o prop para não duplicar no
+ * reload.
  *
  * @param species id da espécie no catálogo do FMM (ex.: capivara)
  * @param world mundo do exemplar
