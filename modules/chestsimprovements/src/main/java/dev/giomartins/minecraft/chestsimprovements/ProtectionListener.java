@@ -71,25 +71,41 @@ public final class ProtectionListener implements Listener {
         if (!LockService.isLockable(block.getType())) {
             return;
         }
+        String finalTier = tier == null ? "vanilla" : tier;
         if (LockService.isChestBlock(block.getType())) {
-            BlockKey canonical = lock.keyOf(block);
-            BlockKey other = lock.otherHalfKey(block);
-            if (other != null && !other.equals(canonical)
-                    && store.container(canonical) == null
-                    && store.container(other) != null) {
-                // A new half joined an already locked chest: move the lock to
-                // the canonical (right) half instead of creating a new lock
-                // (or overwriting the existing owner with the placer).
-                store.moveContainer(other, canonical);
-                lock.moveContainer(other, canonical).whenComplete((moved, err) -> {
-                    if (err != null) {
-                        plugin.getLogger().warning("move lock " + other + " -> " + canonical + ": " + err.getMessage());
-                    }
-                });
-                return;
-            }
+            // The placed block can still report SINGLE during BlockPlaceEvent:
+            // the server only updates the pair after the event. Reconcile on the
+            // next tick, when the real LEFT/RIGHT state is available.
+            org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> reconcileChestPlace(block, player, finalTier));
+            return;
         }
-        lock.ensure(block, player, tier == null ? "vanilla" : tier);
+        lock.ensure(block, player, finalTier);
+    }
+
+    private void reconcileChestPlace(Block block, Player player, String tier) {
+        if (!LockService.isChestBlock(block.getType())) {
+            return;
+        }
+        BlockKey canonical = lock.keyOf(block);
+        BlockKey other = lock.otherHalfKey(block);
+        if (other != null && !other.equals(canonical)
+                && store.container(canonical) == null
+                && store.container(other) != null) {
+            // A new half joined an already locked chest: move the lock to
+            // the canonical (right) half instead of creating a new lock
+            // (or overwriting the existing owner with the placer).
+            store.moveContainer(other, canonical);
+            lock.moveContainer(other, canonical).whenComplete((moved, err) -> {
+                if (err != null) {
+                    plugin.getLogger().warning("move lock " + other + " -> " + canonical + ": " + err.getMessage());
+                }
+            });
+            return;
+        }
+        if (store.container(canonical) != null) {
+            return;
+        }
+        lock.ensure(block, player, tier);
     }
 
     /* --------------------------------------------------------------- break */
@@ -192,7 +208,8 @@ public final class ProtectionListener implements Listener {
             event.setCancelled(true);
             ContainerInfo info = store.container(key);
             if (info == null) {
-                info = lock.ensure(block, player, "vanilla");
+                msg(player, "&eEste bloco ainda não está trancado. Use Shift+clique para trancar primeiro.");
+                return;
             }
             final ContainerInfo targetInfo = info;
             if (!targetInfo.isOwner(player.getUniqueId())) {
@@ -244,11 +261,14 @@ public final class ProtectionListener implements Listener {
             return;
         }
 
-        // Normal interaction: lock if unknown, authorize, password prompt, open.
+        // Normal interaction: authorize, password prompt, open. Existing
+        // unlocked containers (legacy ChestLockLite never auto-locked on
+        // place) stay unlocked; only placed blocks and the explicit
+        // Shift+clique action create a new lock. This prevents the first
+        // player to open an old/community chest from stealing ownership.
         ContainerInfo info = store.container(key);
         if (info == null) {
-            lock.ensure(block, player, "vanilla");
-            return; // owner opens the vanilla container normally
+            return;
         }
         LockService.Access access = lock.access(info, player.getUniqueId());
         switch (access) {
