@@ -4,9 +4,9 @@
 // ## Why three rotating contracts
 //
 // Like the NDSCoin daily missions, a fixed list becomes a chore. The three
-// contracts of a day are drawn deterministically from a mixed pool (stat
-// objectives and item deliveries) using a hash of the server's day, so every
-// replica draws the same three without storing the choice.
+// contracts of a day are drawn deterministically from the pool of item
+// deliveries using a hash of the server's day, so every replica draws the same
+// three without storing the choice.
 //
 // ## Why one contract per player per day
 //
@@ -90,38 +90,6 @@ type Contract struct {
 // Pool is the live table. Adding a contract is enough to put it in rotation;
 // the day decides when. Rewards follow difficulty and stay inside 15..60.
 var Pool = []Contract{
-	// ---------------------------------------------------------- stat contracts
-	{ID: "matar_30", Title: "Matar 30 mobs", Material: "STONE_SWORD",
-		Kind: KindStat, Metric: MetricMobs, Target: 30, Reward: 18},
-	{ID: "matar_60", Title: "Matar 60 mobs", Material: "IRON_SWORD",
-		Kind: KindStat, Metric: MetricMobs, Target: 60, Reward: 30},
-	{ID: "matar_120", Title: "Matar 120 mobs", Material: "NETHERITE_SWORD",
-		Kind: KindStat, Metric: MetricMobs, Target: 120, Reward: 50},
-	{ID: "minerar_120", Title: "Minerar 120 blocos", Material: "STONE_PICKAXE",
-		Kind: KindStat, Metric: MetricBlocks, Target: 120, Reward: 18},
-	{ID: "minerar_250", Title: "Minerar 250 blocos", Material: "IRON_PICKAXE",
-		Kind: KindStat, Metric: MetricBlocks, Target: 250, Reward: 30},
-	{ID: "minerar_500", Title: "Minerar 500 blocos", Material: "DIAMOND_PICKAXE",
-		Kind: KindStat, Metric: MetricBlocks, Target: 500, Reward: 55},
-	{ID: "pescar_15", Title: "Pescar 15 peixes", Material: "FISHING_ROD",
-		Kind: KindStat, Metric: MetricFish, Target: 15, Reward: 18},
-	{ID: "pescar_30", Title: "Pescar 30 peixes", Material: "COD",
-		Kind: KindStat, Metric: MetricFish, Target: 30, Reward: 28},
-	{ID: "pescar_60", Title: "Pescar 60 peixes", Material: "SALMON",
-		Kind: KindStat, Metric: MetricFish, Target: 60, Reward: 50},
-	{ID: "andar_1500", Title: "Andar 1,5 km", Material: "LEATHER_BOOTS",
-		Kind: KindStat, Metric: MetricDistance, Target: 150_000, Reward: 15},
-	{ID: "andar_3000", Title: "Andar 3 km", Material: "IRON_BOOTS",
-		Kind: KindStat, Metric: MetricDistance, Target: 300_000, Reward: 28},
-	{ID: "andar_6000", Title: "Andar 6 km", Material: "DIAMOND_BOOTS",
-		Kind: KindStat, Metric: MetricDistance, Target: 600_000, Reward: 50},
-	{ID: "jogar_45", Title: "Jogar 45 minutos", Material: "CLOCK",
-		Kind: KindStat, Metric: MetricPlay, Target: 2_700, Reward: 15},
-	{ID: "jogar_60", Title: "Jogar 1 hora", Material: "CLOCK",
-		Kind: KindStat, Metric: MetricPlay, Target: 3_600, Reward: 25},
-	{ID: "jogar_120", Title: "Jogar 2 horas", Material: "CLOCK",
-		Kind: KindStat, Metric: MetricPlay, Target: 7_200, Reward: 45},
-
 	// ------------------------------------------------------ delivery contracts
 	{ID: "entregar_trigo", Title: "Entregar 64 trigo", Material: "WHEAT",
 		Kind: KindDelivery, ItemMaterial: "WHEAT", ItemName: "Trigo", Quantity: 64, Reward: 16},
@@ -144,11 +112,9 @@ var Pool = []Contract{
 // DailyContracts is how many the village offers per day.
 const DailyContracts = 3
 
-// ContractsFor returns the day's three contracts, in display order.
+// ContractsFor returns the day's three delivery contracts, in display order.
 //
-// One stat contract and one delivery contract are always present; the third is
-// the highest-ranked remaining entry. That keeps every day varied between the
-// two styles of work while the hash still decides WHICH entries and in what
+// The hash decides which entries of the delivery pool are drawn and in what
 // order. The result is stable for every replica and every request of the day.
 func ContractsFor(now time.Time) []Contract {
 	day := Day(now)
@@ -160,30 +126,15 @@ func ContractsFor(now time.Time) []Contract {
 	}
 	sortContracts(ranked, score)
 
-	picked := make([]Contract, 0, DailyContracts+1)
-	seen := make(map[string]bool, DailyContracts+1)
-	add := func(contract Contract) {
-		if len(picked) >= DailyContracts || seen[contract.ID] {
-			return
+	picked := make([]Contract, 0, DailyContracts)
+	for _, contract := range ranked {
+		if contract.Kind != KindDelivery {
+			continue
 		}
-		seen[contract.ID] = true
 		picked = append(picked, contract)
-	}
-	// First of each kind in hash order, then fill from the overall ranking.
-	for _, contract := range ranked {
-		if contract.Kind == KindStat {
-			add(contract)
+		if len(picked) == DailyContracts {
 			break
 		}
-	}
-	for _, contract := range ranked {
-		if contract.Kind == KindDelivery {
-			add(contract)
-			break
-		}
-	}
-	for _, contract := range ranked {
-		add(contract)
 	}
 	return picked
 }
