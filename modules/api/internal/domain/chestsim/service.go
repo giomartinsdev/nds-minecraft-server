@@ -81,6 +81,39 @@ func (s *Service) DeleteContainer(ctx context.Context, world string, x, y, z int
 	return err
 }
 
+// MoveContainer rekeys an existing lock to a new coordinate without losing
+// trusted players, password, tier or expanded chest contents. It is used when
+// a chest becomes a double chest and its canonical (right) half changes.
+func (s *Service) MoveContainer(ctx context.Context, world string, from, to Coords) (Container, error) {
+	if world == "" {
+		return Container{}, ErrBadRequest
+	}
+	if from.X == to.X && from.Y == to.Y && from.Z == to.Z {
+		c, _, err := s.loadContainerAt(ctx, world, to.X, to.Y, to.Z)
+		return c, err
+	}
+	if _, _, err := s.loadContainerAt(ctx, world, from.X, from.Y, from.Z); err != nil {
+		return Container{}, err
+	}
+	if _, _, err := s.loadContainerAt(ctx, world, to.X, to.Y, to.Z); err == nil {
+		// Target already locked: keep it, never overwrite ownership.
+		c, _, err := s.loadContainerAt(ctx, world, to.X, to.Y, to.Z)
+		return c, err
+	} else if !errors.Is(err, ErrNotFound) {
+		return Container{}, err
+	}
+	_, err := s.db.Exec(ctx, `
+		UPDATE csi_containers
+		SET x=$1, y=$2, z=$3, updated_at=now()
+		WHERE world=$4 AND x=$5 AND y=$6 AND z=$7`,
+		to.X, to.Y, to.Z, world, from.X, from.Y, from.Z)
+	if err != nil {
+		return Container{}, fmt.Errorf("move container: %w", err)
+	}
+	c, _, err := s.loadContainerAt(ctx, world, to.X, to.Y, to.Z)
+	return c, err
+}
+
 func (s *Service) loadContainerAt(ctx context.Context, world string, x, y, z int) (Container, string, error) {
 	var c Container
 	var hash string

@@ -73,6 +73,23 @@ public final class ProtectionListener implements Listener {
             return;
         }
         if (LockService.isLockable(block.getType())) {
+            if (LockService.isChestBlock(block.getType())) {
+                BlockKey canonical = lock.keyOf(block);
+                BlockKey other = lock.otherHalfKey(block);
+                if (other != null && !other.equals(canonical)
+                        && store.container(canonical) == null
+                        && store.container(other) != null) {
+                    // A new half joined an already locked chest: move the lock
+                    // to the canonical (right) half instead of creating a new one.
+                    store.moveContainer(other, canonical);
+                    lock.moveContainer(other, canonical).whenComplete((moved, err) -> {
+                        if (err != null) {
+                            plugin.getLogger().warning("move lock " + other + " -> " + canonical + ": " + err.getMessage());
+                        }
+                    });
+                    return;
+                }
+            }
             lock.ensure(block, player, "vanilla");
         }
     }
