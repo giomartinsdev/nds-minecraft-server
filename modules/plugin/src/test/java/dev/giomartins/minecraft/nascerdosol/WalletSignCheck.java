@@ -6,6 +6,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -89,6 +90,9 @@ public final class WalletSignCheck {
                 new NpcConfig("guilds", "guilds_npc_v1", "guilds",
                         false, "world", 0.0, 64.0, 0.0, 0f, 0f, "&e&lGuildas"),
                 new NpcConfig("professions", "professions_npc_v1", "professions",
-                        false, "world", 0.0, 64.0, 0.0, 0f, 0f, "&b&lProfissões"));
+                        false, "world", 0.0, 64.0, 0.0, 0f, 0f, "&b&lProfissões"),
+                new NpcConfig("pets", "pets_npc_v1", "pets",
+                        false, "world", 0.0, 64.0, 0.0, 0f, 0f, "&a&lPets"),
+                List.of());
     }
 }
