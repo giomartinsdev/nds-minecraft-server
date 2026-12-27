@@ -260,6 +260,7 @@ func NewRouter(h *Handlers) http.Handler {
 			router.Post("/v1/chestsim/containers/ensure", h.ChestSimEnsure)
 			router.Post("/v1/chestsim/containers/authorize", h.ChestSimAuthorize)
 			router.Post("/v1/chestsim/containers/delete", h.ChestSimDelete)
+			router.Post("/v1/chestsim/containers/move", h.ChestSimMove)
 			router.Post("/v1/chestsim/trusted/add", h.ChestSimTrustedAdd)
 			router.Post("/v1/chestsim/trusted/remove", h.ChestSimTrustedRemove)
 			router.Post("/v1/chestsim/password/set", h.ChestSimPasswordSet)

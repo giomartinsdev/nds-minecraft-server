@@ -188,6 +188,20 @@ public final class StateStore {
         containers.remove(key.toString());
     }
 
+    /** Moves a cached lock to a new key (e.g. when a single chest becomes double). */
+    public ContainerInfo moveContainer(BlockKey from, BlockKey to) {
+        if (from == null || to == null || from.equals(to)) {
+            return from == null ? null : containers.get(from.toString());
+        }
+        ContainerInfo info = containers.remove(from.toString());
+        if (info == null) {
+            return null;
+        }
+        info.key = to;
+        containers.put(to.toString(), info);
+        return info;
+    }
+
     public void removePipe(BlockKey key) {
         pipes.remove(key.toString());
     }
