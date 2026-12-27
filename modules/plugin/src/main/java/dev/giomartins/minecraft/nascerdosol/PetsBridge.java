@@ -12,6 +12,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.Location;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
@@ -240,6 +242,75 @@ final class PetsBridge {
     /** Whether the FMM plugin answered. */
     boolean available() {
         return manager() != null;
+    }
+
+    /**
+     * Garante um pet de EXEMPLO (selvagem, sem dono) naquele ponto.
+     *
+     * <p>Usado pelos aldeões decorativos: o pet é só uma vitrine viva do FMM,
+     * não pertence a ninguém. Se já existe um selvagem da mesma espécie perto
+     * dali (inclusive restaurado pelo FMM depois de descarregar o chunk), ele é
+     * reaproveitado; nunca nasce um segundo no reload do plugin.
+     */
+    boolean ensureExample(String speciesId, Location location) {
+        Object manager = manager();
+        if (manager == null) {
+            return false;
+        }
+        try {
+            Object species = call(manager, "species", new Class<?>[] {String.class}, speciesId);
+            if (species == null) {
+                warnOnce("pets bridge: espécie de exemplo '" + speciesId
+                        + "' não existe no FMM; exemplo não nasceu.");
+                return false;
+            }
+            Object controls = call(manager, "pets", new Class<?>[] {});
+            if (controls instanceof Collection<?> live) {
+                for (Object control : live) {
+                    if (!Boolean.TRUE.equals(call(control, "isWild", new Class<?>[] {}))) {
+                        continue;
+                    }
+                    Object controlSpecies = call(control, "species", new Class<?>[] {});
+                    Object id = call(controlSpecies, "id", new Class<?>[] {});
+                    if (!speciesId.equalsIgnoreCase(String.valueOf(id))) {
+                        continue;
+                    }
+                    Object body = call(control, "body", new Class<?>[] {});
+                    if (body instanceof Entity entity && near(entity.getLocation(), location)) {
+                        return true;
+                    }
+                }
+            }
+            Object model = call(species, "model", new Class<?>[] {});
+            String worn = model == null ? speciesId : String.valueOf(model);
+            Object spawned = call(manager, "spawnWild",
+                    new Class<?>[] {species.getClass(), Location.class, String.class},
+                    species, location, worn);
+            if (spawned == null) {
+                plugin.getLogger().warning("pets bridge: FMM recusou o exemplo '"
+                        + speciesId + "' em " + shortLocation(location));
+                return false;
+            }
+            plugin.getLogger().info("pets bridge: pet de exemplo '" + speciesId
+                    + "' criado em " + shortLocation(location));
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Throwable cause = unwrap(e);
+            plugin.getLogger().warning("pets bridge: criar exemplo '" + speciesId
+                    + "' falhou: " + cause);
+            return false;
+        }
+    }
+
+    private static boolean near(Location a, Location b) {
+        return a.getWorld() != null && a.getWorld().equals(b.getWorld())
+                && a.distanceSquared(b) <= 12.0 * 12.0;
+    }
+
+    private static String shortLocation(Location location) {
+        return String.format(Locale.ROOT, "%s %.1f %.1f %.1f",
+                location.getWorld() == null ? "?" : location.getWorld().getName(),
+                location.getX(), location.getY(), location.getZ());
     }
 
     /** How many pets the player has in the FMM collection (0 when unavailable). */

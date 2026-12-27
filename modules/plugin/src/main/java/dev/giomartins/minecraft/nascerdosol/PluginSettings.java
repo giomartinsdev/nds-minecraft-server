@@ -32,6 +32,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * @param contractsNpc villager that opens the daily contracts screen
  * @param guildsNpc villager that opens the guilds screen
  * @param professionsNpc villager that opens the professions screen
+ * @param petsNpc villager that opens the pets screen
+ * @param petExamples wild FMM pets displayed beside the pets villager
  */
 record PluginSettings(
         String apiUrl,
@@ -54,7 +56,9 @@ record PluginSettings(
         int craudeCooldownSeconds,
         NpcConfig contractsNpc,
         NpcConfig guildsNpc,
-        NpcConfig professionsNpc) {
+        NpcConfig professionsNpc,
+        NpcConfig petsNpc,
+        java.util.List<PetExampleConfig> petExamples) {
 
     /** Placeholder shipped in {@code config.yml}; never a real key. */
     private static final String PLACEHOLDER_KEY = "troque-me";
@@ -108,7 +112,10 @@ record PluginSettings(
                 NpcConfig.load(config, "guilds.npc", "guilds",
                         "guilds_npc_v1", "guilds", "&e&lGuildas"),
                 NpcConfig.load(config, "professions.npc", "professions",
-                        "professions_npc_v1", "professions", "&b&lProfissões"));
+                        "professions_npc_v1", "professions", "&b&lProfissões"),
+                NpcConfig.load(config, "pets.npc", "pets",
+                        "pets_npc_v1", "pets", "&a&lPets"),
+                PetExampleConfig.load(config, "pets.examples"));
     }
 
     /**
@@ -123,7 +130,7 @@ record PluginSettings(
 
     /** Every screen-opening villager, configured or not. */
     java.util.List<NpcConfig> npcs() {
-        return java.util.List.of(contractsNpc, guildsNpc, professionsNpc);
+        return java.util.List.of(contractsNpc, guildsNpc, professionsNpc, petsNpc);
     }
 
     /** The URL without a trailing slash, so paths concatenate predictably. */
