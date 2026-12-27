@@ -1365,7 +1365,8 @@ WHERE screen_id = 'nds'
 -- fileira de cima — a mesma coluna do centro das missões (31). Sem guildas e
 -- profissões, a home ficou com 21,22,23 em cima e 29,30,31,32,33 embaixo,
 -- ambas as fileiras centradas na coluna do meio; o sino fecha a fileira de
--- baixo, na coluna 7, e a coluna 8 fica vazia.
+-- baixo, na coluna 7, e a coluna 8 fica vazia. Pets ocupa o slot 41 ao lado do
+-- Voice Mobile, abrindo o álbum em modo gerenciamento (`pets:@nds`).
 --
 -- Num banco já semeado as linhas estão nos slots antigos — o DELETE por chave +
 -- slot errado libera a vaga sem apagar o texto de quem já está na coluna certa.
@@ -1383,8 +1384,10 @@ WHERE screen_id = 'nds'
 DELETE FROM screen_items
 WHERE screen_id = 'nds'
   AND key IN ('main.guilds', 'main.professions');
--- Pets agora abrem só pelo aldeão no mundo: a porta não aparece no /nds, nem
--- num banco já semeado com ela no slot 41.
+-- Pets volta à home como a porta do gerenciamento: abre o álbum no modo /nds
+-- (`pets:@nds`), onde não há botão de compra. A loja continua exclusiva do
+-- aldeão no spawn. O DELETE por chave reescreve a ação de um banco antigo
+-- (que ainda apontava para o álbum com loja) e libera a vaga 41.
 DELETE FROM screen_items
 WHERE screen_id = 'nds' AND key = 'main.pets';
 -- A porta da NDSCoin saiu da coluna da esquerda (20) para o centro (22), na
@@ -1405,6 +1408,7 @@ WHERE screen_id = 'nds'
     OR (key = 'main.ndscoin'     AND slot <> 31)
     OR (key = 'main.notifications' AND slot <> 33)
     OR (key = 'main.voice'       AND slot <> 40)
+    OR (key = 'main.pets'        AND slot <> 41)
   );
 -- A caixa de entrada não tem mais porta própria na home: ela mora DENTRO da
 -- tela de notificações. O DELETE por chave remove a linha de um banco já
@@ -1479,6 +1483,12 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('nds', 40, 'main.voice', 'NOTE_BLOCK', '&b&lVoice Mobile',
      '["&7Fale e ouça no celular pela","&7ponte do Discord. Inicie, pare","&7e entre em grupos de voz.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"voice"}'::jsonb),
+    -- Pets na home abre o álbum em modo gerenciamento: troca, ativa e renomeia
+    -- os pets que o jogador já tem, sem porta para comprar. A compra fica no
+    -- aldeão de Pets no spawn.
+    ('nds', 41, 'main.pets', 'BONE', '&a&lPets',
+     '["&7Troque, ative ou renomeie","&7os seus pets.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"pets:@nds"}'::jsonb),
 
     -- A moldura da raiz da NDSCoin. O cabeçalho e as missões são desenhados
     -- pelo renderer; aqui vivem o Pix e as saídas. O Pix fica no slot 22, a
