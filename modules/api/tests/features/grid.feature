@@ -117,7 +117,7 @@ Feature: Uma grade só em todas as telas
     And o menu aberto tem o item "Baú virtual"
     And o menu aberto não tem o item "Profissões"
     And o menu aberto não tem o item "Guildas"
-    And o menu aberto não tem o item "Pets"
+    And o menu aberto tem o item "Pets"
     And o menu aberto tem o item "Placar"
     And o menu aberto tem o item "Notificações"
     # "Minha loja" saiu da home: a prateleira própria fica dentro da Loja.
@@ -129,9 +129,10 @@ Feature: Uma grade só em todas as telas
     # conta (perfil, placar, corações) nos slots 21,22,23; embaixo o servidor
     # (enquetes, loja, NDSCoin, baú, notificações) nos slots 29..33. Guildas e
     # profissões moram nas cabanas, fora do /nds. A caixa de entrada mora
-    # DENTRO das notificações: um sino só. O Voice Mobile ocupa uma linha
-    # própria, centralizado no slot 40. As colunas 1, 2, 8, 9 e as fileiras 1
-    # e 2 ficam em branco para o menu respirar como uma página.
+    # DENTRO das notificações: um sino só. O Voice Mobile ocupa o slot 40 e
+    # Pets fica ao lado, no 41, como porta de gerenciamento (a loja fica no
+    # aldeão do spawn). As colunas 1, 2, 8, 9 e as fileiras 1 e 2 ficam em
+    # branco para o menu respirar como uma página.
     Given o módulo "hearts" está ligado
     When o jogador "Alex" abre o menu "nds"
     Then o slot 20 está vazio
@@ -145,18 +146,19 @@ Feature: Uma grade só em todas as telas
     And o item do slot 32 é "Baú Virtual"
     And o item do slot 33 é "Notificações"
     And o item do slot 40 é "Voice Mobile"
-    And o slot 41 está vazio
+    And o item do slot 41 é "Pets"
     And o slot 25 está vazio
     And o slot 18 está vazio
     And o slot 19 está vazio
     And o slot 26 está vazio
 
-  Scenario: a porta de Pets sai da home num banco já semeado
+  Scenario: a porta de Pets num banco antigo é reescrita para o álbum do /nds
     Given um banco antigo com a porta de Pets no slot 41
     When o servidor sobe e aplica o seed de novo
     And o jogador "Alex" abre o menu "nds"
-    Then o slot 41 está vazio
-    And o menu aberto não tem o item "Pets"
+    Then o item do slot 41 é "Pets"
+    When o jogador "Alex" clica no item "Pets"
+    Then o menu aberto é "pets:@nds"
 
   Scenario: um banco antigo com a home espalhada adota a grade nova
     # O dev já estava semeado com as nove portas no layout antigo. O seed roda

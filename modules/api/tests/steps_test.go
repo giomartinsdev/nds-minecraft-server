@@ -189,6 +189,7 @@ func TestLedger(t *testing.T)      { runFeature(t, "ledger.feature") }
 func TestInbox(t *testing.T)       { runFeature(t, "inbox.feature") }
 func TestToggles(t *testing.T)     { runFeature(t, "toggles.feature") }
 func TestProfessions(t *testing.T) { runFeature(t, "professions.feature") }
+func TestPets(t *testing.T)        { runFeature(t, "pets.feature") }
 func TestGuilds(t *testing.T)      { runFeature(t, "guilds.feature") }
 func TestGuildTags(t *testing.T)   { runFeature(t, "guild_tags.feature") }
 
@@ -242,6 +243,7 @@ func runFeature(t *testing.T, file string) {
 			registerDVCSteps(sc, w)
 			registerCommunitySteps(sc, w)
 			registerProfessionsSteps(sc, w)
+			registerPetsSteps(sc, w)
 			registerHeartsSteps(sc, w)
 			registerHeartStoreSteps(sc, w)
 			registerAnnounceSteps(sc, w)
@@ -374,6 +376,8 @@ type world struct {
 	// a hearts screen, and the API renders it inside that click with the same
 	// portrait — exactly like NDSHearts sends it.
 	hearts ui.Hearts
+	// pets is the FMM portrait carried by requests on pets/nds screens.
+	pets ui.Pets
 
 	// voice is the Simple Voice Chat snapshot the plugin sends on every request
 	// while the player is on the voice screens. It lives in the world because
@@ -511,6 +515,7 @@ func (w *world) reset() error {
 	w.held = nil
 	w.chest = nil
 	w.hearts = ui.Hearts{}
+	w.pets = ui.Pets{}
 	w.saleID = ""
 	w.purchaseID = ""
 	w.lastStorageID = ""
@@ -630,8 +635,14 @@ func (w *world) open(screen, player string) error {
 	if isAdmin(player) {
 		admin = "&admin=true"
 	}
-	return w.getScreenRaw(fmt.Sprintf("%s/v1/screens/%s?uuid=%s&name=%s%s",
-		w.server.URL, screen, uuidOf(player), player, admin))
+	extra := ""
+	if w.pets.Available {
+		if raw, err := json.Marshal(w.pets); err == nil {
+			extra = "&pets=" + url.QueryEscape(string(raw))
+		}
+	}
+	return w.getScreenRaw(fmt.Sprintf("%s/v1/screens/%s?uuid=%s&name=%s%s%s",
+		w.server.URL, screen, uuidOf(player), player, admin, extra))
 }
 
 // getScreenRaw requests an already built screen URL and stores status/render in
@@ -778,6 +789,9 @@ func (w *world) postClick(payload map[string]any) error {
 	// Pix) tem prioridade: um retrato vazio é um caso que o teste quer provar.
 	if _, explicit := payload["hearts"]; !explicit && len(w.hearts.Roster) > 0 {
 		payload["hearts"] = w.hearts
+	}
+	if _, explicit := payload["pets"]; !explicit && w.pets.Available {
+		payload["pets"] = w.pets
 	}
 	if w.materials != nil {
 		if _, explicit := payload["materials"]; !explicit {
