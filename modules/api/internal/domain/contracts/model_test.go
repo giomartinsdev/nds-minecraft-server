@@ -1,6 +1,7 @@
 package contracts
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -32,11 +33,32 @@ func TestContractsForAlwaysOffersOnlyDeliveries(t *testing.T) {
 			}
 		}
 	}
+	if len(Pool) < 70 {
+		t.Fatalf("pool has %d contracts, want at least 70", len(Pool))
+	}
+	seenIDs := map[string]bool{}
+	seenOrders := map[string]bool{}
 	for _, contract := range Pool {
 		if contract.Kind != KindDelivery {
 			t.Fatalf("pool contract %q is %q, want only %q",
 				contract.ID, contract.Kind, KindDelivery)
 		}
+		if contract.Quantity <= 0 || contract.ItemMaterial == "" || contract.ItemName == "" {
+			t.Fatalf("pool contract %q is incomplete", contract.ID)
+		}
+		if contract.Reward < 15 || contract.Reward > 60 {
+			t.Fatalf("pool contract %q pays %d, outside 15..60",
+				contract.ID, contract.Reward)
+		}
+		if seenIDs[contract.ID] {
+			t.Fatalf("pool contract id %q is duplicated", contract.ID)
+		}
+		seenIDs[contract.ID] = true
+		order := contract.ItemMaterial + ":" + strconv.Itoa(contract.Quantity)
+		if seenOrders[order] {
+			t.Fatalf("pool order %q is duplicated", order)
+		}
+		seenOrders[order] = true
 	}
 }
 
