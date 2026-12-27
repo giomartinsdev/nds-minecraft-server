@@ -1,0 +1,5 @@
+author: gio
+version: 1.0
+description: NDS - baús melhorados, pipes e wrench
+namespace: ndschestsimprovements
+enable: true

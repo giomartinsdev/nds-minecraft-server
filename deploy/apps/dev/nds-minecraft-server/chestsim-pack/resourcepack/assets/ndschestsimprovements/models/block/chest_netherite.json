@@ -1,0 +1,10 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "ndschestsimprovements:block/chest_netherite_top",
+    "side": "ndschestsimprovements:block/chest_netherite_side",
+    "front": "ndschestsimprovements:block/chest_netherite_front",
+    "bottom": "ndschestsimprovements:block/chest_netherite_top",
+    "particle": "ndschestsimprovements:block/chest_netherite_side"
+  }
+}
