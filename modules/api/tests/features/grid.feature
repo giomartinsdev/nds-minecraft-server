@@ -124,18 +124,18 @@ Feature: Uma grade só em todas as telas
     And o menu aberto não tem dois itens no mesmo slot
 
   Scenario: a home fica nas fileiras 3 e 4, com o Voice Mobile centralizado abaixo
-    # Duas fileiras de ícones (colunas 3..7): em cima a conta (perfil, placar,
-    # corações), embaixo o servidor (enquetes, loja, NDSCoin, baú,
-    # notificações). Guildas e profissões moram nas cabanas, fora do /nds. A
-    # caixa de entrada mora DENTRO das notificações: um sino só. O Voice
-    # Mobile ocupa uma linha própria, centralizado no slot 40. As colunas 1, 2,
-    # 8, 9 e as fileiras 1 e 2 ficam em branco para o menu respirar como uma
-    # página.
+    # Duas fileiras de ícones, ambas centradas na coluna do meio: em cima a
+    # conta (perfil, placar, corações) nos slots 21,22,23; embaixo o servidor
+    # (enquetes, loja, NDSCoin, baú, notificações) nos slots 29..33. Guildas e
+    # profissões moram nas cabanas, fora do /nds. A caixa de entrada mora
+    # DENTRO das notificações: um sino só. O Voice Mobile ocupa uma linha
+    # própria, centralizado no slot 40. As colunas 1, 2, 8, 9 e as fileiras 1
+    # e 2 ficam em branco para o menu respirar como uma página.
     Given o módulo "hearts" está ligado
     When o jogador "Alex" abre o menu "nds"
-    Then o item do slot 20 é "Meu Perfil"
-    And o item do slot 21 é "Placar"
-    And o slot 22 está vazio
+    Then o slot 20 está vazio
+    And o item do slot 21 é "Meu Perfil"
+    And o item do slot 22 é "Placar"
     And o item do slot 23 é "Corações"
     And o slot 24 está vazio
     And o item do slot 29 é "Enquetes"
@@ -157,8 +157,8 @@ Feature: Uma grade só em todas as telas
     And um banco antigo com a home espalhada e o atalho "Minha loja"
     When o servidor sobe e aplica o seed de novo
     And o jogador "Alex" abre o menu "nds"
-    Then o item do slot 21 é "Placar"
-    And o slot 22 está vazio
+    Then o item do slot 21 é "Meu Perfil"
+    And o item do slot 22 é "Placar"
     And o item do slot 23 é "Corações"
     And o item do slot 33 é "Notificações"
     And o item do slot 30 é "Loja"
