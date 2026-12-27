@@ -36,3 +36,18 @@ data:
       enabled: true
       cost: 2
       cooldown-seconds: 12
+
+    # ## Mural de avisos (changelog)
+    #
+    # Ligado no dev para exercitar o TextDisplay e o polling da rota
+    # `/v1/changelog` sem esperar a janela de produção. Mesma posição/rotação
+    # planejada para produção.
+    changelog:
+      board:
+        enabled: true
+        world: "world"
+        x: -13.0
+        y: 67.0
+        z: 319.0
+        yaw: 0.0
+        pitch: 0.0

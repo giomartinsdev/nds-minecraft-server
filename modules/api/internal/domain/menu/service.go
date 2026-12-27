@@ -1092,6 +1092,10 @@ func ParseScreenID(id string) (base, slug string) {
 	if rest, ok := strings.CutPrefix(id, "admin_mounts:"); ok {
 		return "admin_mounts", rest
 	}
+	// A PAGE of the changelog admin screen: the number is the whole slug.
+	if rest, ok := strings.CutPrefix(id, "admin_changelog:"); ok {
+		return "admin_changelog", rest
+	}
 	// A PAGE of the poll panel — the hub's "Enquetes" screen.
 	if rest, ok := strings.CutPrefix(id, "admin_polls:"); ok {
 		return "admin_polls", rest
@@ -1283,5 +1287,5 @@ func IsAdminScreen(base string) bool {
 		base == "admin_icons" || base == "admin_guilds" || base == "admin_guild" ||
 		base == "admin_guild_members" || base == "admin_notices" || base == "ndsa" ||
 		base == "notice_pick" || base == "admin_professions_pick" || base == "admin_mounts" ||
-		base == "admin_pets"
+		base == "admin_pets" || base == "admin_changelog"
 }
