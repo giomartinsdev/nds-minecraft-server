@@ -208,10 +208,11 @@ CREATE TABLE IF NOT EXISTS mission_claims (
     PRIMARY KEY (player_uuid, claim_date, mission_id)
 );
 
--- One NPC contract per player per day. The primary key is the "one active
--- contract" rule: accepting a second contract of the day inserts nothing. The
--- row stores the accepted contract's numbers, so a rotation change after
--- acceptance cannot rewrite what the player was promised.
+-- One row per player, day and accepted NPC contract. The primary key makes
+-- acceptance and claim idempotent for each contract of the day, so a player
+-- can accept and complete up to all three daily contracts. The row stores the
+-- accepted contract's numbers, so a rotation change after acceptance cannot
+-- rewrite what the player was promised.
 CREATE TABLE IF NOT EXISTS contract_accepts (
     player_uuid   TEXT NOT NULL,
     claim_date    DATE NOT NULL,
@@ -221,8 +222,27 @@ CREATE TABLE IF NOT EXISTS contract_accepts (
     reward        BIGINT NOT NULL CHECK (reward BETWEEN 15 AND 60),
     claimed_at    TIMESTAMPTZ,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (player_uuid, claim_date)
+    PRIMARY KEY (player_uuid, claim_date, contract_id)
 );
+
+-- A database created before the "all three contracts" rule was primaried by
+-- (player_uuid, claim_date). Move it to the per-contract key in place,
+-- preserving every existing acceptance and claim.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+          FROM pg_constraint
+         WHERE conrelid = 'contract_accepts'::regclass
+           AND contype = 'p'
+           AND array_length(conkey, 1) = 2
+    ) THEN
+        ALTER TABLE contract_accepts DROP CONSTRAINT contract_accepts_pkey;
+        ALTER TABLE contract_accepts
+            ADD CONSTRAINT contract_accepts_pkey
+            PRIMARY KEY (player_uuid, claim_date, contract_id);
+    END IF;
+END $$;
 
 -- The weekly mission board has its own baseline and claims tables: a week and
 -- a day can share the same Monday date, so reusing `mission_baselines` would

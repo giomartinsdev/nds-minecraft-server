@@ -75,9 +75,9 @@ func (*Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui.A
 
 /* --------------------------------------------------------------- renderers */
 
-// render draws the header and the day's three contracts. The player's active
-// contract (if any) shows progress; after the contract is claimed the row says
-// so and the other two remain locked until tomorrow.
+// render draws the header and the day's three contracts. Each row shows its
+// own state: available, accepted, or already claimed. A player may accept and
+// complete all three of the day in any order.
 func (m *Module) render(ctx context.Context, req menu.Request) (menu.Fragment, error) {
 	wallet, err := m.repo.Wallet(ctx, req.Player.UUID)
 	if err != nil {
@@ -98,8 +98,8 @@ func (m *Module) render(ctx context.Context, req menu.Request) (menu.Fragment, e
 			Lore: []string{
 				fmt.Sprintf("&7Seu saldo: &f%s NDSC", ui.AddThousands(int(wallet.Balance))),
 				"",
-				"&7Escolha &f1 contrato&7 por dia.",
-				"&7Conclua e resgate no mesmo lugar.",
+				"&7Conclua os &f3 contratos&7 do dia se conseguir.",
+				"&7Aceite e entregue cada um no mesmo lugar.",
 				"",
 				"&8Os contratos mudam à meia-noite.",
 			},
@@ -113,13 +113,14 @@ func (m *Module) render(ctx context.Context, req menu.Request) (menu.Fragment, e
 			break
 		}
 		current := int64(0)
-		if accepted != nil && accepted.ContractID == contract.ID && contract.Kind == KindStat {
+		row := accepted[contract.ID]
+		if row != nil && contract.Kind == KindStat {
 			current = progressOf(contract.Metric, req.Stats, base)
 			if current > contract.Target {
 				current = contract.Target
 			}
 		}
-		items = append(items, contractItem(contractSlots[i], contract, current, accepted))
+		items = append(items, contractItem(contractSlots[i], contract, current, row))
 	}
 	return menu.Fragment{Items: items}, nil
 }
@@ -155,8 +156,6 @@ func contractItem(slot int, contract Contract, current int64, accepted *Acceptan
 		}
 	case active && contract.Kind == KindDelivery:
 		lore = append(lore, "", "&eClique para abrir o baú de entrega.")
-	case accepted != nil && accepted.ContractID != contract.ID:
-		lore = append(lore, "", "&8Você já está com outro contrato hoje.")
 	}
 
 	material := contract.Material
@@ -176,8 +175,9 @@ func contractItem(slot int, contract Contract, current int64, accepted *Acceptan
 
 /* ----------------------------------------------------------------- actions */
 
-// selectContract handles a click on one contract row: accept it if the player
-// has none today, or claim/open the chest when it is the active one.
+// selectContract handles a click on one contract row: accept that contract if
+// it is not accepted yet, or claim/open the chest when it already is. Each row
+// is independent, so the player can complete all three contracts of the day.
 func (m *Module) selectContract(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
 	now := m.now()
 	day := Day(now)
@@ -209,12 +209,7 @@ func (m *Module) selectContract(ctx context.Context, req menu.Request, action ui
 		return refusal("&cNão consegui carregar o seu contrato de hoje. Tente de novo."), nil, nil
 	}
 	if accepted.Claimed {
-		return refusal("&eVocê já concluiu o contrato de hoje. Volte amanhã."), nil, nil
-	}
-	if accepted.ContractID != contract.ID {
-		return refusal(fmt.Sprintf(
-			"&cVocê já está com outro contrato hoje: &f%s&c. Conclua ele primeiro.",
-			accepted.Name)), nil, nil
+		return refusal("&eVocê já concluiu esse contrato hoje."), nil, nil
 	}
 
 	switch contract.Kind {
@@ -224,14 +219,14 @@ func (m *Module) selectContract(ctx context.Context, req menu.Request, action ui
 		wallet, claimed, err := m.repo.ClaimStat(ctx, req.Player, contract, day, req.Stats)
 		switch {
 		case errors.Is(err, ErrAlreadyClaimed):
-			return refusal("&eVocê já resgatou esse contrato hoje. Volte amanhã."), nil, nil
+			return refusal("&eVocê já resgatou esse contrato hoje."), nil, nil
 		case errors.Is(err, ErrNotComplete):
 			return refusal("&cContrato incompleto: continue jogando para cumprir."), nil, nil
 		case err != nil:
 			return ui.Result{}, nil, err
 		}
 		if !claimed {
-			return refusal("&eVocê já resgatou esse contrato hoje. Volte amanhã."), nil, nil
+			return refusal("&eVocê já resgatou esse contrato hoje."), nil, nil
 		}
 		return m.claimedResult(ctx, req, contract, wallet), []cqrs.Event{Claimed{
 			PlayerID: req.Player.UUID,
@@ -328,14 +323,12 @@ func (m *Module) confirmChest(ctx context.Context, req menu.Request, action ui.A
 	case errors.Is(err, ErrNotAccepted):
 		return refusal("&cAceite esse contrato antes de entregar os itens."), nil, nil
 	case errors.Is(err, ErrAlreadyClaimed):
-		return refusal("&eVocê já resgatou esse contrato hoje. Volte amanhã."), nil, nil
-	case errors.Is(err, ErrOtherContract):
-		return refusal("&cEsse não é o seu contrato ativo de hoje."), nil, nil
+		return refusal("&eVocê já resgatou esse contrato hoje."), nil, nil
 	case err != nil:
 		return ui.Result{}, nil, err
 	}
 	if !claimed {
-		return refusal("&eVocê já resgatou esse contrato hoje. Volte amanhã."), nil, nil
+		return refusal("&eVocê já resgatou esse contrato hoje."), nil, nil
 	}
 	result := m.claimedResult(ctx, req, contract, wallet)
 	return result, []cqrs.Event{Claimed{
