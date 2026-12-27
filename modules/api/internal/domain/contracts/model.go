@@ -1,5 +1,6 @@
 // Package contracts owns the daily NPC contracts: three rotating jobs offered
-// by the villager, one active contract per player per day, paid in NDSCoins.
+// by the villager, paid in NDSCoins. A player may accept and complete all three
+// of the day if they can.
 //
 // ## Why three rotating contracts
 //
@@ -8,11 +9,12 @@
 // deliveries using a hash of the server's day, so every replica draws the same
 // three without storing the choice.
 //
-// ## Why one contract per player per day
+// ## Why one row per accepted contract
 //
-// The player chooses WHICH of the three contracts to take; the primary key
-// (player_uuid, claim_date) in `contract_accepts` makes "one active contract"
-// a database rule, not a check that two simultaneous clicks can race past.
+// The player chooses WHICH of the day's contracts to take, in any order. The
+// primary key (player_uuid, claim_date, contract_id) in `contract_accepts`
+// makes each acceptance and claim a database rule, not a check that two
+// simultaneous clicks can race past.
 package contracts
 
 import (
