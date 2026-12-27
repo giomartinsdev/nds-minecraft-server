@@ -87,7 +87,7 @@ func (s *Service) loadContainerAt(ctx context.Context, world string, x, y, z int
 	var facesBytes []byte
 	err := s.db.QueryRow(ctx, `
 		SELECT id, world, x, y, z, block_type, owner_uuid, owner_name,
-		       password_hash, tier, hopper_faces, created_at
+		       password_hash, tier, hopper_faces, created_at::text
 		FROM csi_containers WHERE world=$1 AND x=$2 AND y=$3 AND z=$4`,
 		world, x, y, z).Scan(
 		&c.ID, &c.World, &c.X, &c.Y, &c.Z, &c.BlockType, &c.OwnerUUID, &c.OwnerName,
@@ -561,7 +561,7 @@ func (s *Service) State(ctx context.Context, world string) (State, error) {
 	st := State{Tiers: Tiers()}
 	rows, err := s.db.Query(ctx, `
 		SELECT id, world, x, y, z, block_type, owner_uuid, owner_name,
-		       password_hash, tier, hopper_faces, created_at
+		       password_hash, tier, hopper_faces, created_at::text
 		FROM csi_containers
 		WHERE ($1 = '' OR world = $1)
 		ORDER BY world, x, y, z`, world)
