@@ -186,6 +186,14 @@ final class MenuSession {
             refreshPets(player, screen);
             return;
         }
+        // O retrato de profissões (catálogo + ranking) não cabe na URL do GET:
+        // o ingress/Cloudflare corta com 414. A porta do NPC abre o hub pelo
+        // mesmo caminho de clique usado depois de escolher uma profissão, com o
+        // retrato no corpo.
+        if ("professions".equals(screen)) {
+            refresh(player, screen, "profession.refresh");
+            return;
+        }
         if (shopBlocked(screen)) {
             ActionBar.send(plugin, player, Renderer.text(settings.shopClosedMessage()));
             return;
