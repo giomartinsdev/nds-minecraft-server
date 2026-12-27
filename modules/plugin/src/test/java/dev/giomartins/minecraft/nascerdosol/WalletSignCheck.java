@@ -93,6 +93,7 @@ public final class WalletSignCheck {
                         false, "world", 0.0, 64.0, 0.0, 0f, 0f, "&b&lProfissões"),
                 new NpcConfig("pets", "pets_npc_v1", "pets",
                         false, "world", 0.0, 64.0, 0.0, 0f, 0f, "&a&lPets"),
-                List.of());
+                List.of(),
+                false, "world", -13.0, 67.0, 319.0, 0f, 0f);
     }
 }

@@ -34,6 +34,13 @@ import org.bukkit.plugin.java.JavaPlugin;
  * @param professionsNpc villager that opens the professions screen
  * @param petsNpc villager that opens the pets screen
  * @param petExamples static FMM pet props displayed beside the pets villager
+ * @param changelogBoardEnabled whether the world changelog board (TextDisplay) exists
+ * @param changelogBoardWorld world of the changelog board
+ * @param changelogBoardX changelog board X
+ * @param changelogBoardY changelog board Y
+ * @param changelogBoardZ changelog board Z
+ * @param changelogBoardYaw changelog board yaw
+ * @param changelogBoardPitch changelog board pitch
  */
 record PluginSettings(
         String apiUrl,
@@ -58,7 +65,14 @@ record PluginSettings(
         NpcConfig guildsNpc,
         NpcConfig professionsNpc,
         NpcConfig petsNpc,
-        java.util.List<PetExampleConfig> petExamples) {
+        java.util.List<PetExampleConfig> petExamples,
+        boolean changelogBoardEnabled,
+        String changelogBoardWorld,
+        double changelogBoardX,
+        double changelogBoardY,
+        double changelogBoardZ,
+        float changelogBoardYaw,
+        float changelogBoardPitch) {
 
     /** Placeholder shipped in {@code config.yml}; never a real key. */
     private static final String PLACEHOLDER_KEY = "troque-me";
@@ -115,7 +129,17 @@ record PluginSettings(
                         "professions_npc_v1", "professions", "&b&lProfissões"),
                 NpcConfig.load(config, "pets.npc", "pets",
                         "pets_npc_v1", "pets", "&a&lPets"),
-                PetExampleConfig.load(config, "pets.examples"));
+                PetExampleConfig.load(config, "pets.examples"),
+                // O mural de avisos nasce desligado: subir o jar sem editar o
+                // config não cria uma entidade num ponto arbitrário do mundo.
+                // O config real liga e fixa a posição escolhida.
+                config.getBoolean("changelog.board.enabled", false),
+                trim(config.getString("changelog.board.world", "world")),
+                config.getDouble("changelog.board.x", -13.0),
+                config.getDouble("changelog.board.y", 67.0),
+                config.getDouble("changelog.board.z", 319.0),
+                (float) config.getDouble("changelog.board.yaw", 0.0),
+                (float) config.getDouble("changelog.board.pitch", 0.0));
     }
 
     /**

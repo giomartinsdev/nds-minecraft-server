@@ -1887,3 +1887,46 @@ SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' '
 FROM screens s, generate_series(0, 53) AS g(slot)
 WHERE s.id IN ('pets', 'pets_shop', 'pets_manage', 'admin_pets', 'contracts')
 ON CONFLICT (screen_id, slot) DO NOTHING;
+
+-- ---------------------------------------------------------------------------
+-- Mural de avisos (changelog): a tela do admin e a porta no /ndsa.
+INSERT INTO screens (id, title, size, renderer, config) VALUES
+    ('admin_changelog', '&6&lMural de avisos &8› &c&lCentral', 54, 'admin_changelog',
+     '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25,
+                      28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb)
+ON CONFLICT (id) DO NOTHING;
+
+-- A tela nasce depois do preenchimento genérico de vidro; num banco já
+-- semeado o vidro pode ocupar as vagas reais. Vidro não carrega estado:
+-- apagar as vagas que este bloco usa é só devolver o slot.
+DELETE FROM screen_items
+WHERE key LIKE '%.glass.%'
+  AND ((screen_id = 'admin_changelog' AND slot IN (4, 45, 49, 53))
+    OR (screen_id = 'ndsa' AND slot = 36));
+
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('ndsa', 36, 'ndsa.changelog', 'WRITABLE_BOOK', '&e&lMural de avisos',
+     '["&7Publique avisos que aparecem","&7no mural do servidor e no","&7histórico do painel.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_changelog"}'::jsonb),
+    ('admin_changelog', 4, 'admin_changelog.info', 'WRITABLE_BOOK', '&6&lMural de avisos',
+     '["&7O mural no mundo exibe sempre","&7a entrada mais recente.","","&eClique em Publicar aviso","&epara criar uma nova."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('admin_changelog', 49, 'changelog.new', 'FEATHER', '&a&lPublicar aviso',
+     '["&7Cria uma nova entrada no mural.","&7Você digita o título e depois","&7o texto do aviso.","","&eClique para escrever."]'::jsonb, 1,
+     '{"type":"changelog_new"}'::jsonb),
+    ('admin_changelog', 45, 'admin_changelog.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta à central do admin."]'::jsonb, 1,
+     '{"type":"open","screen":"ndsa"}'::jsonb),
+    ('admin_changelog', 53, 'admin_changelog.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+-- Moldura de vidro da tela nova do changelog (num banco novo o vidro genérico
+-- roda antes da criação da tela).
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
+       '{"type":"noop"}'::jsonb
+FROM screens s, generate_series(0, 53) AS g(slot)
+WHERE s.id = 'admin_changelog'
+ON CONFLICT (screen_id, slot) DO NOTHING;
