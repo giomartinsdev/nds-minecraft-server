@@ -1413,3 +1413,18 @@ CREATE TABLE IF NOT EXISTS pet_purchases (
 
 CREATE INDEX IF NOT EXISTS pet_purchases_player
     ON pet_purchases (player_uuid, created_at DESC);
+
+-- ---------------------------------------------------------------------------
+-- Mural de avisos (changelog): entradas publicadas pelo admin no /ndsa. O
+-- mural no mundo exibe somente a mais recente.
+CREATE TABLE IF NOT EXISTS changelog (
+    id          BIGSERIAL PRIMARY KEY,
+    title       TEXT NOT NULL,
+    body        TEXT NOT NULL,
+    author_uuid TEXT NOT NULL DEFAULT '',
+    author_name TEXT NOT NULL DEFAULT '',
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS changelog_created
+    ON changelog (created_at DESC, id DESC);

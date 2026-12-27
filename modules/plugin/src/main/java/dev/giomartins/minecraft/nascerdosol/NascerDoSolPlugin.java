@@ -49,6 +49,8 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
     private AntiKick antiKick;
     /** Aldeões que abrem telas do menu pelo mundo (contratos, guildas, profissões). */
     private ScreenNpcs screenNpcs;
+    /** O mural de avisos do mundo (TextDisplay com o changelog mais recente). */
+    private ChangelogBoard changelogBoard;
     /** The AI bridge ({@code /craude}). */
     private Craude craude;
     /**
@@ -197,6 +199,14 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         this.screenNpcs = new ScreenNpcs(this, session, settings);
         screenNpcs.start();
 
+        // O mural de avisos: lê GET /v1/changelog periodicamente e desenha a
+        // entrada mais recente num TextDisplay fixo. Desligado no config = sem
+        // request e sem entidade.
+        if (settings.hasApi()) {
+            this.changelogBoard = new ChangelogBoard(this, api, settings);
+            changelogBoard.start();
+        }
+
         // Anti-kick: um empurrão mínimo de rotação para quem parou de mandar
         // movimento. Só toca em quem está parado há mais de um minuto, e no
         // máximo uma vez por `anti-kick.minutes`. 0 desliga.
@@ -297,6 +307,9 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         if (antiKick != null) {
             antiKick.stop();
         }
+        if (changelogBoard != null) {
+            changelogBoard.stop();
+        }
         // Drop per-player state and close what this plugin opened. Bukkit keeps
         // inventory holders alive until garbage collection; clearing them here
         // avoids stale references during a reload.
@@ -377,6 +390,9 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         if (screenNpcs != null) {
             screenNpcs.settings(settings);
             screenNpcs.ensure();
+        }
+        if (changelogBoard != null) {
+            changelogBoard.settings(settings);
         }
     }
 

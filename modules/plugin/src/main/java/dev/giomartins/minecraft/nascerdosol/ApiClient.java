@@ -320,6 +320,17 @@ public final class ApiClient {
     }
 
     /**
+     * The newest published changelog entry, which the world board draws.
+     *
+     * <p>Read-only on purpose: publishing happens only through the admin screen
+     * in {@code /ndsa}, so this route has no write sibling.
+     */
+    CompletableFuture<Dto.ChangelogSnapshot> changelog() {
+        return send(request(baseUrl + "/v1/changelog").GET().build(),
+                Dto.ChangelogSnapshot.class);
+    }
+
+    /**
      * Tells the API the line went out, so the same result is not broadcast again
      * after a restart.
      */

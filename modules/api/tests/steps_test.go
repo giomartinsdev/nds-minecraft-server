@@ -20,6 +20,7 @@ import (
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/balance"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/changelog"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/contracts"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/guilds"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartrank"
@@ -195,6 +196,10 @@ func TestGuildTags(t *testing.T)   { runFeature(t, "guild_tags.feature") }
 // filtered by the player's switches, plus the admin notices and guild invites.
 func TestNotifications(t *testing.T) { runFeature(t, "notifications.feature") }
 
+// TestChangelog is the world board: the admin publishes in two prompts, the
+// plugin polls only the latest entry, and publishing never gets a write route.
+func TestChangelog(t *testing.T) { runFeature(t, "changelog.feature") }
+
 // TestPollAnnounce is the END of a poll: the queue the plugin broadcasts and the
 // `announced_at` that makes it happen once.
 func TestPollAnnounce(t *testing.T) { runFeature(t, "poll_announce.feature") }
@@ -250,6 +255,7 @@ func runFeature(t *testing.T, file string) {
 			registerGuildsSteps(sc, w)
 			registerGuildTagsSteps(sc, w)
 			registerNotificationSteps(sc, w)
+			registerChangelogSteps(sc, w)
 		},
 		Options: &godog.Options{
 			Format:   "pretty",
@@ -409,7 +415,7 @@ func (w *world) reset() error {
 		          pix_transfers,
 		          daily_claims, wallets, poll_votes, poll_options, polls,
 		          ui_icons, module_flags, server_settings, player_stats, inbox_reads,
-		          notices, notification_prefs,
+		          notices, notification_prefs, changelog,
 		          welcome_bonuses, mission_baselines, mission_claims, contract_accepts,
 		          mission_week_baselines, mission_week_claims,
 		          dev_bootstrap,
@@ -450,7 +456,8 @@ func (w *world) reset() error {
 	w.guilds = guilds.NewRepo(pool)
 	var clans *guilds.Module
 	var notify *notifications.Module
-	w.bus, w.inbox, clans, notify = composeForTests(w.screens, w.polls, w.shop,
+	var changelogModule *changelog.Module
+	w.bus, w.inbox, clans, notify, changelogModule = composeForTests(w.screens, w.polls, w.shop,
 		w.storage, w.shelf, w.guilds)
 
 	// A fresh registry and a fresh log buffer per scenario: a counter incremented
@@ -486,6 +493,7 @@ func (w *world) reset() error {
 		Inbox:         w.inbox,
 		Guilds:        clans,
 		Notifications: notify,
+		Changelog:     changelogModule,
 		Balances: balance.New(
 			countingStore{inner: balance.NewRepo(pool), reads: w.balanceReads},
 			switchableCache{inner: w.cache, off: w.cacheOff},
@@ -530,7 +538,7 @@ func composeForTests(
 	chest *storage.Repo,
 	bench *shelf.Repo,
 	guildRepo *guilds.Repo,
-) (*cqrs.Bus, *inbox.Module, *guilds.Module, *notifications.Module) {
+) (*cqrs.Bus, *inbox.Module, *guilds.Module, *notifications.Module, *changelog.Module) {
 	switches := toggles.NewModule(toggles.NewRepo(pool))
 	shopModule := shop.NewModule(market, clock).SetHearts(heartstore.NewRepo(pool))
 	storageModule := storage.NewModule(chest)
@@ -543,6 +551,7 @@ func composeForTests(
 	npcContracts := contracts.NewModule(contracts.NewRepo(pool), clock)
 	notify := notifications.NewModule(notifications.NewRepo(pool), mail, coin, switches, clock)
 	petsModule := pets.NewModule(pets.NewRepo(pool))
+	changelogModule := changelog.NewModule(changelog.NewRepo(pool), switches, clock)
 	modules := []menu.Module{
 		pollModule,
 		shopModule,
@@ -563,6 +572,7 @@ func composeForTests(
 		voice.NewModule(),
 		icon.NewModule(iconsRepo),
 		petsModule,
+		changelogModule,
 	}
 	kernel := menu.New(menu.Deps{Store: screens, Log: testLog, Icons: iconsRepo,
 		Flags: switches, Stopped: switches, Modules: modules, Hidden: hiddenKeys()})
@@ -590,7 +600,7 @@ func composeForTests(
 	cqrs.Command(bus, petsModule.Refund)
 	cqrs.Query(bus, pollModule.AnnounceQueue)
 	cqrs.Command(bus, pollModule.Announce)
-	return bus, mail, clans, notify
+	return bus, mail, clans, notify, changelogModule
 }
 
 // uuids fixed per name: the scenario says "Alex" and the database always gets
@@ -1231,6 +1241,11 @@ func hiddenKeys() map[string][]menu.Hidden {
 	for base, keys := range pets.HiddenKeys() {
 		for _, key := range keys {
 			out[base] = append(out[base], menu.Hidden{Key: key, Module: pets.Name})
+		}
+	}
+	for base, keys := range changelog.HiddenKeys() {
+		for _, key := range keys {
+			out[base] = append(out[base], menu.Hidden{Key: key, Module: changelog.Name})
 		}
 	}
 	return out

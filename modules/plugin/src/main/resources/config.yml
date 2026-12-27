@@ -210,3 +210,24 @@ pets:
     #    x: 0.0
     #    y: 64.0
     #    z: 0.0
+
+# ## Mural de avisos (changelog)
+#
+# Um TextDisplay fixo no mundo que mostra sempre a ENTRADA MAIS RECENTE
+# publicada pelo admin no `/ndsa` (Mural de avisos). O plugin pergunta
+# `GET /v1/changelog` a cada minuto e regrava a mesma entidade marcada por PDC:
+# reload do plugin não duplica o mural, e publicar um aviso novo aparece em até
+# um minuto, sem restart.
+#
+# Desligado por padrão: um servidor que sobe o jar sem mexer no config não cria
+# entidade nenhuma e não faz requisição. Ligue no config real com a posição
+# escolhida (yaw 0 olha para o sul, +Z). `pitch` 0 mantém o texto em pé.
+changelog:
+  board:
+    enabled: false
+    world: "world"
+    x: -13.0
+    y: 67.0
+    z: 319.0
+    yaw: 0.0
+    pitch: 0.0

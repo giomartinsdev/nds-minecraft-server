@@ -31,6 +31,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/balance"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/changelog"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartstore"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/inbox"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/menu"
@@ -124,6 +125,9 @@ type Handlers struct {
 	// Nil disables the route; the menus keep working, the player simply stops
 	// receiving on-screen notices.
 	Notifications NotificationsSource
+	// Changelog serves the newest published entry to the world board. Nil
+	// disables the route; the admin screen still works through the bus.
+	Changelog ChangelogSource
 	// Mounts serves the gameplay numbers of the NDSCommon plugin: the rows
 	// `ndscommon.*` of `server_settings`, already resolved to defaults. Nil
 	// disables the route and the plugin falls back to its local config.yml.
@@ -156,6 +160,12 @@ type InboxSource interface {
 // the inbox draws, filtered per player, plus the notices and guild invites.
 type NotificationsSource interface {
 	Feed(ctx context.Context, requests []notifications.FeedRequest) (notifications.Answer, error)
+}
+
+// ChangelogSource is the newest published changelog entry, read by the world
+// board. Publishing is not exposed here: the admin screen owns it.
+type ChangelogSource interface {
+	Latest(ctx context.Context) (changelog.Snapshot, error)
 }
 
 // NewRouter mounts the routes. `/healthz` is public (the kubelet probe cannot send
@@ -229,6 +239,12 @@ func NewRouter(h *Handlers) http.Handler {
 		// cursor mora na memória de quem avisa.
 		if h.Notifications != nil {
 			router.Post("/v1/notifications", h.NotificationsFeed)
+		}
+		// O mural do changelog: o plugin lê só a entrada mais recente, que é
+		// o que o TextDisplay no mundo desenha. Publicar continua sendo só
+		// pelo painel do admin (sem rota de escrita).
+		if h.Changelog != nil {
+			router.Get("/v1/changelog", h.ChangelogLatest)
 		}
 		// A config de jogo das montarias: o plugin lê o mapa inteiro a cada
 		// sync. Editar no `/ndsa` grava em `server_settings`; esta rota é a

@@ -51,6 +51,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/config"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/craude"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/balance"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/changelog"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/contracts"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/guilds"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartrank"
@@ -118,7 +119,7 @@ func main() {
 		}
 		log.Info("dev balance bootstrap", "amount", cfg.DevSeedBalance, "applied", applied)
 	}
-	bus, shelfRepo, inboxModule, guildsModule, notifyModule, kernel := compose(log, pool)
+	bus, shelfRepo, inboxModule, guildsModule, notifyModule, changelogModule, kernel := compose(log, pool)
 
 	// ## The wallet aggregate behind the sidebar
 	//
@@ -197,6 +198,9 @@ func main() {
 		// O feed ao vivo que o plugin drena a cada três segundos. Lê as mesmas
 		// linhas derivadas da caixa, filtradas pelas escolhas do jogador.
 		Notifications: notifyModule,
+
+		// A entrada mais recente do changelog, desenhada no mural do mundo.
+		Changelog: changelogModule,
 
 		// A config de jogo das montarias: o plugin NDSCommon lê este mapa a
 		// cada sync. O repo é stateless, como o dos ícones.
@@ -337,10 +341,15 @@ func hiddenKeys() map[string][]menu.Hidden {
 			out[base] = append(out[base], menu.Hidden{Key: key, Module: pets.Name})
 		}
 	}
+	for base, keys := range changelog.HiddenKeys() {
+		for _, key := range keys {
+			out[base] = append(out[base], menu.Hidden{Key: key, Module: changelog.Name})
+		}
+	}
 	return out
 }
 
-func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inbox.Module, *guilds.Module, *notifications.Module, []string) {
+func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inbox.Module, *guilds.Module, *notifications.Module, *changelog.Module, []string) {
 	switches := toggles.NewModule(toggles.NewRepo(pool))
 	market := shop.NewModule(shop.NewRepo(pool), time.Now).
 		SetHearts(heartstore.NewRepo(pool))
@@ -367,6 +376,7 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 	// não pode re-derivar o UNION de novidades num segundo lugar.
 	notify := notifications.NewModule(notifications.NewRepo(pool), mail, coin, switches, time.Now)
 	petsModule := pets.NewModule(pets.NewRepo(pool))
+	changelogModule := changelog.NewModule(changelog.NewRepo(pool), switches, time.Now)
 
 	modules := []menu.Module{
 		polls,
@@ -392,6 +402,7 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 		// do handler lê o que ela escreveu.
 		ndscommon.NewModule(ndscommon.NewRepo(pool)),
 		petsModule,
+		changelogModule,
 	}
 	kernel := menu.New(menu.Deps{
 		Store:   menu.NewScreenRepo(pool),
@@ -431,5 +442,5 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 	for _, module := range modules {
 		names = append(names, module.Name())
 	}
-	return bus, shelfRepo, mail, guildClans, notify, names
+	return bus, shelfRepo, mail, guildClans, notify, changelogModule, names
 }
