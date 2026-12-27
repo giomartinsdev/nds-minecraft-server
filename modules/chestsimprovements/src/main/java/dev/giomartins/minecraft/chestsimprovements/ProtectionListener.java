@@ -1,0 +1,371 @@
+package dev.giomartins.minecraft.chestsimprovements;
+
+import com.google.gson.JsonObject;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.DoubleChest;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.inventory.InventoryMoveItemEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.BlockInventoryHolder;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
+
+/** Physical protection, lock registration, GUI routing and hopper faces. */
+public final class ProtectionListener implements Listener {
+
+    private final ChestSimPlugin plugin;
+    private final LockService lock;
+    private final StateStore store;
+    private final ItemCatalog items;
+    private final GuiManager gui;
+
+    public ProtectionListener(ChestSimPlugin plugin, LockService lock, StateStore store, ItemCatalog items, GuiManager gui) {
+        this.plugin = plugin;
+        this.lock = lock;
+        this.store = store;
+        this.items = items;
+        this.gui = gui;
+    }
+
+    private void msg(Player player, String text) {
+        player.sendMessage(ItemCatalog.text(text));
+    }
+
+    /* --------------------------------------------------------------- place */
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlace(BlockPlaceEvent event) {
+        Player player = event.getPlayer();
+        Block block = event.getBlockPlaced();
+        ItemStack hand = event.getItemInHand();
+        if (items.is(hand, ItemCatalog.PIPE)) {
+            BlockKey key = BlockKey.of(block);
+            JsonObject local = LockService.coords(key);
+            local.addProperty("mode", "DISABLED");
+            local.addProperty("owner_uuid", player.getUniqueId().toString());
+            local.addProperty("owner_name", player.getName());
+            store.applyPipe(local);
+            lock.placePipe(key, player.getUniqueId(), player.getName()).whenComplete((p, err) -> {
+                if (err != null) {
+                    plugin.getLogger().warning("pipe place: " + err.getMessage());
+                }
+            });
+            return;
+        }
+        String tier = items.tierOfChest(hand);
+        if (tier != null) {
+            lock.ensure(block, player, tier);
+            return;
+        }
+        if (LockService.isLockable(block.getType())) {
+            lock.ensure(block, player, "vanilla");
+        }
+    }
+
+    /* --------------------------------------------------------------- break */
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onBreak(BlockBreakEvent event) {
+        Player player = event.getPlayer();
+        Block block = event.getBlock();
+        BlockKey ownKey = BlockKey.of(block);
+        PipeInfo pipe = store.pipe(ownKey);
+        if (pipe != null) {
+            if (!pipe.isOwner(player.getUniqueId())) {
+                event.setCancelled(true);
+                msg(player, "&cEsse pipe pertence a outro jogador.");
+                return;
+            }
+            lock.deletePipe(ownKey, player.getUniqueId());
+            return;
+        }
+        if (!LockService.isLockable(block.getType())) {
+            return;
+        }
+        BlockKey key = lock.keyOf(block);
+        ContainerInfo info = store.container(key);
+        if (info == null) {
+            return;
+        }
+        if (!info.canUse(player.getUniqueId())) {
+            event.setCancelled(true);
+            msg(player, "&cEsse bloco está trancado por " + info.ownerName + ".");
+            return;
+        }
+        if (info.expanded() && info.items != null) {
+            World world = block.getWorld();
+            Location dropAt = block.getLocation().add(0.5, 0.5, 0.5);
+            for (String encoded : new ArrayList<>(info.items)) {
+                ItemStack stack = ItemCodec.decodeStack(encoded);
+                if (stack != null) {
+                    world.dropItemNaturally(dropAt, stack);
+                }
+            }
+            info.items = null;
+        }
+        lock.deleteContainer(key, player.getUniqueId()).whenComplete((res, err) -> {
+            if (err != null) {
+                plugin.getLogger().warning("delete lock " + key + ": " + err.getMessage());
+            }
+        });
+    }
+
+    /* ------------------------------------------------------------- interact */
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onInteract(PlayerInteractEvent event) {
+        if (event.getAction() != org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK) {
+            return;
+        }
+        Block block = event.getClickedBlock();
+        if (block == null) {
+            return;
+        }
+        Player player = event.getPlayer();
+        BlockKey ownKey = BlockKey.of(block);
+
+        PipeInfo pipe = store.pipe(ownKey);
+        if (pipe != null) {
+            event.setCancelled(true);
+            ItemStack hand = event.getItem();
+            if (items.is(hand, ItemCatalog.WRENCH)) {
+                if (!pipe.isOwner(player.getUniqueId())) {
+                    msg(player, "&cEsse pipe pertence a outro jogador.");
+                    return;
+                }
+                String next = LockService.nextPipeMode(pipe.mode);
+                lock.setPipeMode(ownKey, player.getUniqueId(), next).whenComplete((p, err) -> {
+                    if (err != null) {
+                        plugin.getLogger().warning("pipe mode: " + err.getMessage());
+                        return;
+                    }
+                    plugin.sync(() -> msg(player, "&eModo do pipe: &f" + p.mode));
+                });
+            } else {
+                msg(player, "&7Pipe &8(" + pipe.mode + ")&7. Use a Wrench para alterar.");
+            }
+            return;
+        }
+
+        if (!LockService.isLockable(block.getType())) {
+            return;
+        }
+        ItemStack hand = event.getItem();
+        String chestTier = items.tierOfChest(hand);
+        BlockKey key = lock.keyOf(block);
+
+        // Upgrade with a chest-tier item (right-click, not sneaking).
+        if (chestTier != null && !player.isSneaking()) {
+            event.setCancelled(true);
+            ContainerInfo info = store.container(key);
+            if (info == null) {
+                info = lock.ensure(block, player, "vanilla");
+            }
+            final ContainerInfo targetInfo = info;
+            if (!targetInfo.isOwner(player.getUniqueId())) {
+                msg(player, "&cSó o dono pode melhorar este baú.");
+                return;
+            }
+            String targetTier = chestTier;
+            if (targetInfo.tier.equals(targetTier)) {
+                msg(player, "&eEste baú já é desse tier.");
+                return;
+            }
+            if (tierIndex(targetTier) < tierIndex(targetInfo.tier)) {
+                msg(player, "&cVocê não pode rebaixar um baú.");
+                return;
+            }
+            final String finalTier = targetTier;
+            lock.setTier(key, player.getUniqueId(), finalTier).whenComplete((updated, err) -> {
+                if (err != null) {
+                    plugin.getLogger().warning("chest tier: " + err.getMessage());
+                    plugin.sync(() -> msg(player, "&cNão consegui melhorar o baú."));
+                    return;
+                }
+                plugin.sync(() -> {
+                    consumeOne(player, event.getHand(), finalTier);
+                    msg(player, "&aBaú melhorado para &f" + finalTier + "&a!");
+                });
+            });
+            return;
+        }
+
+        // Shift + right click: management menu.
+        if (player.isSneaking()) {
+            event.setCancelled(true);
+            ContainerInfo info = store.container(key);
+            if (info == null) {
+                info = lock.ensure(block, player, "vanilla");
+                gui.openMenu(player, key);
+                return;
+            }
+            if (!info.isOwner(player.getUniqueId())) {
+                if (info.canUse(player.getUniqueId())) {
+                    msg(player, "&cSó o dono pode abrir o menu.");
+                } else {
+                    msg(player, "&cEsse bloco está trancado por " + info.ownerName + ".");
+                }
+                return;
+            }
+            gui.openMenu(player, key);
+            return;
+        }
+
+        // Normal interaction: lock if unknown, authorize, password prompt, open.
+        ContainerInfo info = store.container(key);
+        if (info == null) {
+            lock.ensure(block, player, "vanilla");
+            return; // owner opens the vanilla container normally
+        }
+        LockService.Access access = lock.access(info, player.getUniqueId());
+        switch (access) {
+            case ALLOWED_OWNER, ALLOWED_TRUSTED, UNLOCKED_SESSION -> {
+                if (info.expanded()) {
+                    event.setCancelled(true);
+                    gui.openExpandedChestForPlayer(player, key);
+                }
+                // vanilla: let the event open the real container
+            }
+            case NEEDS_PASSWORD -> {
+                event.setCancelled(true);
+                gui.askEnterPassword(player, key);
+            }
+            case DENIED -> {
+                event.setCancelled(true);
+                msg(player, "&cEsse bloco está trancado por " + info.ownerName + ".");
+            }
+        }
+    }
+
+    private static int tierIndex(String tier) {
+        return switch (tier == null ? "vanilla" : tier) {
+            case "copper" -> 1;
+            case "iron" -> 2;
+            case "gold" -> 3;
+            case "diamond" -> 4;
+            case "netherite" -> 5;
+            default -> 0;
+        };
+    }
+
+    private static void consumeOne(Player player, EquipmentSlot hand, String tier) {
+        // Tier item is not essential to the consume call; remove the held chest
+        // item that matches the requested tier when possible.
+        ItemStack held = hand == EquipmentSlot.OFF_HAND
+                ? player.getInventory().getItemInOffHand()
+                : player.getInventory().getItemInMainHand();
+        if (held == null || held.getType().isAir()) {
+            return;
+        }
+        held.setAmount(held.getAmount() - 1);
+        if (held.getAmount() <= 0) {
+            held = null;
+        }
+        if (hand == EquipmentSlot.OFF_HAND) {
+            player.getInventory().setItemInOffHand(held);
+        } else {
+            player.getInventory().setItemInMainHand(held);
+        }
+    }
+
+    /* ------------------------------------------------------------- hoppers */
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onInventoryMove(InventoryMoveItemEvent event) {
+        Block source = blockOf(event.getSource());
+        Block dest = blockOf(event.getDestination());
+        if (source != null && LockService.isLockable(source.getType())) {
+            ContainerInfo info = store.container(lock.keyOf(source));
+            if (info != null && dest != null) {
+                String face = faceFrom(source, dest);
+                if (!info.faceEnabled(face)) {
+                    event.setCancelled(true);
+                    return;
+                }
+            }
+        }
+        if (dest != null && LockService.isLockable(dest.getType())) {
+            ContainerInfo info = store.container(lock.keyOf(dest));
+            if (info != null && source != null) {
+                String face = faceFrom(dest, source);
+                if (!info.faceEnabled(face)) {
+                    event.setCancelled(true);
+                }
+            }
+        }
+    }
+
+    private static Block blockOf(Inventory inventory) {
+        if (inventory == null) {
+            return null;
+        }
+        InventoryHolder holder = inventory.getHolder();
+        if (holder instanceof BlockInventoryHolder bib) {
+            return bib.getBlock();
+        }
+        if (holder instanceof DoubleChest dc && dc.getLocation() != null) {
+            return dc.getLocation().getBlock();
+        }
+        return null;
+    }
+
+    private static String faceFrom(Block from, Block to) {
+        int dx = to.getX() - from.getX();
+        int dy = to.getY() - from.getY();
+        int dz = to.getZ() - from.getZ();
+        if (dy > 0) {
+            return "UP";
+        }
+        if (dy < 0) {
+            return "DOWN";
+        }
+        if (dz < 0) {
+            return "NORTH";
+        }
+        if (dz > 0) {
+            return "SOUTH";
+        }
+        if (dx > 0) {
+            return "EAST";
+        }
+        return "WEST";
+    }
+
+    /* ------------------------------------------------------------ explosions */
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onEntityExplode(EntityExplodeEvent event) {
+        event.blockList().removeIf(this::protectedFromExplosion);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onBlockExplode(BlockExplodeEvent event) {
+        event.blockList().removeIf(this::protectedFromExplosion);
+    }
+
+    private boolean protectedFromExplosion(Block block) {
+        BlockKey key = BlockKey.of(block);
+        if (store.pipe(key) != null) {
+            return true;
+        }
+        if (LockService.isLockable(block.getType())) {
+            return store.container(lock.keyOf(block)) != null;
+        }
+        return false;
+    }
+}
