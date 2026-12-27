@@ -1428,3 +1428,60 @@ CREATE TABLE IF NOT EXISTS changelog (
 
 CREATE INDEX IF NOT EXISTS changelog_created
     ON changelog (created_at DESC, id DESC);
+
+/* ------------------------------------------- NDSChestsImprovements (chestsim)
+ *
+ * Locks, trusted players, hopper faces, upgraded chest inventories, pipes and
+ * the ChestLockLite migration. Everything here is state the Java plugin only
+ * reads/writes through the API; the game thread never owns a rule.
+ */
+CREATE TABLE IF NOT EXISTS csi_containers (
+    id            TEXT PRIMARY KEY,
+    world         TEXT NOT NULL,
+    x             INT  NOT NULL,
+    y             INT  NOT NULL,
+    z             INT  NOT NULL,
+    block_type    TEXT NOT NULL DEFAULT 'CHEST',
+    owner_uuid    TEXT NOT NULL,
+    owner_name    TEXT NOT NULL,
+    password_hash TEXT NOT NULL DEFAULT '',
+    tier          TEXT NOT NULL DEFAULT 'vanilla',
+    hopper_faces  JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (world, x, y, z)
+);
+
+CREATE TABLE IF NOT EXISTS csi_trusted (
+    container_id TEXT NOT NULL REFERENCES csi_containers(id) ON DELETE CASCADE,
+    player_uuid  TEXT NOT NULL,
+    player_name  TEXT NOT NULL,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (container_id, player_uuid)
+);
+
+CREATE TABLE IF NOT EXISTS csi_chests (
+    container_id TEXT PRIMARY KEY REFERENCES csi_containers(id) ON DELETE CASCADE,
+    tier         TEXT NOT NULL DEFAULT 'vanilla',
+    items        JSONB NOT NULL DEFAULT '[]'::jsonb,
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS csi_pipes (
+    world      TEXT NOT NULL,
+    x          INT  NOT NULL,
+    y          INT  NOT NULL,
+    z          INT  NOT NULL,
+    mode       TEXT NOT NULL DEFAULT 'DISABLED' CHECK (mode IN ('DISABLED','EXTRACT','INSERT')),
+    owner_uuid TEXT NOT NULL,
+    owner_name TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (world, x, y, z)
+);
+
+CREATE TABLE IF NOT EXISTS csi_migrations (
+    id         TEXT PRIMARY KEY,
+    applied_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    result     JSONB NOT NULL DEFAULT '{}'::jsonb
+);
