@@ -171,6 +171,34 @@ public final class GuiManager implements Listener {
         player.openInventory(inv);
     }
 
+    /**
+     * Visual cross layout around the chest:
+     * <pre>
+     *        [UP] [DOWN]
+     *   [WEST] [CHEST] [EAST]
+     *       [NORTH] [SOUTH]
+     * </pre>
+     * Each face slot is green when enabled and red when blocked.
+     */
+    private static final Map<Integer, String> HOPPER_FACE_SLOTS = new LinkedHashMap<>();
+
+    static {
+        HOPPER_FACE_SLOTS.put(3, "UP");
+        HOPPER_FACE_SLOTS.put(5, "DOWN");
+        HOPPER_FACE_SLOTS.put(11, "WEST");
+        HOPPER_FACE_SLOTS.put(15, "EAST");
+        HOPPER_FACE_SLOTS.put(21, "NORTH");
+        HOPPER_FACE_SLOTS.put(23, "SOUTH");
+    }
+
+    private static final Map<String, String> FACE_LABELS = Map.of(
+            "UP", "▲ Cima (UP)",
+            "DOWN", "▼ Baixo (DOWN)",
+            "WEST", "◀ Oeste (WEST)",
+            "EAST", "▶ Leste (EAST)",
+            "NORTH", "▲ Norte (NORTH)",
+            "SOUTH", "▼ Sul (SOUTH)");
+
     public void openHopperFaces(Player player, BlockKey key) {
         ContainerInfo info = store.container(key);
         if (info == null) {
@@ -180,16 +208,24 @@ public final class GuiManager implements Listener {
         Inventory inv = Bukkit.createInventory(holder, 27, ItemCatalog.text("&8Faces do funil"));
         holder.inventory = inv;
         fill(inv, Material.GRAY_STAINED_GLASS_PANE);
-        String[] faces = {"UP", "DOWN", "NORTH", "SOUTH", "EAST", "WEST"};
-        for (int i = 0; i < faces.length; i++) {
-            String face = faces[i];
+        int enabledCount = 0;
+        for (Map.Entry<Integer, String> e : HOPPER_FACE_SLOTS.entrySet()) {
+            String face = e.getValue();
             boolean enabled = info.faceEnabled(face);
-            inv.setItem(10 + i, icon(enabled ? Material.LIME_DYE : Material.RED_DYE,
-                    "&f" + face + " — " + (enabled ? "&aAtivada" : "&cBloqueada"),
+            if (enabled) {
+                enabledCount++;
+            }
+            inv.setItem(e.getKey(), icon(enabled ? Material.LIME_DYE : Material.RED_DYE,
+                    (enabled ? "&a" : "&c") + FACE_LABELS.get(face),
                     List.of("&7Funil por este lado: " + (enabled ? "&apermitido" : "&cbloqueado"),
+                            "&7Estado: " + (enabled ? "&aATIVADA" : "&cBLOQUEADA"),
                             "&eClique para alternar.")));
         }
-        inv.setItem(22, icon(Material.ARROW, "&7Voltar", List.of("&7Volta ao menu.")));
+        inv.setItem(13, icon(Material.CHEST, "&e" + info.blockType,
+                List.of("&7Dono: &f" + info.ownerName,
+                        "&7Faces liberadas: &f" + enabledCount + "/6",
+                        "&7Clique em uma face ao redor.")));
+        inv.setItem(26, icon(Material.ARROW, "&7Voltar", List.of("&7Volta ao menu.")));
         player.openInventory(inv);
     }
 
@@ -540,16 +576,14 @@ public final class GuiManager implements Listener {
     }
 
     private void onHopperClick(Player player, GuiHolder holder, int slot) {
-        if (slot == 22) {
+        if (slot == 26) {
             openMenu(player, holder.key);
             return;
         }
-        String[] faces = {"UP", "DOWN", "NORTH", "SOUTH", "EAST", "WEST"};
-        int idx = slot - 10;
-        if (idx < 0 || idx >= faces.length) {
+        String face = HOPPER_FACE_SLOTS.get(slot);
+        if (face == null) {
             return;
         }
-        String face = faces[idx];
         lock.toggleHopperFace(holder.key, player.getUniqueId(), face).whenComplete((res, err) -> {
             if (err != null) {
                 apiError(player, "face do funil", err);
