@@ -14,8 +14,10 @@ public final class ChestSimPlugin extends JavaPlugin {
     private LockService lockService;
     private GuiManager guiManager;
     private PipeEngine pipeEngine;
+    private VisualRenderer visualRenderer;
     private BukkitTask syncTask;
     private BukkitTask pipeTask;
+    private BukkitTask visualTask;
     private final AtomicBoolean syncing = new AtomicBoolean(false);
     private volatile boolean pipeEnabled = true;
 
@@ -31,8 +33,10 @@ public final class ChestSimPlugin extends JavaPlugin {
         lockService = new LockService(this, api, store, itemCatalog);
         guiManager = new GuiManager(this, lockService, store, itemCatalog, api);
         pipeEngine = new PipeEngine(this, api, store, lockService);
+        visualRenderer = new VisualRenderer(this, store);
 
         itemCatalog.registerRecipes();
+        getServer().getPluginManager().registerEvents(visualRenderer, this);
         getServer().getPluginManager().registerEvents(guiManager, this);
         getServer().getPluginManager().registerEvents(
                 new ProtectionListener(this, lockService, store, itemCatalog, guiManager), this);
@@ -57,6 +61,7 @@ public final class ChestSimPlugin extends JavaPlugin {
         if (pipeEnabled) {
             pipeTask = getServer().getScheduler().runTaskTimer(this, pipeEngine::tick, pipeTicks, pipeTicks);
         }
+        visualTask = getServer().getScheduler().runTaskTimer(this, visualRenderer::reconcile, 20L, 20L);
     }
 
     private void stopTasks() {
@@ -67,6 +72,10 @@ public final class ChestSimPlugin extends JavaPlugin {
         if (pipeTask != null) {
             pipeTask.cancel();
             pipeTask = null;
+        }
+        if (visualTask != null) {
+            visualTask.cancel();
+            visualTask = null;
         }
     }
 
@@ -90,7 +99,10 @@ public final class ChestSimPlugin extends JavaPlugin {
                 api.logFailure("sync state", err);
                 return;
             }
-            sync(() -> store.replaceFromState(state));
+            sync(() -> {
+                store.replaceFromState(state);
+                visualRenderer.requestReconcile();
+            });
         });
     }
 
@@ -129,5 +141,9 @@ public final class ChestSimPlugin extends JavaPlugin {
 
     public GuiManager gui() {
         return guiManager;
+    }
+
+    public VisualRenderer visuals() {
+        return visualRenderer;
     }
 }

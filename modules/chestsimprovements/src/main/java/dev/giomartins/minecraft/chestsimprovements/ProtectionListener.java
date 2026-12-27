@@ -4,6 +4,8 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -18,6 +20,7 @@ import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.BlockInventoryHolder;
 import org.bukkit.inventory.EquipmentSlot;
@@ -64,7 +67,9 @@ public final class ProtectionListener implements Listener {
                 if (err != null) {
                     plugin.getLogger().warning("pipe place: " + err.getMessage());
                 }
+                plugin.sync(() -> plugin.visuals().requestReconcile());
             });
+            plugin.visuals().requestReconcile();
             return;
         }
         String tier = items.tierOfChest(hand);
@@ -99,13 +104,16 @@ public final class ProtectionListener implements Listener {
                 if (err != null) {
                     plugin.getLogger().warning("move lock " + other + " -> " + canonical + ": " + err.getMessage());
                 }
+                plugin.sync(() -> plugin.visuals().requestReconcile());
             });
+            plugin.visuals().requestReconcile();
             return;
         }
         if (store.container(canonical) != null) {
             return;
         }
         lock.ensure(block, player, tier);
+        plugin.visuals().requestReconcile();
     }
 
     /* --------------------------------------------------------------- break */
@@ -117,15 +125,8 @@ public final class ProtectionListener implements Listener {
         BlockKey ownKey = BlockKey.of(block);
         PipeInfo pipe = store.pipe(ownKey);
         if (pipe != null) {
-            if (!pipe.isOwner(player.getUniqueId())) {
-                event.setCancelled(true);
-                msg(player, "&cEsse pipe pertence a outro jogador.");
-                return;
-            }
             event.setCancelled(true);
-            block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5),
-                    items.create(ItemCatalog.PIPE));
-            lock.deletePipe(ownKey, player.getUniqueId());
+            breakPipe(player, block, ownKey, pipe);
             return;
         }
         if (!LockService.isLockable(block.getType())) {
@@ -156,7 +157,9 @@ public final class ProtectionListener implements Listener {
             if (err != null) {
                 plugin.getLogger().warning("delete lock " + key + ": " + err.getMessage());
             }
+            plugin.sync(() -> plugin.visuals().requestReconcile());
         });
+        plugin.visuals().requestReconcile();
     }
 
     /* ------------------------------------------------------------- interact */
@@ -176,23 +179,7 @@ public final class ProtectionListener implements Listener {
         PipeInfo pipe = store.pipe(ownKey);
         if (pipe != null) {
             event.setCancelled(true);
-            ItemStack hand = event.getItem();
-            if (items.is(hand, ItemCatalog.WRENCH)) {
-                if (!pipe.isOwner(player.getUniqueId())) {
-                    msg(player, "&cEsse pipe pertence a outro jogador.");
-                    return;
-                }
-                String next = LockService.nextPipeMode(pipe.mode);
-                lock.setPipeMode(ownKey, player.getUniqueId(), next).whenComplete((p, err) -> {
-                    if (err != null) {
-                        plugin.getLogger().warning("pipe mode: " + err.getMessage());
-                        return;
-                    }
-                    plugin.sync(() -> msg(player, "&eModo do pipe: &f" + p.mode));
-                });
-            } else {
-                msg(player, "&7Pipe &8(" + pipe.mode + ")&7. Use a Wrench para alterar.");
-            }
+            handlePipeUse(player, ownKey, pipe, event.getItem());
             return;
         }
 
@@ -234,6 +221,7 @@ public final class ProtectionListener implements Listener {
                 }
                 plugin.sync(() -> {
                     consumeOne(player, event.getHand(), finalTier);
+                    plugin.visuals().requestReconcile();
                     msg(player, "&aBaú melhorado para &f" + finalTier + "&a!");
                 });
             });
@@ -328,6 +316,83 @@ public final class ProtectionListener implements Listener {
         } else {
             player.getInventory().setItemInMainHand(held);
         }
+    }
+
+    private void handlePipeUse(Player player, BlockKey key, PipeInfo pipe, ItemStack hand) {
+        if (items.is(hand, ItemCatalog.WRENCH)) {
+            if (!pipe.isOwner(player.getUniqueId())) {
+                msg(player, "&cEsse pipe pertence a outro jogador.");
+                return;
+            }
+            String next = LockService.nextPipeMode(pipe.mode);
+            lock.setPipeMode(key, player.getUniqueId(), next).whenComplete((p, err) -> {
+                if (err != null) {
+                    plugin.getLogger().warning("pipe mode: " + err.getMessage());
+                    return;
+                }
+                plugin.sync(() -> {
+                    plugin.visuals().requestReconcile();
+                    msg(player, "&eModo do pipe: &f" + p.mode);
+                });
+            });
+        } else {
+            msg(player, "&7Pipe &8(" + pipe.mode + ")&7. Use a Wrench para alterar.");
+        }
+    }
+
+    private void breakPipe(Player player, Block block, BlockKey key, PipeInfo pipe) {
+        if (!pipe.isOwner(player.getUniqueId())) {
+            msg(player, "&cEsse pipe pertence a outro jogador.");
+            return;
+        }
+        block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5),
+                items.create(ItemCatalog.PIPE));
+        block.setType(Material.AIR, false);
+        lock.deletePipe(key, player.getUniqueId()).whenComplete((res, err) -> {
+            if (err != null) {
+                plugin.getLogger().warning("delete pipe " + key + ": " + err.getMessage());
+            }
+            plugin.sync(() -> plugin.visuals().requestReconcile());
+        });
+        plugin.visuals().requestReconcile();
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onInteractEntity(PlayerInteractEntityEvent event) {
+        if (event.getHand() == EquipmentSlot.OFF_HAND) {
+            return;
+        }
+        BlockKey key = plugin.visuals().pipeKeyOf(event.getRightClicked());
+        if (key == null) {
+            return;
+        }
+        event.setCancelled(true);
+        PipeInfo pipe = store.pipe(key);
+        if (pipe == null) {
+            return;
+        }
+        Player player = event.getPlayer();
+        handlePipeUse(player, key, pipe, player.getInventory().getItem(event.getHand()));
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onAttackEntity(PrePlayerAttackEntityEvent event) {
+        BlockKey key = plugin.visuals().pipeKeyOf(event.getAttacked());
+        if (key == null) {
+            return;
+        }
+        event.setCancelled(true);
+        Player player = event.getPlayer();
+        PipeInfo pipe = store.pipe(key);
+        if (pipe == null) {
+            return;
+        }
+        World world = Bukkit.getWorld(key.world());
+        if (world == null) {
+            return;
+        }
+        Block block = key.toLocation(world).getBlock();
+        breakPipe(player, block, key, pipe);
     }
 
     /* ------------------------------------------------------------- hoppers */

@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "ndschestsimprovements:item/chest_copper"
-  }
+  "parent": "ndschestsimprovements:block/chest_copper"
 }
