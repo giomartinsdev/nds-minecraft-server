@@ -231,7 +231,10 @@ public final class PipeEngine {
         if (ref == null) {
             return null;
         }
-        if (ref.info != null) {
+        if (ref.inventory == null) {
+            if (ref.info == null || ref.info.items == null || ref.slot < 0 || ref.slot >= ref.info.items.size()) {
+                return null;
+            }
             return ItemCodec.decodeStack(ref.info.items.get(ref.slot));
         }
         return ref.inventory.getItem(ref.slot);
@@ -241,11 +244,13 @@ public final class PipeEngine {
         if (ref == null) {
             return;
         }
-        if (ref.info != null) {
-            ref.info.items.set(ref.slot, ItemCodec.encodeStack(stack));
-        } else {
-            ref.inventory.setItem(ref.slot, stack == null || stack.getType().isAir() ? null : stack);
+        if (ref.inventory == null) {
+            if (ref.info != null && ref.info.items != null && ref.slot >= 0 && ref.slot < ref.info.items.size()) {
+                ref.info.items.set(ref.slot, ItemCodec.encodeStack(stack));
+            }
+            return;
         }
+        ref.inventory.setItem(ref.slot, stack == null || stack.getType().isAir() ? null : stack);
     }
 
     private void applyMove(BlockKey fromKey, int fromSlot, BlockKey toKey, int toSlot, String item, int count) {
@@ -274,16 +279,16 @@ public final class PipeEngine {
         updatedDst.setAmount((dstStack == null ? 0 : dstStack.getAmount()) + count);
         writeSlot(srcRef, updatedSrc.getAmount() <= 0 ? null : updatedSrc);
         writeSlot(dstRef, updatedDst);
-        if (srcRef.info != null) {
+        if (srcRef.inventory == null && srcRef.info != null) {
             saveExpanded(fromKey, srcRef.info);
         }
-        if (dstRef.info != null) {
+        if (dstRef.inventory == null && dstRef.info != null) {
             saveExpanded(toKey, dstRef.info);
         }
     }
 
     private void saveExpanded(BlockKey key, ContainerInfo info) {
-        if (info.ownerUuid == null) {
+        if (info.ownerUuid == null || info.items == null) {
             return;
         }
         lock.saveChestItems(key, info.ownerUuid, new ArrayList<>(info.items)).whenComplete((res, err) -> {
