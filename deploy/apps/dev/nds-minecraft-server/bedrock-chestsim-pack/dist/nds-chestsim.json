@@ -52,30 +52,6 @@
           "creative_category": "items"
         }
       }
-    ],
-    "minecraft:iron_bars": [
-      {
-        "type": "definition",
-        "model": "ndschestsimprovements:pipe",
-        "bedrock_identifier": "nds:pipe",
-        "display_name": "Pipe",
-        "bedrock_options": {
-          "icon": "nds.pipe",
-          "creative_category": "items"
-        }
-      }
-    ],
-    "minecraft:shears": [
-      {
-        "type": "definition",
-        "model": "ndschestsimprovements:wrench",
-        "bedrock_identifier": "nds:wrench",
-        "display_name": "Wrench",
-        "bedrock_options": {
-          "icon": "nds.wrench",
-          "creative_category": "items"
-        }
-      }
     ]
   }
 }

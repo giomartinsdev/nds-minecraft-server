@@ -60,65 +60,18 @@ func TestLegacyHashVector(t *testing.T) {
 	}
 }
 
-func TestPlanPipeMovesRoutesThroughChain(t *testing.T) {
-	pipes := []Pipe{
-		{World: "world", X: 0, Y: 0, Z: 0, Mode: PipeExtract},
-		{World: "world", X: 1, Y: 0, Z: 0, Mode: PipeInsert},
+func TestContainerCapacityDoublesAndRestores(t *testing.T) {
+	c := Container{Tier: "copper"}
+	if got := containerCapacity(c); got != 45 {
+		t.Fatalf("single copper = %d, quer 45", got)
 	}
-	containers := []ContainerSnapshot{
-		{World: "world", X: -1, Y: 0, Z: 0, Slots: []PItem{{Item: "a", Count: 10}}},
-		{World: "world", X: 2, Y: 0, Z: 0, Slots: []PItem{{}}},
+	c.IsDouble = true
+	if got := containerCapacity(c); got != 90 {
+		t.Fatalf("double copper = %d, quer 90", got)
 	}
-	moves := PlanPipeMoves(pipes, containers)
-	if len(moves) != 1 {
-		t.Fatalf("moves = %+v, quer 1", moves)
-	}
-	if moves[0].Item != "a" || moves[0].Count != 10 || moves[0].FromSlot != 0 || moves[0].ToSlot != 0 {
-		t.Errorf("move inesperado: %+v", moves[0])
-	}
-}
-
-func TestPlanPipeMovesNeverExtractsWithoutSpace(t *testing.T) {
-	pipes := []Pipe{
-		{World: "world", X: 0, Y: 0, Z: 0, Mode: PipeExtract},
-		{World: "world", X: 1, Y: 0, Z: 0, Mode: PipeInsert},
-	}
-	containers := []ContainerSnapshot{
-		{World: "world", X: -1, Y: 0, Z: 0, Slots: []PItem{{Item: "a", Count: 10}}},
-		{World: "world", X: 2, Y: 0, Z: 0, Slots: []PItem{{Item: "b", Count: 64}}},
-	}
-	if moves := PlanPipeMoves(pipes, containers); len(moves) != 0 {
-		t.Fatalf("extraiu sem espaço: %+v", moves)
-	}
-}
-
-func TestPlanPipeMovesIgnoresDisabledAndNoRoute(t *testing.T) {
-	disabled := []Pipe{
-		{World: "world", X: 0, Y: 0, Z: 0, Mode: PipeExtract},
-		{World: "world", X: 1, Y: 0, Z: 0, Mode: PipeDisabled},
-		{World: "world", X: 2, Y: 0, Z: 0, Mode: PipeInsert},
-	}
-	containers := []ContainerSnapshot{
-		{World: "world", X: -1, Y: 0, Z: 0, Slots: []PItem{{Item: "a", Count: 1}}},
-		{World: "world", X: 3, Y: 0, Z: 0, Slots: []PItem{{}}},
-	}
-	if moves := PlanPipeMoves(disabled, containers); len(moves) != 0 {
-		t.Fatalf("passou por pipe desligado: %+v", moves)
-	}
-}
-
-func TestPlanPipeMovesMergesAndRespectsCapacity(t *testing.T) {
-	pipes := []Pipe{
-		{World: "world", X: 0, Y: 0, Z: 0, Mode: PipeExtract},
-		{World: "world", X: 1, Y: 0, Z: 0, Mode: PipeInsert},
-	}
-	containers := []ContainerSnapshot{
-		{World: "world", X: -1, Y: 0, Z: 0, Slots: []PItem{{Item: "a", Count: 10}}},
-		{World: "world", X: 2, Y: 0, Z: 0, Slots: []PItem{{Item: "a", Count: 60}}},
-	}
-	moves := PlanPipeMoves(pipes, containers)
-	if len(moves) != 1 || moves[0].Count != 4 {
-		t.Fatalf("merge deveria mover 4: %+v", moves)
+	c.Tier = "netherite"
+	if got := containerCapacity(c); got != 216 {
+		t.Fatalf("double netherite = %d, quer 216", got)
 	}
 }
 

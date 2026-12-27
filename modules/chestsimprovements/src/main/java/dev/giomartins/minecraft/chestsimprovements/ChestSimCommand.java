@@ -39,7 +39,6 @@ public final class ChestSimCommand implements CommandExecutor, TabCompleter {
                 sender.sendMessage(ItemCatalog.text("&7API configurada: &f" + plugin.api().configured()));
                 sender.sendMessage(ItemCatalog.text("&7Último sync OK: &f" + store.lastOk()));
                 sender.sendMessage(ItemCatalog.text("&7Containers em cache: &f" + store.containers().size()));
-                sender.sendMessage(ItemCatalog.text("&7Pipes em cache: &f" + store.pipes().size()));
             }
             case "give" -> {
                 if (args.length < 3) {

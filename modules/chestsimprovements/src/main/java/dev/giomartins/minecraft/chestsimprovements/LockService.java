@@ -14,12 +14,10 @@ import org.bukkit.block.Chest;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
-/** All lock/relock/password/hopper/pipe state mutations, always through the API. */
+/** All lock/relock/password/hopper/chest state mutations, always through the API. */
 public final class LockService {
 
     public enum Access { ALLOWED_OWNER, ALLOWED_TRUSTED, NEEDS_PASSWORD, DENIED, UNLOCKED_SESSION }
-
-    public record PipeSlot(String item, int count) {}
 
     private static final List<Material> LOCKABLE = List.of(
             Material.CHEST, Material.TRAPPED_CHEST, Material.BARREL, Material.FURNACE,
@@ -186,6 +184,21 @@ public final class LockService {
     }
 
     public ContainerInfo ensure(Block block, Player owner, String tier) {
+        ContainerInfo info = registerLocalContainer(block, owner, tier);
+        postEnsure(block, info);
+        return info;
+    }
+
+    public CompletableFuture<ContainerInfo> ensureAsync(Block block, Player owner, String tier) {
+        ContainerInfo info = registerLocalContainer(block, owner, tier);
+        JsonObject body = ensureBody(block, info);
+        return api.post("/v1/chestsim/containers/ensure", body).thenApply(res -> {
+            ContainerInfo applied = store.applyContainer(res);
+            return applied != null ? applied : info;
+        });
+    }
+
+    private ContainerInfo registerLocalContainer(Block block, Player owner, String tier) {
         BlockKey key = keyOf(block);
         ContainerInfo info = store.container(key);
         if (info == null) {
@@ -207,19 +220,32 @@ public final class LockService {
             }
             store.putContainer(info);
         }
-        JsonObject body = coords(key);
+        return info;
+    }
+
+    private JsonObject ensureBody(Block block, ContainerInfo info) {
+        JsonObject body = coords(info.key);
         body.addProperty("block_type", block.getType().name());
-        body.addProperty("owner_uuid", owner.getUniqueId().toString());
-        body.addProperty("owner_name", owner.getName());
-        body.addProperty("tier", tier == null || tier.isBlank() ? "vanilla" : tier);
-        api.post("/v1/chestsim/containers/ensure", body).whenComplete((res, err) -> {
+        body.addProperty("owner_uuid", info.ownerUuid.toString());
+        body.addProperty("owner_name", info.ownerName);
+        body.addProperty("tier", info.tier == null || info.tier.isBlank() ? "vanilla" : info.tier);
+        return body;
+    }
+
+    private void postEnsure(Block block, ContainerInfo info) {
+        api.post("/v1/chestsim/containers/ensure", ensureBody(block, info)).whenComplete((res, err) -> {
             if (err != null) {
-                api.logFailure("ensure " + key, err);
+                api.logFailure("ensure " + info.key, err);
                 return;
             }
             plugin.sync(() -> store.applyContainer(res));
         });
-        return info;
+    }
+
+    public CompletableFuture<ContainerInfo> setDouble(BlockKey key, boolean doubleChest) {
+        JsonObject body = coords(key);
+        body.addProperty("double", doubleChest);
+        return api.post("/v1/chestsim/containers/double", body).thenApply(store::applyContainer);
     }
 
     public CompletableFuture<JsonObject> authorize(BlockKey key, UUID actor, String action) {
@@ -396,45 +422,6 @@ public final class LockService {
             }
             return info != null ? info : updated;
         });
-    }
-
-    public CompletableFuture<PipeInfo> placePipe(BlockKey key, UUID owner, String ownerName) {
-        JsonObject body = coords(key);
-        body.addProperty("owner_uuid", owner.toString());
-        body.addProperty("owner_name", ownerName);
-        return api.post("/v1/chestsim/pipes/place", body).thenApply(res -> {
-            PipeInfo p = PipeInfo.fromJson(res);
-            store.applyPipe(res);
-            return p;
-        });
-    }
-
-    public CompletableFuture<PipeInfo> setPipeMode(BlockKey key, UUID actor, String mode) {
-        JsonObject body = coords(key);
-        body.addProperty("actor_uuid", actor.toString());
-        body.addProperty("mode", mode);
-        return api.post("/v1/chestsim/pipes/mode", body).thenApply(res -> {
-            PipeInfo p = PipeInfo.fromJson(res);
-            store.applyPipe(res);
-            return p;
-        });
-    }
-
-    public CompletableFuture<Void> deletePipe(BlockKey key, UUID actor) {
-        JsonObject body = coords(key);
-        body.addProperty("actor_uuid", actor.toString());
-        return api.post("/v1/chestsim/pipes/delete", body).thenApply(res -> {
-            store.removePipe(key);
-            return null;
-        });
-    }
-
-    public static String nextPipeMode(String current) {
-        return switch (current == null ? "DISABLED" : current) {
-            case "EXTRACT" -> "INSERT";
-            case "INSERT" -> "DISABLED";
-            default -> "EXTRACT";
-        };
     }
 
     public static JsonObject coords(BlockKey key) {

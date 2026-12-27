@@ -5,7 +5,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
-/** NDSChestsImprovements: locks, upgraded chests and pipes, API-first. */
+/** NDSChestsImprovements: locks and upgraded chests, API-first. */
 public final class ChestSimPlugin extends JavaPlugin {
 
     private ApiClient api;
@@ -13,13 +13,10 @@ public final class ChestSimPlugin extends JavaPlugin {
     private ItemCatalog itemCatalog;
     private LockService lockService;
     private GuiManager guiManager;
-    private PipeEngine pipeEngine;
     private VisualRenderer visualRenderer;
     private BukkitTask syncTask;
-    private BukkitTask pipeTask;
     private BukkitTask visualTask;
     private final AtomicBoolean syncing = new AtomicBoolean(false);
-    private volatile boolean pipeEnabled = true;
 
     @Override
     public void onEnable() {
@@ -32,11 +29,9 @@ public final class ChestSimPlugin extends JavaPlugin {
                 getConfig().getInt("timeout-seconds", 5));
         lockService = new LockService(this, api, store, itemCatalog);
         guiManager = new GuiManager(this, lockService, store, itemCatalog, api);
-        pipeEngine = new PipeEngine(this, api, store, lockService);
         visualRenderer = new VisualRenderer(this, store);
 
         itemCatalog.registerRecipes();
-        getServer().getPluginManager().registerEvents(visualRenderer, this);
         getServer().getPluginManager().registerEvents(guiManager, this);
         getServer().getPluginManager().registerEvents(
                 new ProtectionListener(this, lockService, store, itemCatalog, guiManager), this);
@@ -56,11 +51,6 @@ public final class ChestSimPlugin extends JavaPlugin {
         int syncSeconds = Math.max(3, getConfig().getInt("sync-seconds", 10));
         syncTask = getServer().getScheduler().runTaskTimerAsynchronously(
                 this, this::syncState, syncSeconds * 20L, syncSeconds * 20L);
-        pipeEnabled = getConfig().getBoolean("pipes-enabled", true);
-        int pipeTicks = Math.max(5, getConfig().getInt("pipe-interval-ticks", 20));
-        if (pipeEnabled) {
-            pipeTask = getServer().getScheduler().runTaskTimer(this, pipeEngine::tick, pipeTicks, pipeTicks);
-        }
         visualTask = getServer().getScheduler().runTaskTimer(this, visualRenderer::reconcile, 20L, 20L);
     }
 
@@ -68,10 +58,6 @@ public final class ChestSimPlugin extends JavaPlugin {
         if (syncTask != null) {
             syncTask.cancel();
             syncTask = null;
-        }
-        if (pipeTask != null) {
-            pipeTask.cancel();
-            pipeTask = null;
         }
         if (visualTask != null) {
             visualTask.cancel();

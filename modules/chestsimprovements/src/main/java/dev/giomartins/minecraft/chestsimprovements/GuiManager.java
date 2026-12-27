@@ -362,14 +362,13 @@ public final class GuiManager implements Listener {
                     }
                     ContainerInfo fresh = store.container(key);
                     if (fresh != null) {
-                        openExpandedChest(player, fresh, 0, new ArrayList<>(fresh.items), bypass);
+                        openExpandedChest(player, fresh, 0, stripFiller(fresh.items), bypass);
                     }
                 });
             });
             return;
         }
-        List<String> draft = info.items == null ? new ArrayList<>() : new ArrayList<>(info.items);
-        openExpandedChest(player, info, 0, draft, bypass);
+        openExpandedChest(player, info, 0, stripFiller(info.items), bypass);
     }
 
     private static List<String> copyItems(JsonArray arr, int capacity) {
@@ -405,13 +404,19 @@ public final class GuiManager implements Listener {
         Inventory inv = Bukkit.createInventory(holder, 54,
                 ItemCatalog.text("&8" + tierName + " &7(" + (safePage + 1) + "/" + pages + ")"));
         holder.inventory = inv;
-        fill(inv, Material.GRAY_STAINED_GLASS_PANE);
+        // Only the navigation row gets glass panes. Storage slots must stay
+        // empty so closing the screen never captures decoration panes as
+        // real chest items (and later drops them when the chest breaks).
+        ItemStack navPane = fillerPane(Material.GRAY_STAINED_GLASS_PANE);
+        for (int i = 45; i < 54; i++) {
+            inv.setItem(i, navPane);
+        }
         int start = safePage * 45;
         for (int i = 0; i < 45; i++) {
             int idx = start + i;
             if (idx < draft.size()) {
                 ItemStack stack = ItemCodec.decodeStack(draft.get(idx));
-                if (stack != null) {
+                if (stack != null && !isFillerPane(stack)) {
                     inv.setItem(i, stack);
                 }
             }
@@ -434,7 +439,7 @@ public final class GuiManager implements Listener {
                 continue;
             }
             ItemStack stack = top.getItem(i);
-            holder.draft.set(idx, ItemCodec.encodeStack(stack));
+            holder.draft.set(idx, isFillerPane(stack) ? null : ItemCodec.encodeStack(stack));
         }
     }
 
@@ -881,6 +886,41 @@ public final class GuiManager implements Listener {
     }
 
     /* ------------------------------------------------------------- helpers */
+
+    private static List<String> stripFiller(List<String> items) {
+        List<String> out = new ArrayList<>();
+        if (items != null) {
+            for (String encoded : items) {
+                if (encoded == null) {
+                    out.add(null);
+                    continue;
+                }
+                ItemStack stack = ItemCodec.decodeStack(encoded);
+                out.add(isFillerPane(stack) ? null : encoded);
+            }
+        }
+        return out;
+    }
+
+    private static boolean isFillerPane(ItemStack stack) {
+        if (stack == null || stack.getType() != Material.GRAY_STAINED_GLASS_PANE || !stack.hasItemMeta()) {
+            return false;
+        }
+        Component name = stack.getItemMeta().displayName();
+        if (name == null) {
+            return false;
+        }
+        String plain = PlainTextComponentSerializer.plainText().serialize(name);
+        return plain.trim().isEmpty();
+    }
+
+    private static ItemStack fillerPane(Material material) {
+        ItemStack pane = new ItemStack(material);
+        ItemMeta meta = pane.getItemMeta();
+        meta.displayName(Component.text(" "));
+        pane.setItemMeta(meta);
+        return pane;
+    }
 
     private static void fill(Inventory inv, Material material) {
         ItemStack pane = new ItemStack(material);
