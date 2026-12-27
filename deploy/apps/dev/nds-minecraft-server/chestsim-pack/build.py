@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera o pack JAVA (CraftEngine) dos baús melhorados, pipe e wrench.
+"""Gera o pack JAVA (CraftEngine) dos baús melhorados.
 
 Mesmo contrato do mounts-pack: para cada item customizado existem TRÊS arquivos
 em `resourcepack/assets/ndschestsimprovements/`:
@@ -12,10 +12,10 @@ O namespace TEM que ser `ndschestsimprovements`: é o que
 `new NamespacedKey(plugin, id)` produz a partir do nome do plugin no Paper.
 
 Arte original inspirada no visual do Iron Chests (baús metálicos por tier,
-com tampa, cantoneiras e trava) e do plugin Pipes (tubos finos com flanges).
-Nenhum asset de terceiros é copiado: os modelos e texturas são gerados aqui de
-forma determinística. Além dos itens de mão, o script gera os modelos de bloco
-usados pelo ItemDisplay dos baús melhorados e as peças do pipe (núcleo e braço).
+com tampa, cantoneiras e trava). Nenhum asset de terceiros é copiado: os
+modelos e texturas são gerados aqui de forma determinística. Além dos itens de
+mão, o script gera os modelos de bloco usados pelo ItemDisplay dos baús
+melhorados (single e double).
 """
 import json
 import os
@@ -26,7 +26,7 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 NS = "ndschestsimprovements"
 ASSETS = os.path.join(HERE, "resourcepack", "assets", NS)
-PACK_VERSION = "1.1"
+PACK_VERSION = "1.2"
 
 # id, nome, paleta (base, dark, light, accent, latch), CMD
 ITEMS = [
@@ -40,23 +40,7 @@ ITEMS = [
      ((78, 218, 226), (22, 104, 122), (218, 255, 255), (42, 168, 190), (162, 245, 250)), 7004),
     ("chest_netherite", "Baú de Netherita",
      ((72, 63, 75), (22, 18, 25), (146, 134, 154), (93, 62, 108), (118, 102, 128)), 7005),
-    ("pipe", "Pipe", None, 7006),
-    ("wrench", "Wrench", None, 7007),
 ]
-
-PIPE_PALETTE = ((198, 122, 64), (104, 58, 30), (250, 194, 132), (126, 84, 46))
-WRENCH_PALETTE = ((200, 60, 60), (90, 20, 20), (250, 200, 200))
-
-# direções: nome, dx, dy, dz, rotação Y em graus, rotação Z em graus
-PIPE_DIRS = [
-    ("NORTH", 0, 0, -1, 90.0, 0.0),
-    ("SOUTH", 0, 0, 1, -90.0, 0.0),
-    ("EAST", 1, 0, 0, 0.0, 0.0),
-    ("WEST", -1, 0, 0, 180.0, 0.0),
-    ("UP", 0, 1, 0, 0.0, 90.0),
-    ("DOWN", 0, -1, 0, 0.0, -90.0),
-]
-
 
 def png_bytes(pixels):
     """pixels: list of N rows of N (r,g,b,a) tuples (N=16)."""
@@ -226,94 +210,6 @@ def chest_icon(base, dark, light, accent, latch):
     return px
 
 
-def pipe_pixels(base, dark, light, accent):
-    px = [[None] * 16 for _ in range(16)]
-    for y in range(16):
-        for x in range(16):
-            c = base
-            delta = ((x * 7 + y * 3) % 9) - 4
-            c = (clamp(base[0] + delta), clamp(base[1] + delta), clamp(base[2] + delta))
-            if y in (0, 15) or x in (0, 15):
-                c = dark
-            elif y in (1, 14):
-                c = light
-            elif y in (4, 11):
-                c = accent
-            elif y == 5:
-                c = light
-            elif y == 10:
-                c = dark
-            elif x in (7, 8):
-                c = light if x == 7 else base
-            px[y][x] = rgba(c)
-    return px
-
-
-def pipe_icon(base, dark, light, accent):
-    px = [[(0, 0, 0, 0)] * 16 for _ in range(16)]
-    for y in range(16):
-        for x in range(16):
-            in_h = 5 <= y <= 10 and 1 <= x <= 14
-            in_v = 5 <= x <= 10 and 1 <= y <= 14
-            if not (in_h or in_v):
-                continue
-            c = base
-            if in_h:
-                if y in (5, 10):
-                    c = dark
-                elif y == 6:
-                    c = light
-                elif y in (8,):
-                    c = accent
-            if in_v:
-                if x in (5, 10):
-                    c = dark
-                elif x == 6:
-                    c = light
-                elif x == 8:
-                    c = accent
-            # miolo mais claro
-            if 7 <= x <= 8 and 7 <= y <= 8:
-                c = light
-            # flanges nas pontas
-            if x in (1, 14) and 4 <= y <= 11:
-                c = accent if y not in (4, 11) else dark
-            if y in (1, 14) and 4 <= x <= 11:
-                c = accent if x not in (4, 11) else dark
-            px[y][x] = rgba(c)
-    return px
-
-
-def wrench_pixels(base, dark, light):
-    px = [[(0, 0, 0, 0)] * 16 for _ in range(16)]
-
-    def put(x, y, c):
-        if 0 <= x < 16 and 0 <= y < 16:
-            px[y][x] = rgba(c)
-
-    # cabo diagonal grosso com contorno
-    for t in range(2, 11):
-        for w in (-1, 0, 1):
-            x = t + w
-            y = 12 - t + w // 2
-            put(x, y, light if w == 0 else base)
-            put(x + 1, y + 1, dark if w == 1 else base)
-    # cabeça aberta
-    for x in range(9, 14):
-        for y in range(2, 7):
-            if (x in (9, 13) and y in (3, 4, 5)) or (y in (2, 6) and 9 <= x <= 13):
-                put(x, y, dark if (x in (9, 13) or y == 6) else base)
-    for x in (10, 11, 12):
-        put(x, 3, light)
-    put(11, 4, (0, 0, 0, 0))
-    put(12, 4, (0, 0, 0, 0))
-    # detalhe do cabo
-    for t in (4, 7):
-        put(t, 12 - t, dark)
-        put(t + 1, 13 - t, dark)
-    return px
-
-
 def face(texture, uv=(0, 0, 16, 16), cull=None):
     out = {"texture": texture, "uv": list(uv)}
     if cull:
@@ -392,84 +288,6 @@ def chest_model(tier, double=False):
     }
 
 
-def pipe_core_model():
-    return {
-        "parent": "minecraft:block/block",
-        "textures": {"particle": f"{NS}:block/pipe", "all": f"{NS}:block/pipe"},
-        "elements": [
-            box((5, 5, 5), (11, 11, 11), all_faces("#all")),
-        ],
-    }
-
-
-def pipe_arm_model(direction):
-    """Um braço do pipe apontando para `direction` (coordenadas do modelo, centro em 8)."""
-    if direction == "EAST":
-        elems = [
-            box((8, 5, 5), (14.25, 11, 11), all_faces("#all")),
-            box((14.25, 3.25, 3.25), (16, 12.75, 12.75), all_faces("#all")),
-        ]
-    elif direction == "WEST":
-        elems = [
-            box((1.75, 5, 5), (8, 11, 11), all_faces("#all")),
-            box((0, 3.25, 3.25), (1.75, 12.75, 12.75), all_faces("#all")),
-        ]
-    elif direction == "SOUTH":
-        elems = [
-            box((5, 5, 8), (11, 11, 14.25), all_faces("#all")),
-            box((3.25, 3.25, 14.25), (12.75, 12.75, 16), all_faces("#all")),
-        ]
-    elif direction == "NORTH":
-        elems = [
-            box((5, 5, 1.75), (11, 11, 8), all_faces("#all")),
-            box((3.25, 3.25, 0), (12.75, 12.75, 1.75), all_faces("#all")),
-        ]
-    elif direction == "UP":
-        elems = [
-            box((5, 8, 5), (11, 14.25, 11), all_faces("#all")),
-            box((3.25, 14.25, 3.25), (12.75, 16, 12.75), all_faces("#all")),
-        ]
-    elif direction == "DOWN":
-        elems = [
-            box((5, 1.75, 5), (11, 8, 11), all_faces("#all")),
-            box((3.25, 0, 3.25), (12.75, 1.75, 12.75), all_faces("#all")),
-        ]
-    else:
-        raise ValueError(direction)
-    return {
-        "parent": "minecraft:block/block",
-        "textures": {"particle": f"{NS}:block/pipe", "all": f"{NS}:block/pipe"},
-        "elements": elems,
-    }
-
-
-def pipe_item_model():
-    return {
-        "parent": "minecraft:block/block",
-        "textures": {"particle": f"{NS}:block/pipe", "all": f"{NS}:block/pipe"},
-        "elements": [
-            box((5, 5, 5), (11, 11, 11), all_faces("#all")),
-            box((0, 5, 5), (8, 11, 11), all_faces("#all")),
-            box((0, 3.25, 3.25), (1.75, 12.75, 12.75), all_faces("#all")),
-            box((8, 5, 5), (16, 11, 11), all_faces("#all")),
-            box((14.25, 3.25, 3.25), (16, 12.75, 12.75), all_faces("#all")),
-            box((5, 5, 0), (11, 11, 8), all_faces("#all")),
-            box((3.25, 3.25, 0), (12.75, 12.75, 1.75), all_faces("#all")),
-            box((5, 5, 8), (11, 11, 16), all_faces("#all")),
-            box((3.25, 3.25, 14.25), (12.75, 12.75, 16), all_faces("#all")),
-        ],
-        "display": {
-            "gui": {"rotation": [30, 225, 0], "translation": [0, 0, 0], "scale": [0.625, 0.625, 0.625]},
-            "ground": {"rotation": [0, 0, 0], "translation": [0, 3, 0], "scale": [0.25, 0.25, 0.25]},
-            "fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [0.5, 0.5, 0.5]},
-            "thirdperson_righthand": {"rotation": [75, 45, 0], "translation": [0, 2.5, 0], "scale": [0.375, 0.375, 0.375]},
-            "thirdperson_lefthand": {"rotation": [75, 45, 0], "translation": [0, 2.5, 0], "scale": [0.375, 0.375, 0.375]},
-            "firstperson_righthand": {"rotation": [0, 45, 0], "translation": [0, 0, 0], "scale": [0.4, 0.4, 0.4]},
-            "firstperson_lefthand": {"rotation": [0, 45, 0], "translation": [0, 0, 0], "scale": [0.4, 0.4, 0.4]},
-        },
-    }
-
-
 def write(path, content, binary=False):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     mode = "wb" if binary else "w"
@@ -492,75 +310,38 @@ def main():
         shutil.rmtree(ASSETS)
     write(os.path.join(HERE, "pack.yml"),
           "author: gio\nversion: " + PACK_VERSION +
-          "\ndescription: NDS - baús melhorados, pipes e wrench\n"
+          "\ndescription: NDS - baús melhorados\n"
           f"namespace: {NS}\nenable: true\n")
 
     for item_id, name, palette, cmd in ITEMS:
-        if item_id.startswith("chest_"):
-            tier = item_id[len("chest_"):]
-            base, dark, light, accent, latch = palette
-            write(os.path.join(ASSETS, "textures", "block", f"chest_{tier}_side.png"),
-                  png_bytes(metal_panel(base, dark, light, accent)), binary=True)
-            write(os.path.join(ASSETS, "textures", "block", f"chest_{tier}_front.png"),
-                  png_bytes(chest_front(base, dark, light, accent, latch)), binary=True)
-            write(os.path.join(ASSETS, "textures", "block", f"chest_{tier}_top.png"),
-                  png_bytes(chest_top(base, dark, light, accent)), binary=True)
-            write(os.path.join(ASSETS, "textures", "block", f"chest_{tier}_latch.png"),
-                  png_bytes(chest_latch(base, dark, light, accent, latch)), binary=True)
-            write(os.path.join(ASSETS, "textures", "item", item_id + ".png"),
-                  png_bytes(chest_icon(base, dark, light, accent, latch)), binary=True)
-            write_json(os.path.join(ASSETS, "models", "block", f"chest_{tier}.json"),
-                       chest_model(tier))
-            write_json(os.path.join(ASSETS, "models", "item", item_id + ".json"),
-                       {"parent": f"{NS}:block/chest_{tier}"})
-            item_def(item_id)
-            double_id = f"chest_{tier}_double"
-            write_json(os.path.join(ASSETS, "models", "block", double_id + ".json"),
-                       chest_model(tier, double=True))
-            write_json(os.path.join(ASSETS, "models", "item", double_id + ".json"),
-                       {"parent": f"{NS}:block/{double_id}"})
-            item_def(double_id)
-        elif item_id == "pipe":
-            base, dark, light, accent = PIPE_PALETTE
-            write(os.path.join(ASSETS, "textures", "block", "pipe.png"),
-                  png_bytes(pipe_pixels(base, dark, light, accent)), binary=True)
-            write(os.path.join(ASSETS, "textures", "item", "pipe.png"),
-                  png_bytes(pipe_icon(base, dark, light, accent)), binary=True)
-            write_json(os.path.join(ASSETS, "models", "block", "pipe_core.json"), pipe_core_model())
-            write_json(os.path.join(ASSETS, "models", "block", "pipe_item.json"), pipe_item_model())
-            write_json(os.path.join(ASSETS, "models", "item", "pipe.json"),
-                       {"parent": f"{NS}:block/pipe_item"})
-            write_json(os.path.join(ASSETS, "models", "item", "pipe_core.json"),
-                       {"parent": f"{NS}:block/pipe_core"})
-            item_def("pipe")
-            item_def("pipe_core")
-            for direction, *_ in PIPE_DIRS:
-                arm_id = f"pipe_arm_{direction.lower()}"
-                write_json(os.path.join(ASSETS, "models", "block", arm_id + ".json"),
-                           pipe_arm_model(direction))
-                write_json(os.path.join(ASSETS, "models", "item", arm_id + ".json"),
-                           {"parent": f"{NS}:block/{arm_id}"})
-                item_def(arm_id)
-        else:
-            base, dark, light = WRENCH_PALETTE
-            write(os.path.join(ASSETS, "textures", "item", "wrench.png"),
-                  png_bytes(wrench_pixels(base, dark, light)), binary=True)
-            write_json(os.path.join(ASSETS, "models", "item", "wrench.json"),
-                       {"parent": "minecraft:item/generated",
-                        "textures": {"layer0": f"{NS}:item/wrench"}})
-            item_def("wrench")
+        tier = item_id[len("chest_"):]
+        base, dark, light, accent, latch = palette
+        write(os.path.join(ASSETS, "textures", "block", f"chest_{tier}_side.png"),
+              png_bytes(metal_panel(base, dark, light, accent)), binary=True)
+        write(os.path.join(ASSETS, "textures", "block", f"chest_{tier}_front.png"),
+              png_bytes(chest_front(base, dark, light, accent, latch)), binary=True)
+        write(os.path.join(ASSETS, "textures", "block", f"chest_{tier}_top.png"),
+              png_bytes(chest_top(base, dark, light, accent)), binary=True)
+        write(os.path.join(ASSETS, "textures", "block", f"chest_{tier}_latch.png"),
+              png_bytes(chest_latch(base, dark, light, accent, latch)), binary=True)
+        write(os.path.join(ASSETS, "textures", "item", item_id + ".png"),
+              png_bytes(chest_icon(base, dark, light, accent, latch)), binary=True)
+        write_json(os.path.join(ASSETS, "models", "block", f"chest_{tier}.json"),
+                   chest_model(tier))
+        write_json(os.path.join(ASSETS, "models", "item", item_id + ".json"),
+                   {"parent": f"{NS}:block/chest_{tier}"})
+        item_def(item_id)
+        double_id = f"chest_{tier}_double"
+        write_json(os.path.join(ASSETS, "models", "block", double_id + ".json"),
+                   chest_model(tier, double=True))
+        write_json(os.path.join(ASSETS, "models", "item", double_id + ".json"),
+                   {"parent": f"{NS}:block/{double_id}"})
+        item_def(double_id)
 
     required = []
     for item_id, *_ in ITEMS:
         required += [f"items/{item_id}.json", f"models/item/{item_id}.json",
                      f"textures/item/{item_id}.png"]
-    required += ["items/pipe_core.json", "models/item/pipe_core.json",
-                 "models/block/pipe_core.json", "models/block/pipe_item.json",
-                 "textures/block/pipe.png"]
-    for direction, *_ in PIPE_DIRS:
-        arm_id = f"pipe_arm_{direction.lower()}"
-        required += [f"items/{arm_id}.json", f"models/item/{arm_id}.json",
-                     f"models/block/{arm_id}.json"]
     for tier in ("copper", "iron", "gold", "diamond", "netherite"):
         double_id = f"chest_{tier}_double"
         required += [f"models/block/chest_{tier}.json",
@@ -575,7 +356,7 @@ def main():
         path = os.path.join(ASSETS, rel)
         if not os.path.isfile(path):
             raise SystemExit(f"faltando {path}")
-    print(f"{NS}: {len(ITEMS)} itens + modelos 3D e peças de pipe gerados em {HERE}")
+    print(f"{NS}: {len(ITEMS)} itens + modelos 3D de baú gerados em {HERE}")
 
 
 if __name__ == "__main__":

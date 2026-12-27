@@ -18,7 +18,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
-/** Custom items, PDC identity and crafts of the chest/pipes module. */
+/** Custom chest items, PDC identity and crafts of the chest module. */
 public final class ItemCatalog {
 
     public static final String CHEST_COPPER = "chest_copper";
@@ -26,8 +26,6 @@ public final class ItemCatalog {
     public static final String CHEST_GOLD = "chest_gold";
     public static final String CHEST_DIAMOND = "chest_diamond";
     public static final String CHEST_NETHERITE = "chest_netherite";
-    public static final String PIPE = "pipe";
-    public static final String WRENCH = "wrench";
 
     private static final LegacyComponentSerializer LEGACY =
             LegacyComponentSerializer.legacyAmpersand();
@@ -55,12 +53,6 @@ public final class ItemCatalog {
         m.put(CHEST_NETHERITE, new Def(CHEST_NETHERITE, Material.CHEST, "&8&lBaú de Netherita",
                 List.of("&7Capacidade: &f108 slots", "&7Estilo Iron Chests", "", "&eColoque para usar."),
                 7005, true, "netherite"));
-        m.put(PIPE, new Def(PIPE, Material.IRON_BARS, "&7&lPipe",
-                List.of("&7Transporta itens entre inventários.", "&7Use a Wrench para configurar:", "&fExtract &7/ &fInsert &7/ &fDisabled", "", "&eColoque para conectar."),
-                7006, false, ""));
-        m.put(WRENCH, new Def(WRENCH, Material.SHEARS, "&c&lWrench",
-                List.of("&7Clique com botão direito em um Pipe", "&7para alternar o modo:", "&fExtract &8→ &fInsert &8→ &fDisabled"),
-                7007, false, ""));
         return m;
     }
 
@@ -156,7 +148,7 @@ public final class ItemCatalog {
     }
 
     public void registerRecipes() {
-        List<String> ids = List.of(CHEST_COPPER, CHEST_IRON, CHEST_GOLD, CHEST_DIAMOND, CHEST_NETHERITE, PIPE, WRENCH);
+        List<String> ids = List.of(CHEST_COPPER, CHEST_IRON, CHEST_GOLD, CHEST_DIAMOND, CHEST_NETHERITE);
         for (String id : ids) {
             NamespacedKey key = new NamespacedKey(plugin, "recipe_" + id);
             plugin.getServer().removeRecipe(key);
@@ -167,17 +159,6 @@ public final class ItemCatalog {
         chestRecipe(CHEST_DIAMOND, 'D', Material.DIAMOND, CHEST_GOLD);
         chestRecipe(CHEST_NETHERITE, 'N', Material.NETHERITE_INGOT, CHEST_DIAMOND);
 
-        ShapedRecipe pipe = new ShapedRecipe(new NamespacedKey(plugin, "recipe_" + PIPE), create(PIPE));
-        pipe.shape("I I", "IGI", "I I");
-        pipe.setIngredient('I', Material.IRON_INGOT);
-        pipe.setIngredient('G', Material.GLASS);
-        plugin.getServer().addRecipe(pipe);
-
-        ShapedRecipe wrench = new ShapedRecipe(new NamespacedKey(plugin, "recipe_" + WRENCH), create(WRENCH));
-        wrench.shape("I I", "III", " S ");
-        wrench.setIngredient('I', Material.IRON_INGOT);
-        wrench.setIngredient('S', Material.STICK);
-        plugin.getServer().addRecipe(wrench);
     }
 
     private void chestRecipe(String id, char symbol, Material material, String previous) {

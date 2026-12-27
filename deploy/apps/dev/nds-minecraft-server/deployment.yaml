@@ -957,24 +957,6 @@ spec:
                 path: assets/ndschestsimprovements/items/chest_netherite.json
               - key: items_chest_netherite_double.json
                 path: assets/ndschestsimprovements/items/chest_netherite_double.json
-              - key: items_pipe.json
-                path: assets/ndschestsimprovements/items/pipe.json
-              - key: items_pipe_arm_down.json
-                path: assets/ndschestsimprovements/items/pipe_arm_down.json
-              - key: items_pipe_arm_east.json
-                path: assets/ndschestsimprovements/items/pipe_arm_east.json
-              - key: items_pipe_arm_north.json
-                path: assets/ndschestsimprovements/items/pipe_arm_north.json
-              - key: items_pipe_arm_south.json
-                path: assets/ndschestsimprovements/items/pipe_arm_south.json
-              - key: items_pipe_arm_up.json
-                path: assets/ndschestsimprovements/items/pipe_arm_up.json
-              - key: items_pipe_arm_west.json
-                path: assets/ndschestsimprovements/items/pipe_arm_west.json
-              - key: items_pipe_core.json
-                path: assets/ndschestsimprovements/items/pipe_core.json
-              - key: items_wrench.json
-                path: assets/ndschestsimprovements/items/wrench.json
               - key: models_block_chest_copper.json
                 path: assets/ndschestsimprovements/models/block/chest_copper.json
               - key: models_block_chest_copper_double.json
@@ -995,22 +977,6 @@ spec:
                 path: assets/ndschestsimprovements/models/block/chest_netherite.json
               - key: models_block_chest_netherite_double.json
                 path: assets/ndschestsimprovements/models/block/chest_netherite_double.json
-              - key: models_block_pipe_arm_down.json
-                path: assets/ndschestsimprovements/models/block/pipe_arm_down.json
-              - key: models_block_pipe_arm_east.json
-                path: assets/ndschestsimprovements/models/block/pipe_arm_east.json
-              - key: models_block_pipe_arm_north.json
-                path: assets/ndschestsimprovements/models/block/pipe_arm_north.json
-              - key: models_block_pipe_arm_south.json
-                path: assets/ndschestsimprovements/models/block/pipe_arm_south.json
-              - key: models_block_pipe_arm_up.json
-                path: assets/ndschestsimprovements/models/block/pipe_arm_up.json
-              - key: models_block_pipe_arm_west.json
-                path: assets/ndschestsimprovements/models/block/pipe_arm_west.json
-              - key: models_block_pipe_core.json
-                path: assets/ndschestsimprovements/models/block/pipe_core.json
-              - key: models_block_pipe_item.json
-                path: assets/ndschestsimprovements/models/block/pipe_item.json
               - key: models_item_chest_copper.json
                 path: assets/ndschestsimprovements/models/item/chest_copper.json
               - key: models_item_chest_copper_double.json
@@ -1031,24 +997,6 @@ spec:
                 path: assets/ndschestsimprovements/models/item/chest_netherite.json
               - key: models_item_chest_netherite_double.json
                 path: assets/ndschestsimprovements/models/item/chest_netherite_double.json
-              - key: models_item_pipe.json
-                path: assets/ndschestsimprovements/models/item/pipe.json
-              - key: models_item_pipe_arm_down.json
-                path: assets/ndschestsimprovements/models/item/pipe_arm_down.json
-              - key: models_item_pipe_arm_east.json
-                path: assets/ndschestsimprovements/models/item/pipe_arm_east.json
-              - key: models_item_pipe_arm_north.json
-                path: assets/ndschestsimprovements/models/item/pipe_arm_north.json
-              - key: models_item_pipe_arm_south.json
-                path: assets/ndschestsimprovements/models/item/pipe_arm_south.json
-              - key: models_item_pipe_arm_up.json
-                path: assets/ndschestsimprovements/models/item/pipe_arm_up.json
-              - key: models_item_pipe_arm_west.json
-                path: assets/ndschestsimprovements/models/item/pipe_arm_west.json
-              - key: models_item_pipe_core.json
-                path: assets/ndschestsimprovements/models/item/pipe_core.json
-              - key: models_item_wrench.json
-                path: assets/ndschestsimprovements/models/item/wrench.json
               - key: textures_block_chest_copper_front.png
                 path: assets/ndschestsimprovements/textures/block/chest_copper_front.png
               - key: textures_block_chest_copper_latch.png
@@ -1089,8 +1037,6 @@ spec:
                 path: assets/ndschestsimprovements/textures/block/chest_netherite_side.png
               - key: textures_block_chest_netherite_top.png
                 path: assets/ndschestsimprovements/textures/block/chest_netherite_top.png
-              - key: textures_block_pipe.png
-                path: assets/ndschestsimprovements/textures/block/pipe.png
               - key: textures_item_chest_copper.png
                 path: assets/ndschestsimprovements/textures/item/chest_copper.png
               - key: textures_item_chest_diamond.png
@@ -1101,10 +1047,6 @@ spec:
                 path: assets/ndschestsimprovements/textures/item/chest_iron.png
               - key: textures_item_chest_netherite.png
                 path: assets/ndschestsimprovements/textures/item/chest_netherite.png
-              - key: textures_item_pipe.png
-                path: assets/ndschestsimprovements/textures/item/pipe.png
-              - key: textures_item_wrench.png
-                path: assets/ndschestsimprovements/textures/item/wrench.png
         - name: bedrock-chestsim-pack
           configMap:
             name: nds-minecraft-server-bedrock-chestsim-pack

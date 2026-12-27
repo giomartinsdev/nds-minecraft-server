@@ -21,12 +21,34 @@ var (
 	ErrWrongPassword  = errors.New("senha incorreta")
 )
 
-// Service is the state owner of locks, upgraded chests, pipes and migration.
+// Service is the state owner of locks, upgraded chests and migration.
 type Service struct {
 	db *pgxpool.Pool
 }
 
 func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
+
+func containerCapacity(c Container) int {
+	capacity := TierByID(c.Tier).Capacity
+	if c.IsDouble {
+		capacity *= 2
+	}
+	return capacity
+}
+
+// withItems attaches the upgraded chest inventory padded to the container's
+// current capacity. Vanilla containers never own a stored inventory.
+func (s *Service) withItems(ctx context.Context, c Container) (Container, error) {
+	if c.Tier == "vanilla" {
+		return c, nil
+	}
+	items, err := s.loadChestItems(ctx, c.ID, c.Capacity)
+	if err != nil {
+		return c, err
+	}
+	c.Items = items
+	return c, nil
+}
 
 /* --------------------------------------------------------------- containers */
 
@@ -65,7 +87,7 @@ func (s *Service) Ensure(ctx context.Context, world string, x, y, z int, blockTy
 			return Container{}, err
 		}
 	}
-	return c, nil
+	return s.withItems(ctx, c)
 }
 
 func (s *Service) DeleteContainer(ctx context.Context, world string, x, y, z int, actorUUID string) error {
@@ -73,7 +95,8 @@ func (s *Service) DeleteContainer(ctx context.Context, world string, x, y, z int
 	if err != nil {
 		return err
 	}
-	if c.OwnerUUID != actorUUID {
+	role := roleFor(c, actorUUID)
+	if role != "owner" && role != "trusted" {
 		return ErrForbidden
 	}
 	_, err = s.db.Exec(ctx, `DELETE FROM csi_containers WHERE world=$1 AND x=$2 AND y=$3 AND z=$4`,
@@ -90,7 +113,10 @@ func (s *Service) MoveContainer(ctx context.Context, world string, from, to Coor
 	}
 	if from.X == to.X && from.Y == to.Y && from.Z == to.Z {
 		c, _, err := s.loadContainerAt(ctx, world, to.X, to.Y, to.Z)
-		return c, err
+		if err != nil {
+			return Container{}, err
+		}
+		return s.withItems(ctx, c)
 	}
 	if _, _, err := s.loadContainerAt(ctx, world, from.X, from.Y, from.Z); err != nil {
 		return Container{}, err
@@ -98,7 +124,10 @@ func (s *Service) MoveContainer(ctx context.Context, world string, from, to Coor
 	if _, _, err := s.loadContainerAt(ctx, world, to.X, to.Y, to.Z); err == nil {
 		// Target already locked: keep it, never overwrite ownership.
 		c, _, err := s.loadContainerAt(ctx, world, to.X, to.Y, to.Z)
-		return c, err
+		if err != nil {
+			return Container{}, err
+		}
+		return s.withItems(ctx, c)
 	} else if !errors.Is(err, ErrNotFound) {
 		return Container{}, err
 	}
@@ -111,7 +140,66 @@ func (s *Service) MoveContainer(ctx context.Context, world string, from, to Coor
 		return Container{}, fmt.Errorf("move container: %w", err)
 	}
 	c, _, err := s.loadContainerAt(ctx, world, to.X, to.Y, to.Z)
-	return c, err
+	if err != nil {
+		return Container{}, err
+	}
+	return s.withItems(ctx, c)
+}
+
+// SetDouble marks a chest as a double chest and resizes its stored inventory
+// to twice the tier capacity (or back to the single capacity when a half is
+// broken). It returns the container with its resized items so the plugin can
+// drop overflow safely.
+func (s *Service) SetDouble(ctx context.Context, world string, x, y, z int, isDouble bool) (Container, error) {
+	c, _, err := s.loadContainerAt(ctx, world, x, y, z)
+	if err != nil {
+		return Container{}, err
+	}
+	if c.IsDouble == isDouble {
+		return s.withItems(ctx, c)
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return Container{}, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `UPDATE csi_containers SET is_double=$1, updated_at=now() WHERE id=$2`,
+		isDouble, c.ID); err != nil {
+		return Container{}, err
+	}
+	capacity := TierByID(c.Tier).Capacity
+	if isDouble {
+		capacity *= 2
+	}
+	var raw []byte
+	err = tx.QueryRow(ctx, `SELECT items FROM csi_chests WHERE container_id=$1 FOR UPDATE`, c.ID).Scan(&raw)
+	if err == nil {
+		var items []*string
+		if len(raw) > 0 {
+			if err := json.Unmarshal(raw, &items); err != nil {
+				return Container{}, fmt.Errorf("decode chest items: %w", err)
+			}
+		}
+		padded := padItems(items, capacity)
+		encoded, err := json.Marshal(padded)
+		if err != nil {
+			return Container{}, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE csi_chests SET items=$1::jsonb, updated_at=now() WHERE container_id=$2`,
+			string(encoded), c.ID); err != nil {
+			return Container{}, err
+		}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return Container{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Container{}, err
+	}
+	c, _, err = s.loadContainerAt(ctx, world, x, y, z)
+	if err != nil {
+		return Container{}, err
+	}
+	return s.withItems(ctx, c)
 }
 
 func (s *Service) loadContainerAt(ctx context.Context, world string, x, y, z int) (Container, string, error) {
@@ -120,11 +208,11 @@ func (s *Service) loadContainerAt(ctx context.Context, world string, x, y, z int
 	var facesBytes []byte
 	err := s.db.QueryRow(ctx, `
 		SELECT id, world, x, y, z, block_type, owner_uuid, owner_name,
-		       password_hash, tier, hopper_faces, created_at::text
+		       password_hash, tier, is_double, hopper_faces, created_at::text
 		FROM csi_containers WHERE world=$1 AND x=$2 AND y=$3 AND z=$4`,
 		world, x, y, z).Scan(
 		&c.ID, &c.World, &c.X, &c.Y, &c.Z, &c.BlockType, &c.OwnerUUID, &c.OwnerName,
-		&hash, &c.Tier, &facesBytes, &c.CreatedAt)
+		&hash, &c.Tier, &c.IsDouble, &facesBytes, &c.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Container{}, "", ErrNotFound
 	}
@@ -135,7 +223,7 @@ func (s *Service) loadContainerAt(ctx context.Context, world string, x, y, z int
 	c.HopperFaces = decodeFaces(facesBytes)
 	tier := TierByID(c.Tier)
 	c.Tier = tier.ID
-	c.Capacity = tier.Capacity
+	c.Capacity = containerCapacity(c)
 	c.Trusted, err = s.trustedOf(ctx, c.ID)
 	if err != nil {
 		return Container{}, "", err
@@ -435,7 +523,10 @@ func (s *Service) SetChestTier(ctx context.Context, coords Coords, actorUUID, ti
 		return Container{}, err
 	}
 	c, _, err = s.loadContainerAt(ctx, coords.World, coords.X, coords.Y, coords.Z)
-	return c, err
+	if err != nil {
+		return Container{}, err
+	}
+	return s.withItems(ctx, c)
 }
 
 func (s *Service) GetChestItems(ctx context.Context, world string, x, y, z int, actorUUID string, bypass bool) (Container, []*string, error) {
@@ -449,7 +540,7 @@ func (s *Service) GetChestItems(ctx context.Context, world string, x, y, z int, 
 		}
 		return c, nil, ErrForbidden
 	}
-	items, err := s.loadChestItems(ctx, c.ID, TierByID(c.Tier).Capacity)
+	items, err := s.loadChestItems(ctx, c.ID, containerCapacity(c))
 	if err != nil {
 		return Container{}, nil, err
 	}
@@ -495,7 +586,7 @@ func (s *Service) SaveChestItems(ctx context.Context, world string, x, y, z int,
 		}
 		return Container{}, ErrForbidden
 	}
-	cap := TierByID(c.Tier).Capacity
+	cap := containerCapacity(c)
 	if len(items) > cap {
 		return Container{}, fmt.Errorf("%w: inventário tem %d slots, máximo %d", ErrBadRequest, len(items), cap)
 	}
@@ -520,7 +611,7 @@ func (s *Service) SaveChestItemsBySystem(ctx context.Context, world string, x, y
 	if err != nil {
 		return err
 	}
-	cap := TierByID(c.Tier).Capacity
+	cap := containerCapacity(c)
 	padded := padItems(append([]*string(nil), items...), cap)
 	raw, err := json.Marshal(padded)
 	if err != nil {
@@ -534,104 +625,13 @@ func (s *Service) SaveChestItemsBySystem(ctx context.Context, world string, x, y
 	return err
 }
 
-/* ------------------------------------------------------------------- pipes */
-
-func (s *Service) PlacePipe(ctx context.Context, world string, x, y, z int, ownerUUID, ownerName string) (Pipe, error) {
-	if world == "" || ownerUUID == "" {
-		return Pipe{}, ErrBadRequest
-	}
-	_, err := s.db.Exec(ctx, `
-		INSERT INTO csi_pipes (world, x, y, z, mode, owner_uuid, owner_name)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)
-		ON CONFLICT (world, x, y, z) DO NOTHING`,
-		world, x, y, z, PipeDisabled, ownerUUID, ownerName)
-	if err != nil {
-		return Pipe{}, err
-	}
-	return s.loadPipe(ctx, world, x, y, z)
-}
-
-func (s *Service) loadPipe(ctx context.Context, world string, x, y, z int) (Pipe, error) {
-	var p Pipe
-	err := s.db.QueryRow(ctx, `
-		SELECT world, x, y, z, mode, owner_uuid, owner_name FROM csi_pipes
-		WHERE world=$1 AND x=$2 AND y=$3 AND z=$4`, world, x, y, z).
-		Scan(&p.World, &p.X, &p.Y, &p.Z, &p.Mode, &p.OwnerUUID, &p.OwnerName)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Pipe{}, ErrNotFound
-	}
-	return p, err
-}
-
-func (s *Service) SetPipeMode(ctx context.Context, world string, x, y, z int, actorUUID, mode string) (Pipe, error) {
-	p, err := s.loadPipe(ctx, world, x, y, z)
-	if err != nil {
-		return Pipe{}, err
-	}
-	if p.OwnerUUID != actorUUID {
-		return Pipe{}, ErrForbidden
-	}
-	mode = strings.ToUpper(strings.TrimSpace(mode))
-	switch mode {
-	case PipeDisabled, PipeExtract, PipeInsert:
-	default:
-		return Pipe{}, ErrBadRequest
-	}
-	_, err = s.db.Exec(ctx, `UPDATE csi_pipes SET mode=$1 WHERE world=$2 AND x=$3 AND y=$4 AND z=$5`,
-		mode, world, x, y, z)
-	if err != nil {
-		return Pipe{}, err
-	}
-	p.Mode = mode
-	return p, nil
-}
-
-func (s *Service) DeletePipe(ctx context.Context, world string, x, y, z int, actorUUID string) error {
-	p, err := s.loadPipe(ctx, world, x, y, z)
-	if err != nil {
-		return err
-	}
-	if p.OwnerUUID != actorUUID {
-		return ErrForbidden
-	}
-	_, err = s.db.Exec(ctx, `DELETE FROM csi_pipes WHERE world=$1 AND x=$2 AND y=$3 AND z=$4`, world, x, y, z)
-	return err
-}
-
-func (s *Service) PlanPipes(ctx context.Context, world string, snapshots []ContainerSnapshot) ([]PipeMove, error) {
-	rows, err := s.db.Query(ctx, `SELECT world, x, y, z, mode, owner_uuid, owner_name FROM csi_pipes WHERE world=$1`, world)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var pipes []Pipe
-	for rows.Next() {
-		var p Pipe
-		if err := rows.Scan(&p.World, &p.X, &p.Y, &p.Z, &p.Mode, &p.OwnerUUID, &p.OwnerName); err != nil {
-			return nil, err
-		}
-		pipes = append(pipes, p)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	// Defensive: only snapshots from the requested world participate.
-	filtered := make([]ContainerSnapshot, 0, len(snapshots))
-	for _, s := range snapshots {
-		if s.World == world {
-			filtered = append(filtered, s)
-		}
-	}
-	return PlanPipeMoves(pipes, filtered), nil
-}
-
 /* ------------------------------------------------------------------- state */
 
 func (s *Service) State(ctx context.Context, world string) (State, error) {
 	st := State{Tiers: Tiers()}
 	rows, err := s.db.Query(ctx, `
 		SELECT id, world, x, y, z, block_type, owner_uuid, owner_name,
-		       password_hash, tier, hopper_faces, created_at::text
+		       password_hash, tier, is_double, hopper_faces, created_at::text
 		FROM csi_containers
 		WHERE ($1 = '' OR world = $1)
 		ORDER BY world, x, y, z`, world)
@@ -645,7 +645,7 @@ func (s *Service) State(ctx context.Context, world string) (State, error) {
 		var hash string
 		var facesBytes []byte
 		if err := rows.Scan(&c.ID, &c.World, &c.X, &c.Y, &c.Z, &c.BlockType,
-			&c.OwnerUUID, &c.OwnerName, &hash, &c.Tier, &facesBytes, &c.CreatedAt); err != nil {
+			&c.OwnerUUID, &c.OwnerName, &hash, &c.Tier, &c.IsDouble, &facesBytes, &c.CreatedAt); err != nil {
 			rows.Close()
 			return State{}, err
 		}
@@ -653,7 +653,7 @@ func (s *Service) State(ctx context.Context, world string) (State, error) {
 		c.HopperFaces = decodeFaces(facesBytes)
 		t := TierByID(c.Tier)
 		c.Tier = t.ID
-		c.Capacity = t.Capacity
+		c.Capacity = containerCapacity(c)
 		c.Trusted = []Trusted{}
 		byID[c.ID] = len(containers)
 		containers = append(containers, c)
@@ -693,7 +693,7 @@ func (s *Service) State(ctx context.Context, world string) (State, error) {
 	}
 	trows.Close()
 
-	// Items of upgraded chests travel with the state so pipes and the break
+	// Items of upgraded chests travel with the state so the break
 	// handler never have to block the main thread on a fetch.
 	irows, err := s.db.Query(ctx, `
 		SELECT c.id, ch.items FROM csi_containers c
@@ -723,28 +723,6 @@ func (s *Service) State(ctx context.Context, world string) (State, error) {
 	}
 	irows.Close()
 
-	prows, err := s.db.Query(ctx, `
-		SELECT world, x, y, z, mode, owner_uuid, owner_name FROM csi_pipes
-		WHERE ($1 = '' OR world = $1) ORDER BY world, x, y, z`, world)
-	if err != nil {
-		return State{}, err
-	}
-	pipes := make([]Pipe, 0)
-	for prows.Next() {
-		var p Pipe
-		if err := prows.Scan(&p.World, &p.X, &p.Y, &p.Z, &p.Mode, &p.OwnerUUID, &p.OwnerName); err != nil {
-			prows.Close()
-			return State{}, err
-		}
-		pipes = append(pipes, p)
-		players[p.OwnerUUID] = PlayerRef{UUID: p.OwnerUUID, Name: p.OwnerName}
-	}
-	if err := prows.Err(); err != nil {
-		prows.Close()
-		return State{}, err
-	}
-	prows.Close()
-
 	plist := make([]PlayerRef, 0, len(players))
 	for _, p := range players {
 		if p.UUID != "" && p.Name != "" {
@@ -752,7 +730,6 @@ func (s *Service) State(ctx context.Context, world string) (State, error) {
 		}
 	}
 	st.Containers = containers
-	st.Pipes = pipes
 	st.Players = plist
 	return st, nil
 }
@@ -858,7 +835,6 @@ type Stats struct {
 	Passwords  int `json:"passwords"`
 	HopperOn   int `json:"hopper_on"`
 	TierChests int `json:"tier_chests"`
-	Pipes      int `json:"pipes"`
 }
 
 func (s *Service) Stats(ctx context.Context) (Stats, error) {
@@ -869,8 +845,7 @@ func (s *Service) Stats(ctx context.Context) (Stats, error) {
 			(SELECT count(*) FROM csi_trusted),
 			(SELECT count(*) FROM csi_containers WHERE password_hash <> ''),
 			(SELECT count(*) FROM csi_containers WHERE hopper_faces::text LIKE '%true%'),
-			(SELECT count(*) FROM csi_containers WHERE tier <> 'vanilla'),
-			(SELECT count(*) FROM csi_pipes)
-	`).Scan(&st.Containers, &st.Trusted, &st.Passwords, &st.HopperOn, &st.TierChests, &st.Pipes)
+			(SELECT count(*) FROM csi_containers WHERE tier <> 'vanilla')
+	`).Scan(&st.Containers, &st.Trusted, &st.Passwords, &st.HopperOn, &st.TierChests)
 	return st, err
 }

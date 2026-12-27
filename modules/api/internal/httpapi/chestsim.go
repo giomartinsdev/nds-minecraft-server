@@ -129,6 +129,28 @@ func (h *Handlers) ChestSimMove(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, c)
 }
 
+func (h *Handlers) ChestSimSetDouble(w http.ResponseWriter, r *http.Request) {
+	if !h.requireChestSim(w) {
+		return
+	}
+	var body struct {
+		World  string `json:"world"`
+		X      int    `json:"x"`
+		Y      int    `json:"y"`
+		Z      int    `json:"z"`
+		Double bool   `json:"double"`
+	}
+	if !decodeChestSim(w, r, &body) {
+		return
+	}
+	c, err := h.ChestSim.SetDouble(r.Context(), body.World, body.X, body.Y, body.Z, body.Double)
+	if err != nil {
+		writeChestSimErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
+}
+
 func (h *Handlers) ChestSimDelete(w http.ResponseWriter, r *http.Request) {
 	if !h.requireChestSim(w) {
 		return
@@ -377,92 +399,6 @@ func (h *Handlers) ChestSimSaveItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, c)
-}
-
-func (h *Handlers) ChestSimPipePlace(w http.ResponseWriter, r *http.Request) {
-	if !h.requireChestSim(w) {
-		return
-	}
-	var body struct {
-		World     string `json:"world"`
-		X         int    `json:"x"`
-		Y         int    `json:"y"`
-		Z         int    `json:"z"`
-		OwnerUUID string `json:"owner_uuid"`
-		OwnerName string `json:"owner_name"`
-	}
-	if !decodeChestSim(w, r, &body) {
-		return
-	}
-	p, err := h.ChestSim.PlacePipe(r.Context(), body.World, body.X, body.Y, body.Z, body.OwnerUUID, body.OwnerName)
-	if err != nil {
-		writeChestSimErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, p)
-}
-
-func (h *Handlers) ChestSimPipeMode(w http.ResponseWriter, r *http.Request) {
-	if !h.requireChestSim(w) {
-		return
-	}
-	var body struct {
-		World     string `json:"world"`
-		X         int    `json:"x"`
-		Y         int    `json:"y"`
-		Z         int    `json:"z"`
-		ActorUUID string `json:"actor_uuid"`
-		Mode      string `json:"mode"`
-	}
-	if !decodeChestSim(w, r, &body) {
-		return
-	}
-	p, err := h.ChestSim.SetPipeMode(r.Context(), body.World, body.X, body.Y, body.Z, body.ActorUUID, body.Mode)
-	if err != nil {
-		writeChestSimErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, p)
-}
-
-func (h *Handlers) ChestSimPipeDelete(w http.ResponseWriter, r *http.Request) {
-	if !h.requireChestSim(w) {
-		return
-	}
-	var body struct {
-		World     string `json:"world"`
-		X         int    `json:"x"`
-		Y         int    `json:"y"`
-		Z         int    `json:"z"`
-		ActorUUID string `json:"actor_uuid"`
-	}
-	if !decodeChestSim(w, r, &body) {
-		return
-	}
-	if err := h.ChestSim.DeletePipe(r.Context(), body.World, body.X, body.Y, body.Z, body.ActorUUID); err != nil {
-		writeChestSimErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-}
-
-func (h *Handlers) ChestSimPipePlan(w http.ResponseWriter, r *http.Request) {
-	if !h.requireChestSim(w) {
-		return
-	}
-	var body struct {
-		World      string                       `json:"world"`
-		Containers []chestsim.ContainerSnapshot `json:"containers"`
-	}
-	if !decodeChestSim(w, r, &body) {
-		return
-	}
-	moves, err := h.ChestSim.PlanPipes(r.Context(), body.World, body.Containers)
-	if err != nil {
-		writeChestSimErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"moves": moves})
 }
 
 func (h *Handlers) ChestSimState(w http.ResponseWriter, r *http.Request) {
