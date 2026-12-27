@@ -68,30 +68,28 @@ public final class ProtectionListener implements Listener {
             return;
         }
         String tier = items.tierOfChest(hand);
-        if (tier != null) {
-            lock.ensure(block, player, tier);
+        if (!LockService.isLockable(block.getType())) {
             return;
         }
-        if (LockService.isLockable(block.getType())) {
-            if (LockService.isChestBlock(block.getType())) {
-                BlockKey canonical = lock.keyOf(block);
-                BlockKey other = lock.otherHalfKey(block);
-                if (other != null && !other.equals(canonical)
-                        && store.container(canonical) == null
-                        && store.container(other) != null) {
-                    // A new half joined an already locked chest: move the lock
-                    // to the canonical (right) half instead of creating a new one.
-                    store.moveContainer(other, canonical);
-                    lock.moveContainer(other, canonical).whenComplete((moved, err) -> {
-                        if (err != null) {
-                            plugin.getLogger().warning("move lock " + other + " -> " + canonical + ": " + err.getMessage());
-                        }
-                    });
-                    return;
-                }
+        if (LockService.isChestBlock(block.getType())) {
+            BlockKey canonical = lock.keyOf(block);
+            BlockKey other = lock.otherHalfKey(block);
+            if (other != null && !other.equals(canonical)
+                    && store.container(canonical) == null
+                    && store.container(other) != null) {
+                // A new half joined an already locked chest: move the lock to
+                // the canonical (right) half instead of creating a new lock
+                // (or overwriting the existing owner with the placer).
+                store.moveContainer(other, canonical);
+                lock.moveContainer(other, canonical).whenComplete((moved, err) -> {
+                    if (err != null) {
+                        plugin.getLogger().warning("move lock " + other + " -> " + canonical + ": " + err.getMessage());
+                    }
+                });
+                return;
             }
-            lock.ensure(block, player, "vanilla");
         }
+        lock.ensure(block, player, tier == null ? "vanilla" : tier);
     }
 
     /* --------------------------------------------------------------- break */
