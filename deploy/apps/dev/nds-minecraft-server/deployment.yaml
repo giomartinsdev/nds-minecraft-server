@@ -325,6 +325,49 @@ spec:
               mountPath: /bedrock-mounts-pack
               readOnly: true
 
+        - name: chestsim-pack
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              dir=/data/plugins/CraftEngine/resources/nds-chestsim
+              rm -rf "$dir"
+              mkdir -p "$dir/resourcepack"
+              cp -L /chestsim-pack/pack.yml "$dir/pack.yml"
+              cp -RL /chestsim-pack/assets "$dir/resourcepack/"
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              echo "chestsim pack ready: $(find "$dir" -type f | wc -l) files in $dir"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: chestsim-pack
+              mountPath: /chestsim-pack
+              readOnly: true
+
+        - name: bedrock-chestsim-pack
+          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              packdir=/data/plugins/Geyser-Spigot/packs
+              mapdir=/data/plugins/Geyser-Spigot/custom_mappings
+              mkdir -p "$packdir" "$mapdir"
+              rm -f "$packdir/nds-chestsim.mcpack" "$mapdir/nds-chestsim.json"
+              cp -f /bedrock-chestsim-pack/nds-chestsim.mcpack "$packdir/nds-chestsim.mcpack"
+              cp -f /bedrock-chestsim-pack/nds-chestsim.json "$mapdir/nds-chestsim.json"
+              chown 1000:1000 "$packdir/nds-chestsim.mcpack" "$mapdir/nds-chestsim.json" 2>/dev/null || true
+              echo "bedrock chestsim pack ready: $(wc -c < "$packdir/nds-chestsim.mcpack") bytes"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: bedrock-chestsim-pack
+              mountPath: /bedrock-chestsim-pack
+              readOnly: true
+
         - name: dataprep
           image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
           imagePullPolicy: IfNotPresent
@@ -888,6 +931,97 @@ spec:
         - name: bedrock-mounts-pack
           configMap:
             name: nds-minecraft-server-bedrock-mounts-pack
+        - name: chestsim-pack
+          configMap:
+            name: nds-minecraft-server-chestsim-pack
+            items:
+              - key: pack.yml
+                path: pack.yml
+              - key: items_chest_copper.json
+                path: assets/ndschestsimprovements/items/chest_copper.json
+              - key: items_chest_diamond.json
+                path: assets/ndschestsimprovements/items/chest_diamond.json
+              - key: items_chest_gold.json
+                path: assets/ndschestsimprovements/items/chest_gold.json
+              - key: items_chest_iron.json
+                path: assets/ndschestsimprovements/items/chest_iron.json
+              - key: items_chest_netherite.json
+                path: assets/ndschestsimprovements/items/chest_netherite.json
+              - key: items_pipe.json
+                path: assets/ndschestsimprovements/items/pipe.json
+              - key: items_wrench.json
+                path: assets/ndschestsimprovements/items/wrench.json
+              - key: models_block_chest_copper.json
+                path: assets/ndschestsimprovements/models/block/chest_copper.json
+              - key: models_block_chest_diamond.json
+                path: assets/ndschestsimprovements/models/block/chest_diamond.json
+              - key: models_block_chest_gold.json
+                path: assets/ndschestsimprovements/models/block/chest_gold.json
+              - key: models_block_chest_iron.json
+                path: assets/ndschestsimprovements/models/block/chest_iron.json
+              - key: models_block_chest_netherite.json
+                path: assets/ndschestsimprovements/models/block/chest_netherite.json
+              - key: models_item_chest_copper.json
+                path: assets/ndschestsimprovements/models/item/chest_copper.json
+              - key: models_item_chest_diamond.json
+                path: assets/ndschestsimprovements/models/item/chest_diamond.json
+              - key: models_item_chest_gold.json
+                path: assets/ndschestsimprovements/models/item/chest_gold.json
+              - key: models_item_chest_iron.json
+                path: assets/ndschestsimprovements/models/item/chest_iron.json
+              - key: models_item_chest_netherite.json
+                path: assets/ndschestsimprovements/models/item/chest_netherite.json
+              - key: models_item_pipe.json
+                path: assets/ndschestsimprovements/models/item/pipe.json
+              - key: models_item_wrench.json
+                path: assets/ndschestsimprovements/models/item/wrench.json
+              - key: textures_block_chest_copper_front.png
+                path: assets/ndschestsimprovements/textures/block/chest_copper_front.png
+              - key: textures_block_chest_copper_side.png
+                path: assets/ndschestsimprovements/textures/block/chest_copper_side.png
+              - key: textures_block_chest_copper_top.png
+                path: assets/ndschestsimprovements/textures/block/chest_copper_top.png
+              - key: textures_block_chest_diamond_front.png
+                path: assets/ndschestsimprovements/textures/block/chest_diamond_front.png
+              - key: textures_block_chest_diamond_side.png
+                path: assets/ndschestsimprovements/textures/block/chest_diamond_side.png
+              - key: textures_block_chest_diamond_top.png
+                path: assets/ndschestsimprovements/textures/block/chest_diamond_top.png
+              - key: textures_block_chest_gold_front.png
+                path: assets/ndschestsimprovements/textures/block/chest_gold_front.png
+              - key: textures_block_chest_gold_side.png
+                path: assets/ndschestsimprovements/textures/block/chest_gold_side.png
+              - key: textures_block_chest_gold_top.png
+                path: assets/ndschestsimprovements/textures/block/chest_gold_top.png
+              - key: textures_block_chest_iron_front.png
+                path: assets/ndschestsimprovements/textures/block/chest_iron_front.png
+              - key: textures_block_chest_iron_side.png
+                path: assets/ndschestsimprovements/textures/block/chest_iron_side.png
+              - key: textures_block_chest_iron_top.png
+                path: assets/ndschestsimprovements/textures/block/chest_iron_top.png
+              - key: textures_block_chest_netherite_front.png
+                path: assets/ndschestsimprovements/textures/block/chest_netherite_front.png
+              - key: textures_block_chest_netherite_side.png
+                path: assets/ndschestsimprovements/textures/block/chest_netherite_side.png
+              - key: textures_block_chest_netherite_top.png
+                path: assets/ndschestsimprovements/textures/block/chest_netherite_top.png
+              - key: textures_item_chest_copper.png
+                path: assets/ndschestsimprovements/textures/item/chest_copper.png
+              - key: textures_item_chest_diamond.png
+                path: assets/ndschestsimprovements/textures/item/chest_diamond.png
+              - key: textures_item_chest_gold.png
+                path: assets/ndschestsimprovements/textures/item/chest_gold.png
+              - key: textures_item_chest_iron.png
+                path: assets/ndschestsimprovements/textures/item/chest_iron.png
+              - key: textures_item_chest_netherite.png
+                path: assets/ndschestsimprovements/textures/item/chest_netherite.png
+              - key: textures_item_pipe.png
+                path: assets/ndschestsimprovements/textures/item/pipe.png
+              - key: textures_item_wrench.png
+                path: assets/ndschestsimprovements/textures/item/wrench.png
+        - name: bedrock-chestsim-pack
+          configMap:
+            name: nds-minecraft-server-bedrock-chestsim-pack
         - name: trim-packs
           configMap:
             name: nds-minecraft-server-trim-packs

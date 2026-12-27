@@ -136,11 +136,11 @@ public final class LockService {
         if (info.isTrusted(player)) {
             return Access.ALLOWED_TRUSTED;
         }
-        if (info.passwordSet) {
-            return Access.NEEDS_PASSWORD;
-        }
         if (isSessionUnlocked(player, info.key)) {
             return Access.UNLOCKED_SESSION;
+        }
+        if (info.passwordSet) {
+            return Access.NEEDS_PASSWORD;
         }
         return Access.DENIED;
     }

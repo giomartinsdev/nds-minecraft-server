@@ -91,6 +91,9 @@ public final class ProtectionListener implements Listener {
                 msg(player, "&cEsse pipe pertence a outro jogador.");
                 return;
             }
+            event.setCancelled(true);
+            block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5),
+                    items.create(ItemCatalog.PIPE));
             lock.deletePipe(ownKey, player.getUniqueId());
             return;
         }
@@ -291,9 +294,8 @@ public final class ProtectionListener implements Listener {
         Block dest = blockOf(event.getDestination());
         if (source != null && LockService.isLockable(source.getType())) {
             ContainerInfo info = store.container(lock.keyOf(source));
-            if (info != null && dest != null) {
-                String face = faceFrom(source, dest);
-                if (!info.faceEnabled(face)) {
+            if (info != null) {
+                if (dest == null || !info.faceEnabled(faceFrom(source, dest))) {
                     event.setCancelled(true);
                     return;
                 }
@@ -301,9 +303,8 @@ public final class ProtectionListener implements Listener {
         }
         if (dest != null && LockService.isLockable(dest.getType())) {
             ContainerInfo info = store.container(lock.keyOf(dest));
-            if (info != null && source != null) {
-                String face = faceFrom(dest, source);
-                if (!info.faceEnabled(face)) {
+            if (info != null) {
+                if (source == null || !info.faceEnabled(faceFrom(dest, source))) {
                     event.setCancelled(true);
                 }
             }
