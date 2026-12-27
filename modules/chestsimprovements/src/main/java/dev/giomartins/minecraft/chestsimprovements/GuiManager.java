@@ -517,7 +517,7 @@ public final class GuiManager implements Listener {
                         return;
                     }
                     plugin.sync(() -> {
-                        msg(player, "&aBaú destrancado. Agora qualquer jogador pode abrir.");
+                        msg(player, "&aBaú destrancado. Agora qualquer jogador pode abrir. Para trancar de novo, use Shift+clique com a mão vazia.");
                         player.closeInventory();
                     });
                 });
