@@ -29,6 +29,14 @@ import org.bukkit.plugin.java.JavaPlugin;
  * @param craudeEnabled whether {@code /craude} exists at all
  * @param craudeCost NDSCoins charged per question (refunded when the API call fails)
  * @param craudeCooldownSeconds per-player cooldown between questions
+ * @param contractsNpcEnabled whether the villager that opens the daily contracts exists
+ * @param contractsNpcWorld world of the contracts villager
+ * @param contractsNpcX contracts villager X
+ * @param contractsNpcY contracts villager Y
+ * @param contractsNpcZ contracts villager Z
+ * @param contractsNpcYaw contracts villager yaw
+ * @param contractsNpcPitch contracts villager pitch
+ * @param contractsNpcName display name of the contracts villager
  */
 record PluginSettings(
         String apiUrl,
@@ -48,7 +56,15 @@ record PluginSettings(
         int antiKickMinutes,
         boolean craudeEnabled,
         int craudeCost,
-        int craudeCooldownSeconds) {
+        int craudeCooldownSeconds,
+        boolean contractsNpcEnabled,
+        String contractsNpcWorld,
+        double contractsNpcX,
+        double contractsNpcY,
+        double contractsNpcZ,
+        float contractsNpcYaw,
+        float contractsNpcPitch,
+        String contractsNpcName) {
 
     /** Placeholder shipped in {@code config.yml}; never a real key. */
     private static final String PLACEHOLDER_KEY = "troque-me";
@@ -92,7 +108,19 @@ record PluginSettings(
                 Math.max(0, config.getInt("anti-kick.minutes", 5)),
                 config.getBoolean("craude.enabled", false),
                 Math.max(1, config.getInt("craude.cost", 2)),
-                Math.max(0, config.getInt("craude.cooldown-seconds", 12)));
+                Math.max(0, config.getInt("craude.cooldown-seconds", 12)),
+                // The contracts villager is off by default: a server that
+                // upgrades the jar without editing config.yml must not spawn
+                // an NPC at an arbitrary coordinate. The live config enables it
+                // at a chosen spot.
+                config.getBoolean("contracts.npc.enabled", false),
+                trim(config.getString("contracts.npc.world", "world")),
+                config.getDouble("contracts.npc.x", 0.0),
+                config.getDouble("contracts.npc.y", 64.0),
+                config.getDouble("contracts.npc.z", 0.0),
+                (float) config.getDouble("contracts.npc.yaw", 0.0),
+                (float) config.getDouble("contracts.npc.pitch", 0.0),
+                config.getString("contracts.npc.name", "&e&lContratos"));
     }
 
     /**

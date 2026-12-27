@@ -1193,6 +1193,12 @@ func ParseScreenID(id string) (base, slug string) {
 	if rest, ok := strings.CutPrefix(id, "shop_order_chest:"); ok {
 		return "shop_order_chest", rest
 	}
+	// The NPC delivery chest for a contract. Like the shop chests it has no
+	// template in the database: confirm/cancel resolve directly through the
+	// contracts module, with the contract id in the slug.
+	if rest, ok := strings.CutPrefix(id, "contracts_chest:"); ok {
+		return "contracts_chest", rest
+	}
 	// O seletor de cabeça do dar/tirar XP: o slug é o verbo (give/take).
 	if rest, ok := strings.CutPrefix(id, "admin_professions_pick:"); ok {
 		return "admin_professions_pick", rest

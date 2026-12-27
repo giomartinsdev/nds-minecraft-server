@@ -128,6 +128,14 @@ func (*Module) row(slot int, row Row) ui.Item {
 		if row.Other != "" {
 			lore = append(lore, fmt.Sprintf("&7Missão: &f%s", row.Other))
 		}
+	case KindContract:
+		title = "&6&lContrato cumprido"
+		lore = []string{
+			fmt.Sprintf("&7Recompensa: &f%s NDSC", ui.AddThousands(int(row.Total))),
+		}
+		if row.Other != "" {
+			lore = append(lore, fmt.Sprintf("&7Contrato: &f%s", row.Other))
+		}
 	case KindPixOut:
 		title = "&a&lPix enviado"
 		lore = []string{

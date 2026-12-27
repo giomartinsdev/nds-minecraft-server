@@ -83,6 +83,7 @@ public final class WalletSignCheck {
                 false, "&eloja fechada", false, "&6saldo", 0,
                 1.0, 0, 16,
                 5, true,
-                5, 12);
+                5, 12,
+                false, "world", 0.0, 64.0, 0.0, 0f, 0f, "&e&lContratos");
     }
 }

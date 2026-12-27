@@ -20,6 +20,7 @@ import (
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/balance"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/contracts"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/guilds"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartrank"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/hearts"
@@ -409,7 +410,7 @@ func (w *world) reset() error {
 		          daily_claims, wallets, poll_votes, poll_options, polls,
 		          ui_icons, module_flags, server_settings, player_stats, inbox_reads,
 		          notices, notification_prefs,
-		          welcome_bonuses, mission_baselines, mission_claims,
+		          welcome_bonuses, mission_baselines, mission_claims, contract_accepts,
 		          mission_week_baselines, mission_week_claims,
 		          dev_bootstrap,
 		          guild_messages, guild_invites, guild_members, guild_tags,
@@ -539,6 +540,7 @@ func composeForTests(
 	mail := inbox.NewModule(inbox.NewRepo(pool), time.Now)
 	clans := guilds.NewModule(guildRepo)
 	coin := ndscoin.NewModule(ndscoin.NewRepo(pool), clock)
+	npcContracts := contracts.NewModule(contracts.NewRepo(pool), clock)
 	notify := notifications.NewModule(notifications.NewRepo(pool), mail, coin, switches, clock)
 	petsModule := pets.NewModule(pets.NewRepo(pool))
 	modules := []menu.Module{
@@ -556,6 +558,7 @@ func composeForTests(
 		heartrank.NewModule(heartrank.NewRepo(pool)),
 		pix.NewModule(pix.NewRepo(pool)),
 		coin,
+		npcContracts,
 		switches,
 		voice.NewModule(),
 		icon.NewModule(iconsRepo),
