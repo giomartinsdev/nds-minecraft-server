@@ -333,21 +333,15 @@ public final class ProtectionListener implements Listener {
             msg(player, "&eAviso: este bloco está trancado por &f" + info.ownerName + "&e. Você abriu como OP.");
             if (info.expanded()) {
                 event.setCancelled(true);
-                if (!emptyHand) {
-                    msg(player, "&7Esvazie a mão para abrir a interface do baú.");
-                    return;
-                }
                 gui.openExpandedChestForPlayer(player, key);
             }
             return;
         }
         switch (access) {
             case ALLOWED_OWNER, ALLOWED_TRUSTED, UNLOCKED_SESSION -> {
-                if (!emptyHand) {
-                    event.setCancelled(true);
-                    msg(player, "&7Esvazie a mão para abrir a interface do baú.");
-                    return;
-                }
+                // Normal right-click opens the chest/interface even while
+                // holding an item. Only the management menu (Shift+click)
+                // requires an empty hand.
                 if (info.expanded()) {
                     event.setCancelled(true);
                     gui.openExpandedChestForPlayer(player, key);
@@ -356,10 +350,6 @@ public final class ProtectionListener implements Listener {
             }
             case NEEDS_PASSWORD -> {
                 event.setCancelled(true);
-                if (!emptyHand) {
-                    msg(player, "&7Esvazie a mão para abrir a interface do baú.");
-                    return;
-                }
                 gui.askEnterPassword(player, key);
             }
             case DENIED -> {
