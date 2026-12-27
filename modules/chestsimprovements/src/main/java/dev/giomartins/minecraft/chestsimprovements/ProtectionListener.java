@@ -108,6 +108,21 @@ public final class ProtectionListener implements Listener {
             msg(player, "&cEsse bloco está trancado por " + info.ownerName + ".");
             return;
         }
+        BlockKey partner = lock.otherHalfKey(block);
+        if (partner != null) {
+            // Breaking one half of a double chest: the remaining half stays
+            // locked. If the canonical (right) half was broken, the lock must
+            // move to the remaining single half.
+            if (!partner.equals(key)) {
+                store.moveContainer(key, partner);
+                lock.moveContainer(key, partner).whenComplete((moved, err) -> {
+                    if (err != null) {
+                        plugin.getLogger().warning("move broken double " + key + " -> " + partner + ": " + err.getMessage());
+                    }
+                });
+            }
+            return;
+        }
         lock.deleteContainer(key, player.getUniqueId()).whenComplete((res, err) -> {
             if (err != null) {
                 plugin.getLogger().warning("delete lock " + key + ": " + err.getMessage());
