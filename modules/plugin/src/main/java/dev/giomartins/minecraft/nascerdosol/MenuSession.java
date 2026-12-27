@@ -454,7 +454,8 @@ final class MenuSession {
         pending.rememberScreen(player.getUniqueId(), render.screen());
         try {
             player.openInventory(Renderer.build(
-                    render, MenuHolder.from(render), !PortalSurfaces.isBedrock(player)));
+                    render, MenuHolder.from(render), !PortalSurfaces.isBedrock(player),
+                    Portal.isHome(render.screen())));
         } catch (RuntimeException e) {
             plugin.getLogger().warning("failed to draw screen " + render.screen() + ": " + e);
             ActionBar.send(plugin, player, Renderer.text(settings.errorMessage()));
@@ -1906,7 +1907,7 @@ final class MenuSession {
         // An invalid material shows up as a BARRIER here before it becomes a bug
         // for a player.
         MenuHolder holder = MenuHolder.from(render);
-        var inventory = Renderer.build(render, holder, true);
+        var inventory = Renderer.build(render, holder, true, Portal.isHome(render.screen()));
 
         int empty = 0;
         for (int slot = 0; slot < inventory.getSize(); slot++) {

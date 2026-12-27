@@ -12,6 +12,11 @@
         "textures/items/backpack"
       ]
     },
+    "nds.bau_virtual": {
+      "textures": [
+        "textures/items/bau_virtual"
+      ]
+    },
     "nds.coracao_allay": {
       "textures": [
         "textures/items/coracao_allay"
@@ -167,6 +172,81 @@
         "textures/items/formulario"
       ]
     },
+    "nds.hab_diamond_furnace": {
+      "textures": [
+        "textures/items/hab_diamond_furnace"
+      ]
+    },
+    "nds.hab_diamond_greenhouse": {
+      "textures": [
+        "textures/items/hab_diamond_greenhouse"
+      ]
+    },
+    "nds.hab_diamond_nursery": {
+      "textures": [
+        "textures/items/hab_diamond_nursery"
+      ]
+    },
+    "nds.hab_diamond_stable": {
+      "textures": [
+        "textures/items/hab_diamond_stable"
+      ]
+    },
+    "nds.hab_eat_flower": {
+      "textures": [
+        "textures/items/hab_eat_flower"
+      ]
+    },
+    "nds.hab_extraction_altar": {
+      "textures": [
+        "textures/items/hab_extraction_altar"
+      ]
+    },
+    "nds.hab_forge_table": {
+      "textures": [
+        "textures/items/hab_forge_table"
+      ]
+    },
+    "nds.hab_hunt_altar": {
+      "textures": [
+        "textures/items/hab_hunt_altar"
+      ]
+    },
+    "nds.hab_knife": {
+      "textures": [
+        "textures/items/hab_knife"
+      ]
+    },
+    "nds.hab_mix_cauldron": {
+      "textures": [
+        "textures/items/hab_mix_cauldron"
+      ]
+    },
+    "nds.hab_ore_vision": {
+      "textures": [
+        "textures/items/hab_ore_vision"
+      ]
+    },
+    "nds.hab_plating_table": {
+      "textures": [
+        "textures/items/hab_plating_table"
+      ]
+    },
+    "nds.hab_tide_trap": {
+      "textures": [
+        "textures/items/hab_tide_trap"
+      ]
+    },
+    "nds.hab_tool_bench": {
+      "textures": [
+        "textures/items/hab_tool_bench"
+      ]
+    },
+    "nds.hab_watch_tower": {
+      "textures": [
+        "textures/items/hab_watch_tower"
+      ]
+    },
     "nds.lojinha": {
       "textures": [
         "textures/items/lojinha"
@@ -177,6 +257,21 @@
         "textures/items/moeda_sol"
       ]
     },
+    "nds.notificacoes": {
+      "textures": [
+        "textures/items/notificacoes"
+      ]
+    },
+    "nds.perfil": {
+      "textures": [
+        "textures/items/perfil"
+      ]
+    },
+    "nds.pets": {
+      "textures": [
+        "textures/items/pets"
+      ]
+    },
     "nds.profissoes": {
       "textures": [
         "textures/items/profissoes"
@@ -185,6 +280,11 @@
     "nds.ranking": {
       "textures": [
         "textures/items/ranking"
+      ]
+    },
+    "nds.voice": {
+      "textures": [
+        "textures/items/voice"
       ]
     },
     "nds.voltar": {

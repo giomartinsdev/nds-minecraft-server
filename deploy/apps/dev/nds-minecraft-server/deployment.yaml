@@ -603,6 +603,38 @@ spec:
                 path: assets/nascerdosol/font/gui.json
               - key: menu.png
                 path: assets/nascerdosol/textures/gui/menu.png
+              - key: nds_home.png
+                path: assets/nascerdosol/textures/gui/nds_home.png
+              - key: icon-bau_virtual.png
+                path: assets/nascerdosol/textures/item/icons/bau_virtual.png
+              - key: icon-bau_virtual.item
+                path: assets/nascerdosol/items/icons/bau_virtual.json
+              - key: icon-bau_virtual.model
+                path: assets/nascerdosol/models/item/icons/bau_virtual.json
+              - key: icon-notificacoes.png
+                path: assets/nascerdosol/textures/item/icons/notificacoes.png
+              - key: icon-notificacoes.item
+                path: assets/nascerdosol/items/icons/notificacoes.json
+              - key: icon-notificacoes.model
+                path: assets/nascerdosol/models/item/icons/notificacoes.json
+              - key: icon-perfil.png
+                path: assets/nascerdosol/textures/item/icons/perfil.png
+              - key: icon-perfil.item
+                path: assets/nascerdosol/items/icons/perfil.json
+              - key: icon-perfil.model
+                path: assets/nascerdosol/models/item/icons/perfil.json
+              - key: icon-pets.png
+                path: assets/nascerdosol/textures/item/icons/pets.png
+              - key: icon-pets.item
+                path: assets/nascerdosol/items/icons/pets.json
+              - key: icon-pets.model
+                path: assets/nascerdosol/models/item/icons/pets.json
+              - key: icon-voice.png
+                path: assets/nascerdosol/textures/item/icons/voice.png
+              - key: icon-voice.item
+                path: assets/nascerdosol/items/icons/voice.json
+              - key: icon-voice.model
+                path: assets/nascerdosol/models/item/icons/voice.json
               - key: icon-coracao_allay.png
                 path: assets/nascerdosol/textures/item/icons/coracao_allay.png
               - key: icon-coracao_allay.item

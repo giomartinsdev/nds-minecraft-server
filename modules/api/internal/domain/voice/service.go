@@ -146,7 +146,10 @@ const Name = "voice"
 // in the database, so turning the module back on restores the button and its
 // icon.
 func HiddenKeys() map[string][]string {
-	return map[string][]string{"nds": {"main.voice"}}
+	return map[string][]string{
+		"nds":        {"main.voice"},
+		"nds_canary": {"main.voice"},
+	}
 }
 
 func (*Module) Name() string { return Name }
