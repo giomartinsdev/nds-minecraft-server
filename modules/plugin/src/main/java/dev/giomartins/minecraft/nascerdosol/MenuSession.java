@@ -1659,7 +1659,8 @@ final class MenuSession {
         // snapshot, and the request already carries it — one field, no extra
         // plugin traffic.
         if (!base.equals("profile") && !base.startsWith("profile_")
-                && !base.startsWith("rank_") && !base.equals("ndscoin")) {
+                && !base.startsWith("rank_") && !base.equals("ndscoin")
+                && !base.equals("contracts")) {
             return null;
         }
         return stats.get(player);

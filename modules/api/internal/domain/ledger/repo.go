@@ -17,11 +17,12 @@ import (
 
 // Kinds of movement the query produces.
 const (
-	KindBuy     = "buy"
-	KindSell    = "sell"
-	KindTax     = "tax"
-	KindWelcome = "welcome"
-	KindMission = "mission"
+	KindBuy      = "buy"
+	KindSell     = "sell"
+	KindTax      = "tax"
+	KindWelcome  = "welcome"
+	KindMission  = "mission"
+	KindContract = "contract"
 	// KindDaily survives only for the historical rows in `daily_claims`: the
 	// daily coin is gone, but the statement must not erase what was paid.
 	KindDaily  = "daily"
@@ -92,6 +93,12 @@ func (r *Repo) Statement(ctx context.Context, playerUUID string) ([]Row, error) 
 		         m.mission_name, false
 		  FROM mission_week_claims m
 		  WHERE m.player_uuid = $1
+		  UNION ALL
+		  SELECT 'contract:' || a.claim_date::text || ':' || a.contract_id,
+		         'contract', a.claimed_at, 'Contrato cumprido', 'VILLAGER_SPAWN_EGG',
+		         1, a.reward, a.contract_name, false
+		  FROM contract_accepts a
+		  WHERE a.player_uuid = $1 AND a.claimed_at IS NOT NULL
 		  UNION ALL
 		  SELECT 'daily:' || c.claim_date::text, 'daily', c.claimed_at,
 		         'Resgate diário', 'SUNFLOWER', 1, c.amount, '', false
