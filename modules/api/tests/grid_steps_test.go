@@ -45,13 +45,14 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	// Um banco semeado antes de Pets sair do /nds ainda tem a porta no slot 41.
-	// O seed precisa removê-la sem apagar o resto da home.
+	// Um banco antigo pode ter a porta de Pets no slot 41 apontando ainda para
+	// o álbum com loja (`pets`, sem o sufixo @nds). O seed reescreve a ação
+	// para o gerenciamento no /nds.
 	sc.Step(`^um banco antigo com a porta de Pets no slot 41$`, func() error {
 		ctx := context.Background()
 		if _, err := pool.Exec(ctx,
-			`DELETE FROM screen_items WHERE screen_id = 'nds' AND slot = 41`); err != nil {
-			return fmt.Errorf("clear slot 41: %w", err)
+			`DELETE FROM screen_items WHERE screen_id = 'nds' AND key = 'main.pets'`); err != nil {
+			return fmt.Errorf("clear the pets door: %w", err)
 		}
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
