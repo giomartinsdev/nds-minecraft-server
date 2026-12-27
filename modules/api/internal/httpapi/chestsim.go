@@ -102,6 +102,32 @@ func (h *Handlers) ChestSimAuthorize(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"auth": auth, "container": c})
 }
 
+func (h *Handlers) ChestSimMove(w http.ResponseWriter, r *http.Request) {
+	if !h.requireChestSim(w) {
+		return
+	}
+	var body struct {
+		World string `json:"world"`
+		FromX int    `json:"from_x"`
+		FromY int    `json:"from_y"`
+		FromZ int    `json:"from_z"`
+		ToX   int    `json:"to_x"`
+		ToY   int    `json:"to_y"`
+		ToZ   int    `json:"to_z"`
+	}
+	if !decodeChestSim(w, r, &body) {
+		return
+	}
+	c, err := h.ChestSim.MoveContainer(r.Context(), body.World,
+		chestsim.Coords{X: body.FromX, Y: body.FromY, Z: body.FromZ},
+		chestsim.Coords{X: body.ToX, Y: body.ToY, Z: body.ToZ})
+	if err != nil {
+		writeChestSimErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
+}
+
 func (h *Handlers) ChestSimDelete(w http.ResponseWriter, r *http.Request) {
 	if !h.requireChestSim(w) {
 		return
