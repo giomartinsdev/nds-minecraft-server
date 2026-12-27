@@ -92,8 +92,8 @@ Feature: Os ícones do sistema são configuráveis em runtime
     And o admin "PedroDkk" clica no ícone "main.profile"
     Then a resposta é ok
     When o jogador "Alex" abre o menu "nds"
-    Then o item do slot 20 é "Meu perfil"
-    And o item do slot 20 usa o material "DIAMOND_SWORD"
+    Then o item do slot 21 é "Meu perfil"
+    And o item do slot 21 usa o material "DIAMOND_SWORD"
 
   Scenario: o ícone do controle de enquete vale para o dono
     When o admin "PedroDkk" segura um "DIAMOND"

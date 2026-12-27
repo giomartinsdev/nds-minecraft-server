@@ -1362,9 +1362,10 @@ WHERE screen_id = 'nds'
 
 -- "Minha loja" saiu da home (a prateleira própria agora só abre por dentro da
 -- Loja). O Pix também: ele tem uma porta só, dentro da NDSCoin, CENTRADA na
--- fileira de cima — a mesma coluna do centro das missões (31). A home ficou
--- com 20,21,22,23,24 em cima e 29,30,31,32,33 embaixo: o sino fecha a fileira
--- de baixo, na coluna 7, e a coluna 8 fica vazia.
+-- fileira de cima — a mesma coluna do centro das missões (31). Sem guildas e
+-- profissões, a home ficou com 21,22,23 em cima e 29,30,31,32,33 embaixo,
+-- ambas as fileiras centradas na coluna do meio; o sino fecha a fileira de
+-- baixo, na coluna 7, e a coluna 8 fica vazia.
 --
 -- Num banco já semeado as linhas estão nos slots antigos — o DELETE por chave +
 -- slot errado libera a vaga sem apagar o texto de quem já está na coluna certa.
@@ -1391,8 +1392,8 @@ WHERE screen_id = 'ndscoin'
 DELETE FROM screen_items
 WHERE screen_id = 'nds'
   AND (
-       (key = 'main.profile'     AND slot <> 20)
-    OR (key = 'main.ranks'       AND slot <> 21)
+       (key = 'main.profile'     AND slot <> 21)
+    OR (key = 'main.ranks'       AND slot <> 22)
     OR (key = 'main.hearts'      AND slot <> 23)
     OR (key = 'main.polls'       AND slot <> 29)
     OR (key = 'main.shop'        AND slot <> 30)
@@ -1428,10 +1429,10 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('nds', 4, 'nds.info', 'PAPER', '&f&lMenu do servidor',
      '["&7Tudo do Nascer do Sol em um lugar só.","&7Escolha uma opção abaixo."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
-    ('nds', 21, 'main.ranks', 'GOLD_BLOCK', '&6&lPlacar',
+    ('nds', 22, 'main.ranks', 'GOLD_BLOCK', '&6&lPlacar',
      '["&7Os recordes do servidor: tempo,","&7mobs, blocos, NDSCoins e profissão.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"ranks"}'::jsonb),
-    ('nds', 20, 'main.profile', 'PLAYER_HEAD', '&f&lMeu Perfil',
+    ('nds', 21, 'main.profile', 'PLAYER_HEAD', '&f&lMeu Perfil',
      '["&7Jogador: &f{player}","","&7Seus números, sua profissão","&7e sua evolução.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"profile"}'::jsonb),
     -- O Pix: uma transferência de NDSCoins entre jogadores. A porta mora na
