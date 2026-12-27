@@ -57,6 +57,7 @@ var Labels = map[string]string{
 	"hearts":        "Corações",
 	"pix":           "Pix",
 	"ndscoin":       "NDSCoin",
+	"contracts":     "Contratos do vilarejo",
 	"guilds":        "Guildas",
 	"notifications": "Notificações",
 	"pets":          "Pets",
@@ -67,8 +68,8 @@ var Labels = map[string]string{
 // knownModules is the switchboard's census: everything the compose() registers.
 var knownModules = ModuleNames{
 	Toggleable: []string{"poll", "shop", "storage", "shelf", "voice", "statistics",
-		"professions", "ledger", "inbox", "hearts", "pix", "ndscoin", "guilds",
-		"notifications", "pets"},
+		"professions", "ledger", "inbox", "hearts", "pix", "ndscoin", "contracts",
+		"guilds", "notifications", "pets"},
 	Always: []string{"icon", "toggles"},
 }
 

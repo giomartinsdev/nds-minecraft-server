@@ -126,3 +126,23 @@ craude:
   enabled: false
   cost: 2
   cooldown-seconds: 12
+
+# ## Contratos diários do vilarejo
+#
+# Um aldeão fixo que abre a tela `contracts` ao clique direito. A tela NÃO tem
+# porta no `/nds`: o NPC é a única entrada. O aldeão é marcado por PDC e fica
+# persistente no mundo; no reload do plugin ele é encontrado e reaproveitado,
+# nunca duplicado.
+#
+# Desligado por padrão: um servidor que sobe o jar sem mexer no config não ganha
+# um NPC numa coordenada qualquer. Ligue no config real com a posição escolhida.
+contracts:
+  npc:
+    enabled: false
+    world: "world"
+    x: 0.0
+    y: 64.0
+    z: 0.0
+    yaw: 0.0
+    pitch: 0.0
+    name: "&e&lContratos"

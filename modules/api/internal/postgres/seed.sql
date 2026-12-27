@@ -999,7 +999,7 @@ FROM screens s, generate_series(0, 53) AS g(slot)
 WHERE s.size = 54
   AND s.id NOT IN ('nds', 'nds_shop', 'ndsa', 'admin_professions',
                    'hearts', 'hearts_catalog', 'hearts_transfer', 'hearts_admin', 'pix',
-                   'ndscoin')
+                   'ndscoin', 'contracts')
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
 /* ---------------------------------------------------------------- guildas */
@@ -1344,7 +1344,10 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
     ('pix', '&a&lPix &8› &fNDSCoins', 54, 'pix', '{}'::jsonb),
     -- A raiz da NDSCoin: saldo, a porta do Pix e as cinco missões do dia. O
     -- bônus de primeiro acesso também é creditado por trás desta tela.
-    ('ndscoin', '&6&lNDSCoin', 54, 'ndscoin', '{}'::jsonb)
+    ('ndscoin', '&6&lNDSCoin', 54, 'ndscoin', '{}'::jsonb),
+    -- Os contratos diários do vilarejo. Sem porta no /nds: a única entrada é o
+    -- NPC aldeão do mundo, que abre esta tela pelo id.
+    ('contracts', '&6&lContratos do vilarejo', 54, 'contracts', '{}'::jsonb)
 ON CONFLICT (id) DO NOTHING;
 
 -- Os ids dos botões da casa são a IDENTIDADE deles no catálogo de ícones e no
@@ -1486,6 +1489,12 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '["&7Volta ao menu do servidor."]'::jsonb, 1,
      '{"type":"open","screen":"nds"}'::jsonb),
     ('ndscoin', 53, 'ndscoin.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
+
+    -- O NPC dos contratos: a tela não tem "Voltar" porque não fica dentro do
+    -- /nds; o cabeçalho e os três contratos do dia são desenhados pelo renderer.
+    ('contracts', 53, 'contracts.close', 'BLACK_BANNER', '&cFechar',
      '["&7Fecha o menu."]'::jsonb, 1,
      '{"type":"close"}'::jsonb),
 
@@ -1879,5 +1888,5 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
 SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
        '{"type":"noop"}'::jsonb
 FROM screens s, generate_series(0, 53) AS g(slot)
-WHERE s.id IN ('pets', 'pets_shop', 'pets_manage', 'admin_pets')
+WHERE s.id IN ('pets', 'pets_shop', 'pets_manage', 'admin_pets', 'contracts')
 ON CONFLICT (screen_id, slot) DO NOTHING;
