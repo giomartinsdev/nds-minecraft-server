@@ -134,7 +134,7 @@ public final class GuiManager implements Listener {
         inv.setItem(16, icon(Material.TRIPWIRE_HOOK, "&cDestrancar baú",
                 List.of("&7Remove o trancamento deste bloco.",
                         "&7Qualquer jogador poderá abrir.",
-                        "&cSem volta.")));
+                        "&7Para trancar de novo, use Shift+clique.")));
         inv.setItem(22, icon(Material.ARROW, "&7Fechar", List.of("&7Fecha o menu.")));
         player.openInventory(inv);
     }
