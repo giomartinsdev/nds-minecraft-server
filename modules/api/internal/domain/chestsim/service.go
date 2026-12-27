@@ -205,12 +205,17 @@ func roleFor(c Container, actorUUID string) string {
 
 // Authorize decides access according to action: "open" lets owner, trusted and
 // (after the password) a guest in; "break" and "manage" require owner/trusted.
-func (s *Service) Authorize(ctx context.Context, world string, x, y, z int, actorUUID, action string) (AuthResult, Container, error) {
+// bypass is reserved for server operators opening a locked block: it grants
+// read/open access with role "op" and never grants management or breaking.
+func (s *Service) Authorize(ctx context.Context, world string, x, y, z int, actorUUID, action string, bypass bool) (AuthResult, Container, error) {
 	c, _, err := s.loadContainerAt(ctx, world, x, y, z)
 	if err != nil {
 		return AuthResult{}, Container{}, err
 	}
 	role := roleFor(c, actorUUID)
+	if bypass && (action == "" || action == "open") {
+		return AuthResult{Allowed: true, Role: "op"}, c, nil
+	}
 	switch action {
 	case "break":
 		if role == "owner" || role == "trusted" {
@@ -336,7 +341,7 @@ func (s *Service) SetHopperFace(ctx context.Context, world string, x, y, z int, 
 	if c.OwnerUUID != actorUUID {
 		return Container{}, ErrForbidden
 	}
-	face = strings.ToUpper(face)
+	face = strings.ToUpper(strings.TrimSpace(face))
 	if !validFace(face) {
 		return Container{}, ErrBadRequest
 	}
@@ -344,6 +349,38 @@ func (s *Service) SetHopperFace(ctx context.Context, world string, x, y, z int, 
 		c.HopperFaces[face] = *enabled
 	} else {
 		c.HopperFaces[face] = !c.HopperFaces[face]
+	}
+	raw, _ := json.Marshal(c.HopperFaces)
+	if _, err = s.db.Exec(ctx, `UPDATE csi_containers SET hopper_faces=$1::jsonb, updated_at=now() WHERE id=$2`,
+		string(raw), c.ID); err != nil {
+		return Container{}, err
+	}
+	return c, nil
+}
+
+// SetHopperFaces sets a group of faces in one transaction/update, used by the
+// GUI quick actions ("destravar baixo/esquerda/direita/cima/tudo").
+func (s *Service) SetHopperFaces(ctx context.Context, world string, x, y, z int, actorUUID string, faces []string, enabled bool) (Container, error) {
+	c, _, err := s.loadContainerAt(ctx, world, x, y, z)
+	if err != nil {
+		return Container{}, err
+	}
+	if c.OwnerUUID != actorUUID {
+		return Container{}, ErrForbidden
+	}
+	if len(faces) == 0 {
+		return Container{}, ErrBadRequest
+	}
+	normalized := make([]string, 0, len(faces))
+	for _, f := range faces {
+		f = strings.ToUpper(strings.TrimSpace(f))
+		if !validFace(f) {
+			return Container{}, ErrBadRequest
+		}
+		normalized = append(normalized, f)
+	}
+	for _, f := range normalized {
+		c.HopperFaces[f] = enabled
 	}
 	raw, _ := json.Marshal(c.HopperFaces)
 	if _, err = s.db.Exec(ctx, `UPDATE csi_containers SET hopper_faces=$1::jsonb, updated_at=now() WHERE id=$2`,
@@ -401,8 +438,8 @@ func (s *Service) SetChestTier(ctx context.Context, coords Coords, actorUUID, ti
 	return c, err
 }
 
-func (s *Service) GetChestItems(ctx context.Context, world string, x, y, z int, actorUUID string) (Container, []*string, error) {
-	auth, c, err := s.Authorize(ctx, world, x, y, z, actorUUID, "open")
+func (s *Service) GetChestItems(ctx context.Context, world string, x, y, z int, actorUUID string, bypass bool) (Container, []*string, error) {
+	auth, c, err := s.Authorize(ctx, world, x, y, z, actorUUID, "open", bypass)
 	if err != nil {
 		return Container{}, nil, err
 	}
@@ -447,8 +484,8 @@ func padItems(items []*string, capacity int) []*string {
 	return items
 }
 
-func (s *Service) SaveChestItems(ctx context.Context, world string, x, y, z int, actorUUID string, items []*string) (Container, error) {
-	auth, c, err := s.Authorize(ctx, world, x, y, z, actorUUID, "open")
+func (s *Service) SaveChestItems(ctx context.Context, world string, x, y, z int, actorUUID string, items []*string, bypass bool) (Container, error) {
+	auth, c, err := s.Authorize(ctx, world, x, y, z, actorUUID, "open", bypass)
 	if err != nil {
 		return Container{}, err
 	}

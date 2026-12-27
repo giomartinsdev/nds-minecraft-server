@@ -267,6 +267,7 @@ func NewRouter(h *Handlers) http.Handler {
 			router.Post("/v1/chestsim/password/remove", h.ChestSimPasswordRemove)
 			router.Post("/v1/chestsim/password/verify", h.ChestSimPasswordVerify)
 			router.Post("/v1/chestsim/hopper/face", h.ChestSimHopperFace)
+			router.Post("/v1/chestsim/hopper/faces", h.ChestSimHopperFaces)
 			router.Post("/v1/chestsim/chest/tier", h.ChestSimSetTier)
 			router.Get("/v1/chestsim/chest/items", h.ChestSimGetItems)
 			router.Put("/v1/chestsim/chest/items", h.ChestSimSaveItems)

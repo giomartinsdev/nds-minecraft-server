@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -43,11 +44,13 @@ public final class GuiManager implements Listener {
     public static final class GuiHolder implements InventoryHolder {
         public final Kind kind;
         public final BlockKey key;
-        public final int page;
+        public int page;
         public final String tier;
         public List<String> draft;
         public List<PlayerEntry> candidates = new ArrayList<>();
         public List<PlayerEntry> trusted = new ArrayList<>();
+        public String query = "";
+        public boolean bypass;
         public Inventory inventory;
 
         GuiHolder(Kind kind, BlockKey key, int page, String tier) {
@@ -65,18 +68,19 @@ public final class GuiManager implements Listener {
 
     public record PlayerEntry(UUID uuid, String name) {}
 
-    private enum PromptKind { SET_PASSWORD, ENTER_PASSWORD }
+    private enum PromptKind { SET_PASSWORD, ENTER_PASSWORD, SEARCH_PLAYER }
 
     private static final class AnvilSession {
         final PromptKind kind;
         final BlockKey key;
         final AnvilInventory inventory;
-        final String placeholder = "Digite a senha";
+        final String placeholder;
 
-        AnvilSession(PromptKind kind, BlockKey key, AnvilInventory inventory) {
+        AnvilSession(PromptKind kind, BlockKey key, AnvilInventory inventory, String placeholder) {
             this.kind = kind;
             this.key = key;
             this.inventory = inventory;
+            this.placeholder = placeholder;
         }
     }
 
@@ -97,6 +101,10 @@ public final class GuiManager implements Listener {
 
     private void msg(Player player, String text) {
         player.sendMessage(ItemCatalog.text(text));
+    }
+
+    public static boolean canAdmin(Player player) {
+        return player.isOp() || player.hasPermission("ndschestsim.admin");
     }
 
     /* ------------------------------------------------------------- menu */
@@ -126,15 +134,32 @@ public final class GuiManager implements Listener {
         inv.setItem(16, icon(Material.BARRIER, "&cRemover senha",
                 List.of("&7Remove a senha atual.")));
         inv.setItem(22, icon(Material.ARROW, "&7Fechar", List.of("&7Fecha o menu.")));
+        inv.setItem(26, icon(Material.TRIPWIRE_HOOK, "&cDestrancar baú",
+                List.of("&7Remove o trancamento deste bloco.",
+                        "&7Qualquer jogador poderá abrir.",
+                        "&cSem volta.")));
         player.openInventory(inv);
     }
 
+    private static final int TRUSTED_PER_PAGE = 36;
+    private static final int TRUSTED_SLOT_PREV = 36;
+    private static final int TRUSTED_SLOT_SEARCH = 38;
+    private static final int TRUSTED_SLOT_INFO = 40;
+    private static final int TRUSTED_SLOT_CLEAR = 42;
+    private static final int TRUSTED_SLOT_NEXT = 44;
+
     public void openTrusted(Player player, BlockKey key) {
+        openTrusted(player, key, "", 0);
+    }
+
+    public void openTrusted(Player player, BlockKey key, String query, int page) {
         ContainerInfo info = store.container(key);
         if (info == null) {
             return;
         }
-        GuiHolder holder = new GuiHolder(Kind.TRUSTED, key, 0, info.tier);
+        String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        GuiHolder holder = new GuiHolder(Kind.TRUSTED, key, page, info.tier);
+        holder.query = needle;
         Map<UUID, String> roster = new LinkedHashMap<>();
         for (Map.Entry<UUID, String> e : store.knownPlayers()) {
             roster.put(e.getKey(), e.getValue());
@@ -153,17 +178,58 @@ public final class GuiManager implements Listener {
             }
             if (info.isTrusted(e.uuid())) {
                 holder.trusted.add(e);
-            } else {
-                holder.candidates.add(e);
+                continue;
             }
+            if (!needle.isEmpty()
+                    && !e.name().toLowerCase(Locale.ROOT).contains(needle)
+                    && !e.uuid().toString().toLowerCase(Locale.ROOT).contains(needle)) {
+                continue;
+            }
+            holder.candidates.add(e);
         }
+        int pages = Math.max(1, (holder.candidates.size() + TRUSTED_PER_PAGE - 1) / TRUSTED_PER_PAGE);
+        int safePage = Math.max(0, Math.min(pages - 1, page));
+        holder.page = safePage;
         Inventory inv = Bukkit.createInventory(holder, 54, ItemCatalog.text("&8Autorizar jogadores"));
         holder.inventory = inv;
         fill(inv, Material.GRAY_STAINED_GLASS_PANE);
-        for (int i = 0; i < Math.min(45, holder.candidates.size()); i++) {
-            PlayerEntry e = holder.candidates.get(i);
+        int start = safePage * TRUSTED_PER_PAGE;
+        for (int i = 0; i < TRUSTED_PER_PAGE; i++) {
+            int idx = start + i;
+            if (idx >= holder.candidates.size()) {
+                break;
+            }
+            PlayerEntry e = holder.candidates.get(idx);
             inv.setItem(i, head(e.name(), "&a" + e.name(), List.of("&7Clique para autorizar.")));
         }
+        if (holder.candidates.isEmpty()) {
+            inv.setItem(22, icon(Material.PAPER, "&7Nenhum jogador encontrado",
+                    List.of(needle.isEmpty()
+                            ? "&7Não há jogadores disponíveis."
+                            : "&7Nenhum jogador com \"" + needle + "\".",
+                            "&eUse Buscar para outro nome.")));
+        }
+        if (safePage > 0) {
+            inv.setItem(TRUSTED_SLOT_PREV, icon(Material.ARROW, "&7Página anterior",
+                    List.of("&7Página &f" + safePage + " &7de &f" + pages + ".")));
+        }
+        if (safePage < pages - 1) {
+            inv.setItem(TRUSTED_SLOT_NEXT, icon(Material.ARROW, "&7Próxima página",
+                    List.of("&7Página &f" + (safePage + 2) + " &7de &f" + pages + ".")));
+        }
+        inv.setItem(TRUSTED_SLOT_SEARCH, icon(Material.COMPASS, "&eBuscar jogador",
+                List.of("&7Busca pelo nome ou UUID.",
+                        needle.isEmpty() ? "&7Busca atual: &fTodos" : "&7Busca atual: &f" + needle,
+                        "&eClique para digitar o nome.")));
+        if (!needle.isEmpty()) {
+            inv.setItem(TRUSTED_SLOT_CLEAR, icon(Material.BARRIER, "&cLimpar busca",
+                    List.of("&7Mostra todos os jogadores de novo.")));
+        }
+        inv.setItem(TRUSTED_SLOT_INFO, icon(Material.PLAYER_HEAD, "&fAutorizar jogadores",
+                List.of("&7Dono: &f" + info.ownerName,
+                        "&7Página: &f" + (safePage + 1) + "/" + pages,
+                        "&7Encontrados: &f" + holder.candidates.size(),
+                        "&7Autorizados abaixo: &f" + holder.trusted.size())));
         for (int i = 0; i < Math.min(9, holder.trusted.size()); i++) {
             PlayerEntry e = holder.trusted.get(i);
             inv.setItem(45 + i, head(e.name(), "&c" + e.name(), List.of("&7Clique para remover.")));
@@ -172,32 +238,41 @@ public final class GuiManager implements Listener {
     }
 
     /**
-     * Visual cross layout around the chest:
-     * <pre>
-     *        [UP] [DOWN]
-     *   [WEST] [CHEST] [EAST]
-     *       [NORTH] [SOUTH]
-     * </pre>
-     * Each face slot is green when enabled and red when blocked.
+     * Clear cross layout around the chest: the four main sides are individual
+     * toggle buttons and the bottom row has one-click "destravar" shortcuts for
+     * baixo/esquerda/direita/cima/frente/trás plus liberar/bloquear tudo.
      */
     private static final Map<Integer, String> HOPPER_FACE_SLOTS = new LinkedHashMap<>();
 
     static {
-        HOPPER_FACE_SLOTS.put(3, "UP");
-        HOPPER_FACE_SLOTS.put(5, "DOWN");
-        HOPPER_FACE_SLOTS.put(11, "WEST");
-        HOPPER_FACE_SLOTS.put(15, "EAST");
-        HOPPER_FACE_SLOTS.put(21, "NORTH");
-        HOPPER_FACE_SLOTS.put(23, "SOUTH");
+        HOPPER_FACE_SLOTS.put(13, "UP");
+        HOPPER_FACE_SLOTS.put(21, "WEST");
+        HOPPER_FACE_SLOTS.put(23, "EAST");
+        HOPPER_FACE_SLOTS.put(31, "DOWN");
+        HOPPER_FACE_SLOTS.put(39, "NORTH");
+        HOPPER_FACE_SLOTS.put(41, "SOUTH");
+    }
+
+    private static final Map<Integer, String> HOPPER_QUICK_SLOTS = new LinkedHashMap<>();
+
+    static {
+        HOPPER_QUICK_SLOTS.put(45, "DOWN");
+        HOPPER_QUICK_SLOTS.put(46, "WEST");
+        HOPPER_QUICK_SLOTS.put(47, "EAST");
+        HOPPER_QUICK_SLOTS.put(48, "UP");
+        HOPPER_QUICK_SLOTS.put(49, "NORTH");
+        HOPPER_QUICK_SLOTS.put(50, "SOUTH");
     }
 
     private static final Map<String, String> FACE_LABELS = Map.of(
             "UP", "▲ Cima (UP)",
             "DOWN", "▼ Baixo (DOWN)",
-            "WEST", "◀ Oeste (WEST)",
-            "EAST", "▶ Leste (EAST)",
-            "NORTH", "▲ Norte (NORTH)",
-            "SOUTH", "▼ Sul (SOUTH)");
+            "WEST", "◀ Esquerda (WEST)",
+            "EAST", "▶ Direita (EAST)",
+            "NORTH", "▲ Frente (NORTH)",
+            "SOUTH", "▼ Trás (SOUTH)");
+
+    private static final List<String> ALL_FACES = List.of("UP", "DOWN", "WEST", "EAST", "NORTH", "SOUTH");
 
     public void openHopperFaces(Player player, BlockKey key) {
         ContainerInfo info = store.container(key);
@@ -205,28 +280,61 @@ public final class GuiManager implements Listener {
             return;
         }
         GuiHolder holder = new GuiHolder(Kind.HOPPER, key, 0, info.tier);
-        Inventory inv = Bukkit.createInventory(holder, 27, ItemCatalog.text("&8Faces do funil"));
+        Inventory inv = Bukkit.createInventory(holder, 54, ItemCatalog.text("&8Faces do funil"));
         holder.inventory = inv;
         fill(inv, Material.GRAY_STAINED_GLASS_PANE);
         int enabledCount = 0;
+        for (String face : ALL_FACES) {
+            if (info.faceEnabled(face)) {
+                enabledCount++;
+            }
+        }
+        inv.setItem(4, icon(Material.HOPPER, "&eFaces do funil",
+                List.of("&7Dono: &f" + info.ownerName,
+                        "&7Faces liberadas: &f" + enabledCount + "/6",
+                        "&7Clique numa face ou use os atalhos abaixo.")));
         for (Map.Entry<Integer, String> e : HOPPER_FACE_SLOTS.entrySet()) {
             String face = e.getValue();
             boolean enabled = info.faceEnabled(face);
-            if (enabled) {
-                enabledCount++;
-            }
-            inv.setItem(e.getKey(), icon(enabled ? Material.LIME_DYE : Material.RED_DYE,
+            inv.setItem(e.getKey(), icon(enabled ? Material.LIME_STAINED_GLASS_PANE : Material.RED_STAINED_GLASS_PANE,
                     (enabled ? "&a" : "&c") + FACE_LABELS.get(face),
                     List.of("&7Funil por este lado: " + (enabled ? "&apermitido" : "&cbloqueado"),
-                            "&7Estado: " + (enabled ? "&aATIVADA" : "&cBLOQUEADA"),
+                            "&7Estado: " + (enabled ? "&aLIBERADO" : "&cBLOQUEADO"),
                             "&eClique para alternar.")));
         }
-        inv.setItem(13, icon(Material.CHEST, "&e" + info.blockType,
+        inv.setItem(22, icon(Material.CHEST, "&e" + info.blockType,
                 List.of("&7Dono: &f" + info.ownerName,
                         "&7Faces liberadas: &f" + enabledCount + "/6",
-                        "&7Clique em uma face ao redor.")));
-        inv.setItem(26, icon(Material.ARROW, "&7Voltar", List.of("&7Volta ao menu.")));
+                        "&7Verde = liberado, vermelho = bloqueado.")));
+        for (Map.Entry<Integer, String> e : HOPPER_QUICK_SLOTS.entrySet()) {
+            String face = e.getValue();
+            boolean enabled = info.faceEnabled(face);
+            inv.setItem(e.getKey(), icon(Material.LIME_DYE,
+                    "&aDestrancar " + shortFaceName(face),
+                    List.of("&7Libera o funil por " + shortFaceName(face) + ".",
+                            "&7Estado atual: " + (enabled ? "&aliberado" : "&cbloqueado"),
+                            "&eClique para destravar.")));
+        }
+        inv.setItem(51, icon(Material.LIME_DYE, "&aDestrancar tudo",
+                List.of("&7Libera todas as 6 faces do funil.",
+                        "&eClique para destravar tudo.")));
+        inv.setItem(52, icon(Material.RED_DYE, "&cBloquear tudo",
+                List.of("&7Bloqueia todas as 6 faces do funil.",
+                        "&eClique para bloquear tudo.")));
+        inv.setItem(53, icon(Material.ARROW, "&7Voltar", List.of("&7Volta ao menu.")));
         player.openInventory(inv);
+    }
+
+    private static String shortFaceName(String face) {
+        return switch (face) {
+            case "UP" -> "cima (UP)";
+            case "DOWN" -> "baixo (DOWN)";
+            case "WEST" -> "esquerda (WEST)";
+            case "EAST" -> "direita (EAST)";
+            case "NORTH" -> "frente (NORTH)";
+            case "SOUTH" -> "trás (SOUTH)";
+            default -> face;
+        };
     }
 
     /* ------------------------------------------------------ expanded chest */
@@ -237,8 +345,9 @@ public final class GuiManager implements Listener {
             msg(player, "&cBaú não encontrado.");
             return;
         }
+        boolean bypass = canAdmin(player);
         if (info.expanded() && info.items == null) {
-            lock.fetchChestItems(key, player.getUniqueId()).whenComplete((res, err) -> {
+            lock.fetchChestItems(key, player.getUniqueId(), bypass).whenComplete((res, err) -> {
                 if (err != null) {
                     apiError(player, "abrir baú", err);
                     return;
@@ -253,14 +362,14 @@ public final class GuiManager implements Listener {
                     }
                     ContainerInfo fresh = store.container(key);
                     if (fresh != null) {
-                        openExpandedChest(player, fresh, 0, new ArrayList<>(fresh.items));
+                        openExpandedChest(player, fresh, 0, new ArrayList<>(fresh.items), bypass);
                     }
                 });
             });
             return;
         }
         List<String> draft = info.items == null ? new ArrayList<>() : new ArrayList<>(info.items);
-        openExpandedChest(player, info, 0, draft);
+        openExpandedChest(player, info, 0, draft, bypass);
     }
 
     private static List<String> copyItems(JsonArray arr, int capacity) {
@@ -277,7 +386,7 @@ public final class GuiManager implements Listener {
         return list;
     }
 
-    private void openExpandedChest(Player player, ContainerInfo info, int page, List<String> draft) {
+    private void openExpandedChest(Player player, ContainerInfo info, int page, List<String> draft, boolean bypass) {
         int capacity = info.capacity;
         while (draft.size() < capacity) {
             draft.add(null);
@@ -286,6 +395,7 @@ public final class GuiManager implements Listener {
         int safePage = Math.max(0, Math.min(pages - 1, page));
         GuiHolder holder = new GuiHolder(Kind.CHEST, info.key, safePage, info.tier);
         holder.draft = draft;
+        holder.bypass = bypass;
         String tierName = info.tier;
         for (StateStore.Tier t : store.tiers()) {
             if (t.id().equals(info.tier)) {
@@ -331,7 +441,7 @@ public final class GuiManager implements Listener {
     private void saveDraft(Player player, GuiHolder holder, Inventory top) {
         capturePage(holder, top);
         List<String> snapshot = new ArrayList<>(holder.draft);
-        lock.saveChestItems(holder.key, player.getUniqueId(), snapshot).whenComplete((info, err) -> {
+        lock.saveChestItems(holder.key, player.getUniqueId(), snapshot, holder.bypass).whenComplete((info, err) -> {
             if (err != null) {
                 apiError(player, "salvar baú", err);
                 return;
@@ -368,15 +478,24 @@ public final class GuiManager implements Listener {
         openAnvil(player, key, PromptKind.ENTER_PASSWORD);
     }
 
+    public void askSearchPlayer(Player player, BlockKey key) {
+        openAnvil(player, key, PromptKind.SEARCH_PLAYER);
+    }
+
     private void openAnvil(Player player, BlockKey key, PromptKind kind) {
         InventoryView view = player.openAnvil(player.getLocation(), true);
         if (view == null || !(view.getTopInventory() instanceof AnvilInventory anvil)) {
-            msg(player, "&cNão consegui abrir o campo de senha.");
+            msg(player, "&cNão consegui abrir o campo de texto.");
             return;
         }
-        String label = kind == PromptKind.SET_PASSWORD ? "Nova senha" : "Digite a senha";
+        String label = switch (kind) {
+            case SET_PASSWORD -> "Nova senha";
+            case ENTER_PASSWORD -> "Digite a senha";
+            case SEARCH_PLAYER -> "Buscar jogador";
+        };
+        String placeholder = kind == PromptKind.SEARCH_PLAYER ? "Nome do jogador" : "Digite a senha";
         view.setTitle(label);
-        AnvilSession session = new AnvilSession(kind, key, anvil);
+        AnvilSession session = new AnvilSession(kind, key, anvil, placeholder);
         anvils.put(player.getUniqueId(), session);
         prefill(anvil, session.placeholder);
     }
@@ -451,7 +570,9 @@ public final class GuiManager implements Listener {
             }
             String text = answer(view, session.placeholder);
             if (text.isEmpty()) {
-                msg(player, "&cDigite a senha antes de confirmar.");
+                msg(player, session.kind == PromptKind.SEARCH_PLAYER
+                        ? "&cDigite o nome antes de confirmar."
+                        : "&cDigite a senha antes de confirmar.");
                 return;
             }
             clearAnvil(session);
@@ -506,7 +627,7 @@ public final class GuiManager implements Listener {
             return;
         }
         int target = holder.page + (slot == 53 ? 1 : -1);
-        openExpandedChest(player, info, target, holder.draft);
+        openExpandedChest(player, info, target, holder.draft, holder.bypass);
     }
 
     private void onMenuClick(Player player, GuiHolder holder, int slot) {
@@ -535,6 +656,31 @@ public final class GuiManager implements Listener {
                 });
             });
             case 22 -> player.closeInventory();
+            case 26 -> {
+                if (info.expanded() && info.items != null) {
+                    boolean hasItems = false;
+                    for (String encoded : info.items) {
+                        if (encoded != null) {
+                            hasItems = true;
+                            break;
+                        }
+                    }
+                    if (hasItems) {
+                        msg(player, "&cEsvazie o baú melhorado antes de destrancar.");
+                        return;
+                    }
+                }
+                lock.deleteContainer(holder.key, player.getUniqueId()).whenComplete((res, err) -> {
+                    if (err != null) {
+                        apiError(player, "destrancar baú", err);
+                        return;
+                    }
+                    plugin.sync(() -> {
+                        msg(player, "&aBaú destrancado. Agora qualquer jogador pode abrir.");
+                        player.closeInventory();
+                    });
+                });
+            }
             default -> {
             }
         }
@@ -546,8 +692,33 @@ public final class GuiManager implements Listener {
             player.closeInventory();
             return;
         }
-        if (slot >= 0 && slot < 45 && slot < holder.candidates.size()) {
-            PlayerEntry target = holder.candidates.get(slot);
+        if (slot == TRUSTED_SLOT_PREV) {
+            if (holder.page > 0) {
+                openTrusted(player, holder.key, holder.query, holder.page - 1);
+            }
+            return;
+        }
+        if (slot == TRUSTED_SLOT_NEXT) {
+            openTrusted(player, holder.key, holder.query, holder.page + 1);
+            return;
+        }
+        if (slot == TRUSTED_SLOT_SEARCH) {
+            askSearchPlayer(player, holder.key);
+            return;
+        }
+        if (slot == TRUSTED_SLOT_CLEAR) {
+            openTrusted(player, holder.key, "", 0);
+            return;
+        }
+        if (slot == TRUSTED_SLOT_INFO) {
+            return;
+        }
+        if (slot >= 0 && slot < TRUSTED_PER_PAGE) {
+            int idx = holder.page * TRUSTED_PER_PAGE + slot;
+            if (idx >= holder.candidates.size()) {
+                return;
+            }
+            PlayerEntry target = holder.candidates.get(idx);
             lock.addTrusted(holder.key, player.getUniqueId(), target.uuid(), target.name())
                     .whenComplete((res, err) -> {
                         if (err != null) {
@@ -556,7 +727,7 @@ public final class GuiManager implements Listener {
                         }
                         plugin.sync(() -> {
                             msg(player, "&a" + target.name() + " autorizado.");
-                            openTrusted(player, holder.key);
+                            openTrusted(player, holder.key, holder.query, holder.page);
                         });
                     });
         } else if (slot >= 45 && slot < 54 && (slot - 45) < holder.trusted.size()) {
@@ -569,15 +740,28 @@ public final class GuiManager implements Listener {
                         }
                         plugin.sync(() -> {
                             msg(player, "&c" + target.name() + " removido.");
-                            openTrusted(player, holder.key);
+                            openTrusted(player, holder.key, holder.query, holder.page);
                         });
                     });
         }
     }
 
     private void onHopperClick(Player player, GuiHolder holder, int slot) {
-        if (slot == 26) {
+        if (slot == 53) {
             openMenu(player, holder.key);
+            return;
+        }
+        if (slot == 51) {
+            applyHopperFaces(player, holder.key, ALL_FACES, true);
+            return;
+        }
+        if (slot == 52) {
+            applyHopperFaces(player, holder.key, ALL_FACES, false);
+            return;
+        }
+        String quick = HOPPER_QUICK_SLOTS.get(slot);
+        if (quick != null) {
+            applyHopperFaces(player, holder.key, List.of(quick), true);
             return;
         }
         String face = HOPPER_FACE_SLOTS.get(slot);
@@ -590,6 +774,16 @@ public final class GuiManager implements Listener {
                 return;
             }
             plugin.sync(() -> openHopperFaces(player, holder.key));
+        });
+    }
+
+    private void applyHopperFaces(Player player, BlockKey key, List<String> faces, boolean enabled) {
+        lock.setHopperFaces(key, player.getUniqueId(), faces, enabled).whenComplete((res, err) -> {
+            if (err != null) {
+                apiError(player, "face do funil", err);
+                return;
+            }
+            plugin.sync(() -> openHopperFaces(player, key));
         });
     }
 
@@ -646,6 +840,11 @@ public final class GuiManager implements Listener {
                     openMenu(player, session.key);
                 });
             });
+            return;
+        }
+        if (session.kind == PromptKind.SEARCH_PLAYER) {
+            String query = text.trim();
+            plugin.sync(() -> openTrusted(player, session.key, query, 0));
             return;
         }
         lock.verifyPassword(session.key, text).whenComplete((res, err) -> {
