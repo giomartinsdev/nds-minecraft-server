@@ -31,7 +31,7 @@ func registerPetsSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o jogador "([^"]*)" tem (\d+) pets no retrato$`, func(player, n int) error {
+	sc.Step(`^o jogador "([^"]*)" tem (\d+) pets no retrato$`, func(player string, n int) error {
 		owned := make([]ui.Pet, 0, n)
 		for i := 1; i <= n; i++ {
 			name := fmt.Sprintf("Pet %02d", i)
