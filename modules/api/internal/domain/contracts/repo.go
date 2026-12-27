@@ -16,7 +16,6 @@ import (
 var (
 	ErrNotAccepted    = errors.New("contracts: contrato não aceito")
 	ErrAlreadyClaimed = errors.New("contracts: contrato já resgatado")
-	ErrOtherContract  = errors.New("contracts: outro contrato ativo")
 	ErrNotComplete    = errors.New("contracts: contrato incompleto")
 	ErrUnknownKind    = errors.New("contracts: tipo de contrato desconhecido")
 )
@@ -39,7 +38,7 @@ type Baseline struct {
 	FishCaught    int64
 }
 
-// Acceptance is the player's contract of the day: either active or claimed.
+// Acceptance is one accepted contract of the day: either active or claimed.
 type Acceptance struct {
 	ContractID string
 	Name       string
@@ -93,9 +92,9 @@ func (r *Repo) EnsureBaseline(ctx context.Context, playerUUID, day string, stats
 	return nil
 }
 
-// Snapshot reads (and on first use records) the day's baseline and the
-// player's contract of the day.
-func (r *Repo) Snapshot(ctx context.Context, player ui.Player, stats ui.Stats, day string) (Baseline, *Acceptance, error) {
+// Snapshot reads (and on first use records) the day's baseline and every
+// contract the player accepted today, keyed by contract id.
+func (r *Repo) Snapshot(ctx context.Context, player ui.Player, stats ui.Stats, day string) (Baseline, map[string]*Acceptance, error) {
 	if err := r.EnsureBaseline(ctx, player.UUID, day, stats); err != nil {
 		return Baseline{}, nil, err
 	}
@@ -103,7 +102,7 @@ func (r *Repo) Snapshot(ctx context.Context, player ui.Player, stats ui.Stats, d
 	if err != nil {
 		return Baseline{}, nil, fmt.Errorf("read contract baseline: %w", err)
 	}
-	accepted, err := acceptanceIn(ctx, r.db, player.UUID, day)
+	accepted, err := acceptancesIn(ctx, r.db, player.UUID, day)
 	if err != nil {
 		return Baseline{}, nil, err
 	}
@@ -112,9 +111,10 @@ func (r *Repo) Snapshot(ctx context.Context, player ui.Player, stats ui.Stats, d
 
 /* ------------------------------------------------------------- acceptance */
 
-// Accept records the player's contract for the day. The primary key
-// (player_uuid, claim_date) is the gate: a second click, of this contract or
-// another one, inserts nothing and reads back the existing row.
+// Accept records the player's acceptance of one contract of the day. The
+// primary key (player_uuid, claim_date, contract_id) is the gate: a repeated
+// click for the same contract inserts nothing and reads back the existing row,
+// while a different contract of the day inserts its own row.
 func (r *Repo) Accept(ctx context.Context, player ui.Player, contract Contract, day string, stats ui.Stats) (*Acceptance, bool, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -138,14 +138,14 @@ func (r *Repo) Accept(ctx context.Context, player ui.Player, contract Contract, 
 		INSERT INTO contract_accepts
 			(player_uuid, claim_date, contract_id, contract_name, contract_kind, reward)
 		VALUES ($1, $2, $3, $4, $5, $6)
-		ON CONFLICT (player_uuid, claim_date) DO NOTHING
+		ON CONFLICT (player_uuid, claim_date, contract_id) DO NOTHING
 		RETURNING contract_id, contract_name, contract_kind, reward, claimed_at IS NOT NULL`,
 		player.UUID, day, contract.ID, contract.Title, string(contract.Kind), contract.Reward).
 		Scan(&accepted.ContractID, &accepted.Name, &accepted.Kind, &accepted.Reward, &accepted.Claimed)
 	inserted := err == nil
 	if errors.Is(err, pgx.ErrNoRows) {
 		var existing *Acceptance
-		existing, err = acceptanceIn(ctx, tx, player.UUID, day)
+		existing, err = acceptanceIn(ctx, tx, player.UUID, day, contract.ID)
 		if err == nil && existing == nil {
 			err = fmt.Errorf("contract accept row missing after conflict")
 		}
@@ -203,7 +203,7 @@ func (r *Repo) claim(ctx context.Context, player ui.Player, contract Contract, d
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	accepted, err := acceptanceInForUpdate(ctx, tx, player.UUID, day)
+	accepted, err := acceptanceInForUpdate(ctx, tx, player.UUID, day, contract.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Wallet{}, false, ErrNotAccepted
 	}
@@ -212,9 +212,6 @@ func (r *Repo) claim(ctx context.Context, player ui.Player, contract Contract, d
 	}
 	if accepted.Claimed {
 		return Wallet{}, false, ErrAlreadyClaimed
-	}
-	if accepted.ContractID != contract.ID {
-		return Wallet{}, false, ErrOtherContract
 	}
 	if err := check(ctx, tx); err != nil {
 		return Wallet{}, false, err
@@ -260,14 +257,44 @@ func baselineIn(ctx context.Context, q queryRower, playerUUID, day string) (Base
 	return base, err
 }
 
-func acceptanceIn(ctx context.Context, q queryRower, playerUUID, day string) (*Acceptance, error) {
+type rowsQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+func acceptancesIn(ctx context.Context, q rowsQuerier, playerUUID, day string) (map[string]*Acceptance, error) {
+	rows, err := q.Query(ctx, `
+		SELECT contract_id, contract_name, contract_kind, reward, claimed_at IS NOT NULL
+		FROM contract_accepts
+		WHERE player_uuid = $1 AND claim_date = $2`,
+		playerUUID, day)
+	if err != nil {
+		return nil, fmt.Errorf("read contract acceptances: %w", err)
+	}
+	defer rows.Close()
+	accepted := map[string]*Acceptance{}
+	for rows.Next() {
+		var row Acceptance
+		var kind string
+		if err := rows.Scan(&row.ContractID, &row.Name, &kind, &row.Reward, &row.Claimed); err != nil {
+			return nil, fmt.Errorf("scan contract acceptance: %w", err)
+		}
+		row.Kind = Kind(kind)
+		accepted[row.ContractID] = &row
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read contract acceptances: %w", err)
+	}
+	return accepted, nil
+}
+
+func acceptanceIn(ctx context.Context, q queryRower, playerUUID, day, contractID string) (*Acceptance, error) {
 	var accepted Acceptance
 	var kind string
 	err := q.QueryRow(ctx, `
 		SELECT contract_id, contract_name, contract_kind, reward, claimed_at IS NOT NULL
 		FROM contract_accepts
-		WHERE player_uuid = $1 AND claim_date = $2`,
-		playerUUID, day).Scan(&accepted.ContractID, &accepted.Name, &kind,
+		WHERE player_uuid = $1 AND claim_date = $2 AND contract_id = $3`,
+		playerUUID, day, contractID).Scan(&accepted.ContractID, &accepted.Name, &kind,
 		&accepted.Reward, &accepted.Claimed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -279,15 +306,15 @@ func acceptanceIn(ctx context.Context, q queryRower, playerUUID, day string) (*A
 	return &accepted, nil
 }
 
-func acceptanceInForUpdate(ctx context.Context, tx pgx.Tx, playerUUID, day string) (*Acceptance, error) {
+func acceptanceInForUpdate(ctx context.Context, tx pgx.Tx, playerUUID, day, contractID string) (*Acceptance, error) {
 	var accepted Acceptance
 	var kind string
 	err := tx.QueryRow(ctx, `
 		SELECT contract_id, contract_name, contract_kind, reward, claimed_at IS NOT NULL
 		FROM contract_accepts
-		WHERE player_uuid = $1 AND claim_date = $2
+		WHERE player_uuid = $1 AND claim_date = $2 AND contract_id = $3
 		FOR UPDATE`,
-		playerUUID, day).Scan(&accepted.ContractID, &accepted.Name, &kind,
+		playerUUID, day, contractID).Scan(&accepted.ContractID, &accepted.Name, &kind,
 		&accepted.Reward, &accepted.Claimed)
 	if err != nil {
 		return nil, err
