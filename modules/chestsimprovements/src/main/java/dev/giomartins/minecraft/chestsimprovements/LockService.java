@@ -53,10 +53,33 @@ public final class LockService {
         return material == Material.CHEST || material == Material.TRAPPED_CHEST;
     }
 
+    /** Horizontal offset from the left half to the right half of a double chest. */
+    private static int[] rightOffset(org.bukkit.block.data.type.Chest data) {
+        return switch (data.getFacing()) {
+            case NORTH -> new int[] { 1, 0 };
+            case SOUTH -> new int[] { -1, 0 };
+            case EAST -> new int[] { 0, 1 };
+            case WEST -> new int[] { 0, -1 };
+            default -> new int[] { 0, 0 };
+        };
+    }
+
+    private static boolean sameChestFacing(Block block, Block other, org.bukkit.block.BlockFace facing) {
+        if (other == null || other.getType() != block.getType()) {
+            return false;
+        }
+        org.bukkit.block.data.BlockData raw = other.getBlockData();
+        return raw instanceof org.bukkit.block.data.type.Chest chest && chest.getFacing() == facing;
+    }
+
     /**
      * The canonical key of a double chest is its right half, matching the
      * keys stored by the legacy ChestLockLite database the locks were
      * migrated from. Single chests keep their own coordinates.
+     *
+     * <p>During BlockPlaceEvent the placed half can still report itself as
+     * SINGLE before the server updates the pair, so a single chest also checks
+     * its two width neighbours for a matching facing.
      */
     public BlockKey keyOf(Block block) {
         BlockKey own = BlockKey.of(block);
@@ -64,28 +87,33 @@ public final class LockService {
             return own;
         }
         org.bukkit.block.data.BlockData raw = block.getBlockData();
-        if (!(raw instanceof org.bukkit.block.data.type.Chest data)
-                || data.getType() != org.bukkit.block.data.type.Chest.Type.LEFT) {
+        if (!(raw instanceof org.bukkit.block.data.type.Chest data)) {
             return own;
         }
-        int dx = switch (data.getFacing()) {
-            case NORTH -> 1;
-            case SOUTH -> -1;
-            default -> 0;
-        };
-        int dz = switch (data.getFacing()) {
-            case EAST -> 1;
-            case WEST -> -1;
-            default -> 0;
-        };
-        Block neighbor = block.getRelative(dx, 0, dz);
-        if (neighbor.getType() == block.getType()
-                && neighbor.getBlockData() instanceof org.bukkit.block.data.type.Chest other
-                && other.getType() == org.bukkit.block.data.type.Chest.Type.RIGHT
-                && other.getFacing() == data.getFacing()) {
-            return BlockKey.of(neighbor);
+        int[] off = rightOffset(data);
+        if (off[0] == 0 && off[1] == 0) {
+            return own;
         }
-        return own;
+        switch (data.getType()) {
+            case RIGHT:
+                return own;
+            case LEFT: {
+                Block neighbor = block.getRelative(off[0], 0, off[1]);
+                return sameChestFacing(block, neighbor, data.getFacing())
+                        ? BlockKey.of(neighbor) : own;
+            }
+            default: {
+                Block leftSide = block.getRelative(-off[0], 0, -off[1]);
+                if (sameChestFacing(block, leftSide, data.getFacing())) {
+                    return own;
+                }
+                Block rightSide = block.getRelative(off[0], 0, off[1]);
+                if (sameChestFacing(block, rightSide, data.getFacing())) {
+                    return BlockKey.of(rightSide);
+                }
+                return own;
+            }
+        }
     }
 
     /**
@@ -97,37 +125,36 @@ public final class LockService {
             return null;
         }
         org.bukkit.block.data.BlockData raw = block.getBlockData();
-        if (!(raw instanceof org.bukkit.block.data.type.Chest data)
-                || data.getType() == org.bukkit.block.data.type.Chest.Type.SINGLE) {
+        if (!(raw instanceof org.bukkit.block.data.type.Chest data)) {
             return null;
         }
-        int dx = switch (data.getFacing()) {
-            case NORTH -> 1;
-            case SOUTH -> -1;
-            default -> 0;
-        };
-        int dz = switch (data.getFacing()) {
-            case EAST -> 1;
-            case WEST -> -1;
-            default -> 0;
-        };
-        boolean left = data.getType() == org.bukkit.block.data.type.Chest.Type.LEFT;
-        Block neighbor = block.getRelative(left ? dx : -dx, 0, left ? dz : -dz);
-        if (neighbor.getType() != block.getType()) {
+        int[] off = rightOffset(data);
+        if (off[0] == 0 && off[1] == 0) {
             return null;
         }
-        org.bukkit.block.data.BlockData nraw = neighbor.getBlockData();
-        if (!(nraw instanceof org.bukkit.block.data.type.Chest other)
-                || other.getFacing() != data.getFacing()) {
-            return null;
+        switch (data.getType()) {
+            case RIGHT: {
+                Block neighbor = block.getRelative(-off[0], 0, -off[1]);
+                return sameChestFacing(block, neighbor, data.getFacing())
+                        ? BlockKey.of(neighbor) : null;
+            }
+            case LEFT: {
+                Block neighbor = block.getRelative(off[0], 0, off[1]);
+                return sameChestFacing(block, neighbor, data.getFacing())
+                        ? BlockKey.of(neighbor) : null;
+            }
+            default: {
+                Block leftSide = block.getRelative(-off[0], 0, -off[1]);
+                if (sameChestFacing(block, leftSide, data.getFacing())) {
+                    return BlockKey.of(leftSide);
+                }
+                Block rightSide = block.getRelative(off[0], 0, off[1]);
+                if (sameChestFacing(block, rightSide, data.getFacing())) {
+                    return BlockKey.of(rightSide);
+                }
+                return null;
+            }
         }
-        if (left && other.getType() != org.bukkit.block.data.type.Chest.Type.RIGHT) {
-            return null;
-        }
-        if (!left && other.getType() != org.bukkit.block.data.type.Chest.Type.LEFT) {
-            return null;
-        }
-        return BlockKey.of(neighbor);
     }
 
     public CompletableFuture<ContainerInfo> moveContainer(BlockKey from, BlockKey to) {
@@ -311,6 +338,18 @@ public final class LockService {
         return api.post("/v1/chestsim/hopper/face", body).thenApply(store::applyContainer);
     }
 
+    public CompletableFuture<ContainerInfo> setHopperFaces(BlockKey key, UUID actor, List<String> faces, boolean enabled) {
+        JsonObject body = coords(key);
+        body.addProperty("actor_uuid", actor.toString());
+        JsonArray arr = new JsonArray();
+        for (String face : faces) {
+            arr.add(face);
+        }
+        body.add("faces", arr);
+        body.addProperty("enabled", enabled);
+        return api.post("/v1/chestsim/hopper/faces", body).thenApply(store::applyContainer);
+    }
+
     public CompletableFuture<ContainerInfo> setTier(BlockKey key, UUID actor, String tier) {
         JsonObject body = coords(key);
         body.addProperty("actor_uuid", actor.toString());
@@ -319,15 +358,27 @@ public final class LockService {
     }
 
     public CompletableFuture<JsonObject> fetchChestItems(BlockKey key, UUID actor) {
+        return fetchChestItems(key, actor, false);
+    }
+
+    public CompletableFuture<JsonObject> fetchChestItems(BlockKey key, UUID actor, boolean bypass) {
         String query = "/v1/chestsim/chest/items?world=" + enc(key.world())
                 + "&x=" + key.x() + "&y=" + key.y() + "&z=" + key.z()
-                + "&actor_uuid=" + enc(actor.toString());
+                + "&actor_uuid=" + enc(actor.toString())
+                + (bypass ? "&admin=1" : "");
         return api.get(query);
     }
 
     public CompletableFuture<ContainerInfo> saveChestItems(BlockKey key, UUID actor, List<String> items) {
+        return saveChestItems(key, actor, items, false);
+    }
+
+    public CompletableFuture<ContainerInfo> saveChestItems(BlockKey key, UUID actor, List<String> items, boolean bypass) {
         JsonObject body = coords(key);
         body.addProperty("actor_uuid", actor.toString());
+        if (bypass) {
+            body.addProperty("admin", true);
+        }
         JsonArray arr = new JsonArray();
         for (String s : items) {
             if (s == null) {
