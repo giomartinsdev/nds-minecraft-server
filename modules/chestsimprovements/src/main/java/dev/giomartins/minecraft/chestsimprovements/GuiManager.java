@@ -659,7 +659,6 @@ public final class GuiManager implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         anvils.remove(event.getPlayer().getUniqueId());
-        lock.clearSessions(event.getPlayer().getUniqueId());
     }
 
     private void submitPrompt(Player player, AnvilSession session, String text) {
@@ -685,7 +684,7 @@ public final class GuiManager implements Listener {
             plugin.sync(() -> openTrusted(player, session.key, query, 0));
             return;
         }
-        lock.verifyPassword(session.key, text).whenComplete((res, err) -> {
+        lock.verifyPassword(session.key, player.getUniqueId(), text).whenComplete((res, err) -> {
             if (err != null) {
                 if (err instanceof ApiClient.ApiException apiErr && apiErr.isUnauthorized()) {
                     plugin.sync(() -> msg(player, "&cSenha incorreta."));
@@ -702,7 +701,6 @@ public final class GuiManager implements Listener {
                     msg(player, "&cSenha incorreta.");
                     return;
                 }
-                lock.grantSession(player.getUniqueId(), session.key);
                 openVanillaContainer(player, session.key);
             });
         });
