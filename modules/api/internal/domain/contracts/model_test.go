@@ -7,7 +7,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
 
-func TestContractsForAlwaysOffersOneOfEachKind(t *testing.T) {
+func TestContractsForAlwaysOffersOnlyDeliveries(t *testing.T) {
 	start := time.Date(2026, time.January, 1, 12, 0, 0, 0, ui.Brazil)
 	for day := 0; day < 365; day++ {
 		now := start.AddDate(0, 0, day)
@@ -16,10 +16,12 @@ func TestContractsForAlwaysOffersOneOfEachKind(t *testing.T) {
 			t.Fatalf("%s: got %d contracts, want %d",
 				Day(now), len(contracts), DailyContracts)
 		}
-		kinds := map[Kind]int{}
 		seen := map[string]bool{}
 		for _, contract := range contracts {
-			kinds[contract.Kind]++
+			if contract.Kind != KindDelivery {
+				t.Fatalf("%s: contract %q is %q, want only %q",
+					Day(now), contract.ID, contract.Kind, KindDelivery)
+			}
 			if seen[contract.ID] {
 				t.Fatalf("%s: contract %q appears twice", Day(now), contract.ID)
 			}
@@ -29,11 +31,11 @@ func TestContractsForAlwaysOffersOneOfEachKind(t *testing.T) {
 					Day(now), contract.ID, contract.Reward)
 			}
 		}
-		if kinds[KindStat] == 0 {
-			t.Fatalf("%s: no stat contract in %v", Day(now), contracts)
-		}
-		if kinds[KindDelivery] == 0 {
-			t.Fatalf("%s: no delivery contract in %v", Day(now), contracts)
+	}
+	for _, contract := range Pool {
+		if contract.Kind != KindDelivery {
+			t.Fatalf("pool contract %q is %q, want only %q",
+				contract.ID, contract.Kind, KindDelivery)
 		}
 	}
 }
