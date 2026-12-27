@@ -21,6 +21,7 @@ public final class ContainerInfo {
     public String ownerName;
     public boolean passwordSet;
     public String tier = "vanilla";
+    public boolean doubleChest;
     public int capacity = 27;
     public final Map<String, Boolean> hopperFaces = new LinkedHashMap<>();
     public final List<Trusted> trusted = new ArrayList<>();
@@ -65,7 +66,11 @@ public final class ContainerInfo {
         c.ownerName = str(o, "owner_name");
         c.passwordSet = bool(o, "password_set");
         c.tier = o.has("tier") ? str(o, "tier") : "vanilla";
-        c.capacity = o.has("capacity") ? num(o, "capacity") : StateStore.defaultCapacity(c.tier);
+        c.doubleChest = bool(o, "double");
+        int baseCapacity = StateStore.defaultCapacity(c.tier);
+        c.capacity = o.has("capacity")
+                ? num(o, "capacity")
+                : (c.doubleChest ? baseCapacity * 2 : baseCapacity);
         if (o.has("hopper_faces") && o.get("hopper_faces").isJsonObject()) {
             for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("hopper_faces").entrySet()) {
                 c.hopperFaces.put(e.getKey(), e.getValue().isJsonPrimitive() && e.getValue().getAsBoolean());

@@ -2,7 +2,7 @@ name: NDSChestsImprovements
 version: ${project.version}
 main: dev.giomartins.minecraft.chestsimprovements.ChestSimPlugin
 api-version: '26.3'
-description: Locks, baús melhorados e pipes do Nascer do Sol.
+description: Locks e baús melhorados do Nascer do Sol.
 author: gio
 website: https://github.com/giomartinsdev/nds-minecraft-server
 softdepend: [Geyser-Spigot, floodgate, PlugManX]

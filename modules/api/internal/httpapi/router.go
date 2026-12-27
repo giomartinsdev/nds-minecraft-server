@@ -136,7 +136,7 @@ type Handlers struct {
 	// Craude answers `/craude` questions from the current server sources. Nil
 	// disables the route; the plugin sees a failed call and refunds the coins.
 	Craude CraudeAnswerer
-	// ChestSim owns locks, upgraded chests, pipes and migration.
+	// ChestSim owns locks, upgraded chests and migration.
 	ChestSim *chestsim.Service
 }
 
@@ -261,6 +261,7 @@ func NewRouter(h *Handlers) http.Handler {
 			router.Post("/v1/chestsim/containers/authorize", h.ChestSimAuthorize)
 			router.Post("/v1/chestsim/containers/delete", h.ChestSimDelete)
 			router.Post("/v1/chestsim/containers/move", h.ChestSimMove)
+			router.Post("/v1/chestsim/containers/double", h.ChestSimSetDouble)
 			router.Post("/v1/chestsim/trusted/add", h.ChestSimTrustedAdd)
 			router.Post("/v1/chestsim/trusted/remove", h.ChestSimTrustedRemove)
 			router.Post("/v1/chestsim/password/set", h.ChestSimPasswordSet)
@@ -271,10 +272,6 @@ func NewRouter(h *Handlers) http.Handler {
 			router.Post("/v1/chestsim/chest/tier", h.ChestSimSetTier)
 			router.Get("/v1/chestsim/chest/items", h.ChestSimGetItems)
 			router.Put("/v1/chestsim/chest/items", h.ChestSimSaveItems)
-			router.Post("/v1/chestsim/pipes/place", h.ChestSimPipePlace)
-			router.Post("/v1/chestsim/pipes/mode", h.ChestSimPipeMode)
-			router.Post("/v1/chestsim/pipes/delete", h.ChestSimPipeDelete)
-			router.Post("/v1/chestsim/pipes/plan", h.ChestSimPipePlan)
 			router.Post("/v1/chestsim/migrate", h.ChestSimMigrate)
 			router.Get("/v1/chestsim/stats", h.ChestSimStats)
 		}

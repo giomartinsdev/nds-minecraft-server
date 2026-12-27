@@ -1,9 +1,9 @@
 // Package chestsim owns the server-side state and decisions of the
 // NDSChestsImprovements plugin: locks, permissions, passwords, hopper faces,
-// upgraded chest inventories, pipe graphs and the ChestLockLite migration.
+// upgraded chest inventories and the ChestLockLite migration.
 //
 // The Java plugin is only I/O: it draws the screens and moves items, but every
-// authorization, capacity rule and pipe route is decided here so the Minecraft
+// authorization and capacity rules are decided here so the Minecraft
 // main thread never carries game-state logic.
 package chestsim
 
