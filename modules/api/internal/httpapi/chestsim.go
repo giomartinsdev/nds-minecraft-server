@@ -90,11 +90,12 @@ func (h *Handlers) ChestSimAuthorize(w http.ResponseWriter, r *http.Request) {
 		Z         int    `json:"z"`
 		ActorUUID string `json:"actor_uuid"`
 		Action    string `json:"action"`
+		Admin     bool   `json:"admin"`
 	}
 	if !decodeChestSim(w, r, &body) {
 		return
 	}
-	auth, c, err := h.ChestSim.Authorize(r.Context(), body.World, body.X, body.Y, body.Z, body.ActorUUID, body.Action)
+	auth, c, err := h.ChestSim.Authorize(r.Context(), body.World, body.X, body.Y, body.Z, body.ActorUUID, body.Action, body.Admin)
 	if err != nil {
 		writeChestSimErr(w, err)
 		return
@@ -288,6 +289,31 @@ func (h *Handlers) ChestSimHopperFace(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, c)
 }
 
+func (h *Handlers) ChestSimHopperFaces(w http.ResponseWriter, r *http.Request) {
+	if !h.requireChestSim(w) {
+		return
+	}
+	var body struct {
+		World     string   `json:"world"`
+		X         int      `json:"x"`
+		Y         int      `json:"y"`
+		Z         int      `json:"z"`
+		ActorUUID string   `json:"actor_uuid"`
+		Faces     []string `json:"faces"`
+		Enabled   bool     `json:"enabled"`
+	}
+	if !decodeChestSim(w, r, &body) {
+		return
+	}
+	c, err := h.ChestSim.SetHopperFaces(r.Context(), body.World, body.X, body.Y, body.Z,
+		body.ActorUUID, body.Faces, body.Enabled)
+	if err != nil {
+		writeChestSimErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
+}
+
 func (h *Handlers) ChestSimSetTier(w http.ResponseWriter, r *http.Request) {
 	if !h.requireChestSim(w) {
 		return
@@ -320,7 +346,8 @@ func (h *Handlers) ChestSimGetItems(w http.ResponseWriter, r *http.Request) {
 	x, _ := strconv.Atoi(q.Get("x"))
 	y, _ := strconv.Atoi(q.Get("y"))
 	z, _ := strconv.Atoi(q.Get("z"))
-	c, items, err := h.ChestSim.GetChestItems(r.Context(), q.Get("world"), x, y, z, q.Get("actor_uuid"))
+	bypass := q.Get("admin") == "1" || strings.EqualFold(q.Get("admin"), "true")
+	c, items, err := h.ChestSim.GetChestItems(r.Context(), q.Get("world"), x, y, z, q.Get("actor_uuid"), bypass)
 	if err != nil {
 		writeChestSimErr(w, err)
 		return
@@ -339,11 +366,12 @@ func (h *Handlers) ChestSimSaveItems(w http.ResponseWriter, r *http.Request) {
 		Z         int       `json:"z"`
 		ActorUUID string    `json:"actor_uuid"`
 		Items     []*string `json:"items"`
+		Admin     bool      `json:"admin"`
 	}
 	if !decodeChestSim(w, r, &body) {
 		return
 	}
-	c, err := h.ChestSim.SaveChestItems(r.Context(), body.World, body.X, body.Y, body.Z, body.ActorUUID, body.Items)
+	c, err := h.ChestSim.SaveChestItems(r.Context(), body.World, body.X, body.Y, body.Z, body.ActorUUID, body.Items, body.Admin)
 	if err != nil {
 		writeChestSimErr(w, err)
 		return
