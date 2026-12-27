@@ -32,6 +32,7 @@ import (
 
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/balance"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/changelog"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/chestsim"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartstore"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/inbox"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/menu"
@@ -135,6 +136,8 @@ type Handlers struct {
 	// Craude answers `/craude` questions from the current server sources. Nil
 	// disables the route; the plugin sees a failed call and refunds the coins.
 	Craude CraudeAnswerer
+	// ChestSim owns locks, upgraded chests, pipes and migration.
+	ChestSim *chestsim.Service
 }
 
 // IconSource is what GET /v1/icons reads: icon id → what replaces the default.
@@ -251,6 +254,27 @@ func NewRouter(h *Handlers) http.Handler {
 		// única ponte entre o banco e o servidor de jogo.
 		if h.Mounts != nil {
 			router.Get("/v1/ndscommon/config", h.NDSCommonConfig)
+		}
+		if h.ChestSim != nil {
+			router.Get("/v1/chestsim/state", h.ChestSimState)
+			router.Post("/v1/chestsim/containers/ensure", h.ChestSimEnsure)
+			router.Post("/v1/chestsim/containers/authorize", h.ChestSimAuthorize)
+			router.Post("/v1/chestsim/containers/delete", h.ChestSimDelete)
+			router.Post("/v1/chestsim/trusted/add", h.ChestSimTrustedAdd)
+			router.Post("/v1/chestsim/trusted/remove", h.ChestSimTrustedRemove)
+			router.Post("/v1/chestsim/password/set", h.ChestSimPasswordSet)
+			router.Post("/v1/chestsim/password/remove", h.ChestSimPasswordRemove)
+			router.Post("/v1/chestsim/password/verify", h.ChestSimPasswordVerify)
+			router.Post("/v1/chestsim/hopper/face", h.ChestSimHopperFace)
+			router.Post("/v1/chestsim/chest/tier", h.ChestSimSetTier)
+			router.Get("/v1/chestsim/chest/items", h.ChestSimGetItems)
+			router.Put("/v1/chestsim/chest/items", h.ChestSimSaveItems)
+			router.Post("/v1/chestsim/pipes/place", h.ChestSimPipePlace)
+			router.Post("/v1/chestsim/pipes/mode", h.ChestSimPipeMode)
+			router.Post("/v1/chestsim/pipes/delete", h.ChestSimPipeDelete)
+			router.Post("/v1/chestsim/pipes/plan", h.ChestSimPipePlan)
+			router.Post("/v1/chestsim/migrate", h.ChestSimMigrate)
+			router.Get("/v1/chestsim/stats", h.ChestSimStats)
 		}
 		// `/craude`: pergunta respondida somente a partir das fontes reais do
 		// servidor (configs e datapacks lidos do painel), com ferramentas

@@ -52,6 +52,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/craude"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/balance"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/changelog"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/chestsim"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/contracts"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/guilds"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartrank"
@@ -210,6 +211,8 @@ func main() {
 		// leitor read-only do painel estão configurados. Sem eles a rota some e
 		// o plugin estorna os NDSCoins.
 		Craude: craudeSvc,
+
+		ChestSim: chestsim.New(pool),
 	}
 
 	// Every request here is a short JSON round-trip (one click, one render),
