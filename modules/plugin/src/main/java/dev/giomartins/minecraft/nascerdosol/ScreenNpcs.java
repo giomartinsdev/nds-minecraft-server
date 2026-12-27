@@ -143,7 +143,8 @@ final class ScreenNpcs implements Listener {
 
     private static boolean samePlace(Location a, Location b) {
         return a.getWorld() != null && a.getWorld().equals(b.getWorld())
-                && a.getX() == b.getX() && a.getY() == b.getY() && a.getZ() == b.getZ();
+                && a.getX() == b.getX() && a.getY() == b.getY() && a.getZ() == b.getZ()
+                && a.getYaw() == b.getYaw() && a.getPitch() == b.getPitch();
     }
 
     /** Right-click opens the configured screen; the vanilla trade UI never opens. */
