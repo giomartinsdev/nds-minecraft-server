@@ -66,11 +66,19 @@ final class Renderer {
     private static final Key GUI_FONT = Key.key("nascerdosol", "gui");
     static final String GUI_GLYPH = "\uE001\uE000\uE002";
 
+    /**
+     * O glyph da home canary (/nds-canary): o painel azul-ardósia com a grade
+     * 3x3 de cards. Tem o mesmo tamanho 176x222 e os mesmos espaços negativos
+     * do glyph genérico; só a arte muda, para as outras telas continuarem com
+     * a pele de site em vez de herdar os cards da home.
+     */
+    static final String HOME_GLYPH = "\uE001\uE003\uE002";
+
     private Renderer() {}
 
     /** Builds the inventory. {@code holder} receives the inventory itself (cycle). */
     static Inventory build(Dto.Render render, MenuHolder holder) {
-        return build(render, holder, false);
+        return build(render, holder, false, false);
     }
 
     /**
@@ -81,9 +89,20 @@ final class Renderer {
      *             inside its header
      */
     static Inventory build(Dto.Render render, MenuHolder holder, boolean skin) {
+        return build(render, holder, skin, false);
+    }
+
+    /**
+     * Builds the inventory with the home card skin when {@code home} is true.
+     *
+     * @param home true only for the canary home root: the glyph has the 3x3
+     *             cards and the title baked into the header, so the page name
+     *             is not drawn on top of it
+     */
+    static Inventory build(Dto.Render render, MenuHolder holder, boolean skin, boolean home) {
         int size = clampSize(render.size());
         boolean skinned = skin && size == SKINNED_SIZE;
-        Inventory inventory = Bukkit.createInventory(holder, size, title(render.title(), skinned));
+        Inventory inventory = Bukkit.createInventory(holder, size, title(render.title(), skinned, home));
         holder.attach(inventory);
 
         if (render.items() == null) {
@@ -298,12 +317,20 @@ final class Renderer {
      * from the database because the two are siblings, not nested.
      */
     static Component title(String legacy, boolean skin) {
-        Component body = text(legacy);
+        return title(legacy, skin, false);
+    }
+
+    static Component title(String legacy, boolean skin, boolean home) {
         if (!skin) {
-            return body;
+            return text(legacy);
         }
-        return Component.empty()
-                .append(Component.text(GUI_GLYPH).font(GUI_FONT).color(NamedTextColor.WHITE))
-                .append(body);
+        String glyph = home ? HOME_GLYPH : GUI_GLYPH;
+        Component art = Component.text(glyph).font(GUI_FONT).color(NamedTextColor.WHITE);
+        if (home) {
+            // A arte da home já tem o título "NASCER DO SOL" dentro do header:
+            // o nome da página não pode ser desenhado por cima.
+            return art;
+        }
+        return Component.empty().append(art).append(text(legacy));
     }
 }

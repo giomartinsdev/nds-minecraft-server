@@ -84,8 +84,9 @@ ON CONFLICT (module) DO NOTHING;`
 // so the click action and the icon catalog entry survive untouched.
 func HiddenKeys() map[string][]string {
 	return map[string][]string{
-		"nds":  {MainKey},
-		"ndsa": {AdminKey},
+		"nds":        {MainKey},
+		"nds_canary": {MainKey},
+		"ndsa":       {AdminKey},
 		// A central antiga continua no banco como tela de staff; se o módulo
 		// estiver desligado, a porta dela também some.
 		"admin": {AdminKey},

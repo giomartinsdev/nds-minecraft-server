@@ -26,6 +26,10 @@ commands:
     description: Abre o menu do Nascer do Sol.
     usage: /nds [refresh_chest]
     permission: nascerdosol.use
+  nds-canary:
+    description: Abre a home nova em teste (canary), sem trocar o /nds.
+    usage: /nds-canary
+    permission: nascerdosol.use
   craude:
     description: "Pergunta ao Craude (assistente do servidor). Custa NDSCoins."
     usage: /craude <sua pergunta>
