@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
@@ -29,6 +30,28 @@ public final class LockService {
     private final ChestSimPlugin plugin;
     private final ApiClient api;
     private final StateStore store;
+    private final Object mutationLock = new Object();
+    private CompletableFuture<Void> mutationTail = CompletableFuture.completedFuture(null);
+
+    /**
+     * Runs mutating API calls in event order. Without this, placing/breaking
+     * chests quickly can deliver an earlier ensure/move after a later delete
+     * and resurrect or orphan a lock.
+     */
+    private <T> CompletableFuture<T> mutate(Supplier<CompletableFuture<T>> action) {
+        synchronized (mutationLock) {
+            CompletableFuture<T> next = mutationTail.handle((ignored, err) -> null)
+                    .thenCompose(v -> {
+                        try {
+                            return action.get();
+                        } catch (RuntimeException e) {
+                            return CompletableFuture.failedFuture(e);
+                        }
+                    });
+            mutationTail = next.handle((ignored, err) -> null);
+            return next;
+        }
+    }
 
     public LockService(ChestSimPlugin plugin, ApiClient api, StateStore store) {
         this.plugin = plugin;
@@ -157,13 +180,13 @@ public final class LockService {
         body.addProperty("to_x", to.x());
         body.addProperty("to_y", to.y());
         body.addProperty("to_z", to.z());
-        return api.post("/v1/chestsim/containers/move", body).thenApply(res -> {
+        return mutate(() -> api.post("/v1/chestsim/containers/move", body).thenApply(res -> {
             ContainerInfo moved = store.applyContainer(res);
             if (moved != null) {
                 store.removeContainer(from);
             }
             return moved;
-        });
+        }));
     }
 
     public ContainerInfo ensure(Block block, Player owner) {
@@ -175,10 +198,10 @@ public final class LockService {
     public CompletableFuture<ContainerInfo> ensureAsync(Block block, Player owner) {
         ContainerInfo info = registerLocalContainer(block, owner);
         JsonObject body = ensureBody(block, info);
-        return api.post("/v1/chestsim/containers/ensure", body).thenApply(res -> {
+        return mutate(() -> api.post("/v1/chestsim/containers/ensure", body).thenApply(res -> {
             ContainerInfo applied = store.applyContainer(res);
             return applied != null ? applied : info;
-        });
+        }));
     }
 
     private ContainerInfo registerLocalContainer(Block block, Player owner) {
@@ -207,13 +230,15 @@ public final class LockService {
     }
 
     private void postEnsure(Block block, ContainerInfo info) {
-        api.post("/v1/chestsim/containers/ensure", ensureBody(block, info)).whenComplete((res, err) -> {
-            if (err != null) {
-                api.logFailure("ensure " + info.key, err);
-                return;
-            }
-            plugin.sync(() -> store.applyContainer(res));
-        });
+        mutate(() -> api.post("/v1/chestsim/containers/ensure", ensureBody(block, info))
+                .thenApply(res -> {
+                    store.applyContainer(res);
+                    return res;
+                })).whenComplete((res, err) -> {
+                    if (err != null) {
+                        api.logFailure("ensure " + info.key, err);
+                    }
+                });
     }
 
     public CompletableFuture<JsonObject> authorize(BlockKey key, UUID actor, String action) {
@@ -245,10 +270,10 @@ public final class LockService {
     public CompletableFuture<ContainerInfo> deleteContainer(BlockKey key, UUID actor) {
         JsonObject body = coords(key);
         body.addProperty("actor_uuid", actor.toString());
-        return api.post("/v1/chestsim/containers/delete", body).thenApply(res -> {
+        return mutate(() -> api.post("/v1/chestsim/containers/delete", body).thenApply(res -> {
             store.removeContainer(key);
             return null;
-        });
+        }));
     }
 
     public CompletableFuture<ContainerInfo> addTrusted(BlockKey key, UUID actor, UUID target, String targetName) {
@@ -256,48 +281,48 @@ public final class LockService {
         body.addProperty("actor_uuid", actor.toString());
         body.addProperty("target_uuid", target.toString());
         body.addProperty("target_name", targetName);
-        return api.post("/v1/chestsim/trusted/add", body).thenApply(store::applyContainer);
+        return mutate(() -> api.post("/v1/chestsim/trusted/add", body).thenApply(store::applyContainer));
     }
 
     public CompletableFuture<ContainerInfo> removeTrusted(BlockKey key, UUID actor, UUID target) {
         JsonObject body = coords(key);
         body.addProperty("actor_uuid", actor.toString());
         body.addProperty("target_uuid", target.toString());
-        return api.post("/v1/chestsim/trusted/remove", body).thenApply(store::applyContainer);
+        return mutate(() -> api.post("/v1/chestsim/trusted/remove", body).thenApply(store::applyContainer));
     }
 
     public CompletableFuture<ContainerInfo> setPassword(BlockKey key, UUID actor, String password) {
         JsonObject body = coords(key);
         body.addProperty("actor_uuid", actor.toString());
         body.addProperty("password", password);
-        return api.post("/v1/chestsim/password/set", body).thenApply(res -> {
+        return mutate(() -> api.post("/v1/chestsim/password/set", body).thenApply(res -> {
             ContainerInfo info = store.container(key);
             if (info != null) {
                 info.passwordSet = true;
                 info.passwordAccess.clear();
             }
             return info;
-        });
+        }));
     }
 
     public CompletableFuture<ContainerInfo> removePassword(BlockKey key, UUID actor) {
         JsonObject body = coords(key);
         body.addProperty("actor_uuid", actor.toString());
-        return api.post("/v1/chestsim/password/remove", body).thenApply(res -> {
+        return mutate(() -> api.post("/v1/chestsim/password/remove", body).thenApply(res -> {
             ContainerInfo info = store.container(key);
             if (info != null) {
                 info.passwordSet = false;
                 info.passwordAccess.clear();
             }
             return info;
-        });
+        }));
     }
 
     public CompletableFuture<JsonObject> verifyPassword(BlockKey key, UUID actor, String password) {
         JsonObject body = coords(key);
         body.addProperty("actor_uuid", actor.toString());
         body.addProperty("password", password);
-        return api.post("/v1/chestsim/password/verify", body).thenApply(res -> {
+        return mutate(() -> api.post("/v1/chestsim/password/verify", body).thenApply(res -> {
             boolean allowed = res.has("allowed") && res.get("allowed").getAsJsonPrimitive().getAsBoolean();
             if (allowed) {
                 ContainerInfo info = store.container(key);
@@ -306,7 +331,7 @@ public final class LockService {
                 }
             }
             return res;
-        });
+        }));
     }
 
     public CompletableFuture<ContainerInfo> toggleHopperFace(BlockKey key, UUID actor, String face) {
@@ -316,7 +341,7 @@ public final class LockService {
         body.addProperty("actor_uuid", actor.toString());
         body.addProperty("face", face);
         body.addProperty("enabled", next);
-        return api.post("/v1/chestsim/hopper/face", body).thenApply(store::applyContainer);
+        return mutate(() -> api.post("/v1/chestsim/hopper/face", body).thenApply(store::applyContainer));
     }
 
     public CompletableFuture<ContainerInfo> setHopperFaces(BlockKey key, UUID actor, List<String> faces, boolean enabled) {
@@ -328,7 +353,7 @@ public final class LockService {
         }
         body.add("faces", arr);
         body.addProperty("enabled", enabled);
-        return api.post("/v1/chestsim/hopper/faces", body).thenApply(store::applyContainer);
+        return mutate(() -> api.post("/v1/chestsim/hopper/faces", body).thenApply(store::applyContainer));
     }
 
     public static JsonObject coords(BlockKey key) {
