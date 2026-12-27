@@ -18,33 +18,23 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
 /**
- * O aldeão dos contratos diários.
+ * Aldeões que abrem telas do menu pelo mundo.
  *
- * <p>Ele é só uma PORTA: clique direito abre a tela {@code contracts} pela API,
- * que é quem desenha os três contratos do dia. Não tem porta no {@code /nds},
- * nem comando de jogador; o NPC é a única entrada.
- *
- * <p>Identidade por PDC, nunca por nome: um aldeão renomeado por jogador não
- * abre a tela, e um reload do plugin encontra o mesmo aldeão pelo marcador em
- * vez de nascer um segundo. A IA e o comércio ficam desligados; dano é cancelado.
+ * <p>Cada NPC é só uma PORTA: clique direito abre a tela configurada pela API.
+ * A identidade vem do PDC (uma tag por NPC), nunca do nome: um aldeão renomeado
+ * por jogador não abre a tela, e um reload encontra o mesmo aldeão pelo marcador
+ * em vez de nascer um segundo. IA e comércio ficam desligados; dano é cancelado.
  */
-final class ContractsNpc implements Listener {
-
-    private static final String TAG = "contracts_npc_v1";
-
-    /** The screen the API renders for the contracts. */
-    static final String SCREEN = "contracts";
+final class ScreenNpcs implements Listener {
 
     private final Plugin plugin;
     private final MenuSession session;
-    private final NamespacedKey key;
     private volatile PluginSettings settings;
 
-    ContractsNpc(Plugin plugin, MenuSession session, PluginSettings settings) {
+    ScreenNpcs(Plugin plugin, MenuSession session, PluginSettings settings) {
         this.plugin = plugin;
         this.session = session;
         this.settings = settings;
-        this.key = new NamespacedKey(plugin, TAG);
     }
 
     /** Re-reads the config for the next interaction/ensure. */
@@ -52,10 +42,10 @@ final class ContractsNpc implements Listener {
         this.settings = settings;
     }
 
-    /** Registers the listener and ensures the villager on the next tick. */
+    /** Registers the listener and ensures the villagers on the next tick. */
     void start() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
-        if (!settings.contractsNpcEnabled()) {
+        if (!anyEnabled(settings)) {
             return;
         }
         // One tick: worlds and chunks are fully loaded by the time the plugin's
@@ -63,21 +53,34 @@ final class ContractsNpc implements Listener {
         Bukkit.getScheduler().runTask(plugin, this::ensure);
     }
 
-    /** Spawns or reuses the single tagged villager at the configured spot. */
+    /** Spawns or reuses each enabled tagged villager at its configured spot. */
     void ensure() {
         PluginSettings current = settings;
-        if (!current.contractsNpcEnabled()) {
-            return;
+        for (NpcConfig npc : current.npcs()) {
+            if (npc.enabled()) {
+                ensureOne(npc);
+            }
         }
-        World world = Bukkit.getWorld(current.contractsNpcWorld());
+    }
+
+    private static boolean anyEnabled(PluginSettings settings) {
+        for (NpcConfig npc : settings.npcs()) {
+            if (npc.enabled()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void ensureOne(NpcConfig config) {
+        World world = Bukkit.getWorld(config.world());
         if (world == null) {
-            plugin.getLogger().warning("NPC de contratos: mundo '"
-                    + current.contractsNpcWorld() + "' não existe; aldeão não nasceu.");
+            plugin.getLogger().warning("NPC de " + config.id() + ": mundo '"
+                    + config.world() + "' não existe; aldeão não nasceu.");
             return;
         }
         Location target = new Location(world,
-                current.contractsNpcX(), current.contractsNpcY(), current.contractsNpcZ(),
-                current.contractsNpcYaw(), current.contractsNpcPitch());
+                config.x(), config.y(), config.z(), config.yaw(), config.pitch());
         // Load the target chunk first: an existing persistent villager lives in
         // that chunk, and searching only loaded chunks would miss it and spawn
         // a duplicate.
@@ -86,7 +89,7 @@ final class ContractsNpc implements Listener {
         List<Villager> found = new ArrayList<>();
         for (World candidate : Bukkit.getWorlds()) {
             for (Villager villager : candidate.getEntitiesByClass(Villager.class)) {
-                if (isNpc(villager)) {
+                if (isNpc(villager, config)) {
                     found.add(villager);
                 }
             }
@@ -104,10 +107,10 @@ final class ContractsNpc implements Listener {
                 npc.teleport(target);
             }
         }
-        configure(npc, current);
+        configure(npc, config);
     }
 
-    private void configure(Villager npc, PluginSettings current) {
+    private void configure(Villager npc, NpcConfig config) {
         npc.setAI(false);
         npc.setAware(false);
         npc.setInvulnerable(true);
@@ -116,13 +119,26 @@ final class ContractsNpc implements Listener {
         npc.setSilent(true);
         npc.setCollidable(false);
         npc.setProfession(Villager.Profession.NITWIT);
-        npc.customName(Renderer.text(current.contractsNpcName()));
+        npc.customName(Renderer.text(config.name()));
         npc.setCustomNameVisible(true);
-        npc.getPersistentDataContainer().set(key, PersistentDataType.BYTE, (byte) 1);
+        npc.getPersistentDataContainer().set(key(config), PersistentDataType.BYTE, (byte) 1);
     }
 
-    private boolean isNpc(Villager villager) {
-        return villager.getPersistentDataContainer().has(key, PersistentDataType.BYTE);
+    private NamespacedKey key(NpcConfig config) {
+        return new NamespacedKey(plugin, config.tag());
+    }
+
+    private boolean isNpc(Villager villager, NpcConfig config) {
+        return villager.getPersistentDataContainer().has(key(config), PersistentDataType.BYTE);
+    }
+
+    private NpcConfig portalFor(Villager villager) {
+        for (NpcConfig npc : settings.npcs()) {
+            if (isNpc(villager, npc)) {
+                return npc;
+            }
+        }
+        return null;
     }
 
     private static boolean samePlace(Location a, Location b) {
@@ -130,10 +146,14 @@ final class ContractsNpc implements Listener {
                 && a.getX() == b.getX() && a.getY() == b.getY() && a.getZ() == b.getZ();
     }
 
-    /** Right-click opens the contracts screen; the vanilla trade UI never opens. */
+    /** Right-click opens the configured screen; the vanilla trade UI never opens. */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onInteract(PlayerInteractEntityEvent event) {
-        if (!(event.getRightClicked() instanceof Villager villager) || !isNpc(villager)) {
+        if (!(event.getRightClicked() instanceof Villager villager)) {
+            return;
+        }
+        NpcConfig npc = portalFor(villager);
+        if (npc == null) {
             return;
         }
         // Cancel both hands: the off-hand must not fall through to the
@@ -146,13 +166,13 @@ final class ContractsNpc implements Listener {
         if (player.isSneaking()) {
             return;
         }
-        Bukkit.getScheduler().runTask(plugin, () -> session.open(player, SCREEN));
+        Bukkit.getScheduler().runTask(plugin, () -> session.open(player, npc.screen()));
     }
 
     /** The NPC cannot be hurt or killed by players, mobs or the environment. */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onDamage(EntityDamageEvent event) {
-        if (event.getEntity() instanceof Villager villager && isNpc(villager)) {
+        if (event.getEntity() instanceof Villager villager && portalFor(villager) != null) {
             event.setCancelled(true);
         }
     }

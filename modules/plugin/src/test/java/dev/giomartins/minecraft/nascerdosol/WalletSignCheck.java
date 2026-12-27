@@ -84,6 +84,11 @@ public final class WalletSignCheck {
                 1.0, 0, 16,
                 5, true,
                 5, 12,
-                false, "world", 0.0, 64.0, 0.0, 0f, 0f, "&e&lContratos");
+                new NpcConfig("contracts", "contracts_npc_v1", "contracts",
+                        false, "world", 0.0, 64.0, 0.0, 0f, 0f, "&e&lContratos"),
+                new NpcConfig("guilds", "guilds_npc_v1", "guilds",
+                        false, "world", 0.0, 64.0, 0.0, 0f, 0f, "&e&lGuildas"),
+                new NpcConfig("professions", "professions_npc_v1", "professions",
+                        false, "world", 0.0, 64.0, 0.0, 0f, 0f, "&b&lProfissões"));
     }
 }
