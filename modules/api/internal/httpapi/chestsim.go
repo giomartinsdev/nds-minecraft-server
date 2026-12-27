@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/chestsim"
@@ -65,13 +64,12 @@ func (h *Handlers) ChestSimEnsure(w http.ResponseWriter, r *http.Request) {
 		BlockType string `json:"block_type"`
 		OwnerUUID string `json:"owner_uuid"`
 		OwnerName string `json:"owner_name"`
-		Tier      string `json:"tier"`
 	}
 	if !decodeChestSim(w, r, &body) {
 		return
 	}
 	c, err := h.ChestSim.Ensure(r.Context(), body.World, body.X, body.Y, body.Z,
-		body.BlockType, body.OwnerUUID, body.OwnerName, body.Tier)
+		body.BlockType, body.OwnerUUID, body.OwnerName)
 	if err != nil {
 		writeChestSimErr(w, err)
 		return
@@ -122,28 +120,6 @@ func (h *Handlers) ChestSimMove(w http.ResponseWriter, r *http.Request) {
 	c, err := h.ChestSim.MoveContainer(r.Context(), body.World,
 		chestsim.Coords{X: body.FromX, Y: body.FromY, Z: body.FromZ},
 		chestsim.Coords{X: body.ToX, Y: body.ToY, Z: body.ToZ})
-	if err != nil {
-		writeChestSimErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, c)
-}
-
-func (h *Handlers) ChestSimSetDouble(w http.ResponseWriter, r *http.Request) {
-	if !h.requireChestSim(w) {
-		return
-	}
-	var body struct {
-		World  string `json:"world"`
-		X      int    `json:"x"`
-		Y      int    `json:"y"`
-		Z      int    `json:"z"`
-		Double bool   `json:"double"`
-	}
-	if !decodeChestSim(w, r, &body) {
-		return
-	}
-	c, err := h.ChestSim.SetDouble(r.Context(), body.World, body.X, body.Y, body.Z, body.Double)
 	if err != nil {
 		writeChestSimErr(w, err)
 		return
@@ -329,71 +305,6 @@ func (h *Handlers) ChestSimHopperFaces(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := h.ChestSim.SetHopperFaces(r.Context(), body.World, body.X, body.Y, body.Z,
 		body.ActorUUID, body.Faces, body.Enabled)
-	if err != nil {
-		writeChestSimErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, c)
-}
-
-func (h *Handlers) ChestSimSetTier(w http.ResponseWriter, r *http.Request) {
-	if !h.requireChestSim(w) {
-		return
-	}
-	var body struct {
-		World     string `json:"world"`
-		X         int    `json:"x"`
-		Y         int    `json:"y"`
-		Z         int    `json:"z"`
-		ActorUUID string `json:"actor_uuid"`
-		Tier      string `json:"tier"`
-	}
-	if !decodeChestSim(w, r, &body) {
-		return
-	}
-	c, err := h.ChestSim.SetChestTier(r.Context(),
-		chestsim.Coords{World: body.World, X: body.X, Y: body.Y, Z: body.Z}, body.ActorUUID, body.Tier)
-	if err != nil {
-		writeChestSimErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, c)
-}
-
-func (h *Handlers) ChestSimGetItems(w http.ResponseWriter, r *http.Request) {
-	if !h.requireChestSim(w) {
-		return
-	}
-	q := r.URL.Query()
-	x, _ := strconv.Atoi(q.Get("x"))
-	y, _ := strconv.Atoi(q.Get("y"))
-	z, _ := strconv.Atoi(q.Get("z"))
-	bypass := q.Get("admin") == "1" || strings.EqualFold(q.Get("admin"), "true")
-	c, items, err := h.ChestSim.GetChestItems(r.Context(), q.Get("world"), x, y, z, q.Get("actor_uuid"), bypass)
-	if err != nil {
-		writeChestSimErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"container": c, "items": items})
-}
-
-func (h *Handlers) ChestSimSaveItems(w http.ResponseWriter, r *http.Request) {
-	if !h.requireChestSim(w) {
-		return
-	}
-	var body struct {
-		World     string    `json:"world"`
-		X         int       `json:"x"`
-		Y         int       `json:"y"`
-		Z         int       `json:"z"`
-		ActorUUID string    `json:"actor_uuid"`
-		Items     []*string `json:"items"`
-		Admin     bool      `json:"admin"`
-	}
-	if !decodeChestSim(w, r, &body) {
-		return
-	}
-	c, err := h.ChestSim.SaveChestItems(r.Context(), body.World, body.X, body.Y, body.Z, body.ActorUUID, body.Items, body.Admin)
 	if err != nil {
 		writeChestSimErr(w, err)
 		return

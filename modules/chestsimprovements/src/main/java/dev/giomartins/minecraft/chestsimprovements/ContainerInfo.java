@@ -1,6 +1,5 @@
 package dev.giomartins.minecraft.chestsimprovements;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
@@ -9,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Parsed server-side lock/chest state. */
+/** Parsed server-side lock state. */
 public final class ContainerInfo {
 
     public record Trusted(UUID uuid, String name) {}
@@ -20,13 +19,8 @@ public final class ContainerInfo {
     public UUID ownerUuid;
     public String ownerName;
     public boolean passwordSet;
-    public String tier = "vanilla";
-    public boolean doubleChest;
-    public int capacity = 27;
     public final Map<String, Boolean> hopperFaces = new LinkedHashMap<>();
     public final List<Trusted> trusted = new ArrayList<>();
-    /** Base64 stacks (null = empty slot); only for upgraded chests. */
-    public List<String> items;
 
     public boolean isOwner(UUID player) {
         return ownerUuid != null && ownerUuid.equals(player);
@@ -49,10 +43,6 @@ public final class ContainerInfo {
         return Boolean.TRUE.equals(hopperFaces.get(face));
     }
 
-    public boolean expanded() {
-        return !"vanilla".equals(tier);
-    }
-
     public static ContainerInfo fromJson(JsonObject o) {
         ContainerInfo c = new ContainerInfo();
         c.id = str(o, "id");
@@ -65,12 +55,6 @@ public final class ContainerInfo {
         c.ownerUuid = uuid(str(o, "owner_uuid"));
         c.ownerName = str(o, "owner_name");
         c.passwordSet = bool(o, "password_set");
-        c.tier = o.has("tier") ? str(o, "tier") : "vanilla";
-        c.doubleChest = bool(o, "double");
-        int baseCapacity = StateStore.defaultCapacity(c.tier);
-        c.capacity = o.has("capacity")
-                ? num(o, "capacity")
-                : (c.doubleChest ? baseCapacity * 2 : baseCapacity);
         if (o.has("hopper_faces") && o.get("hopper_faces").isJsonObject()) {
             for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("hopper_faces").entrySet()) {
                 c.hopperFaces.put(e.getKey(), e.getValue().isJsonPrimitive() && e.getValue().getAsBoolean());
@@ -89,14 +73,6 @@ public final class ContainerInfo {
                     }
                 }
             }
-        }
-        if (o.has("items") && o.get("items").isJsonArray()) {
-            JsonArray arr = o.getAsJsonArray("items");
-            List<String> list = new ArrayList<>(Math.max(c.capacity, arr.size()));
-            for (JsonElement el : arr) {
-                list.add(el == null || el.isJsonNull() ? null : el.getAsString());
-            }
-            c.items = list;
         }
         return c;
     }
