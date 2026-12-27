@@ -23,12 +23,12 @@ Feature: Profissões no menu
 
   # --- a porta de entrada ---------------------------------------------------
 
-  Scenario: a cara nova abre as profissões
+  Scenario: o /nds não tem mais a porta de profissões
     When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto tem o item "Profissões"
-    And o item chamado "Profissões" usa o modelo "icons/profissoes"
-    When o jogador "Alex" clica no item "Profissões"
-    Then o menu aberto é "professions"
+    Then o menu aberto não tem o item "Profissões"
+    When o jogador "Alex" abre o menu "professions"
+    Then a resposta é 200
+    And o menu aberto é "professions"
 
   Scenario: quem não escolheu vê o convite, não um troféu vazio
     When o jogador "Alex" abre o menu "professions" sem profissão
