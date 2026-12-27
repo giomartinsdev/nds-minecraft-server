@@ -245,16 +245,17 @@ func (h *Handlers) ChestSimPasswordVerify(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var body struct {
-		World    string `json:"world"`
-		X        int    `json:"x"`
-		Y        int    `json:"y"`
-		Z        int    `json:"z"`
-		Password string `json:"password"`
+		World     string `json:"world"`
+		X         int    `json:"x"`
+		Y         int    `json:"y"`
+		Z         int    `json:"z"`
+		ActorUUID string `json:"actor_uuid"`
+		Password  string `json:"password"`
 	}
 	if !decodeChestSim(w, r, &body) {
 		return
 	}
-	auth, err := h.ChestSim.VerifyPassword(r.Context(), body.World, body.X, body.Y, body.Z, body.Password)
+	auth, err := h.ChestSim.VerifyPassword(r.Context(), body.World, body.X, body.Y, body.Z, body.ActorUUID, body.Password)
 	if err != nil {
 		writeChestSimErr(w, err)
 		return
