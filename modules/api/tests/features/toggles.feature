@@ -161,7 +161,7 @@ Feature: Módulos ligados e desligados pelo painel
     When o jogador "Alex" abre o menu "guilds"
     Then o menu aberto tem o item "Voltamos em instantes"
     # Um clique de menu aberto ANTES da parada não age.
-    When o jogador "Alex" tenta clicar na chave "main.guilds" do menu "nds"
+    When o jogador "Alex" tenta clicar na chave "main.profile" do menu "nds"
     Then a resposta não é ok
     And a mensagem menciona "manutenção"
     # O admin entra e vê o interruptor dizendo que o NDS está parado.
@@ -178,5 +178,5 @@ Feature: Módulos ligados e desligados pelo painel
     Then a resposta é ok
     And a mensagem menciona "de volta ao ar"
     When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto tem o item "Guildas"
+    Then o menu aberto tem o item "Meu perfil"
     And o menu aberto não tem o item "Voltamos em instantes"
