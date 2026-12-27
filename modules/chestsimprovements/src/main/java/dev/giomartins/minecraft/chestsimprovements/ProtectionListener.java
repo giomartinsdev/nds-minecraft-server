@@ -162,6 +162,7 @@ public final class ProtectionListener implements Listener {
             ContainerInfo info = store.container(key);
             if (info == null) {
                 lock.ensure(block, player);
+                msg(player, "&aBaú trancado. Agora só você e autorizados podem abrir.");
                 gui.openMenu(player, key);
                 return;
             }
