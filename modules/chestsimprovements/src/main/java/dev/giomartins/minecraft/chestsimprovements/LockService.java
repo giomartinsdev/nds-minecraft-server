@@ -53,23 +53,99 @@ public final class LockService {
         return material == Material.CHEST || material == Material.TRAPPED_CHEST;
     }
 
-    /** The canonical key of a double chest is the lower coordinate of the pair. */
+    /**
+     * The canonical key of a double chest is its right half, matching the
+     * keys stored by the legacy ChestLockLite database the locks were
+     * migrated from. Single chests keep their own coordinates.
+     */
     public BlockKey keyOf(Block block) {
         BlockKey own = BlockKey.of(block);
         if (!isChestBlock(block.getType())) {
             return own;
         }
-        if (block.getState() instanceof Chest chest && chest.getInventory().getSize() != 54) {
+        org.bukkit.block.data.BlockData raw = block.getBlockData();
+        if (!(raw instanceof org.bukkit.block.data.type.Chest data)
+                || data.getType() != org.bukkit.block.data.type.Chest.Type.LEFT) {
             return own;
         }
-        Block best = block;
-        for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-            Block neighbor = block.getRelative(d[0], 0, d[1]);
-            if (neighbor.getType() == block.getType() && compare(neighbor, best) < 0) {
-                best = neighbor;
-            }
+        int dx = switch (data.getFacing()) {
+            case NORTH -> 1;
+            case SOUTH -> -1;
+            default -> 0;
+        };
+        int dz = switch (data.getFacing()) {
+            case EAST -> 1;
+            case WEST -> -1;
+            default -> 0;
+        };
+        Block neighbor = block.getRelative(dx, 0, dz);
+        if (neighbor.getType() == block.getType()
+                && neighbor.getBlockData() instanceof org.bukkit.block.data.type.Chest other
+                && other.getType() == org.bukkit.block.data.type.Chest.Type.RIGHT
+                && other.getFacing() == data.getFacing()) {
+            return BlockKey.of(neighbor);
         }
-        return BlockKey.of(best);
+        return own;
+    }
+
+    /**
+     * Exact key of the other half of a double chest (null for single chests).
+     * Used when placing a chest next to an already locked one.
+     */
+    public BlockKey otherHalfKey(Block block) {
+        if (!isChestBlock(block.getType())) {
+            return null;
+        }
+        org.bukkit.block.data.BlockData raw = block.getBlockData();
+        if (!(raw instanceof org.bukkit.block.data.type.Chest data)
+                || data.getType() == org.bukkit.block.data.type.Chest.Type.SINGLE) {
+            return null;
+        }
+        int dx = switch (data.getFacing()) {
+            case NORTH -> 1;
+            case SOUTH -> -1;
+            default -> 0;
+        };
+        int dz = switch (data.getFacing()) {
+            case EAST -> 1;
+            case WEST -> -1;
+            default -> 0;
+        };
+        boolean left = data.getType() == org.bukkit.block.data.type.Chest.Type.LEFT;
+        Block neighbor = block.getRelative(left ? dx : -dx, 0, left ? dz : -dz);
+        if (neighbor.getType() != block.getType()) {
+            return null;
+        }
+        org.bukkit.block.data.BlockData nraw = neighbor.getBlockData();
+        if (!(nraw instanceof org.bukkit.block.data.type.Chest other)
+                || other.getFacing() != data.getFacing()) {
+            return null;
+        }
+        if (left && other.getType() != org.bukkit.block.data.type.Chest.Type.RIGHT) {
+            return null;
+        }
+        if (!left && other.getType() != org.bukkit.block.data.type.Chest.Type.LEFT) {
+            return null;
+        }
+        return BlockKey.of(neighbor);
+    }
+
+    public CompletableFuture<ContainerInfo> moveContainer(BlockKey from, BlockKey to) {
+        JsonObject body = new JsonObject();
+        body.addProperty("world", from.world());
+        body.addProperty("from_x", from.x());
+        body.addProperty("from_y", from.y());
+        body.addProperty("from_z", from.z());
+        body.addProperty("to_x", to.x());
+        body.addProperty("to_y", to.y());
+        body.addProperty("to_z", to.z());
+        return api.post("/v1/chestsim/containers/move", body).thenApply(res -> {
+            ContainerInfo moved = store.applyContainer(res);
+            if (moved != null) {
+                store.removeContainer(from);
+            }
+            return moved;
+        });
     }
 
     private static int compare(Block a, Block b) {
