@@ -17,7 +17,6 @@ public final class StateStore {
     public record Tier(String id, String name, int capacity, int pageSize) {}
 
     private volatile Map<String, ContainerInfo> containers = new ConcurrentHashMap<>();
-    private volatile Map<String, PipeInfo> pipes = new ConcurrentHashMap<>();
     private volatile Map<UUID, String> players = new ConcurrentHashMap<>();
     private volatile List<Tier> tiers = new ArrayList<>();
     private final AtomicLong lastSyncMs = new AtomicLong();
@@ -44,14 +43,6 @@ public final class StateStore {
 
     public Map<String, ContainerInfo> containers() {
         return containers;
-    }
-
-    public PipeInfo pipe(BlockKey key) {
-        return pipes.get(key.toString());
-    }
-
-    public Map<String, PipeInfo> pipes() {
-        return pipes;
     }
 
     public Map<UUID, String> players() {
@@ -91,15 +82,6 @@ public final class StateStore {
                 }
             }
         }
-        Map<String, PipeInfo> nextPipes = new ConcurrentHashMap<>();
-        if (state.has("pipes") && state.get("pipes").isJsonArray()) {
-            for (JsonElement el : state.getAsJsonArray("pipes")) {
-                if (el.isJsonObject()) {
-                    PipeInfo p = PipeInfo.fromJson(el.getAsJsonObject());
-                    nextPipes.put(p.key().toString(), p);
-                }
-            }
-        }
         Map<UUID, String> nextPlayers = new ConcurrentHashMap<>();
         if (state.has("players") && state.get("players").isJsonArray()) {
             for (JsonElement el : state.getAsJsonArray("players")) {
@@ -128,7 +110,6 @@ public final class StateStore {
             }
         }
         containers = nextContainers;
-        pipes = nextPipes;
         players = nextPlayers;
         if (!nextTiers.isEmpty()) {
             tiers = nextTiers;
@@ -158,8 +139,11 @@ public final class StateStore {
             return null;
         }
         ContainerInfo old = containers.get(incoming.key.toString());
-        if (incoming.items == null && old != null && old.items != null && incoming.tier.equals(old.tier)) {
-            incoming.items = old.items;
+        if (incoming.items == null && old != null && old.items != null) {
+            // Responses that only change metadata (tier, double flag, coords)
+            // omit items; keep the cached inventory and let the capacity
+            // padding/truncation below resize it for the new tier/double state.
+            incoming.items = new ArrayList<>(old.items);
         }
         if (incoming.expanded() && incoming.items == null) {
             incoming.items = new ArrayList<>();
@@ -179,11 +163,6 @@ public final class StateStore {
         return incoming;
     }
 
-    public void applyPipe(JsonObject json) {
-        PipeInfo p = PipeInfo.fromJson(json);
-        pipes.put(p.key().toString(), p);
-    }
-
     public void removeContainer(BlockKey key) {
         containers.remove(key.toString());
     }
@@ -200,10 +179,6 @@ public final class StateStore {
         info.key = to;
         containers.put(to.toString(), info);
         return info;
-    }
-
-    public void removePipe(BlockKey key) {
-        pipes.remove(key.toString());
     }
 
     /** All players known to the server (online heads are merged by the GUI). */

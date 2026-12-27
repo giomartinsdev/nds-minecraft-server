@@ -1,11 +1,7 @@
 package dev.giomartins.minecraft.chestsimprovements;
 
-import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
-import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -20,7 +16,6 @@ import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
-import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.BlockInventoryHolder;
 import org.bukkit.inventory.EquipmentSlot;
@@ -56,22 +51,6 @@ public final class ProtectionListener implements Listener {
         Player player = event.getPlayer();
         Block block = event.getBlockPlaced();
         ItemStack hand = event.getItemInHand();
-        if (items.is(hand, ItemCatalog.PIPE)) {
-            BlockKey key = BlockKey.of(block);
-            JsonObject local = LockService.coords(key);
-            local.addProperty("mode", "DISABLED");
-            local.addProperty("owner_uuid", player.getUniqueId().toString());
-            local.addProperty("owner_name", player.getName());
-            store.applyPipe(local);
-            lock.placePipe(key, player.getUniqueId(), player.getName()).whenComplete((p, err) -> {
-                if (err != null) {
-                    plugin.getLogger().warning("pipe place: " + err.getMessage());
-                }
-                plugin.sync(() -> plugin.visuals().requestReconcile());
-            });
-            plugin.visuals().requestReconcile();
-            return;
-        }
         String tier = items.tierOfChest(hand);
         if (!LockService.isLockable(block.getType())) {
             return;
@@ -93,7 +72,8 @@ public final class ProtectionListener implements Listener {
         }
         BlockKey canonical = lock.keyOf(block);
         BlockKey other = lock.otherHalfKey(block);
-        if (other != null && !other.equals(canonical)
+        boolean doubleChest = other != null;
+        if (doubleChest && !other.equals(canonical)
                 && store.container(canonical) == null
                 && store.container(other) != null) {
             // A new half joined an already locked chest: move the lock to
@@ -103,16 +83,54 @@ public final class ProtectionListener implements Listener {
             lock.moveContainer(other, canonical).whenComplete((moved, err) -> {
                 if (err != null) {
                     plugin.getLogger().warning("move lock " + other + " -> " + canonical + ": " + err.getMessage());
+                    return;
                 }
-                plugin.sync(() -> plugin.visuals().requestReconcile());
+                lock.setDouble(canonical, true).whenComplete((updated, err2) -> {
+                    if (err2 != null) {
+                        plugin.getLogger().warning("double chest " + canonical + ": " + err2.getMessage());
+                    }
+                    plugin.sync(() -> plugin.visuals().requestReconcile());
+                });
             });
             plugin.visuals().requestReconcile();
             return;
         }
-        if (store.container(canonical) != null) {
+        ContainerInfo existing = store.container(canonical);
+        if (existing == null) {
+            if (doubleChest) {
+                lock.ensureAsync(block, player, tier).whenComplete((created, err) -> {
+                    if (err != null) {
+                        plugin.getLogger().warning("ensure double chest " + canonical + ": " + err.getMessage());
+                        return;
+                    }
+                    lock.setDouble(canonical, true).whenComplete((updated, err2) -> {
+                        if (err2 != null) {
+                            plugin.getLogger().warning("double chest " + canonical + ": " + err2.getMessage());
+                        }
+                        plugin.sync(() -> plugin.visuals().requestReconcile());
+                    });
+                });
+            } else {
+                lock.ensure(block, player, tier);
+            }
+            plugin.visuals().requestReconcile();
             return;
         }
-        lock.ensure(block, player, tier);
+        if (doubleChest && !existing.doubleChest) {
+            lock.setDouble(canonical, true).whenComplete((updated, err) -> {
+                if (err != null) {
+                    plugin.getLogger().warning("double chest " + canonical + ": " + err.getMessage());
+                }
+                plugin.sync(() -> plugin.visuals().requestReconcile());
+            });
+        } else if (!doubleChest && existing.doubleChest) {
+            lock.setDouble(canonical, false).whenComplete((updated, err) -> {
+                if (err != null) {
+                    plugin.getLogger().warning("single chest " + canonical + ": " + err.getMessage());
+                }
+                plugin.sync(() -> plugin.visuals().requestReconcile());
+            });
+        }
         plugin.visuals().requestReconcile();
     }
 
@@ -122,13 +140,6 @@ public final class ProtectionListener implements Listener {
     public void onBreak(BlockBreakEvent event) {
         Player player = event.getPlayer();
         Block block = event.getBlock();
-        BlockKey ownKey = BlockKey.of(block);
-        PipeInfo pipe = store.pipe(ownKey);
-        if (pipe != null) {
-            event.setCancelled(true);
-            breakPipe(player, block, ownKey, pipe);
-            return;
-        }
         if (!LockService.isLockable(block.getType())) {
             return;
         }
@@ -142,20 +153,79 @@ public final class ProtectionListener implements Listener {
             msg(player, "&cEsse bloco está trancado por " + info.ownerName + ".");
             return;
         }
-        if (info.expanded() && info.items != null) {
-            World world = block.getWorld();
-            Location dropAt = block.getLocation().add(0.5, 0.5, 0.5);
-            for (String encoded : new ArrayList<>(info.items)) {
-                ItemStack stack = ItemCodec.decodeStack(encoded);
-                if (stack != null) {
-                    world.dropItemNaturally(dropAt, stack);
-                }
-            }
-            info.items = null;
+        if (info.expanded()) {
+            event.setCancelled(true);
+            breakExpandedChest(player, block, key, info);
+            return;
         }
         lock.deleteContainer(key, player.getUniqueId()).whenComplete((res, err) -> {
             if (err != null) {
                 plugin.getLogger().warning("delete lock " + key + ": " + err.getMessage());
+            }
+            plugin.sync(() -> plugin.visuals().requestReconcile());
+        });
+        plugin.visuals().requestReconcile();
+    }
+
+    private void breakExpandedChest(Player player, Block block, BlockKey key, ContainerInfo info) {
+        World world = block.getWorld();
+        Location dropAt = block.getLocation().add(0.5, 0.5, 0.5);
+        String chestItem = items.chestItemForTier(info.tier);
+        if (chestItem != null) {
+            world.dropItemNaturally(dropAt, items.create(chestItem));
+        }
+        List<String> stored = info.items == null ? new ArrayList<>() : new ArrayList<>(info.items);
+        BlockKey partner = lock.otherHalfKey(block);
+        if (partner != null) {
+            // Double chest: the broken half returns one chest item and the
+            // remaining half stays as a single upgraded chest with the base
+            // capacity. Slots beyond the single capacity are dropped here.
+            int baseCapacity = store.capacityFor(info.tier);
+            for (int i = baseCapacity; i < stored.size(); i++) {
+                ItemStack stack = ItemCodec.decodeStack(stored.get(i));
+                if (stack != null) {
+                    world.dropItemNaturally(dropAt, stack);
+                }
+            }
+            block.setType(Material.AIR, true);
+            BlockKey remaining = partner;
+            if (!key.equals(remaining)) {
+                store.moveContainer(key, remaining);
+                lock.moveContainer(key, remaining).whenComplete((moved, err) -> {
+                    if (err != null) {
+                        plugin.getLogger().warning("move broken double " + key + " -> " + remaining + ": " + err.getMessage());
+                        plugin.sync(() -> plugin.visuals().requestReconcile());
+                        return;
+                    }
+                    lock.setDouble(remaining, false).whenComplete((updated, err2) -> {
+                        if (err2 != null) {
+                            plugin.getLogger().warning("shrink double " + remaining + ": " + err2.getMessage());
+                        }
+                        plugin.sync(() -> plugin.visuals().requestReconcile());
+                    });
+                });
+            } else {
+                lock.setDouble(remaining, false).whenComplete((updated, err) -> {
+                    if (err != null) {
+                        plugin.getLogger().warning("shrink double " + remaining + ": " + err.getMessage());
+                    }
+                    plugin.sync(() -> plugin.visuals().requestReconcile());
+                });
+            }
+            plugin.visuals().requestReconcile();
+            return;
+        }
+        for (String encoded : stored) {
+            ItemStack stack = ItemCodec.decodeStack(encoded);
+            if (stack != null) {
+                world.dropItemNaturally(dropAt, stack);
+            }
+        }
+        info.items = null;
+        block.setType(Material.AIR, true);
+        lock.deleteContainer(key, player.getUniqueId()).whenComplete((res, err) -> {
+            if (err != null) {
+                plugin.getLogger().warning("delete expanded chest " + key + ": " + err.getMessage());
             }
             plugin.sync(() -> plugin.visuals().requestReconcile());
         });
@@ -174,21 +244,20 @@ public final class ProtectionListener implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        BlockKey ownKey = BlockKey.of(block);
-
-        PipeInfo pipe = store.pipe(ownKey);
-        if (pipe != null) {
-            event.setCancelled(true);
-            handlePipeUse(player, ownKey, pipe, event.getItem());
-            return;
-        }
-
         if (!LockService.isLockable(block.getType())) {
             return;
         }
         ItemStack hand = event.getItem();
+        boolean emptyHand = hand == null || hand.getType().isAir();
         String chestTier = items.tierOfChest(hand);
         BlockKey key = lock.keyOf(block);
+
+        // Sneaking with an item in hand is a placement gesture (e.g. placing
+        // another chest next to a locked one). Never open a menu/GUI here:
+        // let vanilla place the block and fire BlockPlaceEvent.
+        if (player.isSneaking() && !emptyHand) {
+            return;
+        }
 
         // Upgrade with a chest-tier item (right-click, not sneaking).
         if (chestTier != null && !player.isSneaking()) {
@@ -228,7 +297,7 @@ public final class ProtectionListener implements Listener {
             return;
         }
 
-        // Shift + right click: management menu.
+        // Shift + right click with an empty hand: management menu.
         if (player.isSneaking()) {
             event.setCancelled(true);
             ContainerInfo info = store.container(key);
@@ -264,12 +333,21 @@ public final class ProtectionListener implements Listener {
             msg(player, "&eAviso: este bloco está trancado por &f" + info.ownerName + "&e. Você abriu como OP.");
             if (info.expanded()) {
                 event.setCancelled(true);
+                if (!emptyHand) {
+                    msg(player, "&7Esvazie a mão para abrir a interface do baú.");
+                    return;
+                }
                 gui.openExpandedChestForPlayer(player, key);
             }
             return;
         }
         switch (access) {
             case ALLOWED_OWNER, ALLOWED_TRUSTED, UNLOCKED_SESSION -> {
+                if (!emptyHand) {
+                    event.setCancelled(true);
+                    msg(player, "&7Esvazie a mão para abrir a interface do baú.");
+                    return;
+                }
                 if (info.expanded()) {
                     event.setCancelled(true);
                     gui.openExpandedChestForPlayer(player, key);
@@ -278,6 +356,10 @@ public final class ProtectionListener implements Listener {
             }
             case NEEDS_PASSWORD -> {
                 event.setCancelled(true);
+                if (!emptyHand) {
+                    msg(player, "&7Esvazie a mão para abrir a interface do baú.");
+                    return;
+                }
                 gui.askEnterPassword(player, key);
             }
             case DENIED -> {
@@ -316,83 +398,6 @@ public final class ProtectionListener implements Listener {
         } else {
             player.getInventory().setItemInMainHand(held);
         }
-    }
-
-    private void handlePipeUse(Player player, BlockKey key, PipeInfo pipe, ItemStack hand) {
-        if (items.is(hand, ItemCatalog.WRENCH)) {
-            if (!pipe.isOwner(player.getUniqueId())) {
-                msg(player, "&cEsse pipe pertence a outro jogador.");
-                return;
-            }
-            String next = LockService.nextPipeMode(pipe.mode);
-            lock.setPipeMode(key, player.getUniqueId(), next).whenComplete((p, err) -> {
-                if (err != null) {
-                    plugin.getLogger().warning("pipe mode: " + err.getMessage());
-                    return;
-                }
-                plugin.sync(() -> {
-                    plugin.visuals().requestReconcile();
-                    msg(player, "&eModo do pipe: &f" + p.mode);
-                });
-            });
-        } else {
-            msg(player, "&7Pipe &8(" + pipe.mode + ")&7. Use a Wrench para alterar.");
-        }
-    }
-
-    private void breakPipe(Player player, Block block, BlockKey key, PipeInfo pipe) {
-        if (!pipe.isOwner(player.getUniqueId())) {
-            msg(player, "&cEsse pipe pertence a outro jogador.");
-            return;
-        }
-        block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5),
-                items.create(ItemCatalog.PIPE));
-        block.setType(Material.AIR, false);
-        lock.deletePipe(key, player.getUniqueId()).whenComplete((res, err) -> {
-            if (err != null) {
-                plugin.getLogger().warning("delete pipe " + key + ": " + err.getMessage());
-            }
-            plugin.sync(() -> plugin.visuals().requestReconcile());
-        });
-        plugin.visuals().requestReconcile();
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST)
-    public void onInteractEntity(PlayerInteractEntityEvent event) {
-        if (event.getHand() == EquipmentSlot.OFF_HAND) {
-            return;
-        }
-        BlockKey key = plugin.visuals().pipeKeyOf(event.getRightClicked());
-        if (key == null) {
-            return;
-        }
-        event.setCancelled(true);
-        PipeInfo pipe = store.pipe(key);
-        if (pipe == null) {
-            return;
-        }
-        Player player = event.getPlayer();
-        handlePipeUse(player, key, pipe, player.getInventory().getItem(event.getHand()));
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST)
-    public void onAttackEntity(PrePlayerAttackEntityEvent event) {
-        BlockKey key = plugin.visuals().pipeKeyOf(event.getAttacked());
-        if (key == null) {
-            return;
-        }
-        event.setCancelled(true);
-        Player player = event.getPlayer();
-        PipeInfo pipe = store.pipe(key);
-        if (pipe == null) {
-            return;
-        }
-        World world = Bukkit.getWorld(key.world());
-        if (world == null) {
-            return;
-        }
-        Block block = key.toLocation(world).getBlock();
-        breakPipe(player, block, key, pipe);
     }
 
     /* ------------------------------------------------------------- hoppers */
@@ -469,10 +474,6 @@ public final class ProtectionListener implements Listener {
     }
 
     private boolean protectedFromExplosion(Block block) {
-        BlockKey key = BlockKey.of(block);
-        if (store.pipe(key) != null) {
-            return true;
-        }
         if (LockService.isLockable(block.getType())) {
             return store.container(lock.keyOf(block)) != null;
         }

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Monta o pack Bedrock e o mapping Geyser dos baús melhorados, pipe e wrench.
+"""Monta o pack Bedrock e o mapping Geyser dos baús melhorados.
 
 - `nds-chestsim.mcpack` -> plugins/Geyser-Spigot/packs/
 - `nds-chestsim.json`   -> plugins/Geyser-Spigot/custom_mappings/
 
 O mapping casa por `model` (`ndschestsimprovements:<id>`), o mesmo
-`item_model` que o plugin aplica; o CMD 7001..7007 fica como segunda chave.
+`item_model` que o plugin aplica; o CMD 7001..7005 fica como segunda chave.
 """
 import json
 import os
@@ -20,7 +20,7 @@ DIST = os.path.join(HERE, "dist")
 
 PACK_UUID_NS = uuid.UUID("6f2f3a4c-9d10-4d6e-b2a1-1f0e9c8b7a65")
 PACK_NAME = "NDS Chests Improvements"
-PACK_VERSION = [1, 1, 0]
+PACK_VERSION = [1, 2, 0]
 
 ITEMS = [
     ("chest_copper", "minecraft:chest", "Baú de Cobre"),
@@ -28,8 +28,6 @@ ITEMS = [
     ("chest_gold", "minecraft:chest", "Baú de Ouro"),
     ("chest_diamond", "minecraft:chest", "Baú de Diamante"),
     ("chest_netherite", "minecraft:chest", "Baú de Netherita"),
-    ("pipe", "minecraft:iron_bars", "Pipe"),
-    ("wrench", "minecraft:shears", "Wrench"),
 ]
 
 
@@ -45,7 +43,7 @@ def build():
         "format_version": 2,
         "header": {
             "name": PACK_NAME,
-            "description": "Baús melhorados, pipes e wrench do Nascer do Sol.",
+            "description": "Baús melhorados do Nascer do Sol.",
             "uuid": str(uuid.uuid5(PACK_UUID_NS, "header")),
             "version": PACK_VERSION,
             "min_engine_version": [1, 21, 0],

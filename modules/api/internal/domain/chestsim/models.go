@@ -21,6 +21,7 @@ type Container struct {
 	OwnerName   string          `json:"owner_name"`
 	PasswordSet bool            `json:"password_set"`
 	Tier        string          `json:"tier"`
+	IsDouble    bool            `json:"double"`
 	Capacity    int             `json:"capacity"`
 	HopperFaces map[string]bool `json:"hopper_faces"`
 	Trusted     []Trusted       `json:"trusted"`
@@ -63,23 +64,6 @@ func itoa(n int) string {
 	return string(buf[i:])
 }
 
-// Pipe is one pipe node. Modes: DISABLED, EXTRACT, INSERT.
-type Pipe struct {
-	World     string `json:"world"`
-	X         int    `json:"x"`
-	Y         int    `json:"y"`
-	Z         int    `json:"z"`
-	Mode      string `json:"mode"`
-	OwnerUUID string `json:"owner_uuid"`
-	OwnerName string `json:"owner_name"`
-}
-
-const (
-	PipeDisabled = "DISABLED"
-	PipeExtract  = "EXTRACT"
-	PipeInsert   = "INSERT"
-)
-
 // PlayerRef is a known player for the authorization selector.
 type PlayerRef struct {
 	UUID string `json:"uuid"`
@@ -89,42 +73,8 @@ type PlayerRef struct {
 // State is the snapshot the plugin pulls to answer interactions locally.
 type State struct {
 	Containers []Container `json:"containers"`
-	Pipes      []Pipe      `json:"pipes"`
 	Players    []PlayerRef `json:"players"`
 	Tiers      []Tier      `json:"tiers"`
-}
-
-// ContainerSnapshot is what the plugin reports for pipe planning.
-type ContainerSnapshot struct {
-	World string  `json:"world"`
-	X     int     `json:"x"`
-	Y     int     `json:"y"`
-	Z     int     `json:"z"`
-	Slots []PItem `json:"slots"`
-}
-
-// PItem is one stack in a snapshot. Item is the plugin's opaque base64 stack.
-type PItem struct {
-	Item  string `json:"item"`
-	Count int    `json:"count"`
-}
-
-// PipeMove is a planned atomic transfer. The plugin only applies a move if the
-// source still has the stack and the destination still has room; nothing is
-// removed before both checks pass.
-type PipeMove struct {
-	FromWorld string `json:"from_world"`
-	FromX     int    `json:"from_x"`
-	FromY     int    `json:"from_y"`
-	FromZ     int    `json:"from_z"`
-	FromSlot  int    `json:"from_slot"`
-	ToWorld   string `json:"to_world"`
-	ToX       int    `json:"to_x"`
-	ToY       int    `json:"to_y"`
-	ToZ       int    `json:"to_z"`
-	ToSlot    int    `json:"to_slot"`
-	Item      string `json:"item"`
-	Count     int    `json:"count"`
 }
 
 // MigrationLock is one row from ChestLockLite's chest_locks table.

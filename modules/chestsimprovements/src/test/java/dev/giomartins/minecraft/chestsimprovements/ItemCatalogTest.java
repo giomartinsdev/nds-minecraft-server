@@ -6,13 +6,6 @@ import org.junit.jupiter.api.Test;
 
 final class ItemCatalogTest {
     @Test
-    void pipeModesCycle() {
-        assertEquals("INSERT", LockService.nextPipeMode("EXTRACT"));
-        assertEquals("DISABLED", LockService.nextPipeMode("INSERT"));
-        assertEquals("EXTRACT", LockService.nextPipeMode("DISABLED"));
-    }
-
-    @Test
     void tierCapacities() {
         assertEquals(45, StateStore.defaultCapacity("copper"));
         assertEquals(54, StateStore.defaultCapacity("iron"));

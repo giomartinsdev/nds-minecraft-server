@@ -3,7 +3,7 @@ package dev.giomartins.minecraft.chestsimprovements;
 import java.util.Base64;
 import org.bukkit.inventory.ItemStack;
 
-/** Opaque Base64 codec: one format for stored stacks and for pipe identity. */
+/** Opaque Base64 codec for stored chest stacks. */
 public final class ItemCodec {
 
     private ItemCodec() {}
@@ -27,7 +27,7 @@ public final class ItemCodec {
         }
     }
 
-    /** Identity of one item (amount 1) plus the count, for pipe planning. */
+    /** Identity of one item (amount 1) plus the count. */
     public static String encodeIdentity(ItemStack stack) {
         if (stack == null || stack.getType().isAir()) {
             return null;
