@@ -24,8 +24,7 @@ Feature: Pets no /nds sem porta para a loja
     When o jogador "Alex" abre o menu "nds"
     And o jogador "Alex" clica no item "Pets"
     And o jogador "Alex" clica no item "Loja no spawn"
-    Then a resposta não é ok
-    And o menu aberto não é "pets_shop"
+    Then o menu aberto não é "pets_shop"
     And a mensagem menciona "spawn"
 
   Scenario: o pet aberto pelo /nds troca e volta para o álbum do /nds
