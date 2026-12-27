@@ -47,8 +47,8 @@ final class ChangelogBoard {
     private static final DateTimeFormatter DATE =
             DateTimeFormatter.ofPattern("dd/MM/yyyy 'às' HH:mm").withZone(BRAZIL);
 
-    /** Fundo escuro translúcido (ARGB), legível sobre o mundo. */
-    private static final Color BACKGROUND = Color.fromARGB(0xD0, 0x0E, 0x11, 0x17);
+    /** Sem caixa de fundo: o texto fica solto sobre o mundo. */
+    private static final Color TRANSPARENT = Color.fromARGB(0x00, 0x00, 0x00, 0x00);
 
     private final Plugin plugin;
     private final ApiClient api;
@@ -193,7 +193,7 @@ final class ChangelogBoard {
         board.setSilent(true);
         board.setBillboard(Display.Billboard.FIXED);
         board.setDefaultBackground(false);
-        board.setBackgroundColor(BACKGROUND);
+        board.setBackgroundColor(TRANSPARENT);
         board.setTextOpacity((byte) 255);
         board.setShadowed(false);
         board.setSeeThrough(false);
