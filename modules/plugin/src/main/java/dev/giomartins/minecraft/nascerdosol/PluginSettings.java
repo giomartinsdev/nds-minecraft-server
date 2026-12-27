@@ -33,7 +33,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * @param guildsNpc villager that opens the guilds screen
  * @param professionsNpc villager that opens the professions screen
  * @param petsNpc villager that opens the pets screen
- * @param petExamples wild FMM pets displayed beside the pets villager
+ * @param petExamples static FMM pet props displayed beside the pets villager
  */
 record PluginSettings(
         String apiUrl,
