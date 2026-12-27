@@ -1458,6 +1458,13 @@ CREATE TABLE IF NOT EXISTS csi_trusted (
     PRIMARY KEY (container_id, player_uuid)
 );
 
+CREATE TABLE IF NOT EXISTS csi_password_access (
+    container_id TEXT NOT NULL REFERENCES csi_containers(id) ON DELETE CASCADE,
+    player_uuid  TEXT NOT NULL,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (container_id, player_uuid)
+);
+
 CREATE TABLE IF NOT EXISTS csi_migrations (
     id         TEXT PRIMARY KEY,
     applied_at TIMESTAMPTZ NOT NULL DEFAULT now(),

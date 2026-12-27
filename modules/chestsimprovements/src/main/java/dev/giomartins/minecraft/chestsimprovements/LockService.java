@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
@@ -30,7 +29,6 @@ public final class LockService {
     private final ChestSimPlugin plugin;
     private final ApiClient api;
     private final StateStore store;
-    private final Map<UUID, Map<String, Long>> sessions = new ConcurrentHashMap<>();
 
     public LockService(ChestSimPlugin plugin, ApiClient api, StateStore store) {
         this.plugin = plugin;
@@ -235,38 +233,13 @@ public final class LockService {
         if (info.isTrusted(player)) {
             return Access.ALLOWED_TRUSTED;
         }
-        if (isSessionUnlocked(player, info.key)) {
-            return Access.UNLOCKED_SESSION;
-        }
         if (info.passwordSet) {
+            if (info.hasPasswordAccess(player)) {
+                return Access.UNLOCKED_SESSION;
+            }
             return Access.NEEDS_PASSWORD;
         }
         return Access.DENIED;
-    }
-
-    public boolean isSessionUnlocked(UUID player, BlockKey key) {
-        Map<String, Long> map = sessions.get(player);
-        if (map == null) {
-            return false;
-        }
-        Long until = map.get(key.toString());
-        if (until == null) {
-            return false;
-        }
-        if (until < System.currentTimeMillis()) {
-            map.remove(key.toString());
-            return false;
-        }
-        return true;
-    }
-
-    public void grantSession(UUID player, BlockKey key) {
-        sessions.computeIfAbsent(player, k -> new ConcurrentHashMap<>())
-                .put(key.toString(), System.currentTimeMillis() + 5 * 60_000L);
-    }
-
-    public void clearSessions(UUID player) {
-        sessions.remove(player);
     }
 
     public CompletableFuture<ContainerInfo> deleteContainer(BlockKey key, UUID actor) {
@@ -301,6 +274,7 @@ public final class LockService {
             ContainerInfo info = store.container(key);
             if (info != null) {
                 info.passwordSet = true;
+                info.passwordAccess.clear();
             }
             return info;
         });
@@ -313,15 +287,26 @@ public final class LockService {
             ContainerInfo info = store.container(key);
             if (info != null) {
                 info.passwordSet = false;
+                info.passwordAccess.clear();
             }
             return info;
         });
     }
 
-    public CompletableFuture<JsonObject> verifyPassword(BlockKey key, String password) {
+    public CompletableFuture<JsonObject> verifyPassword(BlockKey key, UUID actor, String password) {
         JsonObject body = coords(key);
+        body.addProperty("actor_uuid", actor.toString());
         body.addProperty("password", password);
-        return api.post("/v1/chestsim/password/verify", body);
+        return api.post("/v1/chestsim/password/verify", body).thenApply(res -> {
+            boolean allowed = res.has("allowed") && res.get("allowed").getAsJsonPrimitive().getAsBoolean();
+            if (allowed) {
+                ContainerInfo info = store.container(key);
+                if (info != null) {
+                    info.passwordAccess.add(actor);
+                }
+            }
+            return res;
+        });
     }
 
     public CompletableFuture<ContainerInfo> toggleHopperFace(BlockKey key, UUID actor, String face) {

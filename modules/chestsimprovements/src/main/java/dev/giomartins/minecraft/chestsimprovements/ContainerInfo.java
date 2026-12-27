@@ -4,6 +4,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -19,6 +21,7 @@ public final class ContainerInfo {
     public UUID ownerUuid;
     public String ownerName;
     public boolean passwordSet;
+    public final Set<UUID> passwordAccess = new LinkedHashSet<>();
     public final Map<String, Boolean> hopperFaces = new LinkedHashMap<>();
     public final List<Trusted> trusted = new ArrayList<>();
 
@@ -39,6 +42,10 @@ public final class ContainerInfo {
         return isOwner(player) || isTrusted(player);
     }
 
+    public boolean hasPasswordAccess(UUID player) {
+        return player != null && passwordAccess.contains(player);
+    }
+
     public boolean faceEnabled(String face) {
         return Boolean.TRUE.equals(hopperFaces.get(face));
     }
@@ -55,6 +62,16 @@ public final class ContainerInfo {
         c.ownerUuid = uuid(str(o, "owner_uuid"));
         c.ownerName = str(o, "owner_name");
         c.passwordSet = bool(o, "password_set");
+        if (o.has("password_access") && o.get("password_access").isJsonArray()) {
+            for (JsonElement el : o.getAsJsonArray("password_access")) {
+                if (el.isJsonPrimitive()) {
+                    UUID u = uuid(el.getAsString());
+                    if (u != null) {
+                        c.passwordAccess.add(u);
+                    }
+                }
+            }
+        }
         if (o.has("hopper_faces") && o.get("hopper_faces").isJsonObject()) {
             for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("hopper_faces").entrySet()) {
                 c.hopperFaces.put(e.getKey(), e.getValue().isJsonPrimitive() && e.getValue().getAsBoolean());

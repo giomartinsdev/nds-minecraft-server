@@ -134,7 +134,30 @@ func (s *Service) loadContainerAt(ctx context.Context, world string, x, y, z int
 	if err != nil {
 		return Container{}, "", err
 	}
+	c.PasswordAccess, err = s.passwordAccessOf(ctx, c.ID)
+	if err != nil {
+		return Container{}, "", err
+	}
 	return c, hash, nil
+}
+
+func (s *Service) passwordAccessOf(ctx context.Context, containerID string) ([]string, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT player_uuid FROM csi_password_access
+		WHERE container_id=$1 ORDER BY player_uuid`, containerID)
+	if err != nil {
+		return nil, fmt.Errorf("load password access: %w", err)
+	}
+	defer rows.Close()
+	out := make([]string, 0)
+	for rows.Next() {
+		var u string
+		if err := rows.Scan(&u); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
 }
 
 func decodeFaces(raw []byte) map[string]bool {
@@ -226,6 +249,11 @@ func (s *Service) Authorize(ctx context.Context, world string, x, y, z int, acto
 			return AuthResult{Allowed: true, Role: role}, c, nil
 		}
 		if c.PasswordSet {
+			for _, u := range c.PasswordAccess {
+				if u == actorUUID {
+					return AuthResult{Allowed: true, Role: "password"}, c, nil
+				}
+			}
 			return AuthResult{Allowed: false, NeedsPassword: true, Role: "password"}, c, nil
 		}
 		return AuthResult{Role: "none"}, c, nil
@@ -294,7 +322,10 @@ func (s *Service) SetPassword(ctx context.Context, world string, x, y, z int, ac
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(ctx, `UPDATE csi_containers SET password_hash=$1, updated_at=now() WHERE id=$2`, hash, c.ID)
+	if _, err = s.db.Exec(ctx, `UPDATE csi_containers SET password_hash=$1, updated_at=now() WHERE id=$2`, hash, c.ID); err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, `DELETE FROM csi_password_access WHERE container_id=$1`, c.ID)
 	return err
 }
 
@@ -306,11 +337,14 @@ func (s *Service) RemovePassword(ctx context.Context, world string, x, y, z int,
 	if c.OwnerUUID != actorUUID {
 		return ErrForbidden
 	}
-	_, err = s.db.Exec(ctx, `UPDATE csi_containers SET password_hash='', updated_at=now() WHERE id=$1`, c.ID)
+	if _, err = s.db.Exec(ctx, `UPDATE csi_containers SET password_hash='', updated_at=now() WHERE id=$1`, c.ID); err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, `DELETE FROM csi_password_access WHERE container_id=$1`, c.ID)
 	return err
 }
 
-func (s *Service) VerifyPassword(ctx context.Context, world string, x, y, z int, password string) (AuthResult, error) {
+func (s *Service) VerifyPassword(ctx context.Context, world string, x, y, z int, actorUUID, password string) (AuthResult, error) {
 	c, hash, err := s.loadContainerAt(ctx, world, x, y, z)
 	if err != nil {
 		return AuthResult{}, err
@@ -321,6 +355,13 @@ func (s *Service) VerifyPassword(ctx context.Context, world string, x, y, z int,
 	if !VerifyPassword(strings.TrimSpace(password), hash) {
 		c.PasswordSet = true
 		return AuthResult{Allowed: false, Role: "none"}, ErrWrongPassword
+	}
+	if actorUUID != "" {
+		if _, err := s.db.Exec(ctx, `
+			INSERT INTO csi_password_access (container_id, player_uuid)
+			VALUES ($1,$2) ON CONFLICT DO NOTHING`, c.ID, actorUUID); err != nil {
+			return AuthResult{}, fmt.Errorf("grant password access: %w", err)
+		}
 	}
 	return AuthResult{Allowed: true, Role: "password"}, nil
 }
@@ -457,6 +498,32 @@ func (s *Service) State(ctx context.Context, world string) (State, error) {
 		return State{}, err
 	}
 	trows.Close()
+
+	arows, err := s.db.Query(ctx, `
+		SELECT container_id, player_uuid FROM csi_password_access
+		WHERE container_id IN (SELECT id FROM csi_containers WHERE ($1 = '' OR world = $1))
+		ORDER BY player_uuid`, world)
+	if err != nil {
+		return State{}, err
+	}
+	for _, c := range containers {
+		containers[byID[c.ID]].PasswordAccess = []string{}
+	}
+	for arows.Next() {
+		var cid, pu string
+		if err := arows.Scan(&cid, &pu); err != nil {
+			arows.Close()
+			return State{}, err
+		}
+		if idx, ok := byID[cid]; ok {
+			containers[idx].PasswordAccess = append(containers[idx].PasswordAccess, pu)
+		}
+	}
+	if err := arows.Err(); err != nil {
+		arows.Close()
+		return State{}, err
+	}
+	arows.Close()
 
 	plist := make([]PlayerRef, 0, len(players))
 	for _, p := range players {

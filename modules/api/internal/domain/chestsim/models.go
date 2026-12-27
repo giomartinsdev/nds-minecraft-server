@@ -11,18 +11,19 @@ type Trusted struct {
 
 // Container is one locked block (chest, furnace, hopper, barrel, ...).
 type Container struct {
-	ID          string          `json:"id"`
-	World       string          `json:"world"`
-	X           int             `json:"x"`
-	Y           int             `json:"y"`
-	Z           int             `json:"z"`
-	BlockType   string          `json:"block_type"`
-	OwnerUUID   string          `json:"owner_uuid"`
-	OwnerName   string          `json:"owner_name"`
-	PasswordSet bool            `json:"password_set"`
-	HopperFaces map[string]bool `json:"hopper_faces"`
-	Trusted     []Trusted       `json:"trusted"`
-	CreatedAt   string          `json:"created_at,omitempty"`
+	ID             string          `json:"id"`
+	World          string          `json:"world"`
+	X              int             `json:"x"`
+	Y              int             `json:"y"`
+	Z              int             `json:"z"`
+	BlockType      string          `json:"block_type"`
+	OwnerUUID      string          `json:"owner_uuid"`
+	OwnerName      string          `json:"owner_name"`
+	PasswordSet    bool            `json:"password_set"`
+	PasswordAccess []string        `json:"password_access"`
+	HopperFaces    map[string]bool `json:"hopper_faces"`
+	Trusted        []Trusted       `json:"trusted"`
+	CreatedAt      string          `json:"created_at,omitempty"`
 }
 
 // Coords identifies a block.
