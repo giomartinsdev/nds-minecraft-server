@@ -176,3 +176,37 @@ professions:
     yaw: 0.0
     pitch: 0.0
     name: "&b&lProfissões"
+
+# ## Aldeão dos pets
+#
+# Mesma regra dos outros: o NPC abre a tela `pets` ao clique direito e é a
+# entrada dela no mundo. Desligado por padrão.
+pets:
+  npc:
+    enabled: false
+    world: "world"
+    x: 0.0
+    y: 64.0
+    z: 0.0
+    yaw: 0.0
+    pitch: 0.0
+    name: "&a&lPets"
+
+  # ## Pets de exemplo
+  #
+  # Vitrine viva ao lado do aldeão: espécies do catálogo do FreeMinecraftModels
+  # criadas como pets selvagens (sem dono), só para mostrar o visual. O FMM já
+  # persiste o selvagem no chunk; no reload o plugin reconhece o exemplar perto
+  # da coordenada e não cria outro. Desligado por padrão.
+  examples:
+    enabled: false
+    world: "world"
+    entities: []
+    #  - species: "capivara"
+    #    x: 0.0
+    #    y: 64.0
+    #    z: 0.0
+    #  - species: "corvo"
+    #    x: 0.0
+    #    y: 64.0
+    #    z: 0.0
