@@ -51,6 +51,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/config"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/craude"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/balance"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/contracts"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/guilds"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartrank"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/hearts"
@@ -359,6 +360,9 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 	// A mesma instância das missões alimenta a tela e o feed: rotação do dia,
 	// linha de base e "já resgatou" saem de um lugar só.
 	coin := ndscoin.NewModule(ndscoin.NewRepo(pool), time.Now)
+	// Os contratos do NPC: rotação diária de três contratos, um ativo por
+	// jogador por dia. A tela só abre pelo aldeão; não tem porta no /nds.
+	npcContracts := contracts.NewModule(contracts.NewRepo(pool), time.Now)
 	// A tela de preferências e o feed usam a MESMA instância da caixa: o feed
 	// não pode re-derivar o UNION de novidades num segundo lugar.
 	notify := notifications.NewModule(notifications.NewRepo(pool), mail, coin, switches, time.Now)
@@ -376,6 +380,7 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 		heartrank.NewModule(heartrank.NewRepo(pool)),
 		pix.NewModule(pix.NewRepo(pool)),
 		coin,
+		npcContracts,
 		ledger.NewModule(ledger.NewRepo(pool), time.Now),
 		mail,
 		notify,

@@ -208,6 +208,22 @@ CREATE TABLE IF NOT EXISTS mission_claims (
     PRIMARY KEY (player_uuid, claim_date, mission_id)
 );
 
+-- One NPC contract per player per day. The primary key is the "one active
+-- contract" rule: accepting a second contract of the day inserts nothing. The
+-- row stores the accepted contract's numbers, so a rotation change after
+-- acceptance cannot rewrite what the player was promised.
+CREATE TABLE IF NOT EXISTS contract_accepts (
+    player_uuid   TEXT NOT NULL,
+    claim_date    DATE NOT NULL,
+    contract_id   TEXT NOT NULL,
+    contract_name TEXT NOT NULL,
+    contract_kind TEXT NOT NULL CHECK (contract_kind IN ('stat', 'delivery')),
+    reward        BIGINT NOT NULL CHECK (reward BETWEEN 15 AND 60),
+    claimed_at    TIMESTAMPTZ,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (player_uuid, claim_date)
+);
+
 -- The weekly mission board has its own baseline and claims tables: a week and
 -- a day can share the same Monday date, so reusing `mission_baselines` would
 -- overwrite the daily baseline every Monday and reset weekly progress. The
@@ -983,6 +999,10 @@ CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON welcome_bonuses
 
 DROP TRIGGER IF EXISTS audit_journal ON mission_claims;
 CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON mission_claims
+    FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
+
+DROP TRIGGER IF EXISTS audit_journal ON contract_accepts;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON contract_accepts
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
 DROP TRIGGER IF EXISTS audit_journal ON mission_week_claims;

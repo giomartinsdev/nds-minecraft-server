@@ -47,6 +47,8 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
     private TempChestService tempChest;
     /** A nudge for players who stopped moving, so a keepalive hiccup does not kick them. */
     private AntiKick antiKick;
+    /** O aldeão dos contratos diários (porta única da tela `contracts`). */
+    private ContractsNpc contractsNpc;
     /** The AI bridge ({@code /craude}). */
     private Craude craude;
     /**
@@ -188,6 +190,11 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // baú virtual. A receita é registrada aqui para sobreviver a reset de
         // mundo; o item é marcado por PDC, nunca pelo nome.
         new Backpack(this, chest).register();
+
+        // O aldeão dos contratos: só aparece quando o config real liga e diz
+        // onde. A tela não tem porta no `/nds`; o NPC é a única entrada.
+        this.contractsNpc = new ContractsNpc(this, session, settings);
+        contractsNpc.start();
 
         // Anti-kick: um empurrão mínimo de rotação para quem parou de mandar
         // movimento. Só toca em quem está parado há mais de um minuto, e no
@@ -365,6 +372,10 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         this.settings = PluginSettings.load(this);
         if (session != null) {
             session.settings(settings);
+        }
+        if (contractsNpc != null) {
+            contractsNpc.settings(settings);
+            contractsNpc.ensure();
         }
     }
 
