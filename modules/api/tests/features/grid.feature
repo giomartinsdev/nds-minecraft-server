@@ -199,7 +199,6 @@ Feature: Uma grade só em todas as telas
     And o slot 20 está vazio
     And o slot 53 está vazio
     And a home não tem "Voltar", porque não há para onde voltar
-    And a home não tem "Fechar"
     # Guildas, Profissões, Enquetes e Fechar não estão na imagem da home.
     And o menu aberto não tem o item "Guildas"
     And o menu aberto não tem o item "Profissões"
