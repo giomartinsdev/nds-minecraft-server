@@ -1383,6 +1383,10 @@ WHERE screen_id = 'nds'
 DELETE FROM screen_items
 WHERE screen_id = 'nds'
   AND key IN ('main.guilds', 'main.professions');
+-- Pets agora abrem só pelo aldeão no mundo: a porta não aparece no /nds, nem
+-- num banco já semeado com ela no slot 41.
+DELETE FROM screen_items
+WHERE screen_id = 'nds' AND key = 'main.pets';
 -- A porta da NDSCoin saiu da coluna da esquerda (20) para o centro (22), na
 -- coluna das missões. O DELETE por chave + slot errado move a linha existente.
 DELETE FROM screen_items
@@ -1828,10 +1832,12 @@ WHERE key LIKE '%.glass.%' AND (
     (screen_id IN ('pets_shop', 'pets_manage', 'admin_pets') AND slot IN (45, 46, 53))
 );
 
+-- A tela de Pets agora é aberta só pelo NPC do mundo: "Voltar" fecha o menu em
+-- vez de abrir o /nds. O DELETE por chave troca a linha de um banco antigo.
+DELETE FROM screen_items
+WHERE screen_id = 'pets' AND key = 'pets.back';
+
 INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
-    ('nds', 41, 'main.pets', 'BONE', '&a&lPets',
-     '["&7Seus pets, a loja e o","&7nome de cada um.","","&eClique para abrir."]'::jsonb, 1,
-     '{"type":"open","screen":"pets"}'::jsonb),
     ('ndsa', 40, 'ndsa.pets', 'BONE', '&a&lPets',
      '["&7Dê ou solte pets de jogadores","&7e configure a loja.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_pets"}'::jsonb),
@@ -1839,8 +1845,8 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '["&7Pets dos jogadores e catálogo.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_pets"}'::jsonb),
     ('pets', 45, 'pets.back', 'BLACK_BANNER', '&cVoltar',
-     '["&7Volta ao menu principal."]'::jsonb, 1,
-     '{"type":"open","screen":"nds"}'::jsonb),
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
     ('pets', 46, 'pets.guide', 'WRITTEN_BOOK', '&e&lComo funciona',
      '["&7Um livro com o passo a passo","&7dos pets, da loja e da sela.","","&eClique para ler."]'::jsonb, 1,
      '{"type":"guide","screen":"pets"}'::jsonb),
