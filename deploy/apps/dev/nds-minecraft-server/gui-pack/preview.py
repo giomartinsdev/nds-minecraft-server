@@ -22,7 +22,7 @@ import urllib.request
 from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ART = os.path.join(HERE, "assets/nascerdosol/textures/gui/menu.png")
+ART = os.path.join(HERE, "assets/nascerdosol/textures/gui/nds_home.png")
 OUT = "/tmp/nds-v2-preview.png"
 
 BASE = "https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/1.21.4/assets/minecraft"
@@ -34,17 +34,20 @@ os.makedirs(CACHE, exist_ok=True)
 
 # Seed do nds: slot -> material. O baú é entidade (não tem textura de item),
 # então usa a face do atlas; a cabeça usa a face do Steve.
+# Seed do nds (grade 3x3): slot -> nome do PNG em `textures/item/icons/`.
 ITEMS = {
-    4: "paper",
-    20: "player_head",
-    21: "gold_block",
-    23: "heart_of_the_sea",
-    24: "iron_pickaxe",
-    29: "emerald",
-    30: "chest",
-    32: "ender_chest",
-    33: "bell",
+    1: "perfil",
+    4: "ranking",
+    7: "coracao_central",
+    19: "lojinha",
+    22: "moeda_sol",
+    25: "bau_virtual",
+    37: "notificacoes",
+    40: "voice",
+    43: "pets",
 }
+
+ICONS = os.path.join(HERE, "assets/nascerdosol/textures/item/icons")
 
 SOURCES = {
     "paper": ("textures/item/paper.png", None),
@@ -68,6 +71,9 @@ def fetch(path, name):
 
 
 def icon(material):
+    local = os.path.join(ICONS, material + ".png")
+    if os.path.exists(local):
+        return Image.open(local).convert("RGBA").resize((16, 16), Image.NEAREST)
     path, box = SOURCES[material]
     image = fetch(path, path.replace("/", "_"))
     if box:
@@ -110,19 +116,7 @@ def main():
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     canvas.alpha_composite(art.crop((0, 0, W, H)), (0, 0))
 
-    # O ☀ real vem de outra página da fonte; 8px de desenho bastam no mock.
-    draw = ImageDraw.Draw(canvas, "RGBA")
-    cx, cy = 15, 9
-    for dx, dy in [(-1, -1), (0, -1), (-1, 0), (0, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]:
-        draw.point((cx + dx, cy + dy), fill=(255, 178, 40, 255))
-    for dx, dy in [(-3, 0), (2, 0), (0, -3), (0, 2), (-2, -2), (1, -2), (-2, 1), (1, 1)]:
-        draw.point((cx + dx, cy + dy), fill=(255, 210, 90, 220))
-
-    # Título na baseline do cliente (topo da linha em y=6); a página começa em
-    # x=12, que é onde o glyph termina depois dos espaços negativos.
-    cursor = text(canvas, 24, 6, "Nascer do Sol ", (255, 255, 85), bold=True)
-    cursor = text(canvas, cursor, 6, "\u203a ", (85, 85, 85))
-    text(canvas, cursor, 6, "Menu", (255, 255, 255))
+    # O título "NASCER DO SOL" já vem desenhado na arte da home.
     text(canvas, 8, 128, "Inventory", (64, 64, 64))
 
     for slot, material in ITEMS.items():

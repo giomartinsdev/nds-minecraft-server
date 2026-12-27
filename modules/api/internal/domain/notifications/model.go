@@ -74,7 +74,10 @@ const (
 // lives in `screen_items` (`main.notifications`), so the kernel hides it by key
 // — the same mechanism the hearts, Pix, NDSCoin and guilds doors use.
 func HiddenKeys() map[string][]string {
-	return map[string][]string{"nds": {"main.notifications"}}
+	return map[string][]string{
+		"nds":        {"main.notifications"},
+		"nds_canary": {"main.notifications"},
+	}
 }
 
 // DefaultLookback is the window a feed uses when the caller sends no `since`.

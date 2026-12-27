@@ -49,6 +49,14 @@ public final class GuiCheck {
 
         same(Renderer.GUI_GLYPH + "Menu",
                 PlainTextComponentSerializer.plainText().serialize(skin), "skin title text");
+
+        // A home canary tem o próprio glyph, com o título já desenhado na arte:
+        // o nome da página não entra por cima.
+        Component home = Renderer.title("&6Menu", true, true);
+        check(home instanceof TextComponent homeText
+                        && homeText.content().equals(Renderer.HOME_GLYPH),
+                "home title is only the home glyph, got " + home);
+        same("nascerdosol:gui", String.valueOf(home.font()), "home glyph font");
     }
 
     private static void same(String expected, String actual, String what) {

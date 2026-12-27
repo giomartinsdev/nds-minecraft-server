@@ -6,14 +6,23 @@
       "ascent": 13,
       "height": 222,
       "chars": [
-        "\uE000"
+        ""
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "nascerdosol:gui/nds_home.png",
+      "ascent": 13,
+      "height": 222,
+      "chars": [
+        ""
       ]
     },
     {
       "type": "space",
       "advances": {
-        "\uE001": -8,
-        "\uE002": -165
+        "": -8,
+        "": -165
       }
     }
   ]
