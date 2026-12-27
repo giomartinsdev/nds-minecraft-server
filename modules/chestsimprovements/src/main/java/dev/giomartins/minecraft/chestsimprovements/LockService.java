@@ -338,6 +338,18 @@ public final class LockService {
         return api.post("/v1/chestsim/hopper/face", body).thenApply(store::applyContainer);
     }
 
+    public CompletableFuture<ContainerInfo> setHopperFaces(BlockKey key, UUID actor, List<String> faces, boolean enabled) {
+        JsonObject body = coords(key);
+        body.addProperty("actor_uuid", actor.toString());
+        JsonArray arr = new JsonArray();
+        for (String face : faces) {
+            arr.add(face);
+        }
+        body.add("faces", arr);
+        body.addProperty("enabled", enabled);
+        return api.post("/v1/chestsim/hopper/faces", body).thenApply(store::applyContainer);
+    }
+
     public CompletableFuture<ContainerInfo> setTier(BlockKey key, UUID actor, String tier) {
         JsonObject body = coords(key);
         body.addProperty("actor_uuid", actor.toString());
@@ -346,15 +358,27 @@ public final class LockService {
     }
 
     public CompletableFuture<JsonObject> fetchChestItems(BlockKey key, UUID actor) {
+        return fetchChestItems(key, actor, false);
+    }
+
+    public CompletableFuture<JsonObject> fetchChestItems(BlockKey key, UUID actor, boolean bypass) {
         String query = "/v1/chestsim/chest/items?world=" + enc(key.world())
                 + "&x=" + key.x() + "&y=" + key.y() + "&z=" + key.z()
-                + "&actor_uuid=" + enc(actor.toString());
+                + "&actor_uuid=" + enc(actor.toString())
+                + (bypass ? "&admin=1" : "");
         return api.get(query);
     }
 
     public CompletableFuture<ContainerInfo> saveChestItems(BlockKey key, UUID actor, List<String> items) {
+        return saveChestItems(key, actor, items, false);
+    }
+
+    public CompletableFuture<ContainerInfo> saveChestItems(BlockKey key, UUID actor, List<String> items, boolean bypass) {
         JsonObject body = coords(key);
         body.addProperty("actor_uuid", actor.toString());
+        if (bypass) {
+            body.addProperty("admin", true);
+        }
         JsonArray arr = new JsonArray();
         for (String s : items) {
             if (s == null) {

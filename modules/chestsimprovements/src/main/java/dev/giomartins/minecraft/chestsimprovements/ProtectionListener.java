@@ -271,6 +271,15 @@ public final class ProtectionListener implements Listener {
             return;
         }
         LockService.Access access = lock.access(info, player.getUniqueId());
+        if (GuiManager.canAdmin(player)
+                && (access == LockService.Access.DENIED || access == LockService.Access.NEEDS_PASSWORD)) {
+            msg(player, "&eAviso: este bloco está trancado por &f" + info.ownerName + "&e. Você abriu como OP.");
+            if (info.expanded()) {
+                event.setCancelled(true);
+                gui.openExpandedChestForPlayer(player, key);
+            }
+            return;
+        }
         switch (access) {
             case ALLOWED_OWNER, ALLOWED_TRUSTED, UNLOCKED_SESSION -> {
                 if (info.expanded()) {
