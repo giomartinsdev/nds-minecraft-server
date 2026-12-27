@@ -22,9 +22,14 @@ import (
 
 const (
 	Name     = "pets"
+	MainKey  = "main.pets"
 	AdminKey = "admin.pets"
 	// AdminPanelKey is the door on the new /ndsa hub.
 	AdminPanelKey = "ndsa.pets"
+	// ndsAlbumSlug marks the album opened from /nds. On that route the pet
+	// shop door is replaced by a pointer to the NPC at spawn; the shop stays
+	// exclusive to the physical villager route.
+	ndsAlbumSlug = "@nds"
 
 	screenAlbum   = "pets"
 	screenShop    = "pets_shop"
@@ -71,6 +76,7 @@ ON CONFLICT (module) DO NOTHING;`
 // HiddenKeys hides the seed doors while the module is turned off.
 func HiddenKeys() map[string][]string {
 	return map[string][]string{
+		"nds":   {MainKey},
 		"ndsa":  {AdminPanelKey},
 		"admin": {AdminKey},
 	}
@@ -117,6 +123,19 @@ func (*Module) Placeholders(context.Context, menu.Request) (map[string]string, e
 // ResolveKey recognizes derived keys before the database is consulted.
 func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui.Action, bool) {
 	switch key {
+	case "pets.back":
+		if req.Base == screenAlbum && fromNdsAlbum(req.Slug) {
+			return ui.Action{Type: "open", Screen: "nds"}, true
+		}
+	case "pets.shop":
+		if req.Base == screenAlbum && fromNdsAlbum(req.Slug) {
+			return ui.Action{Type: "message",
+				Text: "&7A Loja de Pets fica no spawn, no aldeão de Pets."}, true
+		}
+	case "pets_manage.back":
+		if req.Base == screenManage && fromNdsManage(req.Slug) {
+			return ui.Action{Type: "open", Screen: screenAlbum + ":" + ndsAlbumSlug}, true
+		}
 	case "pets_shop.back":
 		if strings.HasPrefix(req.Slug, "buy:") {
 			return ui.Action{Type: "open", Screen: screenShop}, true
@@ -154,7 +173,11 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 		if _, found := petByID(req.Pets.Owned, id); !found {
 			return ui.Action{Type: "message", Text: "&7Você não tem mais esse pet."}, true
 		}
-		return ui.Action{Type: "open", Screen: screenManage + ":" + id}, true
+		manage := screenManage + ":" + id
+		if req.Base == screenAlbum && fromNdsAlbum(req.Slug) {
+			manage = screenManage + ":" + ndsAlbumSlug + ":" + id
+		}
+		return ui.Action{Type: "open", Screen: manage}, true
 	}
 	if id, ok := strings.CutPrefix(key, equipPrefix); ok {
 		pet, found := petByID(req.Pets.Owned, id)
@@ -272,7 +295,8 @@ func (m *Module) renderAlbum(ctx context.Context, req menu.Request) (menu.Fragme
 			"&7O plugin de pets não respondeu.",
 			"&7Tente de novo em instantes.")}}, nil
 	}
-	page := ui.PageOf(req.Slug)
+	fromNds, pageRaw := albumOrigin(req.Slug)
+	page := ui.PageOf(pageRaw)
 	start, _, pages, band := ui.PageBand(slots, req.Screen0.Size, len(req.Pets.Owned), page)
 	page = clampPage(page, pages)
 	items := []ui.Item{{
@@ -302,9 +326,32 @@ func (m *Module) renderAlbum(ctx context.Context, req menu.Request) (menu.Fragme
 		items = append(items, petAlbumItem(slot, pet, abilities[pet.Species]))
 	}
 	if len(req.Pets.Owned) == 0 {
-		items = append(items, notice(slots, "Nenhum pet ainda",
-			"&7Compre seu primeiro pet na loja.",
-			"&8O botão \"Loja de Pets\" está aqui."))
+		if fromNds {
+			items = append(items, notice(slots, "Nenhum pet ainda",
+				"&7Compre seu primeiro pet no spawn,",
+				"&7no aldeão de Pets."))
+		} else {
+			items = append(items, notice(slots, "Nenhum pet ainda",
+				"&7Compre seu primeiro pet na loja.",
+				"&8O botão \"Loja de Pets\" está aqui."))
+		}
+	}
+	if fromNds {
+		// Overrides the seed's shop door on this route: the album opened from
+		// /nds only swaps/renames owned pets; buying stays with the spawn NPC.
+		items = append(items, ui.Item{
+			Slot:     49,
+			Key:      "pets.shop",
+			Material: "EMERALD",
+			Name:     "&e&lLoja no spawn",
+			Lore: []string{
+				"&7A compra de pets fica no spawn,",
+				"&7no aldeão de Pets.",
+				"",
+				"&8Aqui você troca e renomeia.",
+			},
+			Amount: 1,
+		})
 	}
 	items = append(items, ui.Pager(page, pages, screenAlbum)...)
 	return menu.Fragment{Items: items}, nil
@@ -435,7 +482,8 @@ func (m *Module) renderShopDetail(ctx context.Context, req menu.Request, slots [
 
 func (m *Module) renderManage(ctx context.Context, req menu.Request) (menu.Fragment, error) {
 	slots := listSlots(req.Screen0)
-	pet, ok := petByID(req.Pets.Owned, req.Slug)
+	_, petID := manageSlug(req.Slug)
+	pet, ok := petByID(req.Pets.Owned, petID)
 	if !ok {
 		return menu.Fragment{Items: []ui.Item{notice(slots, "Pet não encontrado",
 			"&7Ele pode ter sido solto ou",
@@ -1237,6 +1285,38 @@ func notice(slots []int, title string, lore ...string) ui.Item {
 	}
 }
 
+// albumOrigin splits the album slug into the /nds-origin flag and the page
+// number. The NPC route uses ""/numeric slugs; the /nds route uses "@nds" and
+// "@nds:<page>".
+func albumOrigin(slug string) (fromNds bool, pageRaw string) {
+	if slug == ndsAlbumSlug {
+		return true, ""
+	}
+	if rest, ok := strings.CutPrefix(slug, ndsAlbumSlug+":"); ok {
+		return true, rest
+	}
+	return false, slug
+}
+
+func fromNdsAlbum(slug string) bool {
+	fromNds, _ := albumOrigin(slug)
+	return fromNds
+}
+
+// manageSlug returns whether the manage screen was opened from the /nds
+// album and the real pet id after the origin prefix.
+func manageSlug(slug string) (fromNds bool, petID string) {
+	if rest, ok := strings.CutPrefix(slug, ndsAlbumSlug+":"); ok {
+		return true, rest
+	}
+	return false, slug
+}
+
+func fromNdsManage(slug string) bool {
+	fromNds, _ := manageSlug(slug)
+	return fromNds
+}
+
 // pagerScreen resolves the shared ‹ › pager keys into the next screen id.
 func pagerScreen(req menu.Request, key string) (string, bool) {
 	step := 0
@@ -1251,9 +1331,16 @@ func pagerScreen(req menu.Request, key string) (string, bool) {
 	perPage := bandSize(req)
 	switch {
 	case strings.HasPrefix(key, screenAlbum+"."):
+		fromNds, pageRaw := albumOrigin(req.Slug)
 		pages := pageCount(len(req.Pets.Owned), perPage)
-		page := clampPage(ui.PageOf(req.Slug), pages) + step
+		page := clampPage(ui.PageOf(pageRaw), pages) + step
 		page = clampPage(page, pages)
+		if fromNds {
+			if page <= 1 {
+				return screenAlbum + ":" + ndsAlbumSlug, true
+			}
+			return fmt.Sprintf("%s:%s:%d", screenAlbum, ndsAlbumSlug, page), true
+		}
 		return fmt.Sprintf("%s:%d", screenAlbum, page), true
 	case strings.HasPrefix(key, screenAdmin+"."):
 		// Only the roster pages; the other admin slugs carry their own pager.

@@ -52,10 +52,15 @@ Feature: Fechar e voltar em todas as telas
     And o jogador "Alex" clica no item "Fechar"
     Then a resposta fecha o menu
 
-  Scenario: na tela de Pets, Voltar fecha o menu
+  Scenario: na tela de Pets do NPC, Voltar fecha o menu
     When o jogador "Alex" abre o menu "pets"
     And o jogador "Alex" clica no item "Voltar"
     Then a resposta fecha o menu
+
+  Scenario: no álbum de Pets aberto pelo /nds, Voltar vai para a home
+    When o jogador "Alex" abre o menu "pets:@nds"
+    And o jogador "Alex" clica no item "Voltar"
+    Then o menu aberto é "nds"
 
   Scenario: o perfil tem "Voltar" e "Fechar"
     When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
