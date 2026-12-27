@@ -1431,8 +1431,7 @@ CREATE INDEX IF NOT EXISTS changelog_created
 
 /* ------------------------------------------- NDSChestsImprovements (chestsim)
  *
- * Locks, trusted players, hopper faces, upgraded chest inventories and the
- * ChestLockLite migration. Everything here is state the Java plugin only
+ * Locks, trusted players, hopper faces and the ChestLockLite migration. Everything here is state the Java plugin only
  * reads/writes through the API; the game thread never owns a rule.
  */
 CREATE TABLE IF NOT EXISTS csi_containers (
@@ -1445,15 +1444,11 @@ CREATE TABLE IF NOT EXISTS csi_containers (
     owner_uuid    TEXT NOT NULL,
     owner_name    TEXT NOT NULL,
     password_hash TEXT NOT NULL DEFAULT '',
-    tier          TEXT NOT NULL DEFAULT 'vanilla',
-    is_double     BOOLEAN NOT NULL DEFAULT false,
     hopper_faces  JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (world, x, y, z)
 );
-
-ALTER TABLE csi_containers ADD COLUMN IF NOT EXISTS is_double BOOLEAN NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS csi_trusted (
     container_id TEXT NOT NULL REFERENCES csi_containers(id) ON DELETE CASCADE,
@@ -1461,13 +1456,6 @@ CREATE TABLE IF NOT EXISTS csi_trusted (
     player_name  TEXT NOT NULL,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (container_id, player_uuid)
-);
-
-CREATE TABLE IF NOT EXISTS csi_chests (
-    container_id TEXT PRIMARY KEY REFERENCES csi_containers(id) ON DELETE CASCADE,
-    tier         TEXT NOT NULL DEFAULT 'vanilla',
-    items        JSONB NOT NULL DEFAULT '[]'::jsonb,
-    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS csi_migrations (

@@ -2,7 +2,6 @@ package dev.giomartins.minecraft.chestsimprovements;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -10,11 +9,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
-import org.bukkit.block.Chest;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 
-/** All lock/relock/password/hopper/chest state mutations, always through the API. */
+/** All lock/relock/password/hopper state mutations, always through the API. */
 public final class LockService {
 
     public enum Access { ALLOWED_OWNER, ALLOWED_TRUSTED, NEEDS_PASSWORD, DENIED, UNLOCKED_SESSION }
@@ -33,14 +30,12 @@ public final class LockService {
     private final ChestSimPlugin plugin;
     private final ApiClient api;
     private final StateStore store;
-    private final ItemCatalog items;
     private final Map<UUID, Map<String, Long>> sessions = new ConcurrentHashMap<>();
 
-    public LockService(ChestSimPlugin plugin, ApiClient api, StateStore store, ItemCatalog items) {
+    public LockService(ChestSimPlugin plugin, ApiClient api, StateStore store) {
         this.plugin = plugin;
         this.api = api;
         this.store = store;
-        this.items = items;
     }
 
     public static boolean isLockable(Material material) {
@@ -173,24 +168,14 @@ public final class LockService {
         });
     }
 
-    private static int compare(Block a, Block b) {
-        if (a.getX() != b.getX()) {
-            return Integer.compare(a.getX(), b.getX());
-        }
-        if (a.getY() != b.getY()) {
-            return Integer.compare(a.getY(), b.getY());
-        }
-        return Integer.compare(a.getZ(), b.getZ());
-    }
-
-    public ContainerInfo ensure(Block block, Player owner, String tier) {
-        ContainerInfo info = registerLocalContainer(block, owner, tier);
+    public ContainerInfo ensure(Block block, Player owner) {
+        ContainerInfo info = registerLocalContainer(block, owner);
         postEnsure(block, info);
         return info;
     }
 
-    public CompletableFuture<ContainerInfo> ensureAsync(Block block, Player owner, String tier) {
-        ContainerInfo info = registerLocalContainer(block, owner, tier);
+    public CompletableFuture<ContainerInfo> ensureAsync(Block block, Player owner) {
+        ContainerInfo info = registerLocalContainer(block, owner);
         JsonObject body = ensureBody(block, info);
         return api.post("/v1/chestsim/containers/ensure", body).thenApply(res -> {
             ContainerInfo applied = store.applyContainer(res);
@@ -198,7 +183,7 @@ public final class LockService {
         });
     }
 
-    private ContainerInfo registerLocalContainer(Block block, Player owner, String tier) {
+    private ContainerInfo registerLocalContainer(Block block, Player owner) {
         BlockKey key = keyOf(block);
         ContainerInfo info = store.container(key);
         if (info == null) {
@@ -207,14 +192,6 @@ public final class LockService {
             info.blockType = block.getType().name();
             info.ownerUuid = owner.getUniqueId();
             info.ownerName = owner.getName();
-            info.tier = tier == null || tier.isBlank() ? "vanilla" : tier;
-            info.capacity = store.capacityFor(info.tier);
-            if (!"vanilla".equals(info.tier)) {
-                info.items = new ArrayList<>();
-                for (int i = 0; i < info.capacity; i++) {
-                    info.items.add(null);
-                }
-            }
             for (String f : List.of("UP", "DOWN", "NORTH", "SOUTH", "EAST", "WEST")) {
                 info.hopperFaces.put(f, false);
             }
@@ -228,7 +205,6 @@ public final class LockService {
         body.addProperty("block_type", block.getType().name());
         body.addProperty("owner_uuid", info.ownerUuid.toString());
         body.addProperty("owner_name", info.ownerName);
-        body.addProperty("tier", info.tier == null || info.tier.isBlank() ? "vanilla" : info.tier);
         return body;
     }
 
@@ -240,12 +216,6 @@ public final class LockService {
             }
             plugin.sync(() -> store.applyContainer(res));
         });
-    }
-
-    public CompletableFuture<ContainerInfo> setDouble(BlockKey key, boolean doubleChest) {
-        JsonObject body = coords(key);
-        body.addProperty("double", doubleChest);
-        return api.post("/v1/chestsim/containers/double", body).thenApply(store::applyContainer);
     }
 
     public CompletableFuture<JsonObject> authorize(BlockKey key, UUID actor, String action) {
@@ -376,54 +346,6 @@ public final class LockService {
         return api.post("/v1/chestsim/hopper/faces", body).thenApply(store::applyContainer);
     }
 
-    public CompletableFuture<ContainerInfo> setTier(BlockKey key, UUID actor, String tier) {
-        JsonObject body = coords(key);
-        body.addProperty("actor_uuid", actor.toString());
-        body.addProperty("tier", tier);
-        return api.post("/v1/chestsim/chest/tier", body).thenApply(store::applyContainer);
-    }
-
-    public CompletableFuture<JsonObject> fetchChestItems(BlockKey key, UUID actor) {
-        return fetchChestItems(key, actor, false);
-    }
-
-    public CompletableFuture<JsonObject> fetchChestItems(BlockKey key, UUID actor, boolean bypass) {
-        String query = "/v1/chestsim/chest/items?world=" + enc(key.world())
-                + "&x=" + key.x() + "&y=" + key.y() + "&z=" + key.z()
-                + "&actor_uuid=" + enc(actor.toString())
-                + (bypass ? "&admin=1" : "");
-        return api.get(query);
-    }
-
-    public CompletableFuture<ContainerInfo> saveChestItems(BlockKey key, UUID actor, List<String> items) {
-        return saveChestItems(key, actor, items, false);
-    }
-
-    public CompletableFuture<ContainerInfo> saveChestItems(BlockKey key, UUID actor, List<String> items, boolean bypass) {
-        JsonObject body = coords(key);
-        body.addProperty("actor_uuid", actor.toString());
-        if (bypass) {
-            body.addProperty("admin", true);
-        }
-        JsonArray arr = new JsonArray();
-        for (String s : items) {
-            if (s == null) {
-                arr.add(com.google.gson.JsonNull.INSTANCE);
-            } else {
-                arr.add(s);
-            }
-        }
-        body.add("items", arr);
-        return api.put("/v1/chestsim/chest/items", body).thenApply(res -> {
-            ContainerInfo updated = store.applyContainer(res);
-            ContainerInfo info = store.container(key);
-            if (info != null) {
-                info.items = new ArrayList<>(items);
-            }
-            return info != null ? info : updated;
-        });
-    }
-
     public static JsonObject coords(BlockKey key) {
         JsonObject body = new JsonObject();
         body.addProperty("world", key.world());
@@ -435,9 +357,5 @@ public final class LockService {
 
     public static String enc(String value) {
         return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8);
-    }
-
-    public ItemCatalog items() {
-        return items;
     }
 }
