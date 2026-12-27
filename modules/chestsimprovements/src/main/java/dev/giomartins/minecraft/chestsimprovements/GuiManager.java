@@ -122,15 +122,20 @@ public final class GuiManager implements Listener {
                         "&7Autorizados: &f" + info.trusted.size())));
         inv.setItem(12, icon(Material.PLAYER_HEAD, "&aAdicionar jogador",
                 List.of("&7Escolha um jogador para autorizar.")));
-        inv.setItem(14, icon(Material.NAME_TAG, "&eDefinir senha",
-                List.of("&7Define ou altera a senha de acesso.")));
-        inv.setItem(16, icon(Material.BARRIER, "&cRemover senha",
-                List.of("&7Remove a senha atual.")));
-        inv.setItem(22, icon(Material.ARROW, "&7Fechar", List.of("&7Fecha o menu.")));
-        inv.setItem(26, icon(Material.TRIPWIRE_HOOK, "&cDestrancar baú",
+        if (info.passwordSet) {
+            inv.setItem(14, icon(Material.BARRIER, "&cRemover senha",
+                    List.of("&7Remove a senha atual.",
+                            "&eClique para remover.")));
+        } else {
+            inv.setItem(14, icon(Material.NAME_TAG, "&aAdicionar senha",
+                    List.of("&7Define uma senha de acesso.",
+                            "&eClique para adicionar.")));
+        }
+        inv.setItem(16, icon(Material.TRIPWIRE_HOOK, "&cDestrancar baú",
                 List.of("&7Remove o trancamento deste bloco.",
                         "&7Qualquer jogador poderá abrir.",
                         "&cSem volta.")));
+        inv.setItem(22, icon(Material.ARROW, "&7Fechar", List.of("&7Fecha o menu.")));
         player.openInventory(inv);
     }
 
@@ -489,19 +494,23 @@ public final class GuiManager implements Listener {
         switch (slot) {
             case 4 -> openHopperFaces(player, holder.key);
             case 12 -> openTrusted(player, holder.key);
-            case 14 -> askSetPassword(player, holder.key);
-            case 16 -> lock.removePassword(holder.key, player.getUniqueId()).whenComplete((res, err) -> {
-                if (err != null) {
-                    apiError(player, "remover senha", err);
-                    return;
+            case 14 -> {
+                if (info.passwordSet) {
+                    lock.removePassword(holder.key, player.getUniqueId()).whenComplete((res, err) -> {
+                        if (err != null) {
+                            apiError(player, "remover senha", err);
+                            return;
+                        }
+                        plugin.sync(() -> {
+                            msg(player, "&aSenha removida.");
+                            openMenu(player, holder.key);
+                        });
+                    });
+                } else {
+                    askSetPassword(player, holder.key);
                 }
-                plugin.sync(() -> {
-                    msg(player, "&aSenha removida.");
-                    openMenu(player, holder.key);
-                });
-            });
-            case 22 -> player.closeInventory();
-            case 26 -> {
+            }
+            case 16 -> {
                 lock.deleteContainer(holder.key, player.getUniqueId()).whenComplete((res, err) -> {
                     if (err != null) {
                         apiError(player, "destrancar baú", err);
@@ -513,6 +522,7 @@ public final class GuiManager implements Listener {
                     });
                 });
             }
+            case 22 -> player.closeInventory();
             default -> {
             }
         }
