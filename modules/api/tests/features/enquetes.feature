@@ -16,7 +16,8 @@ Feature: Lista de enquetes
     And o menu aberto não tem o item "Minha loja"
     And o menu aberto tem o item "Voice Mobile"
     And o menu aberto tem o item "Baú virtual"
-    And o menu aberto tem o item "Profissões"
+    And o menu aberto não tem o item "Profissões"
+    And o menu aberto não tem o item "Guildas"
     And o menu aberto tem o item "Meu perfil"
 
   Scenario: o menu principal leva à lista de enquetes
@@ -58,10 +59,8 @@ Feature: Lista de enquetes
     Then o menu aberto tem o item "Melhor bloco do servidor"
 
   Scenario: Profissões abre a tela de verdade, não um aviso
-    # Profissões era o último placeholder do menu. Agora o botão abre a tela
-    # (ver `professions.feature`): um item que responde "em breve" é dívida,
-    # não recurso.
-    When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "Profissões"
-    Then a resposta é ok
+    # A tela não tem mais porta no /nds: o aldeão da cabana é a entrada. A
+    # tela em si continua respondendo pelo id direto.
+    When o jogador "Alex" abre o menu "professions"
+    Then a resposta é 200
     And o menu aberto é "professions"

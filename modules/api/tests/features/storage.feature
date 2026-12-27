@@ -446,10 +446,10 @@ Feature: Baú virtual e prateleira de venda
     And a resposta manda abrir o guia
     And a resposta fecha o menu
 
-  Scenario: o menu principal abre o baú e as profissões no lugar das sugestões
+  Scenario: o menu principal abre o baú no lugar das sugestões
     When o jogador "Alex" abre o menu "nds"
     Then o menu aberto tem o item "Baú virtual"
-    And o menu aberto tem o item "Profissões"
+    And o menu aberto não tem o item "Profissões"
     And o menu aberto não tem o item "Sugestões"
 
   # ------------------------------------------------------------- baú nativo (sync e anti-dupe)

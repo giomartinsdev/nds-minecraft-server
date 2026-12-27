@@ -900,8 +900,8 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '["&7Níveis 10, 15 e 25 abrem uma","&7habilidade que fica para sempre.","","&8Nível, carisma e trilha moram","&8no plugin NDSProfessions."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
     ('professions', 45, 'professions.back', 'BLACK_BANNER', '&cVoltar',
-     '["&7Volta ao menu principal."]'::jsonb, 1,
-     '{"type":"open","screen":"nds"}'::jsonb),
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
     ('professions', 53, 'professions.close', 'BLACK_BANNER', '&cFechar',
      '["&7Fecha o menu."]'::jsonb, 1,
      '{"type":"close"}'::jsonb),
@@ -1031,8 +1031,8 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     -- O hub do jogador: as guildas DELE. Os botões Criar/Convites/Tags são
     -- derivados pelo renderer; aqui só a saída.
     ('guilds', 45, 'guilds.back', 'BLACK_BANNER', '&cVoltar',
-     '["&7Volta ao menu do servidor."]'::jsonb, 1,
-     '{"type":"open","screen":"nds"}'::jsonb),
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb),
     ('guilds', 53, 'guilds.close', 'BLACK_BANNER', '&cFechar',
      '["&7Fecha o menu."]'::jsonb, 1, '{"type":"close"}'::jsonb),
 
@@ -1377,6 +1377,11 @@ WHERE screen_id = 'nds'
 DELETE FROM screen_items
 WHERE screen_id = 'nds'
   AND key = 'main.pix';
+-- Guildas e profissões agora têm porta só nos aldeões das cabanas: nenhuma das
+-- duas aparece no /nds, nem num banco que já foi semeado com elas.
+DELETE FROM screen_items
+WHERE screen_id = 'nds'
+  AND key IN ('main.guilds', 'main.professions');
 -- A porta da NDSCoin saiu da coluna da esquerda (20) para o centro (22), na
 -- coluna das missões. O DELETE por chave + slot errado move a linha existente.
 DELETE FROM screen_items
@@ -1389,12 +1394,10 @@ WHERE screen_id = 'nds'
        (key = 'main.profile'     AND slot <> 20)
     OR (key = 'main.ranks'       AND slot <> 21)
     OR (key = 'main.hearts'      AND slot <> 23)
-    OR (key = 'main.professions' AND slot <> 24)
     OR (key = 'main.polls'       AND slot <> 29)
     OR (key = 'main.shop'        AND slot <> 30)
     OR (key = 'main.storage'     AND slot <> 32)
     OR (key = 'main.ndscoin'     AND slot <> 31)
-    OR (key = 'main.guilds'      AND slot <> 22)
     OR (key = 'main.notifications' AND slot <> 33)
     OR (key = 'main.voice'       AND slot <> 40)
   );
@@ -1428,11 +1431,7 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('nds', 21, 'main.ranks', 'GOLD_BLOCK', '&6&lPlacar',
      '["&7Os recordes do servidor: tempo,","&7mobs, blocos, NDSCoins e profissão.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"ranks"}'::jsonb),
-    -- As guildas, no centro da fileira de cima: o slot ficou vago quando o Pix
-    -- saiu da home. O módulo esconde esta linha enquanto estiver desligado.
-    ('nds', 22, 'main.guilds', 'SHIELD', '&e&lGuildas',
-     '["&7Seus clãs: membros, chat,","&7convites e o placar por guilda.","","&eClique para abrir."]'::jsonb, 1,
-     '{"type":"open","screen":"guilds"}'::jsonb),    ('nds', 20, 'main.profile', 'PLAYER_HEAD', '&f&lMeu Perfil',
+    ('nds', 20, 'main.profile', 'PLAYER_HEAD', '&f&lMeu Perfil',
      '["&7Jogador: &f{player}","","&7Seus números, sua profissão","&7e sua evolução.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"profile"}'::jsonb),
     -- O Pix: uma transferência de NDSCoins entre jogadores. A porta mora na
@@ -1449,9 +1448,6 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '{"type":"open","screen":"storage"}'::jsonb),
     -- A coleção agora é uma TELA da API (o plugin manda o catálogo e a posse no
     -- payload); o módulo `hearts` esconde a linha enquanto estiver desligado.
-    ('nds', 24, 'main.professions', 'IRON_PICKAXE', '&b&lProfissões',
-     '["&7Sua profissão, sua trilha","&7e o carisma de cada um.","","&eClique para abrir."]'::jsonb, 1,
-     '{"type":"open","screen":"professions"}'::jsonb),
     ('nds', 23, 'main.hearts', 'HEART_OF_THE_SEA', '&d&lCorações',
      '["&7Sua coleção de corações.","&7Colete e ganhe vida e","&7habilidades. PvP não rouba.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"hearts"}'::jsonb),

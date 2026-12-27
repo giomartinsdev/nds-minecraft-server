@@ -96,12 +96,11 @@ func NewModule(repo *Repo) *Module { return &Module{repo: repo, now: time.Now} }
 
 func (*Module) Name() string { return Name }
 
-// HiddenKeys are the seed rows this module owns. The home button disappears
-// while the module is off, without deleting anything from the database; the
-// other three are the doors that lead to a guild screen, so they go with it.
+// HiddenKeys are the seed rows this module owns. The remaining doors lead to a
+// guild screen, so they disappear together while the module is off without
+// deleting anything from the database.
 func HiddenKeys() map[string][]string {
 	return map[string][]string{
-		"nds":     {"main.guilds"},
 		"ndsa":    {"ndsa.guilds"},
 		"ranks":   {"ranks.guilds"},
 		"profile": {"profile.tags"},

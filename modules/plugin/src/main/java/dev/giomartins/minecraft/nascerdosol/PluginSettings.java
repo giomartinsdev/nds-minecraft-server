@@ -29,14 +29,9 @@ import org.bukkit.plugin.java.JavaPlugin;
  * @param craudeEnabled whether {@code /craude} exists at all
  * @param craudeCost NDSCoins charged per question (refunded when the API call fails)
  * @param craudeCooldownSeconds per-player cooldown between questions
- * @param contractsNpcEnabled whether the villager that opens the daily contracts exists
- * @param contractsNpcWorld world of the contracts villager
- * @param contractsNpcX contracts villager X
- * @param contractsNpcY contracts villager Y
- * @param contractsNpcZ contracts villager Z
- * @param contractsNpcYaw contracts villager yaw
- * @param contractsNpcPitch contracts villager pitch
- * @param contractsNpcName display name of the contracts villager
+ * @param contractsNpc villager that opens the daily contracts screen
+ * @param guildsNpc villager that opens the guilds screen
+ * @param professionsNpc villager that opens the professions screen
  */
 record PluginSettings(
         String apiUrl,
@@ -57,14 +52,9 @@ record PluginSettings(
         boolean craudeEnabled,
         int craudeCost,
         int craudeCooldownSeconds,
-        boolean contractsNpcEnabled,
-        String contractsNpcWorld,
-        double contractsNpcX,
-        double contractsNpcY,
-        double contractsNpcZ,
-        float contractsNpcYaw,
-        float contractsNpcPitch,
-        String contractsNpcName) {
+        NpcConfig contractsNpc,
+        NpcConfig guildsNpc,
+        NpcConfig professionsNpc) {
 
     /** Placeholder shipped in {@code config.yml}; never a real key. */
     private static final String PLACEHOLDER_KEY = "troque-me";
@@ -109,18 +99,16 @@ record PluginSettings(
                 config.getBoolean("craude.enabled", false),
                 Math.max(1, config.getInt("craude.cost", 2)),
                 Math.max(0, config.getInt("craude.cooldown-seconds", 12)),
-                // The contracts villager is off by default: a server that
-                // upgrades the jar without editing config.yml must not spawn
-                // an NPC at an arbitrary coordinate. The live config enables it
-                // at a chosen spot.
-                config.getBoolean("contracts.npc.enabled", false),
-                trim(config.getString("contracts.npc.world", "world")),
-                config.getDouble("contracts.npc.x", 0.0),
-                config.getDouble("contracts.npc.y", 64.0),
-                config.getDouble("contracts.npc.z", 0.0),
-                (float) config.getDouble("contracts.npc.yaw", 0.0),
-                (float) config.getDouble("contracts.npc.pitch", 0.0),
-                config.getString("contracts.npc.name", "&e&lContratos"));
+                // Every NPC is off by default: a server that upgrades the jar
+                // without editing config.yml must not spawn an NPC at an
+                // arbitrary coordinate. The live config enables each one at a
+                // chosen spot.
+                NpcConfig.load(config, "contracts.npc", "contracts",
+                        "contracts_npc_v1", "contracts", "&e&lContratos"),
+                NpcConfig.load(config, "guilds.npc", "guilds",
+                        "guilds_npc_v1", "guilds", "&e&lGuildas"),
+                NpcConfig.load(config, "professions.npc", "professions",
+                        "professions_npc_v1", "professions", "&b&lProfissões"));
     }
 
     /**
@@ -131,6 +119,11 @@ record PluginSettings(
      */
     boolean hasApi() {
         return !apiUrl.isBlank() && !apiKey.isBlank() && !PLACEHOLDER_KEY.equals(apiKey);
+    }
+
+    /** Every screen-opening villager, configured or not. */
+    java.util.List<NpcConfig> npcs() {
+        return java.util.List.of(contractsNpc, guildsNpc, professionsNpc);
     }
 
     /** The URL without a trailing slash, so paths concatenate predictably. */

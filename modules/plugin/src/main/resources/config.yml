@@ -146,3 +146,33 @@ contracts:
     yaw: 0.0
     pitch: 0.0
     name: "&e&lContratos"
+
+# ## Aldeão das guildas
+#
+# Mesma regra dos contratos: o NPC abre a tela `guilds` ao clique direito e é a
+# entrada dela no mundo. Desligado por padrão.
+guilds:
+  npc:
+    enabled: false
+    world: "world"
+    x: 0.0
+    y: 64.0
+    z: 0.0
+    yaw: 0.0
+    pitch: 0.0
+    name: "&e&lGuildas"
+
+# ## Aldeão das profissões
+#
+# Mesma regra: o NPC abre a tela `professions` ao clique direito. Desligado por
+# padrão.
+professions:
+  npc:
+    enabled: false
+    world: "world"
+    x: 0.0
+    y: 64.0
+    z: 0.0
+    yaw: 0.0
+    pitch: 0.0
+    name: "&b&lProfissões"

@@ -12,9 +12,10 @@ Funcionalidade: Guildas (clãs) do Nascer do Sol
   Contexto:
     Dado um servidor de teste com o seed aplicado
 
-  Cenario: a home leva às guildas e o hub oferece criar e tags
+  Cenario: o hub das guildas oferece criar e tags
     Quando o jogador "Alex" abre o menu "nds"
-    E o jogador "Alex" clica no item "Guildas"
+    Então o menu aberto não tem o item "Guildas"
+    Quando o jogador "Alex" abre o menu "guilds"
     Então o menu aberto é "guilds"
     E o menu aberto tem o item "Criar guilda"
     E o menu aberto tem o item "Tags"
