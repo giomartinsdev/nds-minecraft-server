@@ -30,6 +30,30 @@ final class PlayerLifecycleListener implements Listener {
         plugin.handleQuit(event.getPlayer());
     }
 
+    /**
+     * Paid dimensions are permadeath for items: dying in Nether/The End must
+     * destroy the whole inventory and XP. Runs at LOWEST so DeathChest
+     * (EventPriority.HIGH) sees an empty drops list and does not create a
+     * chest.
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onDimensionDeathItems(PlayerDeathEvent event) {
+        Player player = event.getEntity();
+        if (!SessionManager.isDimensionWorld(player.getWorld())) {
+            return;
+        }
+        event.getDrops().clear();
+        event.setDroppedExp(0);
+        event.setKeepInventory(false);
+        event.setKeepLevel(false);
+        player.getInventory().clear();
+        player.getInventory().setHelmet(null);
+        player.getInventory().setChestplate(null);
+        player.getInventory().setLeggings(null);
+        player.getInventory().setBoots(null);
+        player.getInventory().setItemInOffHand(null);
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();

@@ -33,6 +33,7 @@ record DimensionSettings(
     static final Map<String, String> DEFAULT_MESSAGES = Map.ofEntries(
             Map.entry("no_access", "&cO acesso ao %dimension% é exclusivo pelo Guardião das Dimensões no spawn."),
             Map.entry("purchase_success", "&aVocê comprou o ingresso para o %dimension%! Aproveite por %duration%."),
+            Map.entry("enter_warning", "&c&lATENÇÃO: &cse você morrer no %dimension%, todos os seus itens e XP serão apagados para sempre. Não haverá baú de morte para recuperar."),
             Map.entry("insufficient_funds", "&cSaldo insuficiente. Você precisa de %price% NDSCoins."),
             Map.entry("already_active", "&eVocê já tem um ingresso ativo para o %dimension%."),
             Map.entry("api_error", "&cNão consegui falar com a API agora. Tente de novo."),
@@ -41,7 +42,7 @@ record DimensionSettings(
             Map.entry("warning_1m", "&eAtenção: falta 1 minuto para o seu ingresso expirar."),
             Map.entry("warning_10s", "&cAtenção: faltam 10 segundos para o seu ingresso expirar."),
             Map.entry("timeout", "&cSeu ingresso expirou. Você foi levado ao spawn."),
-            Map.entry("death", "&cVocê morreu no %dimension%. Seu ingresso foi encerrado."),
+            Map.entry("death", "&cVocê morreu no %dimension%. Todos os seus itens e XP foram perdidos e seu ingresso foi encerrado."),
             Map.entry("quit", "&eVocê saiu do servidor. Seu ingresso foi encerrado."),
             Map.entry("kick", "&cSeu ingresso foi encerrado por um administrador."),
             Map.entry("travel_enter", "&6%player% viajou para o %dimension%!"),
@@ -53,6 +54,7 @@ record DimensionSettings(
             Map.entry("button_end", "&5Ingresso para o The End"),
             Map.entry("gui_price_line", "&7Preço: &6%price% NDSCoins"),
             Map.entry("gui_duration_line", "&7Duração: &f%duration%"),
+            Map.entry("gui_death_warning", "&cMorrer no %dimension% apaga todos os itens e XP para sempre (sem baú de morte)."),
             Map.entry("gui_status_active", "&aAcesso ativo: %time% restantes"),
             Map.entry("gui_status_none", "&7Sem acesso ativo"));
 

@@ -53,6 +53,7 @@ gui:
 messages:
   no_access: "&cO acesso ao %dimension% é exclusivo pelo Guardião das Dimensões no spawn."
   purchase_success: "&aVocê comprou o ingresso para o %dimension%! Aproveite por %duration%."
+  enter_warning: "&c&lATENÇÃO: &cse você morrer no %dimension%, todos os seus itens e XP serão apagados para sempre. Não haverá baú de morte para recuperar."
   insufficient_funds: "&cSaldo insuficiente. Você precisa de %price% NDSCoins."
   already_active: "&eVocê já tem um ingresso ativo para o %dimension%."
   api_error: "&cNão consegui falar com a API agora. Tente de novo."
@@ -61,7 +62,7 @@ messages:
   warning_1m: "&eAtenção: falta 1 minuto para o seu ingresso expirar."
   warning_10s: "&cAtenção: faltam 10 segundos para o seu ingresso expirar."
   timeout: "&cSeu ingresso expirou. Você foi levado ao spawn."
-  death: "&cVocê morreu no %dimension%. Seu ingresso foi encerrado."
+  death: "&cVocê morreu no %dimension%. Todos os seus itens e XP foram perdidos e seu ingresso foi encerrado."
   quit: "&eVocê saiu do servidor. Seu ingresso foi encerrado."
   kick: "&cSeu ingresso foi encerrado por um administrador."
   travel_enter: "&6%player% viajou para o %dimension%!"
@@ -73,11 +74,15 @@ messages:
   button_end: "&5Ingresso para o The End"
   gui_price_line: "&7Preço: &6%price% NDSCoins"
   gui_duration_line: "&7Duração: &f%duration%"
+  gui_death_warning: "&cMorrer no %dimension% apaga todos os itens e XP para sempre (sem baú de morte)."
   gui_status_active: "&aAcesso ativo: %time% restantes"
   gui_status_none: "&7Sem acesso ativo"
 
-# Pontos de teleporte. O spawn do Nether/End é o centro da área segura usada
-# para escolher um ponto aleatório (sem lava, fogo, void ou sufocamento).
+# Pontos de teleporte. O spawn do Nether/End é o centro da área usada para
+# escolher um ponto aleatório seguro (sem lava, fogo, void ou sufocamento).
+# No Nether o destino é sorteado em um raio de 5000 blocos ao redor do centro
+# para dois ingressos não caírem no mesmo lugar. Morrer no Nether/The End apaga
+# todos os itens e o XP do jogador (não gera baú de morte).
 spawns:
   main:
     world: "world"
