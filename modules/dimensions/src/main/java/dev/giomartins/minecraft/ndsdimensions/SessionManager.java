@@ -174,6 +174,8 @@ final class SessionManager {
                 "%duration%", DimensionSettings.formatDuration(duration),
                 "%price%", Long.toString(response.price)),
                 null);
+        player.sendMessage(Text.component(settings.formatMessage("enter_warning",
+                "%dimension%", settings.dimensionName(dimension))));
         sidebar.draw(player, settings, session, System.currentTimeMillis());
         plugin.broadcastMessage(settings.formatMessage("travel_enter",
                 "%player%", player.getName(),
@@ -443,10 +445,11 @@ final class SessionManager {
     }
 
     static boolean isDimensionWorld(World world) {
-        if (world == null) {
-            return false;
-        }
-        return world.getEnvironment() == World.Environment.NETHER
-                || world.getEnvironment() == World.Environment.THE_END;
+        return world != null && isDimensionEnvironment(world.getEnvironment());
+    }
+
+    static boolean isDimensionEnvironment(World.Environment environment) {
+        return environment == World.Environment.NETHER
+                || environment == World.Environment.THE_END;
     }
 }
