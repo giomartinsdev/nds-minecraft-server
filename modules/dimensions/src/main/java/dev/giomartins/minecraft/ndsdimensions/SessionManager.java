@@ -77,6 +77,16 @@ final class SessionManager {
             plugin.feedback(player, settings.message("api_error"), Sound.BLOCK_NOTE_BLOCK_BASS);
             return;
         }
+        // Do not charge for a dimension that has no loaded world or no safe
+        // entry point. The API debits in the same transaction that opens the
+        // session, so the destination must be validated before that request.
+        Location entry = plugin.spawns().randomEntry(dimension);
+        if (entry == null) {
+            plugin.feedback(player, settings.formatMessage("unavailable",
+                    "%dimension%", settings.dimensionName(dimension)),
+                    Sound.BLOCK_NOTE_BLOCK_BASS);
+            return;
+        }
 
         String playerName = player.getName();
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
@@ -94,12 +104,13 @@ final class SessionManager {
                 });
                 return;
             }
-            Bukkit.getScheduler().runTask(plugin, () -> handlePurchase(player, dimension, response));
+            Bukkit.getScheduler().runTask(plugin,
+                    () -> handlePurchase(player, dimension, response, entry));
         });
     }
 
     private void handlePurchase(Player player, String requestedDimension,
-                                ApiClient.PurchaseResponse response) {
+                                ApiClient.PurchaseResponse response, Location entry) {
         DimensionSettings settings = plugin.settings();
         if (response == null) {
             if (player.isOnline()) {
@@ -150,14 +161,12 @@ final class SessionManager {
                 dimension, response.price, duration, expiresAt);
         active.put(uuid, session);
 
-        Location entry = plugin.spawns().randomEntry(dimension);
-        if (entry != null) {
-            player.teleport(entry);
+        if (entry == null || entry.getWorld() == null || !player.teleport(entry)) {
+            plugin.getLogger().warning("dimensions: could not teleport " + player.getName()
+                    + " to safe entry for " + dimension + " after purchase");
+        } else {
             player.setFallDistance(0f);
             player.setVelocity(new Vector(0, 0, 0));
-        } else {
-            plugin.getLogger().warning("dimensions: no safe entry for " + dimension
-                    + " while buying for " + player.getName());
         }
         player.playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 1f);
         plugin.feedback(player, settings.formatMessage("purchase_success",
