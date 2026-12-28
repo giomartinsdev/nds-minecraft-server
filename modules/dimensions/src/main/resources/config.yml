@@ -51,6 +51,7 @@ messages:
   insufficient_funds: "&cSaldo insuficiente. Você precisa de %price% NDSCoins."
   already_active: "&eVocê já tem um ingresso ativo para o %dimension%."
   api_error: "&cNão consegui falar com a API agora. Tente de novo."
+  unavailable: "&cO %dimension% está indisponível no momento. Tente novamente mais tarde."
   warning_5m: "&eAtenção: faltam 5 minutos para o seu ingresso expirar."
   warning_1m: "&eAtenção: falta 1 minuto para o seu ingresso expirar."
   warning_10s: "&cAtenção: faltam 10 segundos para o seu ingresso expirar."
