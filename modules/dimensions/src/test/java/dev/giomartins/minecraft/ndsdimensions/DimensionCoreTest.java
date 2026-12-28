@@ -46,6 +46,16 @@ class DimensionCoreTest {
     }
 
     @Test
+    void portalsHaveNoPermissionBypass() throws Exception {
+        try (java.io.InputStream in = getClass().getResourceAsStream("/plugin.yml")) {
+            assertTrue(in != null, "plugin.yml precisa estar no classpath");
+            String pluginYml = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            assertFalse(pluginYml.contains("ndsdimensions.bypass"),
+                    "portal não pode ter bypass: só ingresso ativo libera");
+        }
+    }
+
+    @Test
     void apiOverlayWinsOnlyForConfiguredSpawnsAndValidRanges() {
         java.util.Map<String, Long> prices = new java.util.LinkedHashMap<>();
         prices.put("nether", 9999L);

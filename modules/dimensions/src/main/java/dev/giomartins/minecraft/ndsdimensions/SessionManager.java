@@ -252,6 +252,8 @@ final class SessionManager {
         }
         deniedAt.put(uuid, now);
         DimensionSettings settings = plugin.settings();
+        plugin.getLogger().info("dimensions: acesso ao " + dimension + " bloqueado para "
+                + player.getName() + " (portal sem ingresso)");
         plugin.feedback(player, settings.formatMessage("no_access",
                 "%dimension%", settings.dimensionName(dimension)),
                 Sound.ENTITY_VILLAGER_NO);
@@ -403,8 +405,8 @@ final class SessionManager {
                             "shutdown", returnOnJoin);
                 }
             }
-            // Mark every player physically inside Nether/The End, including
-            // bypass admins without a session row.
+            // Mark every player physically inside Nether/The End, with or
+            // without a session row.
             for (Player online : Bukkit.getOnlinePlayers()) {
                 if (isDimensionWorld(online.getWorld())) {
                     plugin.pendingReturns().add(online.getUniqueId());
