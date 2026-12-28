@@ -1470,3 +1470,32 @@ CREATE TABLE IF NOT EXISTS csi_migrations (
     applied_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     result     JSONB NOT NULL DEFAULT '{}'::jsonb
 );
+
+-- ---------------------------------------------------------------------------
+-- NDSDimensions: passes temporários para Nether e The End.
+--
+-- Preço, duração, GUI, mensagens e pontos de spawn vivem em `server_settings`
+-- com prefixo `ndsdimensions.`; a API resolve defaults no código. As sessões
+-- e o débito ficam no Postgres: a compra é UMA transação (carteira + sessão),
+-- e o índice parcial garante no máximo uma sessão ativa por jogador.
+CREATE TABLE IF NOT EXISTS dimension_sessions (
+    id                 UUID PRIMARY KEY,
+    player_uuid        TEXT NOT NULL,
+    player_name        TEXT NOT NULL,
+    dimension          TEXT NOT NULL CHECK (dimension IN ('nether', 'end')),
+    price              BIGINT NOT NULL CHECK (price >= 0),
+    duration_seconds   INT NOT NULL CHECK (duration_seconds > 0),
+    purchased_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at         TIMESTAMPTZ NOT NULL,
+    status             TEXT NOT NULL DEFAULT 'active'
+        CHECK (status IN ('active', 'ended')),
+    ended_at           TIMESTAMPTZ,
+    end_reason         TEXT NOT NULL DEFAULT '',
+    return_on_join     BOOLEAN NOT NULL DEFAULT FALSE,
+    return_consumed_at TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS dimension_sessions_one_active
+    ON dimension_sessions (player_uuid) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS dimension_sessions_player
+    ON dimension_sessions (player_uuid, purchased_at DESC);
