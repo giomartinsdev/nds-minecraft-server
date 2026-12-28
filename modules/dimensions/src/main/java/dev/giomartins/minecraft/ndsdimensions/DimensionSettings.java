@@ -36,6 +36,7 @@ record DimensionSettings(
             Map.entry("insufficient_funds", "&cSaldo insuficiente. Você precisa de %price% NDSCoins."),
             Map.entry("already_active", "&eVocê já tem um ingresso ativo para o %dimension%."),
             Map.entry("api_error", "&cNão consegui falar com a API agora. Tente de novo."),
+            Map.entry("unavailable", "&cO %dimension% está indisponível no momento. Tente novamente mais tarde."),
             Map.entry("warning_5m", "&eAtenção: faltam 5 minutos para o seu ingresso expirar."),
             Map.entry("warning_1m", "&eAtenção: falta 1 minuto para o seu ingresso expirar."),
             Map.entry("warning_10s", "&cAtenção: faltam 10 segundos para o seu ingresso expirar."),
