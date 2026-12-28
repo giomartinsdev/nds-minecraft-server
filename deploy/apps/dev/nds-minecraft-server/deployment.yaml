@@ -204,6 +204,48 @@ spec:
               mountPath: /config-template
               readOnly: true
 
+        # ## NDSDimensions — ingressos temporários para Nether e The End.
+        #
+        # O jar é o executor (NPC, GUI, portal, contador, placar). As regras
+        # vivem na API; o config.yml daqui só carrega a URL/chave de DEV e o
+        # fallback local. O spawn do NPC fica em /data/plugins/NDSDimensions.
+        - name: ndsdimensions
+          image: registry.giomartins.dev:5000/ndsdimensions:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              jar=/data/plugins/NDSDimensions.jar
+              dir=/data/plugins/NDSDimensions
+              mkdir -p "$dir"
+
+              cp -L /NDSDimensions.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+
+              sed -e "s|__API_KEY__|$API_KEY|" \
+                  /config-template/config.yml > "$dir/config.yml.tmp"
+              mv "$dir/config.yml.tmp" "$dir/config.yml"
+              rm -f "$dir"/config.yml.old "$dir"/config.yml.bak 2>/dev/null || true
+
+              chown 1000:1000 "$jar" "$dir/config.yml" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar" "$dir/config.yml"
+              echo "NDSDimensions installed: $(wc -c < "$jar") bytes, DEV api in config"
+          env:
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: nds-minecraft-api-dev
+                  key: API_KEY
+                  optional: true
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: nds-minecraft-server-ndsdimensions-config
+              mountPath: /config-template
+              readOnly: true
+
         - name: pack-config
           image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
           imagePullPolicy: IfNotPresent
@@ -578,6 +620,9 @@ spec:
         - name: nds-minecraft-server-ndscommon-config
           configMap:
             name: nds-minecraft-server-ndscommon-config
+        - name: nds-minecraft-server-ndsdimensions-config
+          configMap:
+            name: nds-minecraft-server-ndsdimensions-config
         - name: addons
           configMap:
             name: nds-minecraft-server-addons
