@@ -253,7 +253,7 @@ final class SessionManager {
         deniedAt.put(uuid, now);
         DimensionSettings settings = plugin.settings();
         plugin.getLogger().info("dimensions: acesso ao " + dimension + " bloqueado para "
-                + player.getName() + " (portal sem ingresso)");
+                + player.getName() + " (teleporte sem ingresso)");
         plugin.feedback(player, settings.formatMessage("no_access",
                 "%dimension%", settings.dimensionName(dimension)),
                 Sound.ENTITY_VILLAGER_NO);

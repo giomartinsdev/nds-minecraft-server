@@ -3,6 +3,7 @@ package dev.giomartins.minecraft.ndsdimensions;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.entity.EnderPearl;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -10,7 +11,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityPortalEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
-import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 
 /**
  * Blocks vanilla NETHER/THE_END portals unless the player has an active pass
@@ -34,19 +34,16 @@ final class PortalGuard implements Listener {
     }
 
     /**
-     * Extra guard for server code paths that emit only a generic teleport with
-     * a portal cause (Nether portal, End portal or End gateway) instead of a
-     * PlayerPortalEvent. Plugin teleports are never touched.
+     * Catches every player teleport into Nether/The End that bypasses the
+     * portal event, including the ender pearl exploit (pearl travels through
+     * the portal and pulls the player with TeleportCause.ENDER_PEARL), portal
+     * teleport causes and command/plugin teleports. The plugin's own purchase
+     * teleport is allowed because the active session is stored before
+     * {@code Player#teleport}.
      */
     @EventHandler(priority = EventPriority.HIGHEST)
-    public void onPortalTeleport(PlayerTeleportEvent event) {
+    public void onPlayerTeleport(PlayerTeleportEvent event) {
         if (event.isCancelled() || event instanceof PlayerPortalEvent) {
-            return;
-        }
-        TeleportCause cause = event.getCause();
-        if (cause != TeleportCause.NETHER_PORTAL
-                && cause != TeleportCause.END_PORTAL
-                && cause != TeleportCause.END_GATEWAY) {
             return;
         }
         guardPortalTravel(event.getPlayer(), event.getTo(), event.getFrom(), event);
@@ -54,11 +51,20 @@ final class PortalGuard implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onEntityPortal(EntityPortalEvent event) {
-        if (event.isCancelled() || !(event.getEntity() instanceof Player player)) {
+        if (event.isCancelled()) {
             return;
         }
         String destination = destinationDimension(event.getTo(), event.getFrom());
         if (destination == null) {
+            return;
+        }
+        // An ender pearl crossing a portal would later pull its thrower in
+        // with TeleportCause.ENDER_PEARL. Cancel the projectile itself too.
+        if (event.getEntity() instanceof EnderPearl) {
+            event.setCancelled(true);
+            return;
+        }
+        if (!(event.getEntity() instanceof Player player)) {
             return;
         }
         if (plugin.sessions().isActiveFor(player.getUniqueId(), destination)) {
