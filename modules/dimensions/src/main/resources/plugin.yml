@@ -22,6 +22,3 @@ permissions:
   ndsdimensions.admin:
     description: Comandos administrativos do NDSDimensions.
     default: op
-  ndsdimensions.bypass:
-    description: Entra em Nether/The End sem ingresso ativo.
-    default: op

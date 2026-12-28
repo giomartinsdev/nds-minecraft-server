@@ -14,11 +14,10 @@ import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 
 /**
  * Blocks vanilla NETHER/THE_END portals unless the player has an active pass
- * for that dimension or the {@code ndsdimensions.bypass} permission.
+ * for that dimension. There is no permission bypass: even operators must buy
+ * a ticket to enter through portals.
  */
 final class PortalGuard implements Listener {
-
-    private static final String BYPASS = "ndsdimensions.bypass";
 
     private final NdsDimensionsPlugin plugin;
 
@@ -62,9 +61,6 @@ final class PortalGuard implements Listener {
         if (destination == null) {
             return;
         }
-        if (player.hasPermission(BYPASS)) {
-            return;
-        }
         if (plugin.sessions().isActiveFor(player.getUniqueId(), destination)) {
             return;
         }
@@ -76,9 +72,6 @@ final class PortalGuard implements Listener {
                                    PlayerTeleportEvent event) {
         String destination = destinationDimension(to, from);
         if (destination == null) {
-            return;
-        }
-        if (player.hasPermission(BYPASS)) {
             return;
         }
         if (plugin.sessions().isActiveFor(player.getUniqueId(), destination)) {
