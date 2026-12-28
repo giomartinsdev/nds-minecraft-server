@@ -65,6 +65,7 @@ plugin_module() {
     ndsprofessions) echo "professions" ;;
     ndscommon)      echo "common" ;;
     ndschestsimprovements) echo "chestsimprovements" ;;
+    ndsdimensions)  echo "dimensions" ;;
     *) return 1 ;;
   esac
 }
@@ -75,6 +76,7 @@ plugin_jar() {
     ndsprofessions) echo "NDSProfessions.jar" ;;
     ndscommon)      echo "NDSCommon.jar" ;;
     ndschestsimprovements) echo "NDSChestsImprovements.jar" ;;
+    ndsdimensions)  echo "NDSDimensions.jar" ;;
   esac
 }
 plugin_bukkit_name() {
@@ -84,6 +86,7 @@ plugin_bukkit_name() {
     ndsprofessions) echo "NDSProfessions" ;;
     ndscommon)      echo "NDSCommon" ;;
     ndschestsimprovements) echo "NDSChestsImprovements" ;;
+    ndsdimensions)  echo "NDSDimensions" ;;
   esac
 }
 plugin_ready_line() {
@@ -93,6 +96,7 @@ plugin_ready_line() {
     ndsprofessions) echo "NDSProfessions ready" ;;
     ndscommon)      echo "NDSCommon ready" ;;
     ndschestsimprovements) echo "NDSChestsImprovements ready" ;;
+    ndsdimensions)  echo "NDSDimensions ready" ;;
   esac
 }
 
@@ -125,7 +129,7 @@ if [ "$UPLOAD_ONLY" = 1 ] && [ "$TARGET" != panel ]; then
 fi
 
 if [ "$TARGET" = list ]; then
-  echo "plugins: nascerdosol ndshearts ndsprofessions ndscommon ndschestsimprovements"
+  echo "plugins: nascerdosol ndshearts ndsprofessions ndscommon ndschestsimprovements ndsdimensions"
   exit 0
 fi
 [ -n "$TARGET" ] || { usage; exit 1; }

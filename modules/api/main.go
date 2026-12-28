@@ -54,6 +54,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/changelog"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/chestsim"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/contracts"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/dimensions"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/guilds"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartrank"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/hearts"
@@ -206,6 +207,10 @@ func main() {
 		// A config de jogo das montarias: o plugin NDSCommon lê este mapa a
 		// cada sync. O repo é stateless, como o dos ícones.
 		Mounts: ndscommon.NewRepo(pool),
+
+		// Os ingressos de dimensão: config, compra atômica e sessões. Mesmo
+		// repo stateless; o Postgres guarda a sessão e o débito juntos.
+		Dimensions: dimensions.NewRepo(pool),
 
 		// O assistente do `/craude`: só existe quando o gateway de IA e o
 		// leitor read-only do painel estão configurados. Sem eles a rota some e

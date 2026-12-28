@@ -1,0 +1,96 @@
+# NDSDimensions — ingressos temporários para Nether e The End.
+#
+# ## O que mora aqui e o que mora na API
+#
+# A API é dona das regras e do estado: preço, duração, textos, spawns e a
+# sessão comprada (o débito da carteira acontece na MESMA transação que abre a
+# sessão). O plugin só executa: NPC, GUI, portal, contagem, placar, teleporte.
+#
+# Este arquivo é a credencial da API + o fallback local. Se a API estiver
+# configurada, `GET /v1/nds-dimensions/config` entrega a configuração resolvida e
+# ela vence os valores abaixo. Sem API (ou no primeiro boot antes do primeiro
+# sync) valem estes defaults.
+#
+# A localização do NPC fica aqui e pode ser trocada em jogo por `/ndsdim setnpc`
+# (persistida no arquivo npc.yml do plugin). O spawn de cada dimensão é definido
+# por `/ndsdim setspawn <main|nether|end>` e persiste na API.
+api-url: "https://minecraft-api.giomartins.dev"
+api-key: "troque-me"
+timeout-seconds: 5
+
+# Guardião das Dimensões: aldeão imortal, parado, sem IA, em -2.5 / 64 / 343,
+# olhando para o norte (yaw 180).
+npc:
+  world: "world"
+  x: -2.5
+  y: 64.0
+  z: 343.0
+  yaw: 180.0
+  pitch: 0.0
+  name: "&6&lGuardião das Dimensões"
+
+# Preços em NDSCoins. Produção: 9999.
+prices:
+  nether: 9999
+  end: 9999
+
+# Duração de cada ingresso, em segundos. 1800 = 30 minutos.
+durations:
+  nether-seconds: 1800
+  end-seconds: 1800
+
+# Título da GUI aberta ao clicar direito no Guardião.
+gui:
+  title: "&8Guardião das Dimensões"
+
+# Mensagens (códigos &). Placeholders: %player%, %dimension%, %price%,
+# %duration%, %time%.
+messages:
+  no_access: "&cO acesso ao %dimension% é exclusivo pelo Guardião das Dimensões no spawn."
+  purchase_success: "&aVocê comprou o ingresso para o %dimension%! Aproveite por %duration%."
+  insufficient_funds: "&cSaldo insuficiente. Você precisa de %price% NDSCoins."
+  already_active: "&eVocê já tem um ingresso ativo para o %dimension%."
+  api_error: "&cNão consegui falar com a API agora. Tente de novo."
+  warning_5m: "&eAtenção: faltam 5 minutos para o seu ingresso expirar."
+  warning_1m: "&eAtenção: falta 1 minuto para o seu ingresso expirar."
+  warning_10s: "&cAtenção: faltam 10 segundos para o seu ingresso expirar."
+  timeout: "&cSeu ingresso expirou. Você foi levado ao spawn."
+  death: "&cVocê morreu no %dimension%. Seu ingresso foi encerrado."
+  quit: "&eVocê saiu do servidor. Seu ingresso foi encerrado."
+  kick: "&cSeu ingresso foi encerrado por um administrador."
+  travel_enter: "&6%player% viajou para o %dimension%!"
+  travel_return: "&6%player% retornou ao spawn."
+  nether_name: "Nether"
+  end_name: "The End"
+  main_name: "Spawn"
+  button_nether: "&cIngresso para o Nether"
+  button_end: "&5Ingresso para o The End"
+  gui_price_line: "&7Preço: &6%price% NDSCoins"
+  gui_duration_line: "&7Duração: &f%duration%"
+  gui_status_active: "&aAcesso ativo: %time% restantes"
+  gui_status_none: "&7Sem acesso ativo"
+
+# Pontos de teleporte. O spawn do Nether/End é o centro da área segura usada
+# para escolher um ponto aleatório (sem lava, fogo, void ou sufocamento).
+spawns:
+  main:
+    world: "world"
+    x: 0.5
+    y: 64.0
+    z: 0.5
+    yaw: 0.0
+    pitch: 0.0
+  nether:
+    world: "world_nether"
+    x: 0.0
+    y: 64.0
+    z: 0.0
+    yaw: 0.0
+    pitch: 0.0
+  end:
+    world: "world_the_end"
+    x: 0.0
+    y: 64.0
+    z: 0.0
+    yaw: 0.0
+    pitch: 0.0
