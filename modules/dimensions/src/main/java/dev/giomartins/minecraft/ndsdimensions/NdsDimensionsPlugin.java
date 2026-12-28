@@ -3,12 +3,14 @@ package dev.giomartins.minecraft.ndsdimensions;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 /**
  * NDSDimensions — execution shell for the paid Nether/The End passes.
@@ -22,6 +24,9 @@ public final class NdsDimensionsPlugin extends JavaPlugin {
 
     private volatile DimensionSettings settings;
     private volatile ApiClient api;
+    private final AtomicBoolean syncing = new AtomicBoolean();
+    private volatile boolean syncFailureLogged;
+    private BukkitTask syncTask;
     private NpcStore npcStore;
     private PendingReturns pendingReturns;
     private final Set<UUID> pendingRespawns = ConcurrentHashMap.newKeySet();
@@ -65,12 +70,19 @@ public final class NdsDimensionsPlugin extends JavaPlugin {
             getCommand("ndsdim").setTabCompleter(executor);
         }
 
-        syncConfigThen(sessions::restoreOnline);
+        syncConfigThen(() -> {
+            sessions.restoreOnline();
+            startSyncTask();
+        });
         getLogger().info("NDSDimensions ready");
     }
 
     @Override
     public void onDisable() {
+        if (syncTask != null) {
+            syncTask.cancel();
+            syncTask = null;
+        }
         if (sessions != null) {
             sessions.handleDisable(Bukkit.isStopping());
         } else if (sidebar != null) {
@@ -180,11 +192,16 @@ public final class NdsDimensionsPlugin extends JavaPlugin {
         }
         DimensionSettings base = local;
         ApiClient candidate = new ApiClient(base, getLogger());
+        if (!syncing.compareAndSet(false, true)) {
+            reply.accept("&7Uma leitura já está em andamento.");
+            return;
+        }
         Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
             DimensionSettings resolved;
             try {
                 resolved = base.withApi(candidate.fetchConfig().join());
             } catch (Exception e) {
+                syncing.set(false);
                 getLogger().warning("dimensions: reload API config failed: "
                         + ApiClient.rootMessage(e));
                 Bukkit.getScheduler().runTask(this,
@@ -192,8 +209,10 @@ public final class NdsDimensionsPlugin extends JavaPlugin {
                 return;
             }
             Bukkit.getScheduler().runTask(this, () -> {
+                syncing.set(false);
                 settings = resolved;
                 api = candidate;
+                syncFailureLogged = false;
                 npc.ensure();
                 reply.accept("&aConfiguração recarregada.");
             });
@@ -206,18 +225,23 @@ public final class NdsDimensionsPlugin extends JavaPlugin {
             after.run();
             return;
         }
+        if (!syncing.compareAndSet(false, true)) {
+            after.run();
+            return;
+        }
         ApiClient client = api;
         DimensionSettings base = settings;
         Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
             DimensionSettings resolved = null;
             try {
                 resolved = base.withApi(client.fetchConfig().join());
+                syncFailureLogged = false;
             } catch (Exception e) {
-                getLogger().warning("dimensions: initial API config fetch failed: "
-                        + ApiClient.rootMessage(e));
+                logSyncFailure("initial API config fetch failed", e);
             }
             DimensionSettings finalResolved = resolved;
             Bukkit.getScheduler().runTask(this, () -> {
+                syncing.set(false);
                 if (finalResolved != null) {
                     settings = finalResolved;
                     npc.ensure();
@@ -225,6 +249,55 @@ public final class NdsDimensionsPlugin extends JavaPlugin {
                 after.run();
             });
         });
+    }
+
+    /**
+     * Polls the resolved API config every {@code sync-seconds}. The /ndsa
+     * dimensions screen writes to Postgres; this keeps prices, durations,
+     * messages and spawns in sync without a deploy, restart or /ndsdim reload.
+     */
+    private void startSyncTask() {
+        if (syncTask != null || !settings.hasApi()) {
+            return;
+        }
+        int seconds = Math.max(3, getConfig().getInt("sync-seconds", 10));
+        long ticks = Math.max(20L, seconds * 20L);
+        syncTask = Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> {
+            if (!isEnabled() || !settings.hasApi() || !syncing.compareAndSet(false, true)) {
+                return;
+            }
+            ApiClient client = api;
+            try {
+                DimensionSettings.ApiConfigPayload payload = client.fetchConfig().join();
+                Bukkit.getScheduler().runTask(this, () -> {
+                    try {
+                        if (!isEnabled()) {
+                            return;
+                        }
+                        DimensionSettings next = settings.withApi(payload);
+                        if (!next.equals(settings)) {
+                            settings = next;
+                            getLogger().info("dimensions: config da API atualizada.");
+                        }
+                        syncFailureLogged = false;
+                    } finally {
+                        syncing.set(false);
+                    }
+                });
+            } catch (Exception e) {
+                syncing.set(false);
+                logSyncFailure("periodic API config fetch failed", e);
+            }
+        }, ticks, ticks);
+    }
+
+    private void logSyncFailure(String context, Exception error) {
+        if (syncFailureLogged) {
+            getLogger().fine("dimensions: " + context + ": " + ApiClient.rootMessage(error));
+            return;
+        }
+        syncFailureLogged = true;
+        getLogger().warning("dimensions: " + context + ": " + ApiClient.rootMessage(error));
     }
 
     void handleJoin(Player player) {

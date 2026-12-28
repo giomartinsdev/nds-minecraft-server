@@ -9,7 +9,8 @@
 # Este arquivo é a credencial da API + o fallback local. Se a API estiver
 # configurada, `GET /v1/nds-dimensions/config` entrega a configuração resolvida e
 # ela vence os valores abaixo. Sem API (ou no primeiro boot antes do primeiro
-# sync) valem estes defaults.
+# sync) valem estes defaults. Preço e duração também podem ser editados em jogo
+# por `/ndsa -> Dimensões`; o plugin relê a API a cada `sync-seconds`.
 #
 # A localização do NPC fica aqui e pode ser trocada em jogo por `/ndsdim setnpc`
 # (persistida no arquivo npc.yml do plugin). O spawn de cada dimensão é definido
@@ -17,6 +18,10 @@
 api-url: "https://minecraft-api.giomartins.dev"
 api-key: "troque-me"
 timeout-seconds: 5
+# A cada quantos segundos o plugin relê a config resolvida da API. O painel
+# `/ndsa -> Dimensões` grava em server_settings; o próximo sync aplica preço,
+# duração, textos e spawns sem deploy, sem restart e sem `/ndsdim reload`.
+sync-seconds: 10
 
 # Guardião das Dimensões: aldeão imortal, parado, sem IA, em -2.5 / 64 / 343,
 # olhando para o norte (yaw 180).

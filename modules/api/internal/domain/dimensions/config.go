@@ -178,19 +178,19 @@ func applySetting(cfg *Config, key, value string) {
 	value = strings.TrimSpace(value)
 	switch {
 	case key == "price.nether":
-		if n, ok := parseInt64(value, 0, 1_000_000_000); ok {
+		if n, ok := parseInt64(value, minPrice, maxPrice); ok {
 			cfg.Prices[DimNether] = n
 		}
 	case key == "price.end":
-		if n, ok := parseInt64(value, 0, 1_000_000_000); ok {
+		if n, ok := parseInt64(value, minPrice, maxPrice); ok {
 			cfg.Prices[DimEnd] = n
 		}
 	case key == "duration-seconds.nether":
-		if n, ok := parseInt64(value, 1, 86400); ok {
+		if n, ok := parseInt64(value, minDuration, maxDuration); ok {
 			cfg.Durations[DimNether] = int(n)
 		}
 	case key == "duration-seconds.end":
-		if n, ok := parseInt64(value, 1, 86400); ok {
+		if n, ok := parseInt64(value, minDuration, maxDuration); ok {
 			cfg.Durations[DimEnd] = int(n)
 		}
 	case key == "gui.title":
