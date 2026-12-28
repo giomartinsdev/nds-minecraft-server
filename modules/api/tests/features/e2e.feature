@@ -13,7 +13,7 @@ Feature: A jornada completa do servidor de ponta a ponta
     # ---------------------------------------------------------- a navegação
     When o jogador "Alex" abre o menu "nds"
     Then a resposta é 200
-    And o menu aberto tem um item chamado "Meu perfil"
+    And o menu aberto tem um item chamado "Perfil"
     And o menu aberto não tem dois itens no mesmo slot
     When o jogador "Alex" abre o menu "profile"
     Then a resposta é 200
@@ -93,7 +93,7 @@ Feature: A jornada completa do servidor de ponta a ponta
     And a carteira de "Bia" tem 100 NDSCoins
     # A porta única do Pix fica no centro da NDSCoin, não na home.
     When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "NDSCoin"
+    And o jogador "Alex" clica no item "Coins"
     Then o menu aberto é "ndscoin"
     And o item do slot 22 é "Enviar Pix"
     When o jogador "Alex" abre o pix

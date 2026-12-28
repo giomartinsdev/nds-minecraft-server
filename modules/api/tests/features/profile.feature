@@ -24,16 +24,16 @@ Feature: Meu perfil e as estatísticas do jogador
   Scenario: o perfil no menu principal não fala de votação
     When o jogador "Alex" abre o menu "nds"
     Then a resposta é 200
-    And o lore do item "Meu perfil" não menciona "Votos"
+    And o lore do item "Perfil" não menciona "Votos"
 
   Scenario: o perfil no menu principal ainda diz quem é o jogador
     When o jogador "Alex" abre o menu "nds"
-    Then o lore do item "Meu perfil" menciona "Jogador"
-    And o lore do item "Meu perfil" menciona "Alex"
+    Then o lore do item "Perfil" menciona "Jogador"
+    And o lore do item "Perfil" menciona "Alex"
 
-  Scenario: clicar em "Meu perfil" abre a tela de perfil
+  Scenario: clicar em "Perfil" abre a tela de perfil
     When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "Meu perfil"
+    And o jogador "Alex" clica no item "Perfil"
     Then a resposta é ok
     And o menu aberto é "profile"
 

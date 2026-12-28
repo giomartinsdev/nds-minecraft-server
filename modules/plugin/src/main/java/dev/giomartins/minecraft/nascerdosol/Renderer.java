@@ -67,10 +67,10 @@ final class Renderer {
     static final String GUI_GLYPH = "\uE001\uE000\uE002";
 
     /**
-     * O glyph da home canary (/nds-canary): o painel azul-ardósia com a grade
-     * 3x3 de cards. Tem o mesmo tamanho 176x222 e os mesmos espaços negativos
-     * do glyph genérico; só a arte muda, para as outras telas continuarem com
-     * a pele de site em vez de herdar os cards da home.
+     * O glyph da home (/nds): o painel azul-ardósia com a grade 3x3 de cards.
+     * Tem o mesmo tamanho 176x222 e os mesmos espaços negativos do glyph
+     * genérico; só a arte muda, para as outras telas continuarem com a pele de
+     * site em vez de herdar os cards da home.
      */
     static final String HOME_GLYPH = "\uE001\uE003\uE002";
 
@@ -95,7 +95,7 @@ final class Renderer {
     /**
      * Builds the inventory with the home card skin when {@code home} is true.
      *
-     * @param home true only for the canary home root: the glyph has the 3x3
+     * @param home true only for the `/nds` home root: the glyph has the 3x3
      *             cards and the title baked into the header, so the page name
      *             is not drawn on top of it
      */

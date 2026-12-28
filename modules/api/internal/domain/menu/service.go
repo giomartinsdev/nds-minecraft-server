@@ -507,7 +507,7 @@ func (s *Service) renderScreen(ctx context.Context, query RenderQuery) (ui.Rende
 	if err := s.applyHidden(ctx, base, rendered.Items); err != nil {
 		return ui.Render{}, err
 	}
-	s.applyModels(rendered.Items, base == "nds_canary")
+	s.applyModels(rendered.Items)
 	if err := s.applyIcons(ctx, rendered.Items); err != nil {
 		return ui.Render{}, err
 	}
@@ -621,42 +621,33 @@ var iconModels = map[string]string{
 	"pager.prev":         "icons/voltar",
 	"pager.next":         "icons/avancar",
 	"close":              "icons/fechar",
+	"main.profile":       "icons/perfil",
 	"main.hearts":        "icons/coracao_central",
 	"main.shop":          "icons/lojinha",
 	"main.professions":   "icons/profissoes",
 	"main.ranks":         "icons/ranking",
 	"ranks.forbes":       "icons/ranking",
 	"main.ndscoin":       "icons/moeda_sol",
-	"polls.create":       "icons/formulario",
-	"admin_polls.create": "icons/formulario",
-	"poll.add":           "icons/formulario",
-}
-
-// canaryIconModels are the new card art of the canary home, used only on
-// `nds_canary` so the official `/nds` keeps its current icons until promotion.
-var canaryIconModels = map[string]string{
-	"main.profile":       "icons/perfil",
 	"main.storage":       "icons/bau_virtual",
 	"main.notifications": "icons/notificacoes",
 	"main.voice":         "icons/voice",
 	"main.pets":          "icons/pets",
+	"polls.create":       "icons/formulario",
+	"admin_polls.create": "icons/formulario",
+	"poll.add":           "icons/formulario",
 }
 
 // applyModels paints the pack art over the controls that have one. It runs
 // BEFORE the admin overlay so an override can erase the model: the admin's
 // held item is a choice, and a model left behind would keep drawing the old
 // sprite and hide it.
-func (*Service) applyModels(items []ui.Item, canary bool) {
+func (*Service) applyModels(items []ui.Item) {
 	for i := range items {
 		if items[i].Model != "" {
 			continue
 		}
 		for _, id := range iconIDs(items[i]) {
 			if model, ok := iconModels[id]; ok {
-				items[i].Model = model
-				break
-			}
-			if model, ok := canaryIconModels[id]; ok && canary {
 				items[i].Model = model
 				break
 			}
