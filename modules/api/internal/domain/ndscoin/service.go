@@ -30,8 +30,7 @@ var weeklySlots = []int{20, 21, 23, 24}
 // is off. The row stays in the database, so the icon catalog keeps its entry.
 func HiddenKeys() map[string][]string {
 	return map[string][]string{
-		"nds":        {MainKey},
-		"nds_canary": {MainKey},
+		"nds": {MainKey},
 	}
 }
 

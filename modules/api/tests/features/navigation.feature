@@ -4,7 +4,7 @@ Feature: Fechar e voltar em todas as telas
   a lista de enquetes não tinha "Fechar", o perfil não tinha "Voltar". A regra
   agora é uma só:
 
-    - "Fechar" existe em todas as telas e fecha o menu.
+    - "Fechar" existe em todas as telas menos a home, e fecha o menu.
     - "Voltar" existe em todas as telas menos a home, e sobe UM nível.
 
   Por que "um nível" e não "para a home": nas telas de topo (enquetes, perfil)
@@ -22,18 +22,10 @@ Feature: Fechar e voltar em todas as telas
 
   # ------------------------------------------------------------------- a home
 
-  Scenario: a home tem "Fechar"
+  Scenario: a home não tem "Fechar" nem "Voltar"
     When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto tem o item "Fechar"
-
-  Scenario: a home não tem "Voltar", porque não há para onde voltar
-    When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto não tem o item "Voltar"
-
-  Scenario: fechar na home fecha o menu
-    When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "Fechar"
-    Then a resposta fecha o menu
+    Then o menu aberto não tem o item "Fechar"
+    And o menu aberto não tem o item "Voltar"
 
   # ------------------------------------------------------------- telas de topo
 

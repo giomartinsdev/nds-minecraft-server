@@ -75,8 +75,7 @@ const (
 // — the same mechanism the hearts, Pix, NDSCoin and guilds doors use.
 func HiddenKeys() map[string][]string {
 	return map[string][]string{
-		"nds":        {"main.notifications"},
-		"nds_canary": {"main.notifications"},
+		"nds": {"main.notifications"},
 	}
 }
 

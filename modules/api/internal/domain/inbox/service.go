@@ -34,10 +34,7 @@ const ActionReadAll = "inbox_read_all"
 // the stored `open notifications` action keep working through it. The inbox has
 // no door of its own any more: it is one row INSIDE the notifications screen,
 // and this badge is what tells the player there is something new there.
-const badgeSlot = 33
-
-// canaryBadgeSlot is the same door on the canary 3x3 home.
-const canaryBadgeSlot = 37
+const badgeSlot = 37
 
 // Module plugs the inbox into the screen kernel.
 type Module struct {
@@ -67,8 +64,7 @@ func (m *Module) Renderers() map[string]menu.Renderer {
 		"inbox": m.renderInbox,
 		// A decoração é resolvida pelo ID da TELA quando o renderer do banco é
 		// `static`; a casa agora é `nds`.
-		"nds":        m.renderBadge,
-		"nds_canary": m.renderBadge,
+		"nds": m.renderBadge,
 	}
 }
 
@@ -112,12 +108,8 @@ func (m *Module) renderBadge(ctx context.Context, req menu.Request) (menu.Fragme
 	if count == 0 {
 		return menu.Fragment{}, nil
 	}
-	slot := badgeSlot
-	if req.Base == "nds_canary" {
-		slot = canaryBadgeSlot
-	}
 	return menu.Fragment{Items: []ui.Item{{
-		Slot:     slot,
+		Slot:     badgeSlot,
 		Key:      "main.notifications",
 		Material: "BELL",
 		Name:     "&e&lNotificações",

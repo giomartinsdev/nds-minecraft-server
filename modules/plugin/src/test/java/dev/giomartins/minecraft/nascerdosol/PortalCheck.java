@@ -23,19 +23,18 @@ public final class PortalCheck {
     public static void main(String[] args) {
         // Doors: only the three ids, including the plain ones, are portals.
         check(Portal.isPortal("nds"), "nds is a portal");
-        check(Portal.isPortal("nds_canary"), "nds_canary is a portal");
-        reject(Portal.isHome("nds"), "official nds keeps the generic skin until promotion");
-        check(Portal.isHome("nds_canary"), "nds_canary uses the card skin");
+        reject(Portal.isPortal("nds_canary"), "the retired canary id is not a portal");
+        check(Portal.isHome("nds"), "nds uses the card skin");
         reject(Portal.isHome("nds_shop"), "nds_shop is not the home");
-        Dto.Render canary = new Dto.Render("nds_canary", "&6Menu", 54, List.of(
+        Dto.Render home = new Dto.Render("nds", "&6Menu", 54, List.of(
                 item(4, "main.ranks", "GOLD_BLOCK"),
                 item(1, "main.profile", "PLAYER_HEAD")));
-        reject(Portal.header(canary) != null, "canary home has no header item");
-        check(Portal.buttons(canary).size() == 2, "canary slot 4 is a button");
-        check(Portal.buttons(canary).get(0).key().equals("main.profile"),
-                "canary first button is slot 1");
-        check(Portal.buttons(canary).get(1).key().equals("main.ranks"),
-                "canary second button is slot 4");
+        reject(Portal.header(home) != null, "home has no header item");
+        check(Portal.buttons(home).size() == 2, "home slot 4 is a button");
+        check(Portal.buttons(home).get(0).key().equals("main.profile"),
+                "home first button is slot 1");
+        check(Portal.buttons(home).get(1).key().equals("main.ranks"),
+                "home second button is slot 4");
         check(Portal.isPortal("ndsa"), "ndsa is a portal");
         check(Portal.isPortal("nds_shop"), "nds_shop is a portal");
         check(Portal.isPortal("nds_shop:abc"), "a suffixed portal is a portal");
@@ -45,7 +44,7 @@ public final class PortalCheck {
         check(Portal.isAdminPortal("ndsa"), "ndsa is the admin door");
         reject(Portal.isAdminPortal("nds"), "nds is not the admin door");
 
-        Dto.Render render = new Dto.Render("nds", "&6Menu", 54, List.of(
+        Dto.Render render = new Dto.Render("nds_shop", "&6Menu", 54, List.of(
                 item(53, "nds.close", "BLACK_BANNER"),
                 item(Portal.HEADER_SLOT, "nds.info", "PAPER"),
                 item(20, "main.hearts", "HEART_OF_THE_SEA"),
@@ -53,7 +52,7 @@ public final class PortalCheck {
                 item(10, "nds.ranks", "GOLD_BLOCK"),
                 item(12, "nds.profile", "PLAYER_HEAD")));
 
-        // The header is data, never a button.
+        // The header is data, never a button (on the non-home portals).
         check(Portal.header(render).key().equals("nds.info"), "header is slot 4");
 
         // The header's NAME is the subtitle neither surface has a field for, so

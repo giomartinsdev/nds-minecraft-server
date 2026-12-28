@@ -31,9 +31,6 @@ final class Portal {
     /** The player door. Also the API screen id. */
     static final String PLAYER = "nds";
 
-    /** The canary copy of the home, opened by {@code /nds-canary} for testing. */
-    static final String CANARY = "nds_canary";
-
     /** The staff door. Also the API screen id. */
     static final String ADMIN = "ndsa";
 
@@ -71,16 +68,15 @@ final class Portal {
         String base = screen.contains(":")
                 ? screen.substring(0, screen.indexOf(':'))
                 : screen;
-        return base.equals(PLAYER) || base.equals(CANARY)
+        return base.equals(PLAYER)
                 || base.equals(ADMIN) || base.equals(SHOP);
     }
 
     /**
-     * Whether this screen is the canary home that uses the new card skin.
+     * Whether this screen is the player home that uses the 3x3 card skin.
      *
-     * <p>The official `/nds` root keeps the generic skin until the owner
-     * promotes `nds_canary`; only the canary screen has the 3x3 card art with
-     * the title baked in.
+     * <p>The official `/nds` root has the card art with the title baked in and
+     * no header slot; other portals keep the generic site skin.
      */
     static boolean isHome(String screen) {
         if (screen == null) {
@@ -89,7 +85,7 @@ final class Portal {
         String base = screen.contains(":")
                 ? screen.substring(0, screen.indexOf(':'))
                 : screen;
-        return base.equals(CANARY);
+        return base.equals(PLAYER);
     }
 
     static boolean isAdminPortal(String screen) {
@@ -99,7 +95,7 @@ final class Portal {
     /** The header item, or null when the seed did not give the screen one. */
     static Dto.Item header(Dto.Render render) {
         if (render == null || render.items() == null || isHome(render.screen())) {
-            // A home canary não tem header: o slot 4 é o card do Placar.
+            // A home não tem header: o slot 4 é o card do Placar.
             return null;
         }
         for (Dto.Item item : render.items()) {
