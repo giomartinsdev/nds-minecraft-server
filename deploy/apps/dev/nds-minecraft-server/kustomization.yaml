@@ -7,6 +7,7 @@ resources:
   - deployment.yaml
   - configmap-nascerdosol.yaml
   - configmap-ndscommon.yaml
+  - configmap-ndsdimensions.yaml
   - configmap-addons.yaml
   - configmap-paper-config.yaml
   - configmap-dvc.yaml

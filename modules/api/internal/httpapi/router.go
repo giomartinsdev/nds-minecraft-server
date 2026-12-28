@@ -33,6 +33,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/balance"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/changelog"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/chestsim"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/dimensions"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartstore"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/inbox"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/menu"
@@ -133,6 +134,10 @@ type Handlers struct {
 	// `ndscommon.*` of `server_settings`, already resolved to defaults. Nil
 	// disables the route and the plugin falls back to its local config.yml.
 	Mounts MountsConfigSource
+	// Dimensions owns the paid Nether/The End passes: resolved config, atomic
+	// purchase, session lifecycle and the next-login return marker. Nil
+	// disables the routes.
+	Dimensions *dimensions.Repo
 	// Craude answers `/craude` questions from the current server sources. Nil
 	// disables the route; the plugin sees a failed call and refunds the coins.
 	Craude CraudeAnswerer
@@ -254,6 +259,16 @@ func NewRouter(h *Handlers) http.Handler {
 		// única ponte entre o banco e o servidor de jogo.
 		if h.Mounts != nil {
 			router.Get("/v1/ndscommon/config", h.NDSCommonConfig)
+		}
+		// NDSDimensions: ingressos pagos para Nether/The End. A API decide
+		// preço/duração e debita a carteira na mesma transação da sessão.
+		if h.Dimensions != nil {
+			router.Get("/v1/nds-dimensions/config", h.DimensionsConfig)
+			router.Post("/v1/nds-dimensions/purchase", h.DimensionsPurchase)
+			router.Post("/v1/nds-dimensions/sessions/end", h.DimensionsEnd)
+			router.Post("/v1/nds-dimensions/return/claim", h.DimensionsClaimReturn)
+			router.Get("/v1/nds-dimensions/active", h.DimensionsActive)
+			router.Put("/v1/nds-dimensions/spawns/{dim}", h.DimensionsSetSpawn)
 		}
 		if h.ChestSim != nil {
 			router.Get("/v1/chestsim/state", h.ChestSimState)

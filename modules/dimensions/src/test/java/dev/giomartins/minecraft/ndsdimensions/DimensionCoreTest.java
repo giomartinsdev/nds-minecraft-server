@@ -1,0 +1,94 @@
+package dev.giomartins.minecraft.ndsdimensions;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+/** Pure contract checks that need no Paper server. */
+class DimensionCoreTest {
+
+    @Test
+    void remainingSecondsRoundsUpToFullSeconds() {
+        ActiveSession session = new ActiveSession("id", "Player", "nether", 9999, 1800,
+                1_000_000L);
+        assertEquals(1800, session.remainingSeconds(1_000_000L - 1_800_000L));
+        assertEquals(1, session.remainingSeconds(999_999L));
+        assertEquals(1, session.remainingSeconds(999_000L));
+        assertEquals(0, session.remainingSeconds(1_000_000L));
+        assertEquals(0, session.remainingSeconds(1_500_000L));
+    }
+
+    @Test
+    void formatTimeAlwaysHasTwoDigits() {
+        assertEquals("30:00", DimensionSettings.formatTime(1800));
+        assertEquals("05:09", DimensionSettings.formatTime(309));
+        assertEquals("00:10", DimensionSettings.formatTime(10));
+        assertEquals("00:00", DimensionSettings.formatTime(0));
+        assertEquals("00:00", DimensionSettings.formatTime(-5));
+    }
+
+    @Test
+    void formatDurationIsPortugueseSingularPlural() {
+        assertEquals("30 minutos", DimensionSettings.formatDuration(1800));
+        assertEquals("1 minuto", DimensionSettings.formatDuration(60));
+        assertEquals("1 minuto 30 segundos", DimensionSettings.formatDuration(90));
+        assertEquals("1 segundo", DimensionSettings.formatDuration(1));
+        assertEquals("0 segundos", DimensionSettings.formatDuration(0));
+    }
+
+    @Test
+    void placeholdersReplaceAllOccurrences() {
+        String out = DimensionSettings.replace("&6%player% foi ao %dimension% (%player%)",
+                "%player%", "Ana", "%dimension%", "Nether");
+        assertEquals("&6Ana foi ao Nether (Ana)", out);
+    }
+
+    @Test
+    void apiOverlayWinsOnlyForConfiguredSpawnsAndValidRanges() {
+        java.util.Map<String, Long> prices = new java.util.LinkedHashMap<>();
+        prices.put("nether", 9999L);
+        prices.put("end", 9999L);
+        java.util.Map<String, Integer> durations = new java.util.LinkedHashMap<>();
+        durations.put("nether", 1800);
+        durations.put("end", 1800);
+        java.util.Map<String, String> messages = new java.util.LinkedHashMap<>();
+        messages.put("no_access", "local");
+        java.util.Map<String, DimensionSettings.Spawn> spawns = new java.util.LinkedHashMap<>();
+        spawns.put("main", new DimensionSettings.Spawn("world", 0, 64, 0, 0, 0));
+        spawns.put("nether", new DimensionSettings.Spawn("world_nether", 1, 2, 3, 0, 0));
+        spawns.put("end", new DimensionSettings.Spawn("", 0, 64, 0, 0, 0));
+        DimensionSettings base = new DimensionSettings(
+                "https://api.example", "key", 5, prices, durations, "&8Local", messages,
+                spawns, new DimensionSettings.Npc("world", -2.5, 64, 343, 180, 0, "NPC"));
+
+        DimensionSettings.ApiConfigPayload payload = new DimensionSettings.ApiConfigPayload();
+        payload.prices = java.util.Map.of("nether", 2500L, "end", -1L);
+        payload.durations = java.util.Map.of("nether", 900, "end", 0);
+        payload.guiTitle = "&8Remoto";
+        payload.messages = java.util.Map.of("no_access", "remoto");
+        DimensionSettings.ApiSpawnPayload remoteEnd = new DimensionSettings.ApiSpawnPayload();
+        remoteEnd.world = "the_end";
+        remoteEnd.x = 10;
+        remoteEnd.y = 80;
+        remoteEnd.z = -4;
+        DimensionSettings.ApiSpawnPayload blankMain = new DimensionSettings.ApiSpawnPayload();
+        blankMain.world = "";
+        payload.spawns = java.util.Map.of("end", remoteEnd, "main", blankMain);
+
+        DimensionSettings resolved = base.withApi(payload);
+        assertEquals(2500L, resolved.price("nether"));
+        assertEquals(9999L, resolved.price("end"));
+        assertEquals(900, resolved.durationSeconds("nether"));
+        assertEquals(1800, resolved.durationSeconds("end"));
+        assertEquals("&8Remoto", resolved.guiTitle());
+        assertEquals("remoto", resolved.message("no_access"));
+        assertEquals("world", resolved.spawn("main").world());
+        assertEquals("world_nether", resolved.spawn("nether").world());
+        assertEquals("the_end", resolved.spawn("end").world());
+        assertEquals(80.0, resolved.spawn("end").y());
+        assertFalse(resolved.spawn("end").configured() && resolved.spawn("end").world().isBlank());
+        assertTrue(resolved.spawn("nether").configured());
+    }
+}
