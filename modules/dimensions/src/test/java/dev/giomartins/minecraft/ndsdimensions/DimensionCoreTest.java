@@ -123,4 +123,40 @@ class DimensionCoreTest {
         assertEquals(125, SpawnService.maxSafeY(org.bukkit.World.Environment.NETHER, 0, 256));
         assertEquals(253, SpawnService.maxSafeY(org.bukkit.World.Environment.THE_END, 0, 256));
     }
+
+    @Test
+    void randomNetherPointsCoverTheWholeConfiguredArea() {
+        java.util.Random random = new java.util.Random(7L);
+        double maxDistance = 0;
+        double totalDistance = 0;
+        int samples = 200;
+        for (int i = 0; i < samples; i++) {
+            double[] point = SpawnService.randomPointInCircle(
+                    random, 10.0, -20.0, SpawnService.RANDOM_NETHER_RADIUS);
+            double dx = point[0] - 10.0;
+            double dz = point[1] + 20.0;
+            double distance = Math.hypot(dx, dz);
+            assertTrue(distance <= SpawnService.RANDOM_NETHER_RADIUS + 1e-6);
+            maxDistance = Math.max(maxDistance, distance);
+            totalDistance += distance;
+        }
+        assertTrue(maxDistance > 4000.0, "sorteio deve alcançar a borda da área");
+        assertTrue(totalDistance / samples > 2500.0, "sorteio não pode concentrar no centro");
+    }
+
+    @Test
+    void entryAndDeathWarningsStateThatItemsAndXpAreLost() {
+        String entry = DimensionSettings.DEFAULT_MESSAGES.get("enter_warning");
+        assertTrue(entry.contains("itens") && entry.contains("XP"));
+        assertTrue(entry.contains("baú de morte"));
+        assertTrue(DimensionSettings.DEFAULT_MESSAGES.get("gui_death_warning").contains("itens"));
+        assertTrue(DimensionSettings.DEFAULT_MESSAGES.get("death").contains("perdidos"));
+    }
+
+    @Test
+    void dimensionEnvironmentsAreNetherAndEndOnly() {
+        assertTrue(SessionManager.isDimensionEnvironment(org.bukkit.World.Environment.NETHER));
+        assertTrue(SessionManager.isDimensionEnvironment(org.bukkit.World.Environment.THE_END));
+        assertFalse(SessionManager.isDimensionEnvironment(org.bukkit.World.Environment.NORMAL));
+    }
 }

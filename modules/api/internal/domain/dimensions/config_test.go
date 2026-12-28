@@ -2,6 +2,7 @@ package dimensions
 
 import (
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -24,6 +25,13 @@ func TestDefaultConfig(t *testing.T) {
 	if cfg.Messages["no_access"] == "" || cfg.Messages["unavailable"] == "" ||
 		cfg.GuiTitle == "" {
 		t.Error("mensagem/título default vazio")
+	}
+	if got := cfg.Messages["enter_warning"]; !strings.Contains(got, "itens") ||
+		!strings.Contains(got, "XP") || !strings.Contains(got, "baú de morte") {
+		t.Errorf("enter_warning precisa avisar perda de itens/XP sem baú de morte: %q", got)
+	}
+	if got := cfg.Messages["gui_death_warning"]; !strings.Contains(got, "itens") {
+		t.Errorf("gui_death_warning precisa avisar perda de itens: %q", got)
 	}
 	// DefaultConfig returns fresh maps: mutating one resolved config must not
 	// leak into the next request.
