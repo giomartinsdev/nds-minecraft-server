@@ -1097,6 +1097,10 @@ func ParseScreenID(id string) (base, slug string) {
 	if rest, ok := strings.CutPrefix(id, "admin_mounts:"); ok {
 		return "admin_mounts", rest
 	}
+	// A PAGE of the dimension settings screen (NDSDimensions): same rule.
+	if rest, ok := strings.CutPrefix(id, "admin_dimensions:"); ok {
+		return "admin_dimensions", rest
+	}
 	// A PAGE of the changelog admin screen: the number is the whole slug.
 	if rest, ok := strings.CutPrefix(id, "admin_changelog:"); ok {
 		return "admin_changelog", rest
@@ -1292,5 +1296,5 @@ func IsAdminScreen(base string) bool {
 		base == "admin_icons" || base == "admin_guilds" || base == "admin_guild" ||
 		base == "admin_guild_members" || base == "admin_notices" || base == "ndsa" ||
 		base == "notice_pick" || base == "admin_professions_pick" || base == "admin_mounts" ||
-		base == "admin_pets" || base == "admin_changelog"
+		base == "admin_dimensions" || base == "admin_pets" || base == "admin_changelog"
 }

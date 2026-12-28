@@ -1902,6 +1902,48 @@ FROM screens s, generate_series(0, 53) AS g(slot)
 WHERE s.id = 'admin_changelog'
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
+
+-- ---------------------------------------------------------------------------
+-- Dimensões: ingressos pagos para Nether/The End. A tela `admin_dimensions`
+-- desenha o catálogo derivado (preços e durações) e grava em `server_settings`
+-- sob `ndsdimensions.*`, as mesmas linhas que o plugin lê na config. O seed só
+-- garante a moldura e a porta no /ndsa.
+INSERT INTO screens (id, title, size, renderer, config) VALUES
+    ('admin_dimensions', '&6&lDimensões &8› &c&lCentral', 54, 'admin_dimensions',
+     '{}'::jsonb)
+ON CONFLICT (id) DO NOTHING;
+
+-- Num banco já semeado o vidro genérico pode ocupar as vagas reais; vidro não
+-- carrega estado, então devolvemos as vagas antes de inserir os controles.
+DELETE FROM screen_items
+WHERE key LIKE '%.glass.%'
+  AND ((screen_id = 'admin_dimensions' AND slot IN (4, 45, 53))
+    OR (screen_id = 'ndsa' AND slot = 42));
+
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('ndsa', 42, 'ndsa.dimensions', 'ENDER_EYE', '&6&lDimensões',
+     '["&7Preços e duração dos ingressos","&7de Nether e The End.","","&7O plugin aplica em segundos.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_dimensions"}'::jsonb),
+    ('admin_dimensions', 4, 'admin_dimensions.info', 'ENDER_EYE', '&6&lDimensões',
+     '["&7Preços e duração dos ingressos","&7para Nether e The End.","","&7Tudo mora em &fserver_settings&7 e o","&7plugin aplica em segundos, sem","&7deploy e sem reiniciar.","","&8Sem valor = padrão do servidor."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('admin_dimensions', 45, 'admin_dimensions.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta à central do admin."]'::jsonb, 1,
+     '{"type":"open","screen":"ndsa"}'::jsonb),
+    ('admin_dimensions', 53, 'admin_dimensions.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+-- Moldura de vidro da tela nova (num banco novo o vidro genérico roda antes da
+-- criação da tela).
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
+       '{"type":"noop"}'::jsonb
+FROM screens s, generate_series(0, 53) AS g(slot)
+WHERE s.id = 'admin_dimensions'
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
 -- A home canary foi promovida para `nds`; num banco que já rodou o seed de
 -- teste a tela temporária e suas linhas são removidas.
 DELETE FROM screen_items WHERE screen_id = 'nds_canary';
