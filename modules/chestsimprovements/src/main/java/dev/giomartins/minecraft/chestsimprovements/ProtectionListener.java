@@ -1,7 +1,9 @@
 package dev.giomartins.minecraft.chestsimprovements;
 
+import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.block.DoubleChest;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -235,7 +237,7 @@ public final class ProtectionListener implements Listener {
         }
     }
 
-    private static Block blockOf(Inventory inventory) {
+    static Block blockOf(Inventory inventory) {
         if (inventory == null) {
             return null;
         }
@@ -246,10 +248,20 @@ public final class ProtectionListener implements Listener {
         if (holder instanceof DoubleChest dc && dc.getLocation() != null) {
             return dc.getLocation().getBlock();
         }
+        if (holder instanceof Entity entity) {
+            // Minecarts with a hopper/chest are inventories owned by an entity,
+            // not a block. Use the block occupied by the entity so the hopper
+            // face check sees carts above/below/beside locked containers (e.g.
+            // a hopper minecart on the rail above a locked hopper uses UP).
+            Location location = entity.getLocation();
+            if (location != null && location.getWorld() != null) {
+                return location.getBlock();
+            }
+        }
         return null;
     }
 
-    private static String faceFrom(Block from, Block to) {
+    static String faceFrom(Block from, Block to) {
         int dx = to.getX() - from.getX();
         int dy = to.getY() - from.getY();
         int dz = to.getZ() - from.getZ();
