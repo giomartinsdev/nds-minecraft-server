@@ -21,7 +21,8 @@ func TestDefaultConfig(t *testing.T) {
 				dim, cfg.Spawns[dim].World)
 		}
 	}
-	if cfg.Messages["no_access"] == "" || cfg.GuiTitle == "" {
+	if cfg.Messages["no_access"] == "" || cfg.Messages["unavailable"] == "" ||
+		cfg.GuiTitle == "" {
 		t.Error("mensagem/título default vazio")
 	}
 	// DefaultConfig returns fresh maps: mutating one resolved config must not

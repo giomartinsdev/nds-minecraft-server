@@ -9,6 +9,8 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityPortalEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 
 /**
  * Blocks vanilla NETHER/THE_END portals unless the player has an active pass
@@ -29,11 +31,37 @@ final class PortalGuard implements Listener {
         if (event.isCancelled()) {
             return;
         }
+        guardPortalTravel(event.getPlayer(), event.getTo(), event.getFrom(), event);
+    }
+
+    /**
+     * Extra guard for server code paths that emit only a generic teleport with
+     * a portal cause (Nether portal, End portal or End gateway) instead of a
+     * PlayerPortalEvent. Plugin teleports are never touched.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onPortalTeleport(PlayerTeleportEvent event) {
+        if (event.isCancelled() || event instanceof PlayerPortalEvent) {
+            return;
+        }
+        TeleportCause cause = event.getCause();
+        if (cause != TeleportCause.NETHER_PORTAL
+                && cause != TeleportCause.END_PORTAL
+                && cause != TeleportCause.END_GATEWAY) {
+            return;
+        }
+        guardPortalTravel(event.getPlayer(), event.getTo(), event.getFrom(), event);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onEntityPortal(EntityPortalEvent event) {
+        if (event.isCancelled() || !(event.getEntity() instanceof Player player)) {
+            return;
+        }
         String destination = destinationDimension(event.getTo(), event.getFrom());
         if (destination == null) {
             return;
         }
-        Player player = event.getPlayer();
         if (player.hasPermission(BYPASS)) {
             return;
         }
@@ -44,12 +72,9 @@ final class PortalGuard implements Listener {
         plugin.sessions().denyPortal(player, destination);
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
-    public void onEntityPortal(EntityPortalEvent event) {
-        if (event.isCancelled() || !(event.getEntity() instanceof Player player)) {
-            return;
-        }
-        String destination = destinationDimension(event.getTo(), event.getFrom());
+    private void guardPortalTravel(Player player, Location to, Location from,
+                                   PlayerTeleportEvent event) {
+        String destination = destinationDimension(to, from);
         if (destination == null) {
             return;
         }
