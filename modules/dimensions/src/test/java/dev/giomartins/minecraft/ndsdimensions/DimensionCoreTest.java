@@ -101,4 +101,26 @@ class DimensionCoreTest {
         assertFalse(resolved.spawn("end").configured() && resolved.spawn("end").world().isBlank());
         assertTrue(resolved.spawn("nether").configured());
     }
+
+    @Test
+    void safeEntrySearchFindsNetherFloorFarFromConfiguredCenter() {
+        // Production Nether around 0,0: solid netherrack up to Y 93, open cave
+        // from 94 to 119. The configured spawn center was Y 64.
+        java.util.function.IntPredicate safe = y -> y >= 94 && y <= 119;
+        assertEquals(94, SpawnService.findSafeY(64, 2, 125, safe));
+    }
+
+    @Test
+    void safeEntrySearchPrefersClosestYAndFallsBackEitherWay() {
+        assertEquals(70, SpawnService.findSafeY(70, 2, 253, y -> y == 70));
+        assertEquals(60, SpawnService.findSafeY(64, 2, 253, y -> y == 60));
+        assertEquals(80, SpawnService.findSafeY(64, 2, 253, y -> y == 80));
+        assertEquals(-1, SpawnService.findSafeY(64, 2, 253, y -> false));
+    }
+
+    @Test
+    void netherEntryCeilingStaysBelowBedrockRoof() {
+        assertEquals(125, SpawnService.maxSafeY(org.bukkit.World.Environment.NETHER, 0, 256));
+        assertEquals(253, SpawnService.maxSafeY(org.bukkit.World.Environment.THE_END, 0, 256));
+    }
 }
