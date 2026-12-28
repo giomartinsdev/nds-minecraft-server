@@ -409,6 +409,9 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 		// `ndscommon.*`. A mesma instância desenha e grava; o repo stateless
 		// do handler lê o que ela escreveu.
 		ndscommon.NewModule(ndscommon.NewRepo(pool)),
+		// Os ingressos de dimensão: a tela `admin_dimensions` do `/ndsa` e as
+		// linhas `ndsdimensions.*` que o plugin lê em `/v1/nds-dimensions/config`.
+		dimensions.NewModule(dimensions.NewRepo(pool)),
 		petsModule,
 		changelogModule,
 	}
