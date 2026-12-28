@@ -1,6 +1,7 @@
 package dev.giomartins.minecraft.ndsdimensions;
 
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.IntPredicate;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -102,24 +103,61 @@ final class SpawnService {
         if (y >= 0) {
             return new Location(world, x + 0.5, y, z + 0.5, spawn.yaw(), spawn.pitch());
         }
+        plugin.getLogger().warning("dimensions: no safe entry found for " + dimension
+                + " in world '" + world.getName() + "' around "
+                + centerX + ", " + centerY + ", " + centerZ);
         return null;
     }
 
     private int findSafeY(World world, int x, int centerY, int z) {
-        int minY = Math.max(world.getMinHeight() + 2, centerY - 20);
-        int maxY = Math.min(world.getMaxHeight() - 3, centerY + 12);
-        for (int y = maxY; y >= minY; y--) {
+        int minY = world.getMinHeight() + 2;
+        int maxY = maxSafeY(world.getEnvironment(), world.getMinHeight(), world.getMaxHeight());
+        return findSafeY(centerY, minY, maxY, y -> {
             Block feet = world.getBlockAt(x, y, z);
             Block head = world.getBlockAt(x, y + 1, z);
             if (!passable(feet.getType()) || !passable(head.getType())) {
-                continue;
+                return false;
             }
             Block ground = world.getBlockAt(x, y - 1, z);
-            if (safeGround(ground.getType())) {
-                return y;
+            return safeGround(ground.getType());
+        });
+    }
+
+    /**
+     * Walks the column outward from the configured entry height and returns the
+     * closest standing spot. The configured Y is only a hint: terrain can be
+     * far above it (Nether surfaces often sit around Y 90-120), so a narrow
+     * window around it wrongly reported the dimension as unavailable.
+     */
+    static int findSafeY(int centerY, int minY, int maxY, IntPredicate safeAt) {
+        if (minY > maxY) {
+            return -1;
+        }
+        int center = Math.max(minY, Math.min(maxY, centerY));
+        int maxDelta = Math.max(center - minY, maxY - center);
+        for (int delta = 0; delta <= maxDelta; delta++) {
+            int up = center + delta;
+            if (up <= maxY && safeAt.test(up)) {
+                return up;
+            }
+            int down = center - delta;
+            if (delta > 0 && down >= minY && safeAt.test(down)) {
+                return down;
             }
         }
         return -1;
+    }
+
+    /**
+     * Highest Y that may hold a player's feet. The Nether roof starts near
+     * Y 127, so entries must stay below it instead of landing on the roof.
+     */
+    static int maxSafeY(World.Environment environment, int minHeight, int maxHeight) {
+        int maxY = maxHeight - 3;
+        if (environment == World.Environment.NETHER) {
+            maxY = Math.min(maxY, 125);
+        }
+        return Math.max(maxY, minHeight + 2);
     }
 
     private static boolean passable(Material material) {
