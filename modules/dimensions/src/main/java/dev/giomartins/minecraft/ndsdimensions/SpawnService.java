@@ -1,5 +1,6 @@
 package dev.giomartins.minecraft.ndsdimensions;
 
+import java.util.Random;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntPredicate;
 import org.bukkit.Bukkit;
@@ -13,6 +14,9 @@ import org.bukkit.util.Vector;
 
 /** Safe entry points for Nether/The End and the return point in the main world. */
 final class SpawnService {
+
+    /** Radius of the uniform random search area for Nether tickets. */
+    static final double RANDOM_NETHER_RADIUS = 5000.0;
 
     private final NdsDimensionsPlugin plugin;
 
@@ -84,12 +88,27 @@ final class SpawnService {
         int centerYBlock = (int) Math.floor(centerY);
         world.getChunkAt(new Location(world, centerX, centerY, centerZ)).load();
 
+        boolean fullRandom = DimensionSettings.NETHER.equals(dimension);
+        int attempts = fullRandom ? 32 : 96;
         ThreadLocalRandom random = ThreadLocalRandom.current();
-        for (int attempt = 0; attempt < 96; attempt++) {
-            double angle = random.nextDouble(Math.PI * 2.0);
-            double radius = 2.0 + random.nextDouble(6.0);
-            int x = (int) Math.floor(centerX + Math.cos(angle) * radius);
-            int z = (int) Math.floor(centerZ + Math.sin(angle) * radius);
+        for (int attempt = 0; attempt < attempts; attempt++) {
+            int x;
+            int z;
+            if (fullRandom) {
+                // Nether tickets land in a fresh random area of the dimension,
+                // never around the configured spawn point, so two purchases do
+                // not drop the player in the same place.
+                double[] point = randomPointInCircle(random, centerX, centerZ,
+                        RANDOM_NETHER_RADIUS);
+                x = (int) Math.floor(point[0]);
+                z = (int) Math.floor(point[1]);
+            } else {
+                double angle = random.nextDouble(Math.PI * 2.0);
+                double radius = 2.0 + random.nextDouble(6.0);
+                x = (int) Math.floor(centerX + Math.cos(angle) * radius);
+                z = (int) Math.floor(centerZ + Math.sin(angle) * radius);
+            }
+            world.getChunkAt(new Location(world, x, centerY, z)).load();
             int y = findSafeY(world, x, centerYBlock, z);
             if (y >= 0) {
                 return new Location(world, x + 0.5, y, z + 0.5,
@@ -146,6 +165,17 @@ final class SpawnService {
             }
         }
         return -1;
+    }
+
+    /** Uniform random point in a circle, area-weighted so the center is not favored. */
+    static double[] randomPointInCircle(Random random, double centerX, double centerZ,
+                                        double radius) {
+        double angle = random.nextDouble() * Math.PI * 2.0;
+        double distance = Math.sqrt(random.nextDouble()) * radius;
+        return new double[] {
+                centerX + Math.cos(angle) * distance,
+                centerZ + Math.sin(angle) * distance
+        };
     }
 
     /**

@@ -77,6 +77,8 @@ final class DimensionMenu implements Listener {
                 "%price%", Long.toString(settings.price(dimension))));
         lore.add(settings.formatMessage("gui_duration_line",
                 "%duration%", DimensionSettings.formatDuration(settings.durationSeconds(dimension))));
+        lore.add(settings.formatMessage("gui_death_warning",
+                "%dimension%", settings.dimensionName(dimension)));
 
         long now = System.currentTimeMillis();
         ActiveSession active = plugin.sessions().active(player.getUniqueId());
