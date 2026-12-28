@@ -9,21 +9,23 @@ Feature: Lista de enquetes
   Scenario: o menu principal tem os itens combinados
     When o jogador "Alex" abre o menu "nds"
     Then a resposta é 200
-    And o menu aberto tem o item "Enquetes"
+    And o menu aberto tem o item "Perfil"
+    And o menu aberto tem o item "Placar"
+    And o menu aberto tem o item "Loja"
+    And o menu aberto tem o item "Coins"
     # O admin saiu da home: o módulo tem porta própria (/ndsa) e o jogador
     # não vê mais coisa de admin no menu.
     And o menu aberto não tem o item "Painel do admin"
     And o menu aberto não tem o item "Minha loja"
-    And o menu aberto tem o item "Voice Mobile"
-    And o menu aberto tem o item "Baú virtual"
+    And o menu aberto tem o item "VoiceMobile"
+    And o menu aberto tem o item "Baú Virtual"
     And o menu aberto não tem o item "Profissões"
     And o menu aberto não tem o item "Guildas"
-    And o menu aberto tem o item "Meu perfil"
+    And o menu aberto não tem o item "Enquetes"
 
-  Scenario: o menu principal leva à lista de enquetes
-    When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "Enquetes"
-    Then a resposta é ok
+  Scenario: a lista de enquetes abre pela tela própria
+    When o jogador "Alex" abre o menu "polls"
+    Then a resposta é 200
     And o menu aberto é "polls"
 
   Scenario: a lista mostra a enquete semeada

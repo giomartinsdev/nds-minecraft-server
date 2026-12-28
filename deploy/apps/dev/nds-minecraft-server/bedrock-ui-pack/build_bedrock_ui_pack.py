@@ -76,7 +76,7 @@ PACK_UUID_NS = uuid.UUID("b3f0c1a2-7d64-4e18-9a51-2c6e8f4d1b07")
 PACK_NAME = "NDS UI"
 # 1.0.0 = os 37 ícones do menu. 1.1.0 = a mochila (item real, não botão).
 # 1.2.0 = a seta de próxima página (avancar) da paginação.
-# 1.3.0 = os cinco ícones novos da home canary (perfil, bau_virtual,
+# 1.3.0 = os cinco ícones novos da home (perfil, bau_virtual,
 #         notificacoes, voice, pets).
 PACK_VERSION = [1, 3, 0]
 

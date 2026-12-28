@@ -14,12 +14,12 @@ Feature: O plugin renderiza o que a API manda
     And o menu aberto tem o título "&6☀ &e&lNascer do Sol &8› &fMenu"
     And o menu aberto tem 54 slots
 
-  Scenario: o item de enquetes abre a lista de enquetes
+  Scenario: o item de Coins abre a tela da NDSCoin
     When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "Enquetes"
+    And o jogador "Alex" clica no item "Coins"
     Then a resposta é 200
     And a resposta é ok
-    And o menu aberto é "polls"
+    And o menu aberto é "ndscoin"
 
   Scenario: o item de fechar fecha sem abrir outro menu
     When o jogador "Alex" abre o menu "polls"
@@ -91,6 +91,6 @@ Feature: O plugin renderiza o que a API manda
 
   Scenario: o clique pode vir pela chave do item, não só pelo slot
     When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica na chave do slot 29
+    And o jogador "Alex" clica na chave do slot 1
     Then a resposta é ok
-    And o menu aberto é "polls"
+    And o menu aberto é "profile"

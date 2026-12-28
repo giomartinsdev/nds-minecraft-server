@@ -76,10 +76,9 @@ ON CONFLICT (module) DO NOTHING;`
 // HiddenKeys hides the seed doors while the module is turned off.
 func HiddenKeys() map[string][]string {
 	return map[string][]string{
-		"nds":        {MainKey},
-		"nds_canary": {MainKey},
-		"ndsa":       {AdminPanelKey},
-		"admin":      {AdminKey},
+		"nds":   {MainKey},
+		"ndsa":  {AdminPanelKey},
+		"admin": {AdminKey},
 	}
 }
 

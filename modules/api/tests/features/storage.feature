@@ -448,7 +448,7 @@ Feature: Baú virtual e prateleira de venda
 
   Scenario: o menu principal abre o baú no lugar das sugestões
     When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto tem o item "Baú virtual"
+    Then o menu aberto tem o item "Baú Virtual"
     And o menu aberto não tem o item "Profissões"
     And o menu aberto não tem o item "Sugestões"
 
@@ -613,5 +613,5 @@ Feature: Baú virtual e prateleira de venda
     Then o menu aberto é "nds_shop"
     And o menu aberto tem o item "Minha Loja"
     When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "Baú virtual"
+    And o jogador "Alex" clica no item "Baú Virtual"
     Then o menu aberto é "storage"

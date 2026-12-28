@@ -6,14 +6,14 @@ Feature: O menu v2 é a mesma tela servida em outra superfície
   Background:
     Given um servidor de teste com o seed aplicado
 
-  Scenario: a porta do jogador tem os seis módulos do v2
+  Scenario: a porta do jogador tem a grade 3x3 de cards
     When o jogador "Alex" abre o menu "nds"
     Then a resposta é 200
     And o menu aberto é "nds"
+    And o menu aberto tem o item "Perfil"
     And o menu aberto tem o item "Placar"
-    And o menu aberto tem o item "Meu Perfil"
-    And o menu aberto tem o item "Enquetes"
     And o menu aberto tem o item "Loja"
+    And o menu aberto tem o item "Coins"
     And o menu aberto tem o item "Baú Virtual"
 
   Scenario: Rankings abre o placar que já existe

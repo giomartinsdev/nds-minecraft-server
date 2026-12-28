@@ -220,11 +220,6 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         if (getCommand("nds") != null) {
             getCommand("nds").setExecutor(this);
         }
-        // Canary da home nova: abre a tela separada `nds_canary`, para testar
-        // antes de trocar o layout oficial de `/nds`.
-        if (getCommand("nds-canary") != null) {
-            getCommand("nds-canary").setExecutor(this);
-        }
         // The admin module has its own door: /ndsa opens the panel straight
         // away, so the player menu carries nothing that belongs to staff.
         if (getCommand("ndsa") != null) {
@@ -495,22 +490,6 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
                             ActionBar.send(this, player, result.message());
                         }
                     }));
-            return true;
-        }
-
-        // /nds-canary: the new home layout in a separate screen, so the
-        // official /nds stays untouched until the test is approved.
-        if (commandName.equals("nds-canary")) {
-            if (!(sender instanceof Player player)) {
-                reply(sender, Component.text(
-                        "Só um jogador abre o menu. Do console: /ndsa teste"));
-                return true;
-            }
-            if (args.length > 0) {
-                reply(sender, Component.text("Uso: /nds-canary"));
-                return true;
-            }
-            session.openPortal(player, Portal.CANARY);
             return true;
         }
 

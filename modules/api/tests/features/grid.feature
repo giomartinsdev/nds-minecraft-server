@@ -34,11 +34,10 @@ Feature: Uma grade só em todas as telas
     Then o menu aberto tem 54 slots
     And o menu aberto tem o título "&6☀ &e&lNascer do Sol &8› &fMenu"
 
-  Scenario: na home, Fechar está no canto de sempre
+  Scenario: na home, não há Fechar nem Voltar
     When o jogador "Alex" abre o menu "nds"
-    Then o item do slot 53 é "Fechar"
-    And o item do slot 53 usa um banner de controle
-    And a home não tem "Voltar", porque não há para onde voltar
+    Then o menu aberto não tem o item "Fechar"
+    And o menu aberto não tem o item "Voltar"
 
   Scenario: os controles de navegação usam materiais de banner
     When o jogador "Alex" abre o menu "profile"
@@ -85,7 +84,7 @@ Feature: Uma grade só em todas as telas
 
   Scenario: o controle sem padrão continua compatível
     When o jogador "Alex" abre o menu "nds"
-    Then o item chamado "Enquetes" tem os padrões vazios
+    Then o item chamado "Loja" tem os padrões vazios
 
   Scenario: a tela de preço usa os mesmos cantos e banners de controle
     # Não há mais teclado numérico: a tela de preço escolhe o modo e o valor
@@ -106,84 +105,32 @@ Feature: Uma grade só em todas as telas
     And o item do slot 53 tem os padrões "cross:red,border:black"
     And o menu aberto não tem dois itens no mesmo slot
 
-  Scenario: a home não perde nenhum botão na grade maior
+  Scenario: a home tem os nove cards da grade 3x3
     When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto tem o item "Meu perfil"
-    And o menu aberto tem o item "Enquetes"
-    And o menu aberto tem o item "Voice Mobile"
+    Then o menu aberto tem o item "Perfil"
+    And o menu aberto tem o item "Placar"
+    And o menu aberto tem o item "Loja"
+    And o menu aberto tem o item "Coins"
+    And o menu aberto tem o item "Baú Virtual"
+    And o menu aberto tem o item "Notificações"
+    And o menu aberto tem o item "VoiceMobile"
+    And o menu aberto tem o item "Pets"
     # O admin também saiu: ele mora em /ndsa, não na home do jogador.
     And o menu aberto não tem o item "Painel do admin"
-    And o menu aberto tem o item "Loja"
-    And o menu aberto tem o item "Baú virtual"
     And o menu aberto não tem o item "Profissões"
     And o menu aberto não tem o item "Guildas"
-    And o menu aberto tem o item "Pets"
-    And o menu aberto tem o item "Placar"
-    And o menu aberto tem o item "Notificações"
+    And o menu aberto não tem o item "Enquetes"
+    And o menu aberto não tem o item "Fechar"
     # "Minha loja" saiu da home: a prateleira própria fica dentro da Loja.
     And o menu aberto não tem o item "Minha loja"
     And o menu aberto não tem dois itens no mesmo slot
 
-  Scenario: a home fica nas fileiras 3 e 4, com o Voice Mobile centralizado abaixo
-    # Duas fileiras de ícones, ambas centradas na coluna do meio: em cima a
-    # conta (perfil, placar, corações) nos slots 21,22,23; embaixo o servidor
-    # (enquetes, loja, NDSCoin, baú, notificações) nos slots 29..33. Guildas e
-    # profissões moram nas cabanas, fora do /nds. A caixa de entrada mora
-    # DENTRO das notificações: um sino só. O Voice Mobile ocupa o slot 40 e
-    # Pets fica ao lado, no 41, como porta de gerenciamento (a loja fica no
-    # aldeão do spawn). As colunas 1, 2, 8, 9 e as fileiras 1 e 2 ficam em
-    # branco para o menu respirar como uma página.
+  Scenario: a home usa a grade 3x3 de cards
+    # Cada card ocupa 3 colunas x 2 fileiras; o item clicável fica no slot de
+    # cima da coluna central. A arte do pacote (gui/nds_home.png) desenha os
+    # cards e os rótulos.
     Given o módulo "hearts" está ligado
     When o jogador "Alex" abre o menu "nds"
-    Then o slot 20 está vazio
-    And o item do slot 21 é "Meu Perfil"
-    And o item do slot 22 é "Placar"
-    And o item do slot 23 é "Corações"
-    And o slot 24 está vazio
-    And o item do slot 29 é "Enquetes"
-    And o item do slot 30 é "Loja"
-    And o item do slot 31 é "NDSCoin"
-    And o item do slot 32 é "Baú Virtual"
-    And o item do slot 33 é "Notificações"
-    And o item do slot 40 é "Voice Mobile"
-    And o item do slot 41 é "Pets"
-    And o slot 25 está vazio
-    And o slot 18 está vazio
-    And o slot 19 está vazio
-    And o slot 26 está vazio
-
-  Scenario: a porta de Pets num banco antigo é reescrita para o álbum do /nds
-    Given um banco antigo com a porta de Pets no slot 41
-    When o servidor sobe e aplica o seed de novo
-    And o jogador "Alex" abre o menu "nds"
-    Then o item do slot 41 é "Pets"
-    When o jogador "Alex" clica no item "Pets"
-    Then o menu aberto é "pets:@nds"
-
-  Scenario: um banco antigo com a home espalhada adota a grade nova
-    # O dev já estava semeado com as nove portas no layout antigo. O seed roda
-    # em todo boot: o DELETE por chave/slot errado move as linhas sem apagar
-    # quem já está na coluna certa.
-    Given o módulo "hearts" está ligado
-    And um banco antigo com a home espalhada e o atalho "Minha loja"
-    When o servidor sobe e aplica o seed de novo
-    And o jogador "Alex" abre o menu "nds"
-    Then o item do slot 21 é "Meu Perfil"
-    And o item do slot 22 é "Placar"
-    And o item do slot 23 é "Corações"
-    And o item do slot 33 é "Notificações"
-    And o item do slot 30 é "Loja"
-    And o item do slot 31 é "NDSCoin"
-    And o slot 25 está vazio
-    And o menu aberto não tem o item "Minha loja"
-    And o menu aberto não tem o item "Caixa de entrada"
-    And o menu aberto não tem dois itens no mesmo slot
-
-  # ------------------------------------------------------------ home canary
-
-  Scenario: a home canary usa a grade 3x3 de cards
-    Given o módulo "hearts" está ligado
-    When o jogador "Alex" abre o menu "nds_canary"
     Then o menu aberto tem 54 slots
     And o menu aberto tem o título "&6☀ &e&lNascer do Sol &8› &fMenu"
     And o item do slot 1 é "Perfil"
@@ -199,17 +146,42 @@ Feature: Uma grade só em todas as telas
     And o slot 20 está vazio
     And o slot 53 está vazio
     And a home não tem "Voltar", porque não há para onde voltar
-    # Guildas, Profissões, Enquetes e Fechar não estão na imagem da home.
-    And o menu aberto não tem o item "Guildas"
-    And o menu aberto não tem o item "Profissões"
-    And o menu aberto não tem o item "Enquetes"
-    And o menu aberto não tem o item "Fechar"
-    And o menu aberto não tem o item "Painel do admin"
-    And o menu aberto não tem o item "Minha loja"
     And o menu aberto não tem dois itens no mesmo slot
 
-  Scenario: os ícones novos da home canary existem no resource pack
+  Scenario: a porta de Pets num banco antigo é reescrita para o álbum do /nds
+    Given um banco antigo com a porta de Pets no slot 41
+    When o servidor sobe e aplica o seed de novo
+    And o jogador "Alex" abre o menu "nds"
+    Then o item do slot 43 é "Pets"
+    When o jogador "Alex" clica no item "Pets"
+    Then o menu aberto é "pets:@nds"
+
+  Scenario: um banco antigo com a home espalhada adota a grade nova
+    # O dev já estava semeado com as portas no layout antigo. O seed roda em
+    # todo boot: o DELETE por chave/slot errado move as linhas sem apagar quem
+    # já está no card certo.
+    Given o módulo "hearts" está ligado
+    And um banco antigo com a home espalhada e o atalho "Minha loja"
+    When o servidor sobe e aplica o seed de novo
+    And o jogador "Alex" abre o menu "nds"
+    Then o item do slot 1 é "Perfil"
+    And o item do slot 4 é "Placar"
+    And o item do slot 7 é "Corações"
+    And o item do slot 19 é "Loja"
+    And o item do slot 22 é "Coins"
+    And o item do slot 37 é "Notificações"
+    And o menu aberto não tem o item "Minha loja"
+    And o menu aberto não tem o item "Caixa de entrada"
+    And o menu aberto não tem dois itens no mesmo slot
+
+  # ------------------------------------------------------------ home promovida
+
+  Scenario: a tela canary aposentada não existe mais
     When o jogador "Alex" abre o menu "nds_canary"
+    Then a resposta é 404
+
+  Scenario: os ícones novos da home existem no resource pack
+    When o jogador "Alex" abre o menu "nds"
     Then o item chamado "Perfil" usa o modelo "icons/perfil"
     And o item chamado "Baú Virtual" usa o modelo "icons/bau_virtual"
     And o item chamado "Notificações" usa o modelo "icons/notificacoes"
@@ -220,13 +192,6 @@ Feature: Uma grade só em todas as telas
     And o modelo "icons/notificacoes" existe no resource pack
     And o modelo "icons/voice" existe no resource pack
     And o modelo "icons/pets" existe no resource pack
-
-  Scenario: a home oficial não mudou enquanto o canary é testado
-    When o jogador "Alex" abre o menu "nds"
-    Then o item do slot 21 é "Meu Perfil"
-    And o item do slot 31 é "NDSCoin"
-    And o item do slot 53 é "Fechar"
-    And o menu aberto não tem o item "VoiceMobile"
 
   # ---------------------------------------------------------------- enquetes
 
