@@ -109,7 +109,7 @@ Feature: Módulos ligados e desligados pelo painel
     Then o menu aberto não tem o item "Corações"
     And o menu aberto não tem a chave "main.hearts"
     # O slot fica com o vidro do rodapé: buraco no menu parece defeito.
-    And o item do slot 23 é vidro
+    And o item do slot 7 é vidro
 
   Scenario: corações desligados somem do painel do admin
     When o jogador "PedroDkk" abre o menu "ndsa"
@@ -178,5 +178,5 @@ Feature: Módulos ligados e desligados pelo painel
     Then a resposta é ok
     And a mensagem menciona "de volta ao ar"
     When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto tem o item "Meu perfil"
+    Then o menu aberto tem o item "Perfil"
     And o menu aberto não tem o item "Voltamos em instantes"

@@ -147,8 +147,7 @@ const Name = "voice"
 // icon.
 func HiddenKeys() map[string][]string {
 	return map[string][]string{
-		"nds":        {"main.voice"},
-		"nds_canary": {"main.voice"},
+		"nds": {"main.voice"},
 	}
 }
 

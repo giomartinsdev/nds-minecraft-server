@@ -997,7 +997,7 @@ SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' '
        '{"type":"noop"}'::jsonb
 FROM screens s, generate_series(0, 53) AS g(slot)
 WHERE s.size = 54
-  AND s.id NOT IN ('nds', 'nds_canary', 'nds_shop', 'ndsa', 'admin_professions',
+  AND s.id NOT IN ('nds', 'nds_shop', 'ndsa', 'admin_professions',
                    'hearts', 'hearts_catalog', 'hearts_transfer', 'hearts_admin', 'pix',
                    'ndscoin', 'contracts')
 ON CONFLICT (screen_id, slot) DO NOTHING;
@@ -1351,70 +1351,52 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
 ON CONFLICT (id) DO NOTHING;
 
 -- Os ids dos botões da casa são a IDENTIDADE deles no catálogo de ícones e no
--- badge da caixa de entrada: `main.profile`, `main.inbox`... Uma versão anterior
--- deste seed gravou `nds.*` nos mesmos slots. O DELETE (por chave, nunca por
--- slot) libera a vaga antes do INSERT; sem ele, a PK (screen_id, slot) faria o
--- `DO NOTHING` manter a chave velha e o editor de ícones apontaria para o nada.
+-- badge da caixa de entrada: `main.profile`... Uma versão anterior deste seed
+-- gravou `nds.*` nos mesmos slots. O DELETE (por chave, nunca por slot) libera
+-- a vaga antes do INSERT; sem ele, a PK (screen_id, slot) faria o `DO NOTHING`
+-- manter a chave velha e o editor de ícones apontaria para o nada.
+--
+-- A home agora é a grade 3x3 de cards: cada card ocupa 3 colunas x 2 fileiras,
+-- e o item clicável fica no slot de cima da coluna central do card. A arte do
+-- pacote (gui/nds_home.png) desenha os cards e os rótulos; o item só recebe o
+-- clique, o ícone e o tooltip. Guildas, profissões, enquetes, Pix, caixa de
+-- entrada, header e Fechar não têm card na imagem; moram nas telas próprias.
 DELETE FROM screen_items
 WHERE screen_id = 'nds'
   AND key IN ('nds.profile', 'nds.polls', 'nds.shop', 'nds.mine',
-              'nds.storage', 'nds.professions', 'nds.ranks');
-
--- "Minha loja" saiu da home (a prateleira própria agora só abre por dentro da
--- Loja). O Pix também: ele tem uma porta só, dentro da NDSCoin, CENTRADA na
--- fileira de cima — a mesma coluna do centro das missões (31). Sem guildas e
--- profissões, a home ficou com 21,22,23 em cima e 29,30,31,32,33 embaixo,
--- ambas as fileiras centradas na coluna do meio; o sino fecha a fileira de
--- baixo, na coluna 7, e a coluna 8 fica vazia. Pets ocupa o slot 41 ao lado do
--- Voice Mobile, abrindo o álbum em modo gerenciamento (`pets:@nds`).
---
--- Num banco já semeado as linhas estão nos slots antigos — o DELETE por chave +
--- slot errado libera a vaga sem apagar o texto de quem já está na coluna certa.
+              'nds.storage', 'nds.professions', 'nds.ranks',
+              'nds.info', 'nds.close', 'shop.mine', 'main.pix',
+              'main.guilds', 'main.professions', 'main.polls', 'main.inbox');
+-- Move as portas que ficaram no layout antigo e reescreve a ação de Pets
+-- (um banco antigo pode apontar para o álbum com loja). O DELETE por chave +
+-- slot errado nunca apaga a linha de quem já está no card certo.
 DELETE FROM screen_items
 WHERE screen_id = 'nds'
-  AND key = 'shop.mine';
--- A porta do Pix na home não existe mais: o DELETE por chave alcança o banco
--- que já foi semeado com ela no slot 22 (o slot fica vazio, sem vidro, porque
--- a home é uma tela v2 e o filler genérico não a desenha).
-DELETE FROM screen_items
-WHERE screen_id = 'nds'
-  AND key = 'main.pix';
--- Guildas e profissões agora têm porta só nos aldeões das cabanas: nenhuma das
--- duas aparece no /nds, nem num banco que já foi semeado com elas.
-DELETE FROM screen_items
-WHERE screen_id = 'nds'
-  AND key IN ('main.guilds', 'main.professions');
--- Pets volta à home como a porta do gerenciamento: abre o álbum no modo /nds
--- (`pets:@nds`), onde não há botão de compra. A loja continua exclusiva do
--- aldeão no spawn. O DELETE por chave reescreve a ação de um banco antigo
--- (que ainda apontava para o álbum com loja) e libera a vaga 41.
-DELETE FROM screen_items
-WHERE screen_id = 'nds' AND key = 'main.pets';
+  AND (
+       (key = 'main.profile'       AND slot <> 1)
+    OR (key = 'main.ranks'         AND slot <> 4)
+    OR (key = 'main.hearts'        AND slot <> 7)
+    OR (key = 'main.shop'          AND slot <> 19)
+    OR (key = 'main.ndscoin'       AND slot <> 22)
+    OR (key = 'main.storage'       AND slot <> 25)
+    OR (key = 'main.notifications' AND slot <> 37)
+    OR (key = 'main.voice'         AND slot <> 40)
+    OR (key = 'main.pets'          AND slot <> 43)
+  );
+-- O Voice já esteve no slot 40 com o nome antigo ("Voice Mobile"); a promoção
+-- troca o rótulo daquele card sem tocar nas outras linhas da casa.
+UPDATE screen_items
+SET material = 'NOTE_BLOCK', name = '&b&lVoiceMobile',
+    lore = '["&7Fale e ouça no celular pela","&7ponte do Discord. Inicie, pare","&7e entre em grupos de voz.","","&eClique para abrir."]'::jsonb,
+    action = '{"type":"open","screen":"voice"}'::jsonb
+WHERE screen_id = 'nds' AND key = 'main.voice' AND slot = 40
+  AND name = '&b&lVoice Mobile';
 -- A porta da NDSCoin saiu da coluna da esquerda (20) para o centro (22), na
 -- coluna das missões. O DELETE por chave + slot errado move a linha existente.
 DELETE FROM screen_items
 WHERE screen_id = 'ndscoin'
   AND key = 'ndscoin.pix'
   AND slot <> 22;
-DELETE FROM screen_items
-WHERE screen_id = 'nds'
-  AND (
-       (key = 'main.profile'     AND slot <> 21)
-    OR (key = 'main.ranks'       AND slot <> 22)
-    OR (key = 'main.hearts'      AND slot <> 23)
-    OR (key = 'main.polls'       AND slot <> 29)
-    OR (key = 'main.shop'        AND slot <> 30)
-    OR (key = 'main.storage'     AND slot <> 32)
-    OR (key = 'main.ndscoin'     AND slot <> 31)
-    OR (key = 'main.notifications' AND slot <> 33)
-    OR (key = 'main.voice'       AND slot <> 40)
-    OR (key = 'main.pets'        AND slot <> 41)
-  );
--- A caixa de entrada não tem mais porta própria na home: ela mora DENTRO da
--- tela de notificações. O DELETE por chave remove a linha de um banco já
--- semeado; sem ele, a home antiga continuaria com dois sinos (33 e 25).
-DELETE FROM screen_items
-WHERE screen_id = 'nds' AND key = 'main.inbox';
 -- A porta das guildas na central do admin, pelo mesmo motivo: é uma linha v2,
 -- então o seed move a existente e nunca sobrescreve o que o admin editou.
 DELETE FROM screen_items
@@ -1433,60 +1415,33 @@ WHERE screen_id = 'nds_shop' AND key IN ('nds_shop.mine', 'shop.mine');
 DELETE FROM screen_items WHERE screen_id = 'admin_professions_pick';
 
 INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
-    -- Cabeçalho e módulos da porta do jogador.
-    ('nds', 4, 'nds.info', 'PAPER', '&f&lMenu do servidor',
-     '["&7Tudo do Nascer do Sol em um lugar só.","&7Escolha uma opção abaixo."]'::jsonb, 1,
-     '{"type":"noop"}'::jsonb),
-    ('nds', 22, 'main.ranks', 'GOLD_BLOCK', '&6&lPlacar',
-     '["&7Os recordes do servidor: tempo,","&7mobs, blocos, NDSCoins e profissão.","","&eClique para abrir."]'::jsonb, 1,
-     '{"type":"open","screen":"ranks"}'::jsonb),
-    ('nds', 21, 'main.profile', 'PLAYER_HEAD', '&f&lMeu Perfil',
+    -- A grade 3x3 da home. As chaves são as mesmas do catálogo de ícones e dos
+    -- módulos derivados (corações, pets, voz, notificações, NDSCoin).
+    ('nds', 1, 'main.profile', 'PLAYER_HEAD', '&f&lPerfil',
      '["&7Jogador: &f{player}","","&7Seus números, sua profissão","&7e sua evolução.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"profile"}'::jsonb),
-    -- O Pix: uma transferência de NDSCoins entre jogadores. A porta mora na
-    -- tela raiz da NDSCoin, centrada na fileira de cima — a home não tem mais
-    -- um atalho, para o jogador não ver o mesmo botão em dois lugares.
-    ('nds', 29, 'main.polls', 'EMERALD', '&a&lEnquetes',
-     '["&7As perguntas do servidor e","&7o resultado de cada uma.","","&eClique para abrir."]'::jsonb, 1,
-     '{"type":"open","screen":"polls"}'::jsonb),
-    ('nds', 30, 'main.shop', 'CHEST', '&6&lLoja',
-     '["&7Compre e venda com outros","&7jogadores usando NDSCoins.","","&eClique para entrar."]'::jsonb, 1,
-     '{"type":"open","screen":"nds_shop"}'::jsonb),
-    ('nds', 32, 'main.storage', 'ENDER_CHEST', '&d&lBaú Virtual',
-     '["&7Seu baú pessoal, acessível","&7de qualquer lugar.","","&eClique para abrir."]'::jsonb, 1,
-     '{"type":"open","screen":"storage"}'::jsonb),
-    -- A coleção agora é uma TELA da API (o plugin manda o catálogo e a posse no
-    -- payload); o módulo `hearts` esconde a linha enquanto estiver desligado.
-    ('nds', 23, 'main.hearts', 'HEART_OF_THE_SEA', '&d&lCorações',
+    ('nds', 4, 'main.ranks', 'GOLD_BLOCK', '&6&lPlacar',
+     '["&7Os recordes do servidor: tempo,","&7mobs, blocos, NDSCoins e profissão.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"ranks"}'::jsonb),
+    ('nds', 7, 'main.hearts', 'HEART_OF_THE_SEA', '&d&lCorações',
      '["&7Sua coleção de corações.","&7Colete e ganhe vida e","&7habilidades. PvP não rouba.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"hearts"}'::jsonb),
-    ('nds', 53, 'nds.close', 'BLACK_BANNER', '&cFechar',
-     '["&7Fecha o menu."]'::jsonb, 1,
-     '{"type":"close"}'::jsonb),
-    -- A NDSCoin tem uma raiz própria, no centro da fileira de baixo: o saldo,
-    -- a porta do Pix e as cinco missões diárias. A loja não mostra mais a
-    -- carteira.
-    ('nds', 31, 'main.ndscoin', 'GOLD_INGOT', '&6&lNDSCoin',
+    ('nds', 19, 'main.shop', 'CHEST', '&6&lLoja',
+     '["&7Compre e venda com outros","&7jogadores usando NDSCoins.","","&eClique para entrar."]'::jsonb, 1,
+     '{"type":"open","screen":"nds_shop"}'::jsonb),
+    ('nds', 22, 'main.ndscoin', 'GOLD_INGOT', '&6&lCoins',
      '["&7Seu saldo e as missões","&7do dia em um lugar só.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"ndscoin"}'::jsonb),
-    -- A porta das notificações fecha a fileira de baixo, na coluna 7: ali o
-    -- jogador vê as notificações recentes, e a caixa de entrada mora LÁ
-    -- DENTRO. Um sino só na home. O módulo esconde esta linha desligado e
-    -- desenha o badge nela.
-    ('nds', 33, 'main.notifications', 'BELL', '&e&lNotificações',
+    ('nds', 25, 'main.storage', 'ENDER_CHEST', '&d&lBaú Virtual',
+     '["&7Seu baú pessoal, acessível","&7de qualquer lugar.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"storage"}'::jsonb),
+    ('nds', 37, 'main.notifications', 'BELL', '&e&lNotificações',
      '["&7O que chega para você:","&7avisos na tela e a caixa","&7de entrada.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"notifications"}'::jsonb),
-    -- O Voice Mobile fecha a home numa fileira única, centralizada: o jogador
-    -- sem mod no celular entra aqui e a tela devolve os comandos do /dvc
-    -- (iniciar, parar, listar e entrar em grupos). O módulo `voice` esconde a
-    -- linha quando desligado, sem apagar nada.
-    ('nds', 40, 'main.voice', 'NOTE_BLOCK', '&b&lVoice Mobile',
+    ('nds', 40, 'main.voice', 'NOTE_BLOCK', '&b&lVoiceMobile',
      '["&7Fale e ouça no celular pela","&7ponte do Discord. Inicie, pare","&7e entre em grupos de voz.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"voice"}'::jsonb),
-    -- Pets na home abre o álbum em modo gerenciamento: troca, ativa e renomeia
-    -- os pets que o jogador já tem, sem porta para comprar. A compra fica no
-    -- aldeão de Pets no spawn.
-    ('nds', 41, 'main.pets', 'BONE', '&a&lPets',
+    ('nds', 43, 'main.pets', 'BONE', '&a&lPets',
      '["&7Troque, ative ou renomeie","&7os seus pets.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"pets:@nds"}'::jsonb),
 
@@ -1947,74 +1902,7 @@ FROM screens s, generate_series(0, 53) AS g(slot)
 WHERE s.id = 'admin_changelog'
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
--- ===========================================================================
--- CANARY da home nova (`/nds-canary`).
---
--- A home oficial (`nds`) continua no layout atual até o dono testar e mandar
--- promover. Esta cópia usa a grade 3x3 da imagem nova, e o comando do plugin
--- abre `nds_canary`; quando o teste passar, o layout sobe para `nds` e esta
--- tela some. As chaves são as MESMAS de propósito: o catálogo de ícones, o
--- head do jogador e os módulos derivados (corações, pets, voz, notificações,
--- NDSCoin) valem para as duas cópias pelo id da tela.
--- ===========================================================================
-INSERT INTO screens (id, title, size, renderer, config) VALUES
-    ('nds_canary', '&6☀ &e&lNascer do Sol &8› &fMenu', 54, 'static', '{}'::jsonb)
-ON CONFLICT (id) DO NOTHING;
-
--- Mesma regra de migração da home: move linhas que ficaram em slot antigo por
--- chave e larga as portas que não existem na grade nova.
-DELETE FROM screen_items
-WHERE screen_id = 'nds_canary'
-  AND key IN ('nds.info', 'nds.close', 'main.guilds', 'main.polls',
-              'main.professions');
-DELETE FROM screen_items
-WHERE screen_id = 'nds_canary'
-  AND (
-       (key = 'main.profile'       AND slot <> 1)
-    OR (key = 'main.ranks'         AND slot <> 4)
-    OR (key = 'main.hearts'        AND slot <> 7)
-    OR (key = 'main.shop'          AND slot <> 19)
-    OR (key = 'main.ndscoin'       AND slot <> 22)
-    OR (key = 'main.storage'       AND slot <> 25)
-    OR (key = 'main.notifications' AND slot <> 37)
-    OR (key = 'main.voice'         AND slot <> 40)
-    OR (key = 'main.pets'          AND slot <> 43)
-  );
-
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
-    -- A grade 3x3 da home canary (teste antes de promover para `nds`): cada card ocupa 3 colunas x 2 fileiras, e o item
-    -- clicável fica no slot de cima da coluna central do card. A arte do
-    -- pacote (gui/nds_home.png) desenha os cards e os rótulos; o item só
-    -- recebe o clique, o ícone e o tooltip.
-    ('nds_canary', 1, 'main.profile', 'PLAYER_HEAD', '&f&lPerfil',
-     '["&7Jogador: &f{player}","","&7Seus números, sua profissão","&7e sua evolução.","","&eClique para abrir."]'::jsonb, 1,
-     '{"type":"open","screen":"profile"}'::jsonb),
-    ('nds_canary', 4, 'main.ranks', 'GOLD_BLOCK', '&6&lPlacar',
-     '["&7Os recordes do servidor: tempo,","&7mobs, blocos, NDSCoins e profissão.","","&eClique para abrir."]'::jsonb, 1,
-     '{"type":"open","screen":"ranks"}'::jsonb),
-    ('nds_canary', 7, 'main.hearts', 'HEART_OF_THE_SEA', '&d&lCorações',
-     '["&7Sua coleção de corações.","&7Colete e ganhe vida e","&7habilidades. PvP não rouba.","","&eClique para abrir."]'::jsonb, 1,
-     '{"type":"open","screen":"hearts"}'::jsonb),
-    ('nds_canary', 19, 'main.shop', 'CHEST', '&6&lLoja',
-     '["&7Compre e venda com outros","&7jogadores usando NDSCoins.","","&eClique para entrar."]'::jsonb, 1,
-     '{"type":"open","screen":"nds_shop"}'::jsonb),
-    ('nds_canary', 22, 'main.ndscoin', 'GOLD_INGOT', '&6&lCoins',
-     '["&7Seu saldo e as missões","&7do dia em um lugar só.","","&eClique para abrir."]'::jsonb, 1,
-     '{"type":"open","screen":"ndscoin"}'::jsonb),
-    ('nds_canary', 25, 'main.storage', 'ENDER_CHEST', '&d&lBaú Virtual',
-     '["&7Seu baú pessoal, acessível","&7de qualquer lugar.","","&eClique para abrir."]'::jsonb, 1,
-     '{"type":"open","screen":"storage"}'::jsonb),
-    ('nds_canary', 37, 'main.notifications', 'BELL', '&e&lNotificações',
-     '["&7O que chega para você:","&7avisos na tela e a caixa","&7de entrada.","","&eClique para abrir."]'::jsonb, 1,
-     '{"type":"open","screen":"notifications"}'::jsonb),
-    -- O Voice Mobile tem card próprio na grade nova. O módulo `voice` esconde
-    -- a linha quando desligado, sem apagar nada.
-    ('nds_canary', 40, 'main.voice', 'NOTE_BLOCK', '&b&lVoiceMobile',
-     '["&7Fale e ouça no celular pela","&7ponte do Discord. Inicie, pare","&7e entre em grupos de voz.","","&eClique para abrir."]'::jsonb, 1,
-     '{"type":"open","screen":"voice"}'::jsonb),
-    -- Pets abre o álbum no modo /nds (`pets:@nds`): a loja fica no aldeão do
-    -- spawn, como na home oficial.
-    ('nds_canary', 43, 'main.pets', 'BONE', '&a&lPets',
-     '["&7Troque, ative ou renomeie","&7os seus pets.","","&eClique para abrir."]'::jsonb, 1,
-     '{"type":"open","screen":"pets:@nds"}'::jsonb)
-ON CONFLICT (screen_id, slot) DO NOTHING;
+-- A home canary foi promovida para `nds`; num banco que já rodou o seed de
+-- teste a tela temporária e suas linhas são removidas.
+DELETE FROM screen_items WHERE screen_id = 'nds_canary';
+DELETE FROM screens WHERE id = 'nds_canary';

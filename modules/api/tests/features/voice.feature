@@ -27,38 +27,19 @@ Feature: Voice Mobile (DVC)
   Scenario: a home tem o atalho do Voice Mobile
     When o jogador "Alex" abre o menu "nds"
     Then a resposta é 200
-    And o menu aberto tem o item "Voice Mobile"
+    And o menu aberto tem o item "VoiceMobile"
     And o menu aberto tem a chave "main.voice"
     And o menu aberto não tem o item "Ranking de jogadores"
 
   Scenario: clicar no Voice Mobile abre a tela de voz
     When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "Voice Mobile"
+    And o jogador "Alex" clica no item "VoiceMobile"
     Then a resposta é ok
     And o menu aberto é "voice"
 
   Scenario: desligar o módulo de voz esconde a porta da home
     Given o módulo "voice" está desligado
     When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto não tem o item "Voice Mobile"
-    And o menu aberto não tem a chave "main.voice"
-
-  Scenario: a home canary tem o atalho do VoiceMobile
-    When o jogador "Alex" abre o menu "nds_canary"
-    Then a resposta é 200
-    And o menu aberto tem o item "VoiceMobile"
-    And o menu aberto tem a chave "main.voice"
-    And o menu aberto não tem o item "Ranking de jogadores"
-
-  Scenario: clicar no VoiceMobile abre a tela de voz
-    When o jogador "Alex" abre o menu "nds_canary"
-    And o jogador "Alex" clica no item "VoiceMobile"
-    Then a resposta é ok
-    And o menu aberto é "voice"
-
-  Scenario: desligar o módulo de voz esconde a porta da home canary
-    Given o módulo "voice" está desligado
-    When o jogador "Alex" abre o menu "nds_canary"
     Then o menu aberto não tem o item "VoiceMobile"
     And o menu aberto não tem a chave "main.voice"
 

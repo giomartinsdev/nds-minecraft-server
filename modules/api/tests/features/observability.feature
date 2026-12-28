@@ -22,7 +22,7 @@ Feature: A API expõe o que foi chamado
 
   Scenario: o clique é contado separado do GET
     When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "Enquetes"
+    And o jogador "Alex" clica no item "Perfil"
     And eu leio as métricas da API
     Then as métricas têm a rota "GET /v1/screens/{id}" com pelo menos 1 requisição
     And as métricas têm a rota "POST /v1/click" com pelo menos 1 requisição

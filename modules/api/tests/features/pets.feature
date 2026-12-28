@@ -11,7 +11,7 @@ Feature: Pets no /nds sem porta para a loja
   Scenario: o /nds tem a porta de Pets que abre o álbum em modo gerenciamento
     Given o jogador "Alex" tem um pet "capivara" chamado "Capy" ativo
     When o jogador "Alex" abre o menu "nds"
-    Then o item do slot 41 é "Pets"
+    Then o item do slot 43 é "Pets"
     When o jogador "Alex" clica no item "Pets"
     Then o menu aberto é "pets:@nds"
     And o menu aberto tem o item "Capy"

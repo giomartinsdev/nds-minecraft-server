@@ -92,8 +92,8 @@ Feature: Os ícones do sistema são configuráveis em runtime
     And o admin "PedroDkk" clica no ícone "main.profile"
     Then a resposta é ok
     When o jogador "Alex" abre o menu "nds"
-    Then o item do slot 21 é "Meu perfil"
-    And o item do slot 21 usa o material "DIAMOND_SWORD"
+    Then o item do slot 1 é "Perfil"
+    And o item do slot 1 usa o material "DIAMOND_SWORD"
 
   Scenario: o ícone do controle de enquete vale para o dono
     When o admin "PedroDkk" segura um "DIAMOND"
@@ -110,11 +110,11 @@ Feature: Os ícones do sistema são configuráveis em runtime
     And o admin "PedroDkk" clica no ícone "main.ndscoin"
     Then a resposta é ok
     When o jogador "Alex" abre o menu "nds"
-    Then o item do slot 31 é "NDSCoin"
-    And o item do slot 31 usa o material "NETHER_STAR"
+    Then o item do slot 22 é "Coins"
+    And o item do slot 22 usa o material "NETHER_STAR"
     # O override do admin é a escolha dele: o modelo do pack não pode continuar
     # desenhando por cima do material novo.
-    And o item chamado "NDSCoin" não usa modelo
+    And o item chamado "Coins" não usa modelo
 
   Scenario: o ícone do perfil troca pela chave do seed
     When o admin "PedroDkk" segura um "OBSIDIAN"
