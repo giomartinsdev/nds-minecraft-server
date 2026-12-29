@@ -10,7 +10,7 @@ not given a persona and must not invent chances, recipes, or rules.
 player: /craude <question>
   → plugin charges `craude.cost` NDSCoins
   → POST /v1/craude/ask  (X-Api-Key)
-  → API reads the Enxada panel (read-only)
+  → API reads the game panel (read-only)
   → model with read tools + auditing
   → plugin broadcasts a neutral line in CHAT with player, question, and answer:
     &b&lCraude &8» &f&e&l@<Player> &7perguntou: &f<question> &8— &f<answer>
@@ -18,7 +18,7 @@ While waiting, every 5s the player receives a private chat tell "O Craude ainda 
 ```
 
 If the API fails, the plugin refunds the NDSCoins. The plugin does **not** store
-an AI key or a panel token: those live only in the API's Secret.
+an AI key or a panel token: those live only in the API's runtime secret/environment.
 
 ## What the API reads (and what it never does)
 
@@ -88,24 +88,24 @@ Variables read at boot (`modules/api/internal/config/config.go`):
 
 | env | default | note |
 | --- | --- | --- |
-| `AI_URL` | `https://ai.giomartins.dev` | OpenAI-compatible gateway |
-| `AI_KEY` | empty | Secret `minecraft-api` / `minecraft-api-dev` |
-| `AI_MODEL` | `combo-deepseek` | gateway model |
+| `AI_URL` | environment-specific | OpenAI-compatible gateway base URL |
+| `AI_KEY` | empty | API runtime secret |
+| `AI_MODEL` | configured in `config.go` | OpenAI-compatible model ID |
 | `AI_MAX_TOKENS` | `600` | answer cap |
 | `AI_TIMEOUT_SECONDS` | `75` | timeout per model call |
-| `PANEL_URL` | empty | panel base `/api/client/servers/<id>` |
+| `PANEL_URL` | empty | panel base `/api/client/servers/<server-id>` |
 | `PANEL_TOKEN` | empty | panel read-only token |
 | `CRAUDE_SNAPSHOT_TTL_SECONDS` | `600` | in-memory snapshot validity |
 
 The route is only registered when `AI_KEY`, `PANEL_URL`, and `PANEL_TOKEN`
 exist. Without them the API boots normally, `/v1/craude/ask` returns 404, and
-the plugin refunds the currency. The Deployments already declare `AI_KEY` and
-`PANEL_TOKEN` as `secretKeyRef optional: true`; fill those keys in the
-environment's Secret, without putting the value in a repository file.
+the plugin refunds the currency. The Deployments declare `AI_KEY` and
+`PANEL_TOKEN` as optional secret references; fill those keys in the
+environment's runtime secret, without putting the value in a repository file.
 
-> Warning: `deploy/bootstrap/minecraft-secret.sh` and
-> `minecraft-dev-secret.sh` recreate the whole Secret. If you run either of
-> them, restore `AI_KEY` and `PANEL_TOKEN` afterward.
+> Warning: the environment bootstrap secret scripts recreate the whole runtime
+> Secret. If you run one of them, restore the optional `AI_KEY` and
+> `PANEL_TOKEN` values afterward (from your secret manager, never from stdout).
 
 ## Plugin configuration
 

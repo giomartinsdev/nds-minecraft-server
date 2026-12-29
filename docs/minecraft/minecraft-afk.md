@@ -1,6 +1,6 @@
 # AFK and kick for inactivity
 
-How the panel's server handles idle players (12/11/2026).
+How the game server handles idle players (12/11/2026).
 
 ## Current rule
 
@@ -41,14 +41,9 @@ afk-timeout-commands:
 `essentials.kick.exempt` before kicking.
 
 The `default` group does **not** have the permission (it was removed on 12/11).
-There is no staff group in LuckPerms; exemption is per user:
-
-| player | why |
-|---|---|
-| `TaldoJovis` | owner |
-| `UkesleyJ` | op |
-| `Thiagooxsila` | op |
-| `0a91fee1-941f-3769-9c14-add1716a74de` (`MedidorStats`) | op/measurement account |
+There is no staff group in LuckPerms; exemption is granted per user. Keep the
+list of exempt accounts in the private operator records (owner, ops and the
+measurement account), not in public docs.
 
 New staff: `lp user <name> permission set essentials.afk.kickexempt true`.
 

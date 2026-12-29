@@ -1,12 +1,12 @@
-> **Note (2026-12):** this document came from `gio-random-projects` along with
-> the Minecraft stack. Paths were rewritten for this repository's layout
-> (`deploy/`, `modules/`); passages recounting old incidents may still use the
-> names from back then.
+> **Note:** this document was migrated from an earlier operations repository and
+> adapted for this repository's layout. Provider names, server IDs, personal
+> paths and player names were removed; ready-made name lists stay outside the
+> public repository.
 
 # Minecraft whitelist: opening it to everyone at 20:30
 
-Runbook for the production server (Enxada panel, server `f0431aea`). Times are
-in the server logs' timezone (BRT, UTC-3).
+Runbook for the production game server. Times are in the server logs' timezone
+(BRT, UTC-3).
 
 ## The whitelist that counts is NOT the vanilla one
 
@@ -37,20 +37,17 @@ commands in `plugin.yml` and it is the one that kicks (`kick-message` /
 - Of the 81: **74 correct offline UUIDs** + **7 Floodgate** (Bedrock). No invalid
   UUIDs. The database (`player_stats`) has only 4 players, because the v2 reset
   cleared the history — the list of 81 is the most complete thing that exists.
-- `taldojovis` and `thxlz2114` are already on the list; the other **77** go in
-  now.
+- Two names are already on the list; the other **77** go in now.
 
 ## At 20:30 — open it to everyone
 
-Ready-made files (outside git, because the repo is public and the list has
-names):
+Keep ready-made files **outside git** (the repository is public and the list has
+names), in a restricted-permission operator workspace:
 
-```
-~/Backups/minecraft/whitelist/comandos-20h30.txt            # 81 lines: list + 79 add + list
-~/Backups/minecraft/whitelist/comandos-20h30.json           # same batch, for the console helper
-~/Backups/minecraft/whitelist/comandos-20h30-pwhitelist.*   # same, using /pwhitelist
-~/Backups/minecraft/whitelist/whitelist-everyone.yml        # the 79 names for direct upload
-~/Backups/minecraft/whitelist/pwhitelist-antes-<ts>.yml     # rollback
+```text
+whitelist-list.json       # batch for the console helper
+whitelist-everyone.yml    # the 77/79 names for direct upload
+pwhitelist-before-<ts>.yml # rollback copy
 ```
 
 ### Path 1 — paste into the console (what you asked for)
@@ -60,37 +57,37 @@ The batch starts and ends with `whitelist list`:
 - **The first line is the sentinel.** The response must be in the plugin's format
   (`PeyajWhitelist »`). If the vanilla format comes back (a bare list of names),
   **stop**: `/whitelist` fell through to vanilla and nothing was added. Use the
-  `-pwhitelist` file.
-- 81 commands, one per line. In the panel console, paste the contents of
-  `comandos-20h30.txt`.
+  `-pwhitelist` commands.
+- 81 commands, one per line. In the panel console, paste the batch file contents.
 
-### Path 2 — send the batch via the helper (if you want me to trigger it)
+### Path 2 — send the batch via the helper
 
-```bash
-WAIT=65000 node /tmp/enx_cmd.mjs \
-  ~/Backups/minecraft/whitelist/comandos-20h30.json
-```
-
-The helper spaces commands 700 ms apart (81 × 0.7 s ≈ 57 s); without a larger
-`WAIT` the output is cut off midway.
+An operator helper can space commands 700 ms apart (81 × 0.7 s ≈ 57 s); without a
+larger wait timeout the output is cut off midway. Keep the helper and batch file
+outside git and never print the token or list in shared logs.
 
 ### Path 3 — the fastest (1 step instead of 81)
 
 Upload `whitelist-everyone.yml` as `plugins/PeyajWhitelist/whitelist.yml` and
-reload:
+reload. Use the panel API with a raw body (`--data-binary` +
+`application/octet-stream`), a token read from a file, and placeholders for the
+panel URL/server ID:
 
 ```bash
 curl -X POST \
-  -H "Authorization: Bearer $PANEL_TOKEN" \
+  -H "Authorization: Bearer $(cat "$PANEL_TOKEN_FILE")" \
   -H 'Content-Type: application/octet-stream' \
-  --data-binary @~/Backups/minecraft/whitelist/whitelist-everyone.yml \
-  "https://painel.enxadahost.com/api/client/servers/f0431aea/files/write?file=%2Fplugins%2FPeyajWhitelist%2Fwhitelist.yml"
+  --data-binary @whitelist-everyone.yml \
+  "https://<panel-base-url>/api/client/servers/<server-id>/files/write?file=%2Fplugins%2FPeyajWhitelist%2Fwhitelist.yml"
 ```
 
 ```text
 /pwhitelist reload
 /pwhitelist list
 ```
+
+Download the result back and compare with `cmp` before reloading; see
+[`minecraft-ops-painel.md`](minecraft-ops-painel.md).
 
 ## Verification (all three paths end the same way)
 
@@ -103,7 +100,7 @@ curl -X POST \
 
 ```text
 # restore the previous list (2 names)
-<panel> files/write -> plugins/PeyajWhitelist/whitelist.yml  (= pwhitelist-antes-<ts>.yml)
+<panel> files/write -> plugins/PeyajWhitelist/whitelist.yml  (= pwhitelist-before-<ts>.yml)
 /pwhitelist reload
 ```
 

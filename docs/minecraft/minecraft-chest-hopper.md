@@ -1,12 +1,11 @@
-> **Note (2026-12):** this document came from `gio-random-projects` along with
-> the Minecraft stack. Paths were rewritten for this repository's layout
-> (`deploy/`, `modules/`); passages recounting old incidents may still use the
-> names from back then.
+> **Note:** this document was migrated from an earlier operations repository and
+> adapted for this repository's layout. Provider names, server IDs and player
+> names were removed/genericized.
 
 # Chests: which ones are born with the hopper locked
 
-Runbook for the **ChestLockLite** hopper lock (third-party jar, 1.3.0), on
-Enxada's production server (`f0431aea`). Panel times are in UTC.
+Runbook for the **ChestLockLite** hopper lock (third-party jar, 1.3.0) on the
+production game server. Panel times are in UTC.
 
 ## What the lock is
 
@@ -21,9 +20,9 @@ an item conduit in an audit on 2026-12-08.
 
 ## What was applied (2026-12-08, server 13:26)
 
-1. the 137 existing chests were set to `hopper_enabled = 0` (GUI command, already
-   done beforehand — backup `locks.db.bak-hopper-20261208-1209`);
-2. the **default for new ones** was inverted by a trigger, without changing the
+1. The 137 existing chests were set to `hopper_enabled = 0` (GUI command, already
+   done beforehand — backup `locks.db.bak-hopper-20261208-1209`).
+2. The **default for new ones** was inverted by a trigger, without changing the
    jar:
 
 ```sql
@@ -48,9 +47,9 @@ remove triggers.
 
 ## How to apply again (another server, restored database)
 
-`/tmp/chest_hopper_default.py` does the whole swap: downloads the database,
-applies the trigger, uploads it as `.next`, swaps the names, reloads, and checks.
-It documents the two panel gotchas:
+An operator helper script can download the database, apply the trigger, upload
+it as `.next`, swap the names, reload, and check. Keep such scripts outside the
+public repository and follow the panel rules. Two panel gotchas:
 
 - `files/rename` is PUT, receives `{"root","files":[{"from","to"}]}` with names
   **relative to the root**; with an absolute path it responds 204 and **does not
@@ -64,7 +63,7 @@ The plugin keeps the SQLite connection **open on the inode**. Renaming `locks.db
 does not close that connection: the plugin starts writing to the file that became
 the backup, and every write fails with
 
-```
+```text
 [SQLITE_READONLY_DBMOVED] The database file has been moved since it was opened
 ```
 
@@ -75,26 +74,19 @@ else.
 
 ## Verifying
 
-```bash
-python3 /tmp/chest_hopper_default.py status   # counts and lists who has a hopper
-```
-
-The proof that the default was inverted is a chest created **after** the reload
-being born with `hopper_enabled = 0` — the trigger merely existing is not enough.
+Use the helper status command (outside the repository) to count/list owners with
+an enabled hopper. The proof that the default was inverted is a chest created
+**after** the reload being born with `hopper_enabled = 0` — the trigger merely
+existing is not enough.
 
 ```sql
 select owner_name, x, y, z, hopper_enabled, created_at
 from chest_locks where created_at > '<reload time>' order by created_at;
 ```
 
-Measured on 2026-12-08, reload at server 13:26:
-
-```
-('Tio_Kau', -527, 132, -1470, 0, '2026-12-08 16:36:06')   <- blocked
-```
-
-Total afterward: 151 chests, 143 blocked / 8 unlocked (the 8 are toggles the
-owners made or chests created in the minutes before the change).
+A new row after the reload should show `hopper_enabled = 0`; owners can later
+toggle it to `1`. Totals afterward: 151 chests, 143 blocked / 8 unlocked (the 8
+are toggles the owners made or chests created in the minutes before the change).
 
 ## Rollback
 

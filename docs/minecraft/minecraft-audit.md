@@ -1,7 +1,6 @@
-> **Note (2026-12):** this document came from `gio-random-projects` along with
-> the Minecraft stack. Paths were rewritten for this repository's layout
-> (`deploy/`, `modules/`); passages recounting old incidents may still use the
-> names from back then.
+> **Note:** this document was migrated from an earlier operations repository
+> and adapted for this repository's layout (`deploy/`, `modules/`). Historical
+> passages are kept as context; use current repository paths for changes.
 
 # Audit journal
 

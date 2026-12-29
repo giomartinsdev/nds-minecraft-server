@@ -1,118 +1,249 @@
-# nds-minecraft-server
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="Nascer do Sol — open-source Minecraft server ecosystem" width="100%">
+</p>
 
-NDS Minecraft stack: the menu API, the Paper plugins (NascerDoSol,
-NDSProfessions, NDSHearts, NDSCommon), the resource packs, and the Kubernetes
-GitOps manifests for the cluster workloads.
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="Nascer do Sol logo" width="360">
+</p>
 
-This repository is the source of truth for both the code and the manifests.
-The monorepo `gio-monorepo` keeps the Roboteco workload; Minecraft lives here.
+# Nascer do Sol (NDS) — Minecraft server ecosystem
 
-## Layout
+**Nascer do Sol** is an API-first Minecraft server stack: a Go + Postgres menu
+service, Paper plugins built on Java 25, cross-platform Java/Bedrock resource
+packs, and Kubernetes GitOps manifests. Menus, texts, prices, polls, economy
+rules and most player-facing state live in the API database; plugins own the
+execution that has to happen inside the game tick.
 
+<p>
+  <a href="docs/architecture.md"><img alt="Go API" src="https://img.shields.io/badge/API-Go%20%2B%20Postgres-1b2b44?style=for-the-badge&logo=go"></a>
+  <a href="docs/features.md"><img alt="Paper 26.3" src="https://img.shields.io/badge/Paper-26.3%20%C2%B7%20Java%2025-1b2b44?style=for-the-badge"></a>
+  <a href="docs/deployment.md"><img alt="GitOps" src="https://img.shields.io/badge/GitOps-ArgoCD%20%2B%20Kustomize-1b2b44?style=for-the-badge"></a>
+  <a href="docs/development.md"><img alt="Bedrock" src="https://img.shields.io/badge/Java%20%2B%20Bedrock-Geyser%2FFloodgate-f3c14b?style=for-the-badge"></a>
+</p>
+
+> **Public repository hygiene:** this repository is prepared for open-source
+> publication. All hostnames, panel identifiers, paths, keys and player names in
+> docs are generic placeholders or omitted; see [`docs/security.md`](docs/security.md)
+> and [`AGENTS.md`](AGENTS.md).
+
+## Table of contents
+
+- [Overview](#overview)
+- [Architecture](#architecture)
+- [Features](#features)
+- [Visual assets](#visual-assets)
+- [Repository layout](#repository-layout)
+- [Quick start](#quick-start)
+- [Environments and CI/CD](#environments-and-cicd)
+- [Production operations and safety](#production-operations-and-safety)
+- [Documentation index](#documentation-index)
+- [Contributing, security and license](#contributing-security-and-license)
+
+## Overview
+
+- **API-first menus:** `/nds` and `/ndsa` are rendered from Postgres rows and
+  domain renderers, so changing a title, icon, slot, rule or price does not need
+  a plugin rebuild or a game restart.
+- **Java + Bedrock parity:** Java clients get a custom chest GUI/skin; Bedrock
+  players through Geyser/Floodgate get the same screens as native forms.
+- **Gameplay systems:** collectible hearts, 15 professions with XP/abilities,
+  mounts/saddles/taming, paid dimension tickets, container protection, virtual
+  chest/backpack, pets, guilds with colored tags, polls, NDSCoins economy/shop,
+  profiles/rankings and a source-backed `/craude` assistant.
+- **Operations:** digest-pinned GitOps deployments, separate `dev`/`prd`
+  workloads, backup CronJobs, CoreProtect auditing and documented hot-reload /
+  offline-jar runbooks.
+- **Agent-ready:** repository rules, standards and task skills keep human and AI
+  contributors on the same safe workflow.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Java[Java client] --> Plugin
+    Bedrock[Bedrock / Geyser client] --> Plugin
+
+    subgraph Paper["Paper 26.3 game server"]
+        Plugin["NascerDoSol + plugins<br/>menus, GUI/forms, bridges"]
+        Hearts[NDSHearts]
+        Prof[NDSProfessions]
+        Common[NDSCommon]
+        Dims[NDSDimensions]
+        Chests[NDSChestsImprovements]
+        Packs[Resource packs / datapacks]
+    end
+
+    Plugin -->|"X-Api-Key /v1/*"| API
+    Hearts -->|"mirror / direct DB"| API
+    Common -->|"settings sync"| API
+    Dims -->|"purchase / config"| API
+    Chests -->|"container state"| API
+
+    subgraph APIHost["Menu API (Go + Postgres)"]
+        HTTP["HTTP boundary /v1/*<br/>/healthz public"]
+        Domains["Domain modules<br/>menu, polls, shop, storage,<br/>guilds, hearts, pets, ..."]
+        Bus["In-process CQRS bus<br/>+ audit observer"]
+        PG[(PostgreSQL<br/>schema + seed, audit_journal)]
+        Redis[(Optional Redis<br/>wallet cache)]
+    end
+
+    Plugin --> Packs
+    HTTP --> Domains --> Bus
+    Domains --> PG
+    Domains --> Redis
 ```
-modules/            code that becomes an image or jar
-  api/              menu API (Go) — /v1/*
-  plugin/           NascerDoSol.jar (Paper)
-  professions/      NDSProfessions.jar
-  hearts/           NDSHearts.jar
-  common/           NDSCommon.jar (mounts and taming items)
-  expansions/       reference sources for expansions (not built)
-deploy/             GitOps (ArgoCD reconciles from here)
-  bootstrap/
-    appset.yaml                 ApplicationSet `nds-minecraft` for future prod services
-    applications/*.yaml         five hand-declared Applications (adopted in place)
-  apps/
-    dev/nds-minecraft-api-dev/            development API
-    dev/nds-minecraft-server/             development Paper server + plugins + packs
-    dev/nds-minecraft-backup-whatsapp-dev/ suspended dev backup CronJob
-    prd/nds-minecraft-api/                production API
-    prd/nds-minecraft-backup-whatsapp/    production backup CronJob
-docs/minecraft/     operational runbooks and design notes
-tools/              local helpers (mc-agent, ndshot)
+
+The live production Paper server runs **outside the cluster** on an external
+game panel while the API runs in Kubernetes; the `dev` branch also runs a
+disposable Paper pod in-cluster to exercise plugins, packs and configs. See
+[Architecture](docs/architecture.md) for components, data flows and deployment
+topology.
+
+## Features
+
+| System | Highlights | Details |
+| --- | --- | --- |
+| Menus & admin | Data-driven `/nds` and `/ndsa`, Java skin + Bedrock forms, icons, maintenance switch | [Features](docs/features.md#unified-menu-surface-nds) |
+| Polls | One vote per player, suspense, deadlines, owner controls, inbox notices | [Features](docs/features.md#polls-and-voting) |
+| NDSCoins & shop | Wallets, welcome bonus, daily/weekly missions, Pix transfers, 5% tax, custody/refund, Forbes | [Features](docs/features.md#ndscoins-economy-and-market) |
+| Virtual chest | Whole-inventory sync with optimistic versions, crash journal, craftable backpack | [Features](docs/features.md#virtual-chest-and-backpack) |
+| Hearts | 33 catalog kinds, single ownership, PvE rolls, shinies, passives/actives, crafted hearts | [Features](docs/features.md#collectible-hearts-nds-hearts) |
+| Professions | 15 professions, real-action XP, levels, HUD, abilities, rankings, SQLite persistence | [Features](docs/features.md#professions) |
+| Mounts | 7 mounts, 3 saddle tiers, 7 taming items, passives, live `/ndsa` settings | [Features](docs/features.md#mounts-saddles-and-taming-ndscommon) |
+| Dimensions | Timed Nether/End tickets via NPC, portal blocking, live price/duration | [Features](docs/features.md#dimension-tickets-ndsdimensions) |
+| Container locks | Trusted players, passwords, per-face hopper control, ChestLockLite integration | [Features](docs/features.md#containers-and-chest-protection-ndschestsimprovements) |
+| Pets & guilds | Pet album/shop with FMM bridge; guild lifecycle, colored tags, `/guild` chat | [Features](docs/features.md#pets) · [Guilds](docs/features.md#guilds-tags-and-chat) |
+| Stats & assistant | Profile stats, rankings, inbox/notifications, changelog board, read-only source `/craude` | [Features](docs/features.md#profile-statistics-and-rankings) |
+
+## Visual assets
+
+<p align="center">
+  <img src="docs/assets/gui/nds_home.png" alt="Nascer do Sol Java menu skin" width="352">
+  <img src="docs/assets/gui/menu.png" alt="Chest menu skin" width="352">
+</p>
+
+<p align="center">
+  <img src="docs/assets/icons/menu/moeda_sol.png" alt="NDSCoins icon" width="48">
+  <img src="docs/assets/icons/menu/pets.png" alt="Pets icon" width="48">
+  <img src="docs/assets/icons/menu/profissoes.png" alt="Professions icon" width="48">
+  <img src="docs/assets/icons/menu/voice.png" alt="Voice icon" width="48">
+  <img src="docs/assets/icons/menu/ranking.png" alt="Ranking icon" width="48">
+  <img src="docs/assets/icons/menu/backpack.png" alt="Backpack icon" width="48">
+  <img src="docs/assets/icons/menu/lojinha.png" alt="Shop icon" width="48">
+  <img src="docs/assets/icons/menu/bau_virtual.png" alt="Virtual chest icon" width="48">
+</p>
+
+All assets under [`docs/assets/`](docs/assets/) are **design/pack assets**, not
+fake gameplay screenshots: hand-authored SVG logo/banner, `gui-pack` menu
+textures, item/heart/mount textures from the resource packs, and pet/ability
+preview renders. Real in-game captures are still to be taken per the
+[screenshot capture list](docs/assets/screenshots/README.md).
+
+## Repository layout
+
+```text
+modules/
+  api/                    Go menu API, embedded Postgres schema/seed, feature tests
+  plugin/                 NascerDoSol.jar — commands, menus, GUI/forms, bridges
+  hearts/                 NDSHearts.jar — hearts ownership/passives
+  professions/            NDSProfessions.jar — professions XP/levels/abilities
+  common/                 NDSCommon.jar — mounts, saddles, taming
+  dimensions/             NDSDimensions.jar — dimension tickets
+  chestsimprovements/     NDSChestsImprovements.jar — container protection
+  expansions/             PlaceholderAPI expansion reference (not built)
+deploy/
+  bootstrap/              one-time ArgoCD/restore/secret helper scripts
+  apps/dev/               dev API, disposable Paper server, dev backup CronJob
+  apps/prd/               production API, production backup CronJob
+docs/
+  architecture.md, features.md, development.md, deployment.md,
+  security.md, contributing.md, README.md
+  minecraft/              operational runbooks and design/history notes
+  agents/                 AI-agent standards and review checklist
+  assets/                 logos, GUI/item textures, previews, screenshot list
+tools/                    local helpers (mc-agent, ndshot)
+.claude/skills/           reusable AI-agent task skills
 ```
 
-## Environments and branches
+## Quick start
 
-- Production Applications (`nds-minecraft-api`, `nds-minecraft-backup-whatsapp`)
-  target `main` and deploy to namespace `prd`.
-- Development Applications (`nds-minecraft-api-dev`,
-  `nds-minecraft-backup-whatsapp-dev`, `nds-minecraft-server-dev`) target `dev`
-  and deploy to namespace `dev`.
-- The live production Paper server that players join is **outside the cluster**
-  on the EnxadaHost panel. The cluster Paper pod `nds-minecraft-server` is the
-  disposable development clone in namespace `dev`.
-- Resource names use the `nds-` prefix; only `dev` and `prd` are used for
-  managed workloads.
-
-## CI/CD
-
-All workflows run on the self-hosted cluster runner (`runs-on: vps-arm64`),
-because the registry is `gio-registry.prd.svc.cluster.local:5000`, reachable
-only from inside the cluster.
-
-| workflow | trigger | result |
-| -------- | ------- | ------ |
-| `api-dev.yml` | push to `dev`, `modules/api/**` | test → push `nds-minecraft-api-dev` → commit digest to `deploy/apps/dev/nds-minecraft-api-dev/` |
-| `api-prod.yml` | push to `main`, `modules/api/**` | test → push `nds-minecraft-api` → commit digest to `deploy/apps/prd/nds-minecraft-api/` |
-| `plugin.yml` | push to `dev`/`main`, `modules/plugin/**` | push `nascerdosol`; on `dev` commit digest to `deploy/apps/dev/nds-minecraft-server/`; on `main` publish the jar as artifact + release |
-| `professions.yml` | idem, `modules/professions/**` | `ndsprofessions` |
-| `hearts.yml` | idem, `modules/hearts/**` | `ndshearts` |
-| `common.yml` | idem, `modules/common/**` | `ndscommon` |
-| `gitops-validate.yml` | PR and push to `deploy/**`, `.github/**` | render every kustomization and validate with kubeconform |
-
-Recording the digest is the deploy: the manifest pins `@sha256:`, and ArgoCD
-auto-sync + selfHeal applies it. Day-to-day deploys do not use `kubectl apply`.
-
-### Plugin releases (production outside the cluster)
-
-The live Paper server does not run in the cluster; it is managed manually in
-the EnxadaHost panel.
-
-1. merge to `main` → plugin workflows publish the jar as a GitHub release;
-2. `gh release download <tag> -p '*.jar'`;
-3. upload to `/plugins/<Jar>.jar` in the panel, keeping a backup of the old jar;
-4. restart Paper only with zero players online (checked through the console).
-
-For plugin code there is a no-restart path:
-`tools/ndshot/nds-hotdeploy.sh --panel <plugin> --sim-eu-sei` backs up the
-previous jar, verifies the new jar byte-for-byte, and calls `/plugman reload`.
-Config reload is `/ndsa recarregar`, `/ndsa coracoes recarregar`, and
-`/ndsa profissoes recarregar` (literal in-game commands). Full runbook:
-[`docs/minecraft/minecraft-hot-reload.md`](docs/minecraft/minecraft-hot-reload.md).
-
-Paper, Geyser, Floodgate and ViaVersion **only** change through a restart.
-
-## Cluster bootstrap (once, manually)
+Prerequisites: Go 1.25, Docker (for API testcontainers), JDK 25, Maven, Python 3.
 
 ```bash
-# 1. ArgoCD clone credential for this private repository (already exists)
-kubectl -n argocd get secret repo-github-giomartinsdev
+# API tests (real Postgres via testcontainers)
+cd modules/api && go test ./... -count=1
 
-# 2. five adopted Applications, updated in place (same UID, no data loss)
-kubectl apply -f deploy/bootstrap/applications/
+# Build a plugin jar (example: NascerDoSol)
+cd modules/plugin && mvn -q package       # target/NascerDoSol.jar
 
-# 3. optional: ApplicationSet for future production services
-kubectl apply -f deploy/bootstrap/appset.yaml
+# Run the API locally (after starting a local Postgres)
+cd modules/api
+DATABASE_URL="postgres://mc:mc@127.0.0.1:15432/mc?sslmode=disable" \
+  API_KEY=dev HTTP_ADDR=:8099 go run .
 ```
 
-The five files in `deploy/bootstrap/applications/` are intentionally not
-generated by the ApplicationSet: updating `spec.source` on the existing
-Applications keeps the same UID and therefore preserves the PVC, CronJobs, and
-other live resources.
+Local API routes and environment variables, plugin builds, resource-pack
+generators and optional tools are documented in [Development](docs/development.md).
 
-## Secrets (never in git)
+## Environments and CI/CD
 
-- `prd/registry-credentials` / `dev/registry-credentials` — registry pull/push;
-- `argocd/repo-github-giomartinsdev` — clone of this repository;
-- `prd/nds-minecraft-api` — production API keys (`API_KEY`, `CRAUDE_API_KEY`, `AI_KEY`, `PANEL_TOKEN`, ...);
-- `dev/nds-minecraft-api-dev` — development API keys;
-- `dev/nds-minecraft` — `DVC_BOT_TOKEN`, `DVC_VOICE_CHANNEL` and game secrets;
-- `prd/nds-postgres-backup`, `dev/nds-postgres-backup` — backup database credentials;
-- `prd/registry-credentials`, `dev/registry-credentials` — namespace-local imagePullSecrets.
+| Branch | Environment | Workloads |
+| --- | --- | --- |
+| `dev` | namespace `dev` | `nds-minecraft-api-dev`, disposable `nds-minecraft-server` Paper pod, dev backup CronJob |
+| `main` | namespace `prd` | `nds-minecraft-api`, production backup CronJob; live Paper server is managed on an external game panel |
 
-## Local development
+GitHub Actions workflows run on a self-hosted arm64 cluster runner. They test,
+build and push images to the internal cluster registry, then commit the new
+`@sha256:` digest into the environment manifest; ArgoCD reconciles the change.
+Plugin workflows on `main` publish release jars for controlled delivery to the
+game panel. Hot reload and offline upload safety rules are in
+[Deployment](docs/deployment.md) and [Changing without downtime](docs/minecraft/minecraft-hot-reload.md).
 
-```bash
-cd modules/api && go test ./...      # testcontainers: requires Docker
-cd modules/plugin && mvn -q package  # target/NascerDoSol.jar
-```
+## Production operations and safety
+
+The project is also an operations repository. Before touching a live server,
+read [`AGENTS.md`](AGENTS.md) and the
+[panel operations runbook](docs/minecraft/minecraft-ops-painel.md):
+
+- no stop/restart/jar swap without an explicit owner order in the current
+  conversation;
+- plugin folders, worlds, `.db`/`.json` and journals are player data — never
+  delete or "clean up";
+- jar uploads require offline server + download-back verification, or the
+  documented hot-reload flow with backup/automatic rollback;
+- `files/write` is raw-body; verify uploads byte-for-byte;
+- backups count only with `is_successful: true` and a start time before the
+  incident;
+- secrets never go to stdout; never use Paper's `/reload confirm`.
+
+## Documentation index
+
+| Document | What it covers |
+| --- | --- |
+| [Architecture](docs/architecture.md) | Components, data flows, persistence, packs and deployment topology |
+| [Features](docs/features.md) | Verified catalogue of player/admin systems |
+| [Development](docs/development.md) | Toolchain, local run/tests, pack generators, branch workflow |
+| [Deployment](docs/deployment.md) | Branches, CI/CD, GitOps, digests, panel delivery and rollback |
+| [Security](docs/security.md) | Threat model, secrets, API auth, uploads/backups, reporting |
+| [Contributing](docs/contributing.md) | Where changes belong, tests, commits/PRs, review checklist |
+| [Minecraft runbooks](docs/minecraft/) | Hot reload, panel operations, audits, backups/restore, incidents and feature notes |
+| [AI-agent standards](docs/agents/README.md) | Code style, Go API, Java plugins, SQL, security, docs/assets, review |
+| [Agent skills](.claude/skills/) | `nds-hot-reload`, `nds-api-first`, `nds-panel-ops` |
+| [Assets guide](docs/assets/README.md) | Asset provenance, design notes and [screenshot list](docs/assets/screenshots/README.md) |
+
+## Contributing, security and license
+
+- Read [Contributing](docs/contributing.md), [`AGENTS.md`](AGENTS.md) and the
+  [review checklist](docs/agents/review-checklist.md). Work on `dev` and open a
+  PR `dev` → `main`; never deploy outside that flow.
+- Report security issues privately to the maintainers with sanitized/placeholder
+  reproduction details; see [Security](docs/security.md#reporting-security-issues).
+  Never post live secrets, private endpoints or player data.
+- **License:** no `LICENSE` file is currently present in this repository, so no
+  license is granted by default. Maintainers should add an explicit license
+  before distributing or accepting external contributions.
+- **Credits:** built with [Paper](https://papermc.io/),
+  [Geyser](https://geysermc.org/) / [Floodgate](https://geysermc.org/wiki/floodgate/),
+  [CraftEngine](https://www.craftengine.dev/), [PostgreSQL](https://www.postgresql.org/)
+  and [Argo CD](https://argo-cd.readthedocs.io/). Third-party plugins, datapacks
+  and packs retain their own licenses and attribution requirements.

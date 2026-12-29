@@ -1,15 +1,15 @@
-> **Note (2026-12):** this document came from `gio-random-projects` along with
-> the Minecraft stack. Paths were rewritten for this repository's layout
-> (`deploy/`, `modules/`); passages recounting old incidents may still use the
-> names from back then.
+> **Note (historical, 2026-12-08):** this document records a past production
+> release. Provider names, server IDs and exact build hashes were removed; current
+> deployment rules are in [`minecraft-hot-reload.md`](minecraft-hot-reload.md) and
+> [`minecraft-ops-painel.md`](minecraft-ops-painel.md).
 
 # Professions — what went into the 2026-12-08 restart
 
-Applied overnight, **without touching the running server**. The new jar is already
-at `/plugins/NDSProfessions.jar` on Enxada; the old plugin keeps running in memory
-until the automatic restart. At **06:00 BRT** the panel runs `power stop` and at
-**06:15** `power start` — there is no backup restore at that time (the backup runs
-at 05:00 and only creates a file). The jar enters on boot.
+Applied overnight, **without touching the running server**. The new jar was uploaded
+at `/plugins/NDSProfessions.jar` on the production game server; the old plugin
+kept running in memory until the scheduled restart window. At **06:00 BRT** the
+panel ran `power stop` and at **06:15** `power start` — there was no backup restore
+at that time. The jar entered on boot.
 
 ## What changes for the player
 
@@ -44,11 +44,8 @@ the feature.
 
 ## How to roll back (if something goes wrong)
 
-The old jar is on the server and was checked by hash:
-
-```
-/plugins/NDSProfessions.jar.bak-20261208T0527Z   (md5 bb3e9c934279b0ac3474b6bfd5c093de)
-```
+The old jar was kept on the server as `/plugins/NDSProfessions.jar.bak-<timestamp>`
+and checked by hash before the restart.
 
 To revert: stop the server, copy that `.bak-...` over `NDSProfessions.jar`, start
 it. The database **does not need** to be reverted (the old code reads the 5 columns
@@ -68,9 +65,9 @@ that remained), but if you want to, the pre-migration copy is at
 5. Real test: a Blacksmith player upgrades a diamond armor piece to netherite and
    sees XP come in.
 
-## What was NOT done (it was not on your list)
+## What was NOT done (not requested at the time)
 
-- **PR6** (cost/cooldown to switch professions) — you deleted the line.
+- **PR6** (cost/cooldown to switch professions) — removed from the requirement list.
 - **PR11** (unreachable level-25 ability) — the second ability was moved from 25
   to **15** in the following round (see below); 12,150 XP up to there.
 

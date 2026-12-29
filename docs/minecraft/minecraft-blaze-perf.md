@@ -1,17 +1,17 @@
-> **Note (2026-12):** this document came from `gio-random-projects` along with
-> the Minecraft stack. Paths were rewritten for this repository's layout
-> (`deploy/`, `modules/`); passages recounting old incidents may still use the
-> names from back then.
+> **Note:** this document was migrated from an earlier operations repository and
+> adapted for this repository's layout. Provider names, hostnames and account
+> IDs were removed; file paths below are relative to the game server root.
 
-# Blaze performance tuning (Paper 26.3)
+# Performance tuning (Paper 26.3)
 
-The game server runs on Blaze (`sd-br13.blazebr.com`, game `26179`), not in the
-cluster. Access is SFTP on port `14000`; the root is the server folder, so
-`/server.properties` over SFTP is the file the panel calls `server.properties`.
+The game server runs on the external game panel, outside the cluster. Files can
+be edited through the panel file manager or SFTP; the root is the server folder,
+so `/server.properties` over SFTP is the file the panel calls
+`server.properties`.
 
 This document records **what was changed, why, and how to roll back**. The
 previous versions are on the server itself with the `.pre-perf-20261206-122619`
-suffix (or `.bak-…`, from earlier changes).
+suffix (or `.bak-...`, from earlier changes).
 
 ## The diagnosis before touching anything
 
@@ -23,10 +23,10 @@ suffix (or `.bak-…`, from earlier changes).
 not rescue.
 
 The item that still has no answer is the **heap**. `user_jvm_args.txt` does not
-set `-Xmx`, so the value comes from the Blaze panel. With 38 plugins (Grim, Via,
-Geyser, CraftEngine, FMM, ExecutableItems, voicechat×3…), 4 GB is tight and the
-symptom would show up as a GC pause, not as a culprit plugin. **Checking the plan
-in the panel** is the next highest-impact step.
+set `-Xmx`, so the value comes from the panel. With 38 plugins (Grim, Via,
+Geyser, CraftEngine, FMM, ExecutableItems, voicechat×3...), 4 GB is tight and the
+symptom would show up as a GC pause, not as a culprit plugin. **Checking the
+allocation in the panel** is the next highest-impact step.
 
 ## What changed
 

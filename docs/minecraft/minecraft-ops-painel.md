@@ -1,9 +1,10 @@
-# Operating the panel server (EnxadaHost) without losing data
+# Operating the game-panel server without losing data
 
-Runbook and rules for touching the **production** server that runs on the panel
-(EnxadaHost, `server f0431aea`), not in the cluster. The cluster
-(`minecraft-nds-dev`) follows `dev` and is disposable; the panel **is not** — the
-world, the plugin databases, and the configs there are the players' real state.
+Runbook and rules for touching the **production** server that runs on the
+external game panel, not in the cluster. The in-cluster Paper server
+(`deploy/apps/dev/nds-minecraft-server`) follows `dev` and is disposable; the
+panel **is not** — the world, the plugin databases, and the configs there are
+the players' real state.
 
 Written after the 2026-12-10 incident (see the end of the document).
 
@@ -32,8 +33,8 @@ Written after the 2026-12-10 incident (see the end of the document).
    failure; and check the **start time**: a backup triggered after the incident
    does not contain what you lost.
 6. **Do not follow redirects from the panel routes.** The panel is behind
-   Cloudflare: `-L` on an API route lands on "Just a moment...". `-L` only on the
-   signed URL (Wings/S3) that the API returns.
+   edge protection: `-L` on an API route lands on an HTML challenge. Use `-L` only
+   on the signed URL (object storage) that the API returns.
 7. **Secrets do not go to stdout.** An API/Craude key is read from a file
    (`chmod 600`) and compared by `sha256`; never `print` the value.
 8. **Restoring SQLite is a maintenance window.** Stop, delete the `-wal`/`-shm`
@@ -43,9 +44,10 @@ Written after the 2026-12-10 incident (see the end of the document).
 
 ## Verified panel flow
 
-`B=https://painel.enxadahost.com/api/client/servers/f0431aea`, header
-`Authorization: Bearer $PANEL_TOKEN` and `User-Agent: Mozilla/5.0`. Commands
-respond `204` and the output appears in `/logs/latest.log`.
+Set `B="https://<panel-base-url>/api/client/servers/<server-id>"` and send
+`Authorization: Bearer $PANEL_TOKEN` (token loaded from a restricted file/env,
+never printed) plus `User-Agent: Mozilla/5.0`. Commands respond `204` and the
+output appears in `/logs/latest.log`.
 
 ### Sending a command
 
@@ -58,7 +60,7 @@ curl -sS -X POST "$B/command" -H "Authorization: Bearer $PANEL_TOKEN" \
 ### Uploading a jar (server stopped)
 
 ```bash
-# 1. signed URL from Wings
+# 1. signed upload URL from the panel
 U=$(curl -sS "$B/files/upload" -H "Authorization: Bearer $PANEL_TOKEN" \
       -H "User-Agent: Mozilla/5.0" | jq -r .attributes.url)
 # 2. the upload lands in the ROOT "/", ?directory= is ignored

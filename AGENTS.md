@@ -1,8 +1,12 @@
 # AGENTS.md — rules for agents in this repository
 
-Read before touching a real server.
+Read this before touching a real server. The safety rules below are mandatory;
+the detailed standards live in [`docs/agents/`](docs/agents/README.md) and the
+task skills in [`.claude/skills/`](.claude/skills/).
 
-1. **The production panel server never restarts without an explicit order from
+## Production safety rules
+
+1. **The production game server never restarts without an explicit order from
    the owner in the current conversation.** Not "quick restart", not "bring it
    back to check". If a step fails, the server stays down and you report it.
 2. **`/plugins/<Plugin>/`, worlds and `.db`/`.json` files are player data.** Do
@@ -33,16 +37,46 @@ Read before touching a real server.
 
 Full runbook, upload/download flows and the 2026-12-10 post-incident notes:
 [`docs/minecraft/minecraft-ops-painel.md`](docs/minecraft/minecraft-ops-painel.md).
+Security and public-repository hygiene:
+[`docs/security.md`](docs/security.md) and
+[`docs/agents/security-secrets.md`](docs/agents/security-secrets.md).
 
 ## Changing without downtime (read before touching plugins/menus)
 
 NDS is API-first: menu, screens, texts and rules deploy through the API with no
-restart. The three plugin jars (NascerDoSol, NDSHearts, NDSProfessions) enter via
-hot reload (`/plugman reload`, ~1 s, no kick). Paper/Geyser/Floodgate only with
-a restart window.
+restart. The reload-safe plugin jars (`NascerDoSol`, `NDSHearts`,
+`NDSProfessions`, `NDSCommon`) enter via hot reload (`/plugman reload`, ~1 s, no
+kick). `NDSDimensions`, `NDSChestsImprovements`, newly installed plugins,
+Paper, Geyser, Floodgate, ViaVersion, datapacks and worlds require a restart
+window.
 
 - Runbook: [`docs/minecraft/minecraft-hot-reload.md`](docs/minecraft/minecraft-hot-reload.md)
 - Agent skill: [`.claude/skills/nds-hot-reload/SKILL.md`](.claude/skills/nds-hot-reload/SKILL.md)
 - Tool: `tools/ndshot/nds-hotdeploy.sh` (`--dev`, `--panel`, `--loop N`)
 
 Never use Paper's `/reload confirm`.
+
+## AI-agent standards and skills
+
+Start with [`docs/agents/README.md`](docs/agents/README.md). The standards cover
+code style, the Go API, Java plugins, SQL/schema, security/secrets, docs/assets
+and the review checklist. Reusable workflows are in `.claude/skills/`:
+
+- [`nds-hot-reload`](.claude/skills/nds-hot-reload/SKILL.md) — choose API, config
+  reload, plugin hot reload or a restart window;
+- [`nds-api-first`](.claude/skills/nds-api-first/SKILL.md) — change menus/rules
+  at the API layer with feature tests;
+- [`nds-panel-ops`](.claude/skills/nds-panel-ops/SKILL.md) — safe live-panel
+  file/jar/backup operations.
+
+Contributor workflow and review expectations:
+[`docs/contributing.md`](docs/contributing.md) and
+[`docs/agents/review-checklist.md`](docs/agents/review-checklist.md).
+
+## General expectations
+
+- Verify claims against the code and tests; report anything unverified.
+- Keep the public repository free of private hostnames, registry addresses,
+  panel URLs/server IDs, public IPs, personal paths/usernames, real player
+  data, secret names/values and API/AI keys. Use placeholders in examples.
+- Do not fabricate gameplay screenshots or commit build outputs/secrets.
