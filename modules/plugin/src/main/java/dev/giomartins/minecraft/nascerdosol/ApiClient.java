@@ -1,6 +1,8 @@
 package dev.giomartins.minecraft.nascerdosol;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonSyntaxException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -10,6 +12,8 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
@@ -261,6 +265,33 @@ public final class ApiClient {
      */
     CompletableFuture<Dto.Icons> icons() {
         return send(request(baseUrl + "/v1/icons").GET().build(), Dto.Icons.class);
+    }
+
+    /**
+     * Explicit central-domain overrides. Only the {@code overrides} map is
+     * consumed: rows the admin never edited in {@code /ndsa} keep the local
+     * {@code config.yml} values as fallback.
+     */
+    CompletableFuture<Map<String, String>> domainOverrides() {
+        return send(request(baseUrl + "/v1/nds-domain/config").GET().build(), JsonObject.class)
+                .thenApply(root -> {
+                    Map<String, String> out = new LinkedHashMap<>();
+                    if (root == null) {
+                        return out;
+                    }
+                    JsonElement overrides = root.get("overrides");
+                    if (overrides == null || !overrides.isJsonObject()) {
+                        return out;
+                    }
+                    for (Map.Entry<String, JsonElement> entry
+                            : overrides.getAsJsonObject().entrySet()) {
+                        JsonElement value = entry.getValue();
+                        if (value != null && value.isJsonPrimitive()) {
+                            out.put(entry.getKey(), value.getAsString());
+                        }
+                    }
+                    return out;
+                });
     }
 
     /**

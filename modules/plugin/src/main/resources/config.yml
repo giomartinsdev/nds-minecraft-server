@@ -28,6 +28,11 @@ root-screen: "nds"
 # Seconds to wait on any API call before giving up.
 timeout-seconds: 5
 
+# Central domain switches from GET /v1/nds-domain/config (shop, iron golem,
+# anti-kick, Craude) are reread this often. Rows never edited in /ndsa keep
+# the local values below as fallback.
+domain-sync-seconds: 30
+
 # Message when the API is down. It lives in config so the admin can adjust it
 # without a rebuild.
 error-message: "&cO menu está indisponível agora. Tente de novo em instantes."

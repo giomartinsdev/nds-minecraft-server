@@ -96,27 +96,89 @@ final class Rules {
     }
 
     static Rules of(FileConfiguration c) {
+        return of(c, java.util.Map.of());
+    }
+
+    /**
+     * Builds the rules from local config, then lets explicit central-domain
+     * overrides from {@code GET /v1/nds-domain/config} win. Keys absent from
+     * the override map keep the local {@code config.yml} value, so a server
+     * that never edited the panel keeps its existing behavior.
+     */
+    static Rules of(FileConfiguration c, java.util.Map<String, String> overrides) {
+        java.util.Map<String, String> o = overrides == null ? java.util.Map.of() : overrides;
         return new Rules(
-                Math.max(0, c.getInt("pvp.max-hearts", 3)),
-                c.getBoolean("death.natural-loss", true),
-                clamp(c.getDouble("death.base-chance", 0.10)),
-                clamp(c.getDouble("death.max-chance", 0.60)),
-                Math.max(0, c.getInt("death.min-hearts", 1)),
-                Math.max(0, c.getDouble("guard.witness-radius", 10)),
-                Math.max(0, c.getInt("guard.witness-seconds", 15)),
-                Math.max(0, c.getInt("guard.grace-seconds", 10)),
-                c.getBoolean("inactivity.enabled", true),
-                Math.max(0, c.getInt("inactivity.days", 3)),
-                c.getBoolean("price.enabled", true),
-                Math.max(0, c.getDouble("price.step", 0.20)),
-                Math.max(1, c.getDouble("price.cap", 3.0)),
-                c.getBoolean("price.reset-on-acquire", true),
-                c.getBoolean("board.enabled", true),
-                Math.max(0, c.getInt("board.interval-minutes", 60)),
-                c.getBoolean("seal.enabled", true),
-                Math.max(1, c.getInt("seal.days", 3)),
-                c.getBoolean("shiny.enabled", true),
-                clamp(c.getDouble("shiny.chance", 1.0 / 16.0)));
+                intValue(o, "hearts.max_hearts", c, "pvp.max-hearts", 3, 0, Integer.MAX_VALUE),
+                boolValue(o, "hearts.natural_loss", c, "death.natural-loss", true),
+                clamp(decimalValue(o, "hearts.natural_base_chance", c, "death.base-chance", 0.10)),
+                clamp(decimalValue(o, "hearts.natural_max_chance", c, "death.max-chance", 0.60)),
+                intValue(o, "hearts.natural_min_hearts", c, "death.min-hearts", 1, 0, Integer.MAX_VALUE),
+                decimalValue(o, "hearts.guard_radius", c, "guard.witness-radius", 10, 0, 128),
+                intValue(o, "hearts.guard_window_seconds", c, "guard.witness-seconds", 15, 0, 300),
+                intValue(o, "hearts.grace_seconds", c, "guard.grace-seconds", 10, 0, 300),
+                boolValue(o, "hearts.inactivity_enabled", c, "inactivity.enabled", true),
+                intValue(o, "hearts.inactivity_days", c, "inactivity.days", 3, 0, 365),
+                boolValue(o, "hearts.price_enabled", c, "price.enabled", true),
+                decimalValue(o, "hearts.price_step", c, "price.step", 0.20, 0, 10),
+                decimalValue(o, "hearts.price_cap", c, "price.cap", 3.0, 1, 100),
+                boolValue(o, "hearts.price_reset_on_acquire", c, "price.reset-on-acquire", true),
+                boolValue(o, "hearts.board_enabled", c, "board.enabled", true),
+                intValue(o, "hearts.board_interval_minutes", c, "board.interval-minutes", 60, 0, 1440),
+                boolValue(o, "hearts.seal_enabled", c, "seal.enabled", true),
+                intValue(o, "hearts.seal_days", c, "seal.days", 3, 1, 365),
+                boolValue(o, "hearts.shiny_enabled", c, "shiny.enabled", true),
+                clamp(decimalValue(o, "hearts.shiny_chance", c, "shiny.chance", 1.0 / 16.0)));
+    }
+
+    private static int intValue(java.util.Map<String, String> overrides, String key,
+            FileConfiguration c, String path, int fallback, int min, int max) {
+        String raw = overrides.get(key);
+        if (raw != null) {
+            try {
+                int value = Integer.parseInt(raw.trim());
+                return Math.max(min, Math.min(max, value));
+            } catch (NumberFormatException ignored) {
+                // Fall back to local config on a hand-edited invalid row.
+            }
+        }
+        return Math.max(min, Math.min(max, c.getInt(path, fallback)));
+    }
+
+    private static boolean boolValue(java.util.Map<String, String> overrides, String key,
+            FileConfiguration c, String path, boolean fallback) {
+        String raw = overrides.get(key);
+        if (raw != null) {
+            String value = raw.trim().toLowerCase(java.util.Locale.ROOT);
+            if (value.equals("true")) {
+                return true;
+            }
+            if (value.equals("false")) {
+                return false;
+            }
+        }
+        return c.getBoolean(path, fallback);
+    }
+
+    private static double decimalValue(java.util.Map<String, String> overrides, String key,
+            FileConfiguration c, String path, double fallback) {
+        return decimalValue(overrides, key, c, path, fallback, Double.NEGATIVE_INFINITY,
+                Double.POSITIVE_INFINITY);
+    }
+
+    private static double decimalValue(java.util.Map<String, String> overrides, String key,
+            FileConfiguration c, String path, double fallback, double min, double max) {
+        String raw = overrides.get(key);
+        if (raw != null) {
+            try {
+                double value = Double.parseDouble(raw.trim());
+                if (Double.isFinite(value)) {
+                    return Math.max(min, Math.min(max, value));
+                }
+            } catch (NumberFormatException ignored) {
+                // Fall back to local config on a hand-edited invalid row.
+            }
+        }
+        return Math.max(min, Math.min(max, c.getDouble(path, fallback)));
     }
 
     /**

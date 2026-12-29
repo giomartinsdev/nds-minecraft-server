@@ -138,6 +138,9 @@ type Handlers struct {
 	// purchase, session lifecycle and the next-login return marker. Nil
 	// disables the routes.
 	Dimensions *dimensions.Repo
+	// Domain serves the central economy/currency/rule catalogue resolved from
+	// `server_settings`. Nil disables the route.
+	Domain DomainConfigSource
 	// Craude answers `/craude` questions from the current server sources. Nil
 	// disables the route; the plugin sees a failed call and refunds the coins.
 	Craude CraudeAnswerer
@@ -259,6 +262,11 @@ func NewRouter(h *Handlers) http.Handler {
 		// bridge between the database and the game server.
 		if h.Mounts != nil {
 			router.Get("/v1/ndscommon/config", h.NDSCommonConfig)
+		}
+		// Central domain settings: the resolved catalogue for API-native code and
+		// the Java plugins. Editing lives in the admin panel, never on this route.
+		if h.Domain != nil {
+			router.Get("/v1/nds-domain/config", h.DomainConfig)
 		}
 		// NDSDimensions: paid passes for Nether/The End. The API decides
 		// price/duration and debits the wallet in the same transaction as the session.

@@ -13,6 +13,7 @@ data:
     root-screen: "nds"
 
     timeout-seconds: 5
+    domain-sync-seconds: 30
     error-message: "&cO menu está indisponível agora. Tente de novo em instantes."
     permission-message: "&cVocê não tem permissão para isso."
 

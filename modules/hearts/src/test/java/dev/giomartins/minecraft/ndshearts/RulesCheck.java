@@ -29,8 +29,55 @@ public final class RulesCheck {
         normalizeKeepsTheMostValuableFirst();
         activeSetKeepsThePlayersChoice();
         sealDeadlineIsAbsolute();
+        domainOverridesWin();
 
         System.out.println("RulesCheck OK");
+    }
+
+    private static void domainOverridesWin() {
+        YamlConfiguration local = new YamlConfiguration();
+        local.set("pvp.max-hearts", 2);
+        local.set("death.natural-loss", true);
+        local.set("inactivity.days", 9);
+        java.util.Map<String, String> overrides = java.util.Map.ofEntries(
+                java.util.Map.entry("hearts.max_hearts", "5"),
+                java.util.Map.entry("hearts.natural_loss", "false"),
+                java.util.Map.entry("hearts.natural_base_chance", "0.25"),
+                java.util.Map.entry("hearts.natural_max_chance", "0.75"),
+                java.util.Map.entry("hearts.natural_min_hearts", "2"),
+                java.util.Map.entry("hearts.guard_radius", "12"),
+                java.util.Map.entry("hearts.guard_window_seconds", "20"),
+                java.util.Map.entry("hearts.grace_seconds", "4"),
+                java.util.Map.entry("hearts.inactivity_enabled", "false"),
+                java.util.Map.entry("hearts.inactivity_days", "7"),
+                java.util.Map.entry("hearts.price_enabled", "false"),
+                java.util.Map.entry("hearts.price_step", "0.5"),
+                java.util.Map.entry("hearts.price_cap", "4"),
+                java.util.Map.entry("hearts.price_reset_on_acquire", "false"),
+                java.util.Map.entry("hearts.board_enabled", "false"),
+                java.util.Map.entry("hearts.board_interval_minutes", "15"),
+                java.util.Map.entry("hearts.seal_enabled", "false"),
+                java.util.Map.entry("hearts.seal_days", "9"),
+                java.util.Map.entry("hearts.shiny_enabled", "false"),
+                java.util.Map.entry("hearts.shiny_chance", "0.5"));
+        Rules r = Rules.of(local, overrides);
+        ok(r.maxHearts == 5, "domain: max_hearts override wins over local 2");
+        ok(!r.naturalLoss, "domain: natural_loss false wins");
+        ok(close(r.baseChance, 0.25) && close(r.maxChance, 0.75),
+                "domain: natural chance bounds win");
+        ok(r.minHearts == 2, "domain: natural_min_hearts wins");
+        ok(r.guardRadius == 12 && r.guardWindowSeconds == 20 && r.graceSeconds == 4,
+                "domain: guard overrides win");
+        ok(!r.inactivityEnabled && r.inactivityDays == 7, "domain: inactivity overrides win");
+        ok(!r.priceEnabled && close(r.priceStep, 0.5) && close(r.priceCap, 4.0)
+                && !r.priceResetOnAcquire, "domain: price overrides win");
+        ok(!r.boardEnabled && r.boardIntervalMinutes == 15, "domain: board overrides win");
+        ok(!r.sealEnabled && r.sealDays == 9, "domain: seal overrides win");
+        ok(!r.shinyEnabled && close(r.shinyChance, 0.5), "domain: shiny overrides win");
+
+        Rules fallback = Rules.of(local, java.util.Map.of("hearts.max_hearts", "4"));
+        ok(fallback.maxHearts == 4, "domain: explicit key wins");
+        ok(fallback.inactivityDays == 9, "domain: absent key keeps local config fallback");
     }
 
     private static void defaultsAreTheApprovedDesign() {

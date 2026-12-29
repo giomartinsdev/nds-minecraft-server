@@ -79,6 +79,11 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     /** The PvP, risk, inactivity and price rules. They have safe defaults in code. */
     Rules rules;
 
+    /** Central domain overrides from the API; empty means local config only. */
+    private volatile Map<String, String> domainOverrides = Map.of();
+    private DomainConfigClient domainClient;
+    private final AtomicBoolean domainSyncing = new AtomicBoolean();
+
     /**
      * Reclaim price per kind (multiplier; absent = 1.0).
      *
@@ -193,7 +198,8 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         store.migrate();
         store.loadOwners();
 
-        rules = Rules.of(getConfig());
+        domainClient = buildDomainClient();
+        rules = Rules.of(getConfig(), domainOverrides);
         loadPrices();
         loadSeals();
         loadShiny();
@@ -254,6 +260,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         }
 
         startSweeps();
+        startDomainSync();
 
         getLogger().info("NDSHearts pronto: " + catalog.all().size() + " corações no catálogo");
     }
@@ -345,7 +352,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         saveShinyNow();
         reloadConfig();
         catalog.load();
-        rules = Rules.of(getConfig());
+        rules = Rules.of(getConfig(), domainOverrides);
         loadPrices();
         loadSeals();
         loadShiny();
@@ -355,8 +362,102 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         for (Player p : Bukkit.getOnlinePlayers()) {
             applyState(p);
         }
+        if (domainClient != null && domainClient.configured()) {
+            Bukkit.getScheduler().runTaskAsynchronously(this, this::refreshDomainConfig);
+        }
         getLogger().info("NDSHearts recarregado: " + catalog.all().size()
                 + " corações no catálogo");
+    }
+
+    // ------------------------------------------------------------ domain sync
+
+    /** Builds the domain-settings client, preferring domain-specific credentials. */
+    private DomainConfigClient buildDomainClient() {
+        String url = firstNonBlank(
+                env("NDS_DOMAIN_API_URL"),
+                env("NDS_HEARTS_API_URL"),
+                getConfig().getString("domain.api-url", ""),
+                getConfig().getString("storage.api-url", ""));
+        String key = firstNonBlank(
+                env("NDS_DOMAIN_API_KEY"),
+                env("NDS_HEARTS_API_KEY"),
+                getConfig().getString("domain.api-key", ""),
+                getConfig().getString("storage.api-key", ""));
+        int timeout = Math.max(1, getConfig().getInt("domain.timeout-seconds", 5));
+        return new DomainConfigClient(url, key, timeout);
+    }
+
+    private static String env(String name) {
+        String value = System.getenv(name);
+        return value == null ? "" : value.trim();
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value.trim();
+            }
+        }
+        return "";
+    }
+
+    /**
+     * Starts the periodic domain-config read. The fetch blocks, so it always
+     * runs off the tick thread and applies the result back on the main thread.
+     */
+    private void startDomainSync() {
+        if (domainClient == null || !domainClient.configured()) {
+            getLogger().info("Domínio central não configurado; usando regras locais do config.yml.");
+            return;
+        }
+        Bukkit.getScheduler().runTaskAsynchronously(this, this::refreshDomainConfig);
+        long ticks = Math.max(3, getConfig().getInt("domain-sync-seconds", 30)) * 20L;
+        Bukkit.getScheduler().runTaskTimerAsynchronously(
+                this, this::refreshDomainConfig, ticks, ticks);
+    }
+
+    private void refreshDomainConfig() {
+        if (!isEnabled() || domainClient == null || !domainClient.configured()) {
+            return;
+        }
+        if (!domainSyncing.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            Map<String, String> overrides = domainClient.fetchOverrides();
+            Map<String, String> snapshot = Map.copyOf(overrides);
+            if (!isEnabled()) {
+                domainSyncing.set(false);
+                return;
+            }
+            Bukkit.getScheduler().runTask(this, () -> {
+                try {
+                    applyDomainOverrides(snapshot);
+                } finally {
+                    domainSyncing.set(false);
+                }
+            });
+        } catch (Exception e) {
+            domainSyncing.set(false);
+            if (isEnabled()) {
+                getLogger().warning("não consegui ler a config de domínio da API: "
+                        + e.getMessage());
+            }
+        }
+    }
+
+    /** Swaps the rule snapshot while keeping the local config as unset-row fallback. */
+    private void applyDomainOverrides(Map<String, String> overrides) {
+        if (overrides.equals(domainOverrides)) {
+            return;
+        }
+        domainOverrides = overrides;
+        rules = Rules.of(getConfig(), overrides);
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            applyState(p);
+        }
+        getLogger().info("Regras de domínio atualizadas pela API ("
+                + overrides.size() + " ajustes explícitos).");
     }
 
     // ---------------------------------------------------------------- state

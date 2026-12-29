@@ -53,10 +53,15 @@ final class Professions implements ProfessionService {
     private final java.util.Set<UUID> nudged = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Object lock = new Object();
     /**
-     * Server-wide level ceiling. 0 means off. Volatile because the admin writes
-     * it from the command thread and every grant (main thread) reads it.
+     * Local level ceiling stored in SQLite. 0 means off. Volatile because the
+     * admin writes it from the command thread and every grant reads it.
      */
-    private volatile int capLevel;
+    private volatile int localCapLevel;
+    /**
+     * Explicit central-domain ceiling from {@code professions.xp_cap}; null
+     * keeps the SQLite value as fallback until the panel sets a row.
+     */
+    private volatile Integer domainCapLevel;
     /** Resolved rates, keyed {@code xp.<profession>.<activity>}. */
     private final Map<String, Integer> rates = new ConcurrentHashMap<>();
     /**
@@ -81,7 +86,7 @@ final class Professions implements ProfessionService {
         this.plugin = plugin;
         this.store = store;
         this.log = plugin.getLogger();
-        this.capLevel = parseCap(store.setting("xp_cap_level"));
+        this.localCapLevel = parseCap(store.setting("xp_cap_level"));
         preloadRates();
     }
 
@@ -208,9 +213,30 @@ final class Professions implements ProfessionService {
 
     /* --------------------------------------------------------------- the cap */
 
+    /** Applies explicit central-domain overrides; absent rows keep local SQLite. */
+    void applyDomainOverrides(Map<String, String> overrides) {
+        String raw = overrides == null ? null : overrides.get("professions.xp_cap");
+        if (raw == null || raw.isBlank()) {
+            domainCapLevel = null;
+            return;
+        }
+        try {
+            int value = Integer.parseInt(raw.trim());
+            domainCapLevel = value <= 0 ? 0 : Math.min(NdsProfessionsPlugin.MAX_LEVEL, value);
+        } catch (NumberFormatException e) {
+            domainCapLevel = null;
+        }
+    }
+
+    /** True when an explicit central-domain row overrides the local SQLite cap. */
+    boolean hasDomainCapOverride() {
+        return domainCapLevel != null;
+    }
+
     /** The cap in force; 0 when the admin never set one. */
     int capLevel() {
-        return capLevel;
+        Integer remote = domainCapLevel;
+        return remote != null ? remote : localCapLevel;
     }
 
     /**
@@ -224,10 +250,10 @@ final class Professions implements ProfessionService {
     int setCap(int level) {
         int value = level <= 0 ? 0 : Math.min(NdsProfessionsPlugin.MAX_LEVEL, level);
         synchronized (lock) {
-            capLevel = value;
+            localCapLevel = value;
             store.setting("xp_cap_level", String.valueOf(value));
         }
-        return value;
+        return capLevel();
     }
 
     /**
@@ -239,7 +265,7 @@ final class Professions implements ProfessionService {
      * already inside the current level.
      */
     private int capped(PlayerData data, int amount) {
-        int cap = capLevel;
+        int cap = capLevel();
         if (amount <= 0 || cap <= 0 || data.mainProfId() == null) {
             return amount;
         }

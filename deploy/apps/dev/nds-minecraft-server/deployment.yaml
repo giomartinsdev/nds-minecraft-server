@@ -151,11 +151,16 @@ spec:
               cp -L /NDSProfessions.jar "$jar.tmp"
               mv "$jar.tmp" "$jar"
 
-              chown 1000:1000 "$jar" 2>/dev/null || true
-              chown -R 1000:1000 "$dir" 2>/dev/null || true
-              chmod 640 "$jar"
+              sed -e "s|__API_KEY__|$API_KEY|" \
+                  /config-template/config.yml > "$dir/config.yml.tmp"
+              mv "$dir/config.yml.tmp" "$dir/config.yml"
+              rm -f "$dir"/config.yml.old "$dir"/config.yml.bak 2>/dev/null || true
 
-              echo "professions ready: $(wc -c < "$jar") bytes (image digest)"
+              chown 1000:1000 "$jar" "$dir/config.yml" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar" "$dir/config.yml"
+
+              echo "professions ready: $(wc -c < "$jar") bytes, DEV api in config"
 
               for stale in /data/plugins/AdventureProfessions*.jar; do
                 if [ -e "$stale" ]; then
@@ -163,9 +168,19 @@ spec:
                   echo "disabled (would grant double XP): $(basename "$stale")"
                 fi
               done
+          env:
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: nds-minecraft-api-dev
+                  key: API_KEY
+                  optional: true
           volumeMounts:
             - name: data
               mountPath: /data
+            - name: nds-minecraft-server-professions-config
+              mountPath: /config-template
+              readOnly: true
 
         - name: ndscommon
           image: registry.giomartins.dev:5000/ndscommon@sha256:0e69ab516667ed6649c49337bfdcc34bbbb72e2ba63b2b92f851bb168574b822
@@ -555,6 +570,14 @@ spec:
                   name: nds-minecraft-api-dev
                   key: DATABASE_URL
                   optional: true
+            - name: NDS_DOMAIN_API_URL
+              value: "http://nds-minecraft-api.dev.svc.cluster.local:8099"
+            - name: NDS_DOMAIN_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: nds-minecraft-api-dev
+                  key: API_KEY
+                  optional: true
             - name: MODRINTH_PROJECTS
               value: "@/templates-addons/addons.txt"
             - name: SYNC_SKIP_NEWER_IN_DESTINATION
@@ -623,6 +646,9 @@ spec:
         - name: nds-minecraft-server-ndsdimensions-config
           configMap:
             name: nds-minecraft-server-ndsdimensions-config
+        - name: nds-minecraft-server-professions-config
+          configMap:
+            name: nds-minecraft-server-professions-config
         - name: addons
           configMap:
             name: nds-minecraft-server-addons
