@@ -1,0 +1,32 @@
+# Config SUGERIDA — Cervo-vermelho como MONTARIA TERRESTRE.
+# model: deer precisa bater com o nome do modelo importado (deer.bbmodel).
+# Sela: SADDLE; monta com a mão vazia; tira a sela com tesoura.
+isEnabled: true
+species: cervo
+model: deer
+name: Cervo-vermelho
+icon: SADDLE
+body: HORSE
+scale: 1.0
+health: 20
+locomotion: GROUNDED
+follow:
+  distance: 5.0
+  idleDistance: 20.0
+  leashDistance: 12.0
+  teleportDistance: 40.0
+  roamRadius: 5.0
+  speed: 1.0
+  stay: true
+wildSpawn:
+  enabled: false
+# Montaria rápida: perto do cavalo máximo (0.34 de velocidade),
+# com salto alto mas equilibrado. Enquanto montado, as habilidades param.
+riding:
+  speed: 0.32
+  jump: 0.62
+  seatHeight: 14
+  animation: walk
+  idleAnimation: idle
+# Sem lista behaviors: usa os padrões de GROUNDED
+# (stay, defend_owner, follow_owner, wander, idle_look).

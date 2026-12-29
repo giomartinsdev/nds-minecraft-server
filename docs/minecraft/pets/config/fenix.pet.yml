@@ -1,0 +1,31 @@
+# Fênix — Resistência ao Fogo (módulo real do FreeMinecraftModels).
+# Modelo: phoenix.bbmodel. Locomoção: FLYING; corpo: ALLAY.
+isEnabled: true
+species: fenix
+model: phoenix
+name: Fênix
+icon: BLAZE_POWDER
+body: ALLAY
+scale: 1.0
+health: 20
+locomotion: FLYING
+follow:
+  distance: 5.0
+  idleDistance: 20.0
+  leashDistance: 12.0
+  teleportDistance: 40.0
+  roamRadius: 5.0
+  speed: 1.0
+  stay: true
+wildSpawn:
+  enabled: false
+behaviors:
+  - stay
+  - defend_owner
+  - follow_owner
+  - drift
+  - hover
+  - owner_effect:
+      effect: FIRE_RESISTANCE
+      amplifier: 0
+      range: 24
