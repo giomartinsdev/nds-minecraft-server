@@ -1,38 +1,39 @@
 #!/usr/bin/env python3
-"""Monta os packs de trim (elytra, escudos, espadas, lanças) em UM datapack e
-DOIS resource packs do CraftEngine.
+"""Build the trim packs (elytra, shields, swords, spears) into ONE datapack and
+TWO CraftEngine resource packs.
 
-## Por que não copiar os zips como vieram
+## Why not copy the zips as they came
 
-Os quatro packs mexem nos MESMOS dois arquivos do vanilla:
+The four packs touch the SAME two vanilla files:
 
-  * `assets/minecraft/atlases/items.json` — a lista de sprites do atlas de
-    itens. Quem chegar por último apaga o atlas dos outros, e os trims dos
-    outros itens viram textura quebrada.
-  * `data/minecraft/tags/item/trimmable_armor.json` — o tag que diz o que a
-    bancada de smithing aceita. Elytra, espadas e lanças cada um escreve o seu,
-    e só o último sobreviveria.
+  * `assets/minecraft/atlases/items.json` — the item atlas sprite list. Whoever
+    arrives last overwrites the others' atlas, and the trims for the other
+    items become broken textures.
+  * `data/minecraft/tags/item/trimmable_armor.json` — the tag that says what the
+    smithing table accepts. Elytra, swords and spears each write their own, and
+    only the last would survive.
 
-Então o script faz a UNIÃO dos dois e copia o resto como está. O resto não
-colide: conferido com `find | sort | uniq -d` nos quatro zips — só esses dois.
+So the script UNIONS the two and copies the rest as-is. The rest does not
+collide: checked with `find | sort | uniq -d` across the four zips — only those
+two.
 
-## Por que no boot, e não no git
+## Why at boot, not in git
 
-São ~2.800 arquivos / ~12 MB de modelos e texturas. ConfigMap tem teto de
-1 MiB e o volume é PVC: commitar isso incha o repositório e não cabe no
-manifesto. Os zips do Modrinth são versionados e imutáveis (a URL carrega o
-hash da versão), então baixar no boot é reproduzível e fica em cache no PVC.
+That is ~2,800 files / ~12 MB of models and textures. ConfigMap caps at 1 MiB
+and the volume is a PVC: committing this bloats the repo and does not fit in
+the manifest. Modrinth zips are versioned and immutable (the URL carries the
+version hash), so downloading at boot is reproducible and stays cached on the PVC.
 
-## Saída
+## Output
 
-  /data/world/datapacks/nds_trims.zip         (data/, carregado pelo Paper)
-  /data/.datapacks/nds_trims.zip              (stash, sobrevive a reset)
+  /data/world/datapacks/nds_trims.zip         (data/, loaded by Paper)
+  /data/.datapacks/nds_trims.zip              (stash, survives a reset)
   /data/plugins/CraftEngine/resources/nds-trims-mc      (assets/minecraft)
   /data/plugins/CraftEngine/resources/nds-trims-kspack  (assets/kspack)
 
-Os dois packs do CraftEngine existem porque `pack.yml` declara UM `namespace`;
-separar garante que `assets/minecraft` e `assets/kspack` entram cada um no seu.
-O CraftEngine mescla os dois no pack único que ele já hospeda.
+The two CraftEngine packs exist because `pack.yml` declares ONE `namespace`;
+splitting them guarantees `assets/minecraft` and `assets/kspack` each go into
+their own. CraftEngine merges both into the single pack it already hosts.
 """
 
 import json
@@ -43,7 +44,7 @@ import sys
 import urllib.request
 import zipfile
 
-# Versões fixas (26.3). Trocar aqui é subir a versão dos quatro de uma vez.
+# Fixed versions (26.3). Changing here means bumping all four at once.
 SOURCES = [
     ("goats_elytra_trims",
      "https://cdn.modrinth.com/data/hq6P7QbI/versions/Jb2R9BTO/goats_elytra_trims.zip"),
@@ -58,7 +59,7 @@ SOURCES = [
 TAG = "data/minecraft/tags/item/trimmable_armor.json"
 ATLAS = "assets/minecraft/atlases/items.json"
 
-# Formato de data pack do Paper 26.3 (o mesmo que Terralith/nds_balance usam).
+# Paper 26.3 data pack format (the same one Terralith/nds_balance use).
 PACK_FORMAT = 121
 
 
@@ -68,18 +69,18 @@ def download(name, url, cache):
     if os.path.isfile(path) and zipfile.is_zipfile(path):
         return path
     tmp = path + ".tmp"
-    print(f"baixando {name}...", flush=True)
+    print(f"downloading {name}...", flush=True)
     with urllib.request.urlopen(url, timeout=90) as response, open(tmp, "wb") as out:
         shutil.copyfileobj(response, out)
     if not zipfile.is_zipfile(tmp):
         os.remove(tmp)
-        raise RuntimeError(f"download nao e um zip valido: {url}")
+        raise RuntimeError(f"download is not a valid zip: {url}")
     os.replace(tmp, path)
     return path
 
 
 def collect(paths):
-    """Le os quatro zips e devolve (arquivos de data, arquivos de assets)."""
+    """Read the four zips and return (data files, asset files)."""
     tag_values = []
     atlas_sources = []
     data, assets = {}, {}
@@ -104,14 +105,14 @@ def collect(paths):
                     assets[name] = raw
     data[TAG] = json.dumps({"values": tag_values}, indent=2).encode()
     data["pack.mcmeta"] = json.dumps(
-        {"pack": {"description": "NDS trims: elytra, escudos, espadas e lancas",
+        {"pack": {"description": "NDS trims: elytra, shields, swords and spears",
                   "min_format": PACK_FORMAT, "max_format": PACK_FORMAT}},
         indent=2).encode()
 
-    # O atlas do pack de espadas lista texturas de picareta/machado/pá/mace que
-    # só existem nos packs vizinhos (picaxe-trims, axe-trims, ...). Referenciar
-    # um PNG que não veio faz o cliente logar sprite faltando; como aqui só
-    # instalamos espada e lança, poda o que não existe.
+    # The sword pack atlas lists pickaxe/axe/shovel/mace textures that only exist
+    # in neighboring packs (picaxe-trims, axe-trims, ...). Referencing a PNG that
+    # did not come makes the client log a missing sprite; since we only install
+    # sword and spear here, prune what does not exist.
     for source in atlas_sources:
         if source.get("type") != "minecraft:paletted_permutations":
             continue
@@ -123,7 +124,7 @@ def collect(paths):
             if namespace == "minecraft" or f"assets/{namespace}/textures/{path}.png" in assets:
                 kept.append(texture)
             else:
-                print(f"atlas: pulando textura ausente {texture}", flush=True)
+                print(f"atlas: skipping missing texture {texture}", flush=True)
         source["textures"] = kept
 
     assets[ATLAS] = json.dumps({"sources": atlas_sources}, indent=2).encode()
@@ -151,13 +152,13 @@ def write_pack(root, namespace, description, assets):
             out.write(raw)
     with open(os.path.join(tmp, "pack.yml"), "w", encoding="utf-8") as out:
         out.write("author: gio\nversion: '1.0'\n")
-        # `json.dumps` produz um escalar YAML entre aspas — a descrição tem
-        # dois-pontos e, sem aspas, o YAML leria como um mapa.
+        # `json.dumps` produces a quoted YAML scalar — the description has a
+        # colon and, without quotes, YAML would read it as a map.
         out.write(f"description: {json.dumps(description, ensure_ascii=False)}\n")
         out.write(f"namespace: {namespace}\nenable: true\n")
-    # Troca atômica: o pack antigo só some depois que o novo está pronto. Um
-    # erro no meio (disco cheio, JSON estranho) deixa o servidor com o pack da
-    # vez anterior em vez de sem pack nenhum.
+    # Atomic swap: the old pack only disappears after the new one is ready. An
+    # error midway (full disk, weird JSON) leaves the server with the previous
+    # pack instead of no pack at all.
     old = root + ".old"
     if os.path.isdir(old):
         shutil.rmtree(old)
@@ -170,9 +171,9 @@ def write_pack(root, namespace, description, assets):
 
 
 def chown(path):
-    """O servidor roda como uid 1000; o initContainer, como root."""
-    # `check=False` e stderr mudo: um chown negado (ex.: testando fora do
-    # container) nao pode derrubar o boot nem encher o log.
+    """The server runs as uid 1000; the initContainer as root."""
+    # `check=False` and silent stderr: a denied chown (e.g. testing outside the
+    # container) cannot crash the boot or flood the log.
     subprocess.run(["chown", "-R", "1000:1000", path],
                    check=False, stderr=subprocess.DEVNULL)
 
@@ -184,9 +185,9 @@ def main():
 
     try:
         paths = [download(name, url, cache) for name, url in SOURCES]
-    except Exception as error:  # noqa: BLE001 - sem rede o servidor ainda sobe
-        print(f"ERRO: nao baixei os packs de trim: {error}", file=sys.stderr)
-        print("mantendo o pack anterior (se existir)", file=sys.stderr)
+    except Exception as error:  # noqa: BLE001 - without network the server still boots
+        print(f"ERROR: could not download the trim packs: {error}", file=sys.stderr)
+        print("keeping the previous pack (if any)", file=sys.stderr)
         return 0
 
     try:
@@ -195,19 +196,19 @@ def main():
         data_out = os.path.join(root, "data/world/datapacks/nds_trims.zip")
         write_zip(data, data_out)
         write_zip(data, os.path.join(root, "data/.datapacks/nds_trims.zip"))
-        print(f"datapack: {len(data)} arquivos em {data_out}", flush=True)
+        print(f"datapack: {len(data)} files in {data_out}", flush=True)
 
         vanilla = {n: b for n, b in assets.items() if n.startswith("assets/minecraft/")}
         kspack = {n: b for n, b in assets.items() if n.startswith("assets/kspack/")}
         write_pack(os.path.join(rp_root, "nds-trims-mc"), "minecraft",
                    "NDS trims: elytra", vanilla)
         write_pack(os.path.join(rp_root, "nds-trims-kspack"), "kspack",
-                   "NDS trims: escudos, espadas e lancas", kspack)
+                   "NDS trims: shields, swords and spears", kspack)
         print(f"resource pack: {len(vanilla)} assets minecraft + "
               f"{len(kspack)} assets kspack", flush=True)
-    except Exception as error:  # noqa: BLE001 - o boot nao pode depender do CDN
-        print(f"ERRO: nao montei os packs de trim: {error}", file=sys.stderr)
-        print("mantendo o pack anterior (se existir)", file=sys.stderr)
+    except Exception as error:  # noqa: BLE001 - boot must not depend on the CDN
+        print(f"ERROR: could not build the trim packs: {error}", file=sys.stderr)
+        print("keeping the previous pack (if any)", file=sys.stderr)
         return 0
 
     for path in (data_out, os.path.join(root, "data/.datapacks"),

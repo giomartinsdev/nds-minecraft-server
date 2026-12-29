@@ -204,11 +204,11 @@ spec:
               mountPath: /config-template
               readOnly: true
 
-        # ## NDSDimensions — ingressos temporários para Nether e The End.
+        # ## NDSDimensions — temporary tickets for the Nether and The End.
         #
-        # O jar é o executor (NPC, GUI, portal, contador, placar). As regras
-        # vivem na API; o config.yml daqui só carrega a URL/chave de DEV e o
-        # fallback local. O spawn do NPC fica em /data/plugins/NDSDimensions.
+        # The jar is the executor (NPC, GUI, portal, countdown, scoreboard). The rules
+        # live in the API; the config.yml here only carries the DEV URL/key and the
+        # local fallback. The NPC spawn lives in /data/plugins/NDSDimensions.
         - name: ndsdimensions
           image: registry.giomartins.dev:5000/ndsdimensions:latest
           imagePullPolicy: IfNotPresent

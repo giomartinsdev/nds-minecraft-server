@@ -1,28 +1,28 @@
 name: Plugin NDSCommon
 
-# Builda o `NDSCommon.jar` (montarias, selas e itens de doma) numa imagem mínima.
+# Builds `NDSCommon.jar` (mounts, saddles and taming items) into a minimal image.
 #
-# ## dev → imagem + digest no manifesto
+# ## dev → image + digest in the manifest
 #
-# Push em `dev` publica `ndscommon` no registry do cluster e grava o digest em
-# `deploy/apps/dev/nds-minecraft-server/deployment.yaml`. O ArgoCD
-# aplica, o initContainer troca o jar no PVC, o servidor de teste roda o código
-# do branch de trabalho.
+# A push to `dev` publishes `ndscommon` to the cluster registry and writes the digest to
+# `deploy/apps/dev/nds-minecraft-server/deployment.yaml`. ArgoCD
+# applies it, the initContainer swaps the jar on the PVC, and the test server runs the code
+# from the working branch.
 #
-# ## main → jar para o painel
+# ## main → jar for the panel
 #
-# O servidor de PRODUÇÃO não roda no cluster: é um painel (EnxadaHost) com
-# upload de arquivo. Então `main` não tem digest para gravar — ele publica o jar
-# como artifact e como release, que é o que o upload manual baixa. A imagem
-# também é publicada (mesmo commit, mesmo nome de app) para o dia em que o
-# servidor ao vivo virar pod.
+# The PRODUCTION server does not run in the cluster: it is a panel (EnxadaHost) with
+# file upload. So `main` has no digest to write — it publishes the jar
+# as an artifact and as a release, which is what the manual upload downloads. The image
+# is also published (same commit, same app name) for the day the
+# live server becomes a pod.
 #
-# ## Por que imagem, e não asset de release, no caminho de dev
+# ## Why an image, and not a release asset, on the dev path
 #
-# O repositório é privado: `releases/download/<tag>/x.jar` devolve 404 sem
-# token. E o kubelet confere o digest do manifesto antes de o container existir,
-# então o jar que chega ao volume é exatamente o deste commit — sem download
-# truncado no meio e sem tag móvel.
+# The repository is private: `releases/download/<tag>/x.jar` returns 404 without
+# a token. And the kubelet checks the manifest digest before the container exists,
+# so the jar that reaches the volume is exactly the one from this commit — with no download
+# truncated midway and no moving tag.
 on:
   push:
     branches: [dev, main]
@@ -45,11 +45,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # O `pom.xml` e o `src/` são compilados DENTRO do build (o Dockerfile tem
-      # o palco Maven), então o jar publicado é o deste commit. As checagens do
-      # jar (`plugin.yml`, classe principal, `paper-api`/`gson` não empacotados)
-      # rodam no `RUN` do Dockerfile: um jar inválido falha o build, em vez de
-      # subir e as montarias sumirem sem explicação.
+      # `pom.xml` and `src/` are compiled INSIDE the build (the Dockerfile has
+      # the Maven stage), so the published jar is the one from this commit. The jar
+      # checks (`plugin.yml`, main class, `paper-api`/`gson` not bundled)
+      # run in the Dockerfile `RUN`: an invalid jar fails the build, instead of
+      # going up and the mounts disappearing without explanation.
       - name: Build and push ndscommon (arm64)
         id: build
         uses: ./.github/actions/build-push-cluster
@@ -66,9 +66,9 @@ jobs:
           path: ${{ runner.temp }}/digest.txt
           retention-days: 1
 
-      # Só em `main`: o jar que o painel recebe. `docker cp` de um container
-      # criado da imagem que acabou de ser buildada — o mesmo binário que foi
-      # conferido no `RUN` do Dockerfile.
+      # Only on `main`: the jar the panel receives. `docker cp` from a container
+      # created from the image that was just built — the same binary that was
+      # checked in the Dockerfile `RUN`.
       - name: Extract the jar (main only)
         if: github.ref_name == 'main'
         run: |
@@ -90,8 +90,8 @@ jobs:
             NDSCommon.jar.sha256
           retention-days: 90
 
-      # Release = o link estável que o upload do painel usa. `gh` já está na
-      # imagem do runner e o token do job basta.
+      # Release = the stable link the panel upload uses. `gh` is already in the
+      # runner image and the job token is enough.
       - name: Publish the release (main only)
         if: github.ref_name == 'main'
         env:
@@ -101,17 +101,17 @@ jobs:
           tag="ndscommon-$(date -u +%Y%m%d-%H%M)-${GITHUB_SHA::7}"
           gh release create "$tag" \
             --title "NDSCommon $(date -u +%Y-%m-%dT%H:%M) ${GITHUB_SHA::7}" \
-            --notes "Jar de produção do plugin NDSCommon (montarias), buildado de ${GITHUB_SHA}." \
+            --notes "Production jar for the NDSCommon plugin (mounts), built from ${GITHUB_SHA}." \
             NDSCommon.jar NDSCommon.jar.sha256
 
   deploy-dev:
     needs: build-and-push
     if: github.ref_name == 'dev'
     runs-on: vps-arm64
-    # O grupo é POR WORKFLOW, não um `image-deploy` compartilhado: o GitHub
-    # mantém só o pendente MAIS NOVO por grupo e cancela os anteriores, então
-    # três builds terminando juntos perderiam digests. O push aqui já tem rebase
-    # + 4 tentativas.
+    # The group is PER WORKFLOW, not a shared `image-deploy`: GitHub
+    # keeps only the NEWEST pending per group and cancels older ones, so
+    # three builds finishing together would lose digests. The push here already has rebase
+    # + 4 attempts.
     concurrency:
       group: image-deploy-ndscommon-${{ github.ref }}
       cancel-in-progress: false
@@ -132,11 +132,11 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           digest=$(tr -d '\r\n' < "$RUNNER_TEMP/digest.txt")
-          [ -n "$digest" ] || { echo "::error::digest vazio"; exit 1; }
+          [ -n "$digest" ] || { echo "::error::empty digest"; exit 1; }
           .github/scripts/bump-digest.sh ndscommon "$digest"
 
           if git diff --cached --quiet; then
-            echo "nenhum manifesto mudou"
+            echo "no manifest changed"
             exit 0
           fi
           git commit -m "deploy(dev): plugin NDSCommon ($(date -u +%Y-%m-%dT%H:%MZ))"
@@ -145,15 +145,15 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$(git log "origin/${GITHUB_REF_NAME}..HEAD" --oneline)" ]; then
-            echo "nada a publicar"; exit 0
+            echo "nothing to publish"; exit 0
           fi
           for i in 1 2 3 4; do
             if git push origin "HEAD:${GITHUB_REF_NAME}"; then
-              echo "digest publicado"; exit 0
+              echo "digest published"; exit 0
             fi
-            echo "  push falhou (tentativa $i); rebase e repete"
+            echo "  push failed (attempt $i); rebasing and retrying"
             git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
             sleep $((i * 3))
           done
-          echo "::error::não consegui publicar o commit do digest"
+          echo "::error::failed to publish the digest commit"
           exit 1

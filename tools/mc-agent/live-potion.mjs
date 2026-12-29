@@ -1,5 +1,5 @@
 /**
- * Live acceptance test for the Alquimista's "Poção Potente" (BREW_STRONGER)
+ * Live acceptance test for the Alchemist's ("Alquimista") "Poção Potente" (BREW_STRONGER)
  * against the dev server.
  *
  * What it proves, in the world and not in a report:
@@ -113,10 +113,10 @@ const setup = async () => {
   await q(`tp ${USER} ${X} ${Y} ${Z}`);
   await sleep(2500);
   const position = q(`data get entity ${USER} Pos`)[0] ?? "";
-  record("setup", "o bot está ao lado da mesa (4 blocos)", /6100\.5d, 121\.0d/.test(position), position.slice(0, 140));
+  record("setup", "the bot is next to the stand (4 blocks)", /6100\.5d, 121\.0d/.test(position), position.slice(0, 140));
   const profession = q(`ndsa profissao definir ${USER} alquimista 15`)[0] ?? "";
   const unlocked = q(`ndsa profissao efeitos ${USER}`).join(" ") ?? "";
-  record("setup", "alquimista nível 15 com BREW_STRONGER",
+  record("setup", "alchemist level 15 with BREW_STRONGER",
     /nível 15/.test(profession) && /BREW_STRONGER/.test(unlocked), `${profession.slice(0, 80)} | ${unlocked.slice(0, 120)}`);
 };
 
@@ -139,7 +139,7 @@ const tryOnce = async (attempt) => {
   await setSlot(FUEL, "minecraft:blaze_powder");
   await setSlot(INGREDIENT, "minecraft:blaze_powder"); // awkward -> strength
   if (!(await waitBrew())) {
-    record("brew", `fornada ${attempt}`, false, "a mesa não completou em 30s");
+    record("brew", `batch ${attempt}`, false, "the stand did not complete in 30s");
     return "retry";
   }
   // BREW_SAVE (25%) refunds the ingredient into slot 3. It is the proof that
@@ -148,12 +148,12 @@ const tryOnce = async (attempt) => {
   const potions = BOTTLES.map(potionOf);
   const customs = BOTTLES.map(customOf);
   if (potions.every((p) => /minecraft:strength/.test(p))) {
-    console.log(`  fornada ${attempt}: sem o roll de 40%${refunded ? " (mas o ingrediente voltou: o handler rodou)" : ""}`);
+    console.log(`  batch ${attempt}: no 40% roll${refunded ? " (but the ingredient came back: the handler ran)" : ""}`);
     return "retry";
   }
-  record("fornada", "as três poções saem no tier forte vanilla",
+  record("batch", "all three potions come out at the vanilla strong tier",
     potions.every((p) => p === '"minecraft:strong_strength"'), potions.join(" | "));
-  record("fornada", "o item é vanilla: nenhum custom_effects",
+  record("batch", "the item is vanilla: no custom_effects",
     customs.every((c) => /Found no elements/.test(c)), customs.join(" | ").slice(0, 160));
   return "done";
 };
@@ -165,11 +165,11 @@ try {
     outcome = await tryOnce(attempt);
   }
   if (outcome === "retry") {
-    record("fornada", "o roll de 40% apareceu", null,
-      `${ATTEMPTS} fornadas sem o bônus (0.6^${ATTEMPTS} ≈ ${(0.6 ** ATTEMPTS * 100).toFixed(2)}% de chance) — inconclusivo`);
+    record("batch", "the 40% roll showed up", null,
+      `${ATTEMPTS} batches without the bonus (0.6^${ATTEMPTS} ≈ ${(0.6 ** ATTEMPTS * 100).toFixed(2)}% chance) — inconclusive`);
   }
 } catch (error) {
-  record("harness", "execução", false, String(error?.message ?? error));
+  record("harness", "run", false, String(error?.message ?? error));
 } finally {
   await clearStand();
   await q(`setblock ${STAND} minecraft:air`);
@@ -178,10 +178,10 @@ try {
   bot.quit();
 }
 
-console.log("\nRESUMO", JSON.stringify(results.reduce((acc, r) => {
+console.log("\nSUMMARY", JSON.stringify(results.reduce((acc, r) => {
   const key = r.ok === true ? "pass" : r.ok === false ? "fail" : "na";
   acc[key] = (acc[key] ?? 0) + 1;
   return acc;
 }, {})));
-console.log("falhas:", JSON.stringify(results.filter((r) => r.ok === false).map((r) => `${r.area}/${r.name}`)));
+console.log("failures:", JSON.stringify(results.filter((r) => r.ok === false).map((r) => `${r.area}/${r.name}`)));
 process.exit(results.some((r) => r.ok === false) ? 1 : 0);

@@ -1,11 +1,11 @@
 name: API dev
 
-# Publica `nds-minecraft-api-dev` a partir do branch `dev`.
+# Publishes `nds-minecraft-api-dev` from the `dev` branch.
 #
-# A imagem tem NOME PRÓPRIO: o build de dev não consegue alcançar o pod de
-# produção por acidente de digest. O `bump-digest.sh` procura só
-# `nds-minecraft-api-dev@sha256:` em `deploy/apps/dev/`, e o build de
-# `main` (api-prod.yml) só reescreve `minecraft-api@sha256:` em
+# The image has ITS OWN NAME: the dev build cannot reach the production pod by
+# digest accident. `bump-digest.sh` looks only for
+# `nds-minecraft-api-dev@sha256:` in `deploy/apps/dev/`, and the `main`
+# build (api-prod.yml) only rewrites `nds-minecraft-api@sha256:` in
 # `deploy/apps/prd/`.
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
         with:
           go-version-file: modules/api/go.mod
           cache: false
-      - name: "Test (testcontainers: Postgres de verdade)"
+      - name: "Test (testcontainers: real Postgres)"
         working-directory: modules/api
         run: go test ./... -count=1
 
@@ -60,14 +60,14 @@ jobs:
   deploy:
     needs: build-and-push
     runs-on: vps-arm64
-    # O grupo é POR WORKFLOW, não um `image-deploy` compartilhado.
+    # The group is PER WORKFLOW, not a shared `image-deploy`.
     #
-    # Medido em 2026-12-10: três builds terminando juntos colocam três deploys
-    # na mesma fila. O GitHub mantém só o pendente MAIS NOVO por grupo e
-    # cancela os anteriores — e o digest de um plugin simplesmente não era
-    # publicado (o run aparecia "cancelled" sem nenhum step). O push aqui já
-    # tem rebase + 4 tentativas, então a serialização pode ser só dentro do
-    # mesmo workflow; entre workflows o retry resolve.
+    # Measured on 2026-12-10: three builds finishing together put three deploys
+    # in the same queue. GitHub keeps only the NEWEST pending per group and
+    # cancels older ones — and a plugin's digest simply was not
+    # published (the run showed "cancelled" with no step). The push here already
+    # has rebase + 4 attempts, so serialization can be only within the
+    # same workflow; across workflows retry solves it.
     concurrency:
       group: image-deploy-api-dev-${{ github.ref }}
       cancel-in-progress: false
@@ -85,23 +85,23 @@ jobs:
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           digest=$(tr -d '\r\n' < "$RUNNER_TEMP/digest.txt")
-          [ -n "$digest" ] || { echo "::error::digest vazio"; exit 1; }
+          [ -n "$digest" ] || { echo "::error::empty digest"; exit 1; }
           .github/scripts/bump-digest.sh nds-minecraft-api-dev "$digest"
           if git diff --cached --quiet; then
-            echo "nenhum manifesto mudou"; exit 0
+            echo "no manifest changed"; exit 0
           fi
           git commit -m "deploy(dev): nds-minecraft-api-dev ($(date -u +%Y-%m-%dT%H:%MZ))"
       - name: Push the digest commit
         run: |
           set -euo pipefail
           if [ -z "$(git log "origin/${GITHUB_REF_NAME}..HEAD" --oneline)" ]; then
-            echo "nada a publicar"; exit 0
+            echo "nothing to publish"; exit 0
           fi
           for i in 1 2 3 4; do
             if git push origin "HEAD:${GITHUB_REF_NAME}"; then
-              echo "digest publicado"; exit 0
+              echo "digest published"; exit 0
             fi
             git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
             sleep $((i * 3))
           done
-          echo "::error::não consegui publicar o commit do digest"; exit 1
+          echo "::error::failed to publish the digest commit"; exit 1

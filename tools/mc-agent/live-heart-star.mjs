@@ -79,8 +79,8 @@ function rcon(...commands) {
   ].join("\n");
   const out = execFileSync("ssh", [
     "-o", "BatchMode=yes",
-    // Um ssh pendurado já custou sete minutos de teste: sem estes, o TCP fica
-    // esperando e o harness parece "a bancada não abriu" (o /tp nunca chegou).
+    // A hung ssh already cost seven minutes of testing: without these, TCP keeps
+    // waiting and the harness looks like "the table did not open" (the /tp never arrived).
     "-o", "ConnectTimeout=15",
     "-o", "ServerAliveInterval=10",
     "-o", "ServerAliveCountMax=3",
@@ -89,7 +89,7 @@ function rcon(...commands) {
   ], { input: script, encoding: "utf8", timeout: 150_000 });
   const chunks = out.split(/@@\d+\n?/);
   if (chunks.length !== commands.length + 1) {
-    throw new Error(`rcon sem resposta para todos os comandos (${chunks.length - 1}/${commands.length})`);
+    throw new Error(`rcon returned no response for every command (${chunks.length - 1}/${commands.length})`);
   }
   return chunks.map((chunk) => plain(chunk).replace(/\n/g, " ").trim());
 }
@@ -106,9 +106,9 @@ const bot = await new Promise((resolve, reject) => {
 });
 const agent = new Agent(bot);
 
-/** Mão vazia: bússola na mão faz o servidor interceptar o right-click e a
- *  bancada não abre (medido: `hand=compass` → nenhum `windowOpen`; mão vazia
- *  abre 3/3). Seleciona o primeiro slot da hotbar sem item. */
+/** Empty hand: a compass in hand makes the server intercept the right-click and the
+ *  table does not open (measured: `hand=compass` → no `windowOpen`; empty hand
+ *  opens 3/3). Selects the first hotbar slot without an item. */
 async function emptyHand() {
   for (let slot = 44; slot >= 36; slot--) {
     if (!bot.inventory.slots[slot]) {
@@ -140,7 +140,7 @@ async function openTable() {
       return bot.currentWindow;
     }
   }
-  throw new Error(`a bancada não abriu (pos=${bot.entity?.position?.toString()} table=${agent.blockAt(TABLE)?.name})`);
+  throw new Error(`the table did not open (pos=${bot.entity?.position?.toString()} table=${agent.blockAt(TABLE)?.name})`);
 }
 
 /** Puts one of each [item, gridSlot] into the grid with real clicks. */
@@ -150,7 +150,7 @@ async function fillGrid(window, entries, starSlot = -1) {
       ? starSlot
       : window.slots.findIndex((entry, index) => index >= 10 && entry && entry.name === item);
     if (from < 0 || !window.slots[from]) {
-      throw new Error(`sem ${item} no inventário`);
+      throw new Error(`no ${item} in the inventory`);
     }
     await bot.clickWindow(from, 0, 0);
     await sleep(160);
@@ -203,7 +203,7 @@ try {
   // `minecraft:tp`, not the bare `/tp`: a plugin answers "Teleporting..." and
   // silently drops back-to-back teleports (measured). Verify the landing, not
   // the command output — a bot left at spawn sees no table and the failure
-  // looks like "a bancada não abriu".
+  // looks like "the table did not open".
   for (let i = 0; i < 10; i++) {
     await q(`minecraft:tp ${USER} ${X}.5 ${Y} ${Z}.5`);
     await sleep(600);
@@ -232,8 +232,8 @@ try {
       await sleep(350);
       continue;
     }
-    record("coração", "o craft do coração continua funcionando", result.name === "nether_star",
-      `${kind.name}: resultado=${result.name}`);
+    record("heart", "heart craft still works", result.name === "nether_star",
+      `${kind.name}: result=${result.name}`);
     if (result.name === "nether_star") {
       await takeResult(window);
       heartStar = true;
@@ -244,8 +244,8 @@ try {
   }
 
   if (!heartStar) {
-    record("coração", "o craft do coração continua funcionando", null,
-      "todos os corações da lista já têm dono no dev (dado, não regressão)");
+    record("heart", "heart craft still works", null,
+      "all hearts in the list are already owned on dev (data, not a regression)");
   }
 
   if (heartStar) {
@@ -253,18 +253,18 @@ try {
     const starSlot = w2.slots.findIndex((entry, index) => index >= 10 && entry && entry.name === "nether_star");
     await fillGrid(w2, BEACON_GRID("nether_star"), starSlot);
     const blocked = w2.slots[0] == null;
-    record("beacon", "coração na grade NÃO vira beacon", blocked,
-      blocked ? "slot de resultado vazio" : `resultado=${w2.slots[0].name}`);
+    record("beacon", "heart in grid does NOT turn into beacon", blocked,
+      blocked ? "empty result slot" : `result=${w2.slots[0].name}`);
     await bot.closeWindow(w2).catch(() => {});
     await sleep(400);
   } else {
-    record("beacon", "coração na grade NÃO vira beacon", null, "sem item de coração para a grade");
+    record("beacon", "heart in grid does NOT turn into beacon", null, "no heart item for the grid");
   }
 
-  // Controle: uma nether star de verdade continua craftando beacon. O clear
-  // antes é obrigatório: o inventário ainda tem a estrela do coração (a grade
-  // devolve o item quando a janela fecha) e `fillGrid` casa por MATERIAL — sem
-  // o clear, o controle poderia levar a estrela errada para a grade.
+  // Control: a real nether star still crafts a beacon. The clear
+  // before is mandatory: the inventory still has the heart star (the grid
+  // returns the item when the window closes) and `fillGrid` matches by MATERIAL — without
+  // the clear, the control could take the wrong star into the grid.
   await clearInventory();
   await giveBeaconKit();
   await agent.give("nether_star", 1);
@@ -272,11 +272,11 @@ try {
   const w3 = await openTable();
   await fillGrid(w3, BEACON_GRID("nether_star"));
   const control = w3.slots[0];
-  record("controle", "nether star vanilla ainda crafta beacon", control?.name === "beacon",
-    `resultado=${control?.name ?? "vazio"}`);
+  record("control", "vanilla nether star still crafts beacon", control?.name === "beacon",
+    `result=${control?.name ?? "empty"}`);
   await bot.closeWindow(w3).catch(() => {});
 } catch (error) {
-  record("harness", "execução", false, String(error?.message ?? error));
+  record("harness", "run", false, String(error?.message ?? error));
 } finally {
   if (bot.currentWindow) {
     await bot.closeWindow(bot.currentWindow).catch(() => {});
@@ -287,10 +287,10 @@ try {
   bot.quit();
 }
 
-console.log("\nRESUMO", JSON.stringify(results.reduce((acc, r) => {
+console.log("\nSUMMARY", JSON.stringify(results.reduce((acc, r) => {
   const key = r.ok === true ? "pass" : r.ok === false ? "fail" : "na";
   acc[key] = (acc[key] ?? 0) + 1;
   return acc;
 }, {})));
-console.log("falhas:", JSON.stringify(results.filter((r) => r.ok === false).map((r) => `${r.area}/${r.name}`)));
+console.log("failures:", JSON.stringify(results.filter((r) => r.ok === false).map((r) => `${r.area}/${r.name}`)));
 process.exit(results.some((r) => r.ok === false) ? 1 : 0);

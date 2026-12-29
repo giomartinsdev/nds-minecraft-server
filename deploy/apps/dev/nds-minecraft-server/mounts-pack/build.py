@@ -1,33 +1,33 @@
 #!/usr/bin/env python3
-"""Empacota o pack JAVA das montarias num zip para inspeção/entrega manual.
+"""Package the Java mounts pack into a zip for inspection/manual delivery.
 
-## O que este pack é
+## What this pack is
 
-`pack.yml` + `assets/ndscommon/` no formato de um pack do CraftEngine. O
-initContainer `mounts-pack` monta a árvore no PVC a partir do ConfigMap
-(kustomization.yaml) e o CraftEngine mescla os assets no pacote único que ele
-já hospeda, então o jogador Java não baixa nada a mais.
+`pack.yml` + `assets/ndscommon/` in CraftEngine pack format. The `mounts-pack`
+initContainer builds the tree on the PVC from the ConfigMap (kustomization.yaml)
+and CraftEngine merges the assets into the single pack it already hosts, so
+the Java player downloads nothing extra.
 
-## Os três arquivos por item
+## The three files per item
 
-O componente `minecraft:item_model` (Paper 26.3) aponta para a DEFINIÇÃO:
+The `minecraft:item_model` component (Paper 26.3) points to the DEFINITION:
 
     assets/ndscommon/items/<id>.json       {"model":{"type":"minecraft:model","model":"ndscommon:item/<id>"}}
     assets/ndscommon/models/item/<id>.json {"parent":"minecraft:item/generated","textures":{"layer0":"ndscommon:item/<id>"}}
     assets/ndscommon/textures/item/<id>.png
 
-Faltar qualquer um dos três é o cubo roxo no cliente que tem o pack. Depois de
-gerar, `python3 check.py` compara os ids do `Items.java` com os três arquivos e
-com o mapping do Geyser.
+Missing any of the three is the purple cube on the client with the pack. After
+generating, `python3 check.py` compares the ids from `Items.java` against the
+three files and the Geyser mapping.
 
-## Gerar
+## Build
 
     python3 build.py            # -> dist/nds-mounts.zip
-    python3 check.py            # -> confere os dois packs
+    python3 check.py            # -> checks both packs
 
-O PNG de origem é 1024x1024 com fundo transparente; esta pasta guarda a versão
-16x16 (o tamanho de um item vanilla) já reduzida. Trocar a arte é trocar o PNG
-e rodar de novo.
+The source PNG is 1024x1024 with a transparent background; this folder keeps the
+16x16 version (the size of a vanilla item) already scaled down. Changing the art
+means replacing the PNG and running it again.
 """
 
 import os

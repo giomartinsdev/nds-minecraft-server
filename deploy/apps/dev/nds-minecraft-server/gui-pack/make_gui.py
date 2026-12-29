@@ -1,42 +1,42 @@
 #!/usr/bin/env python3
-"""Desenha o fundo do menu NDS (resource pack) — o "site" dentro do baú.
+"""Draw the NDS menu background (resource pack) — the "site" inside the chest.
 
-## O que este arquivo gera
+## What this file generates
 
-`assets/nascerdosol/textures/gui/menu.png` — 176x222, a JANELA INTEIRA de um
-container de 54 slots (a área do baú + o inventário do jogador embaixo). É o
-glyph que o plugin coloca no título do inventário.
+`assets/nascerdosol/textures/gui/menu.png` — 176x222, the ENTIRE WINDOW of a
+54-slot container (the chest area + the player inventory below). It is the
+glyph the plugin places in the inventory title.
 
-`assets/nascerdosol/font/gui.json` (escrito à mão, não por este script) — o
-provider de fonte que transforma esse PNG num caractere (`U+E000`) e define os
-dois "espaços negativos" que alinham a imagem com a janela:
+`assets/nascerdosol/font/gui.json` (hand-written, not by this script) — the
+font provider that turns this PNG into a character (`U+E000`) and defines the
+two "negative spaces" that align the image with the window:
 
-- `U+E001` = -8px: o título do container começa em x=8; sem isso a arte
-  começaria 8px à direita da borda.
-- `U+E002` = -165px: depois do glyph (176px + 1px de avanço) o cursor está em
-  x=177; voltar 165 coloca o nome da página em x=12, dentro do cabeçalho.
+- `U+E001` = -8px: the container title starts at x=8; without this the art
+  would start 8px to the right of the edge.
+- `U+E002` = -165px: after the glyph (176px + 1px advance) the cursor is at
+  x=177; going back 165 puts the page name at x=12, inside the header.
 
-`ascent: 13` põe o topo da imagem no topo da janela: a linha do título começa
-em y=6 e a baseline em y=13, então `topo = 13 - 13 = 0`.
+`ascent: 13` puts the image top at the window top: the title line starts at
+y=6 and the baseline at y=13, so `top = 13 - 13 = 0`.
 
-## Geometria (medida na generic_54.png da 1.21.8)
+## Geometry (measured from 1.21.8's generic_54.png)
 
-- janela: 176x222
-- cabeçalho (desenhado aqui): 0..17; o título do jogo cai em y 6..13
-- 6 fileiras do baú: y 18..123, passo 18, célula 16x16, x 8..167
-- rótulo "Inventory" do vanilla: x=8, y=128..135 — o jogo desenha DEPOIS do
-  glyph, então o pill claro em 125..137 (só atrás do texto, não a largura
-  toda) existe pra ele ficar legível: #404040 sobre fundo claro
-- inventário do jogador: 3 fileiras em 140/158/176 e a hotbar em 198
-- rodapé: 214..221
+- window: 176x222
+- header (drawn here): 0..17; the game title falls at y 6..13
+- 6 chest rows: y 18..123, step 18, 16x16 cell, x 8..167
+- vanilla "Inventory" label: x=8, y=128..135 — the game draws AFTER the
+  glyph, so the light pill at 125..137 (behind the text only, not full width)
+  exists to keep it readable: #404040 over a light background
+- player inventory: 3 rows at 140/158/176 and the hotbar at 198
+- footer: 214..221
 
-## Por que células desenhadas
+## Why draw cells
 
-O glyph cobre a textura vanilla, então os quadradinhos de slot somem. As
-células aqui seguem o grid exato do vanilla e são só um "card" escuro: o ícone
-do item cai no centro e continua lendo bem.
+The glyph covers the vanilla texture, so the little slot squares disappear. The
+cells here follow the exact vanilla grid and are only a dark "card": the item
+icon lands in the center and remains readable.
 
-Rode com Pillow: `/usr/bin/python3 make_gui.py`
+Run with Pillow: `/usr/bin/python3 make_gui.py`
 """
 
 import os
@@ -50,7 +50,7 @@ HOME_OUT = os.path.join(HERE, "assets/nascerdosol/textures/gui/nds_home.png")
 W, H = 176, 222
 HEADER = 18
 CHEST = 126
-SCALE = 4  # desenha em 4x e reduz: cantos e curvas ficam menos serrilhados
+SCALE = 4  # draw at 4x and scale down: corners and curves look less jagged
 
 INK0 = (15, 11, 8)
 INK1 = (44, 32, 23)
@@ -101,9 +101,9 @@ def main():
     img = gradient((w, h), INK1, INK0)
     img.paste(img, (0, 0), rounded_mask((w, h), 4 * s))
 
-    # Corpo: brilho quente no topo, como o sol entrando pela esquerda. Um disco
-    # borrado, não elipses concêntricas: as bordas em degrau de 60 elipses
-    # viravam uma faixa diagonal visível atravessando o inventário.
+    # Body: warm glow at the top, like the sun coming in from the left. A
+    # blurred disc, not concentric ellipses: the stepped edges of 60 ellipses
+    # became a visible diagonal band across the inventory.
     glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     ImageDraw.Draw(glow).ellipse(
         (-120 * s, -90 * s, 150 * s, 110 * s), fill=AMBER + (44,)
@@ -111,7 +111,7 @@ def main():
     glow = glow.filter(ImageFilter.GaussianBlur(14 * s))
     img.alpha_composite(glow)
 
-    # Marca d'água: um arco de sol grande, quase invisível, atrás do conteúdo.
+    # Watermark: a large, nearly invisible sun arc behind the content.
     watermark = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     wd = ImageDraw.Draw(watermark)
     cx, cy, r = 156 * s, 160 * s, 96 * s
@@ -123,21 +123,21 @@ def main():
     )
     img.alpha_composite(watermark)
 
-    # Tudo o que é translúcido vai numa camada própria: `ImageDraw` ESCREVE o
-    # RGBA (não compõe), então desenhar `(0,0,0,46)` direto no PNG abriria um
-    # buraco de 82% de transparência na célula em vez de escurecê-la.
+    # Everything translucent goes on its own layer: `ImageDraw` WRITES RGBA
+    # (it does not composite), so drawing `(0,0,0,46)` directly into the PNG
+    # would open an 82% transparency hole in the cell instead of darkening it.
     over = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     od = ImageDraw.Draw(over)
     cells(od, [18, 36, 54, 72, 90, 108, 140, 158, 176, 198])
 
-    # Cabeçalho: faixa mais escura, separada por um fio âmbar.
+    # Header: darker strip, separated by an amber line.
     od.rectangle((0, 0, w - 1, (HEADER - 2) * s), fill=(12, 9, 7, 216))
     od.rectangle((0, (HEADER - 1) * s, w - 1, HEADER * s - 1), fill=LINE + (255,))
     od.rectangle((10 * s, (HEADER - 1) * s, 78 * s, HEADER * s - 1), fill=AMBER + (225,))
 
-    # O rótulo "Inventory" (#404040, x=8, y=128) é desenhado PELO CLIENTE em
-    # cima da arte. Em vez da faixa de largura total — que parecia uma barra
-    # quebrada cortando o painel —, um pill curto atrás do texto, e só ele.
+    # The "Inventory" label (#404040, x=8, y=128) is drawn BY THE CLIENT over
+    # the art. Instead of the full-width strip — which looked like a broken bar
+    # cutting through the panel — a short pill behind the text, and only it.
     od.rounded_rectangle(
         (6 * s, (CHEST - 1) * s, 70 * s, (CHEST + 11) * s),
         radius=3 * s,
@@ -145,13 +145,13 @@ def main():
     )
     od.rectangle((6 * s, (CHEST - 1) * s, 70 * s, CHEST * s - 1), fill=AMBER + (70,))
 
-    # Barra vertical fina na margem esquerda: a "navegação" do site.
+    # Thin vertical bar on the left edge: the site "navigation".
     od.rectangle((4 * s, (HEADER + 6) * s, 5 * s - 1, (CHEST - 8) * s), fill=AMBER + (46,))
     od.rectangle(
         (4 * s, (HEADER + 6) * s, 5 * s - 1, (HEADER + 28) * s), fill=AMBER + (190,)
     )
 
-    # Rodapé: dois traços âmbar, como um site.
+    # Footer: two amber strokes, like a site.
     od.rectangle((10 * s, (H - 7) * s, 34 * s, (H - 7) * s + 1 * s - 1), fill=AMBER + (46,))
     od.rectangle(
         ((W - 34) * s, (H - 7) * s, (W - 10) * s, (H - 7) * s + 1 * s - 1),
@@ -159,26 +159,26 @@ def main():
     )
     img.alpha_composite(over)
 
-    # Cantos arredondados de verdade: o cabeçalho é um retângulo de largura
-    # total, então sem esta máscara ele sairia pelos cantos do painel.
+    # Real rounded corners: the header is a full-width rectangle, so without
+    # this mask it would spill out of the panel corners.
     rounded = rounded_mask((w, h), 4 * s)
     img.putalpha(Image.composite(img.getchannel("A"), Image.new("L", (w, h), 0), rounded))
 
     draw = ImageDraw.Draw(img, "RGBA")
-    # Borda e brilho interno, por último, já dentro do recorte.
+    # Border and inner highlight last, already inside the clip.
     draw.rounded_rectangle((0, 0, w - 1, h - 1), radius=4 * s, outline=LINE + (255,), width=1 * s)
     draw.line((2 * s, 1 * s, w - 2 * s, 1 * s), fill=(98, 72, 50, 255), width=1 * s)
 
     img = img.resize((W, H), Image.LANCZOS)
     img.save(OUT)
-    print("menu.png 176x222 escrito")
+    print("menu.png 176x222 written")
 
 
 # ---------------------------------------------------------------------------
-# Menu inicial (/nds) — painel azul-ardósia, moldura dourada, título
-# "NASCER DO SOL" e grade 3x3 de cards. O glyph tem o mesmo tamanho 176x222
-# do menu genérico, mas é usado só na tela `nds`: as outras telas continuam
-# com a pele de site (menu.png), sem herdar os cards da home.
+# Home menu (/nds) — slate-blue panel, gold frame, "NASCER DO SOL" title
+# and a 3x3 grid of cards. The glyph has the same 176x222 size as the generic
+# menu, but is used only on the `nds` screen: the other screens keep
+# the site skin (menu.png), without inheriting the home cards.
 # ---------------------------------------------------------------------------
 
 HOME_SLATE_TOP = (74, 91, 123)
@@ -201,9 +201,9 @@ HOME_CARDS = [
     ["NOTIFICAÇÕES", "VOICEMOBILE", "PETS"],
 ]
 
-# Fonte bitmap 3x5 (I tem 1 coluna), desenhada no pixel para ficar nítida no
-# GUI do Minecraft. `scale` amplia o bloco de pixels; `max_width` nunca corta
-# o texto, apenas aperta na horizontal quando passa da largura do card.
+# 3x5 bitmap font (I has 1 column), drawn in whole pixels to look crisp in
+# Minecraft's GUI. `scale` enlarges the pixel block; `max_width` never cuts the
+# text, only squeezes it horizontally when it exceeds the card width.
 PIXEL_GLYPHS = {
     "A": ("010", "101", "111", "101", "101"),
     "B": ("110", "101", "110", "101", "110"),
@@ -260,7 +260,7 @@ def _glyph_rows(ch):
     wide = len(rows[0])
     if ch == "Ç":
         return rows + ("010"[-wide:] if wide >= 3 else "0",)
-    # Acento em cima: uma linha extra com o traço.
+    # Accent on top: an extra row with the stroke.
     accent = "010"[-wide:] if wide >= 3 else "0"
     if ch == "Õ":
         accent = "101"[-wide:] if wide >= 3 else "0"
@@ -268,7 +268,7 @@ def _glyph_rows(ch):
 
 
 def _mask_text(text, scale=1, max_width=None):
-    """Máscara 1-bit do texto pixelado, sem padding e opcionalmente apertada."""
+    """1-bit mask of the pixel text, without padding and optionally squeezed."""
     glyphs = [_glyph_rows(ch) for ch in text]
     advances = []
     for ch, rows in zip(text, glyphs):
@@ -290,7 +290,7 @@ def _mask_text(text, scale=1, max_width=None):
     if sx != 1 or sy != 1:
         mask = mask.resize((mask.width * sx, mask.height * sy), Image.NEAREST)
     if max_width is not None and mask.width > max_width:
-        # Só a largura encolhe: preservar a altura mantém as letras legíveis.
+        # Only the width shrinks: preserving height keeps the letters readable.
         mask = mask.resize((max_width, mask.height), Image.NEAREST)
         mask = mask.point(lambda a: 255 if a >= 128 else 0)
     box = mask.getbbox()
@@ -300,8 +300,8 @@ def _mask_text(text, scale=1, max_width=None):
 
 
 
-# Fonte 5x7 do título grande (só as letras de "NASCER DO SOL"): o título tem
-# espaço no cabeçalho para o dobro de pixels, então usa o alfabeto normal.
+# 5x7 font for the large title (only the letters in "NASCER DO SOL"): the
+# title has room in the header for twice the pixels, so it uses the normal alphabet.
 TITLE_GLYPHS = {
     "N": ("10001", "11001", "10101", "10011", "10001", "10001", "10001"),
     "A": ("01110", "10001", "10001", "11111", "10001", "10001", "10001"),
@@ -352,7 +352,7 @@ def home_text(img, cx, y, text, size, color, max_width=None, outline=True):
 
 
 def _gold_bracket(draw, x0, y0, x1, y1, arm, thick, s):
-    """Cantoneira dourada em L nos quatro cantos de um retângulo."""
+    """Gold L-shaped bracket in the four corners of a rectangle."""
     g = HOME_GOLD + (255,)
     gd = HOME_GOLD_DARK + (255,)
     for x, y, sx, sy in [(x0, y0, 1, 1), (x1, y0, -1, 1), (x0, y1, 1, -1), (x1, y1, -1, -1)]:
@@ -366,13 +366,13 @@ def _gold_bracket(draw, x0, y0, x1, y1, arm, thick, s):
             (min(x, x + sx * thick * s), min(y, ay), max(x, x + sx * thick * s), max(y, ay)),
             fill=g,
         )
-        # brilho curto no canto
+        # short highlight in the corner
         draw.rectangle(
             (min(x, x + sx * thick * s), min(y, y + sy * thick * s),
              max(x, x + sx * thick * s), max(y, y + sy * thick * s)),
             fill=HOME_GOLD_LIGHT + (255,),
         )
-        # sombra interna do L
+        # inner shadow of the L
         draw.point((x + sx * 2 * s, y + sy * thick * s), fill=gd)
 
 
@@ -381,7 +381,7 @@ def draw_home():
     w, h = W * s, H * s
     img = gradient((w, h), HOME_SLATE_TOP, HOME_SLATE_BOTTOM)
 
-    # Brilho suave no topo (luz do sol) e vinheta leve nas bordas.
+    # Soft glow at the top (sunlight) and a light vignette at the edges.
     glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     ImageDraw.Draw(glow).ellipse(
         (-80 * s, -110 * s, 230 * s, 130 * s), fill=(255, 206, 120, 38)
@@ -392,13 +392,13 @@ def draw_home():
     over = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     od = ImageDraw.Draw(over)
 
-    # Cabeçalho da home: faixa um pouco mais escura, com fio dourado embaixo.
+    # Home header: slightly darker strip, with a gold line below.
     od.rectangle((0, 0, w - 1, 16 * s), fill=(35, 46, 70, 150))
     od.rectangle((0, 16 * s, w - 1, 17 * s), fill=HOME_GOLD_DARK + (220,))
     od.rectangle((0, 17 * s, w - 1, 18 * s - 1), fill=HOME_INK + (230,))
 
-    # Cards 3x3: cada card ocupa 3 colunas x 2 fileiras de slots (52x34 px),
-    # e o item clicável fica no slot de cima, centralizado na coluna do meio.
+    # 3x3 cards: each card takes 3 columns x 2 slot rows (52x34 px),
+    # and the clickable item sits in the top slot, centered on the middle column.
     for row in range(3):
         for col in range(3):
             x0 = 8 + 54 * col
@@ -423,7 +423,7 @@ def draw_home():
                 fill=HOME_CARD_LINE + (170,),
                 width=s,
             )
-            # Faixa escura do rótulo, como uma plaquinha no pé do card.
+            # Dark label strip, like a small plate at the bottom of the card.
             od.rounded_rectangle(
                 ((x0 + 3) * s, (y0 + 19) * s, (x1 - 3) * s, (y1 - 2) * s),
                 radius=2 * s,
@@ -439,7 +439,7 @@ def draw_home():
 
     draw = ImageDraw.Draw(img, "RGBA")
 
-    # Moldura dourada externa: cantoneiras grandes nos 4 cantos + fio fino.
+    # Outer gold frame: large brackets in the 4 corners + thin line.
     draw.rounded_rectangle(
         (0, 0, w - 1, h - 1), radius=4 * s, outline=HOME_INK + (255,), width=2 * s
     )
@@ -451,7 +451,7 @@ def draw_home():
     )
     _gold_bracket(draw, 4 * s, 4 * s, (W - 5) * s, (H - 5) * s, 9, 3, s)
 
-    # Cantoneiras menores em cada card.
+    # Smaller brackets on each card.
     for row in range(3):
         for col in range(3):
             x0 = 8 + 54 * col
@@ -480,8 +480,8 @@ def draw_home():
                     fill=HOME_GOLD_LIGHT + (255,),
                 )
 
-    # Inventário do jogador: células discretas para os slots vanilla não
-    # parecerem buracos no painel; a faixa do "Inventory" continua legível.
+    # Player inventory: subtle cells so the vanilla slots do not look like
+    # holes in the panel; the "Inventory" strip stays readable.
     inv = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     idraw = ImageDraw.Draw(inv)
     for row in [140, 158, 176, 198]:
@@ -501,28 +501,28 @@ def draw_home():
         fill=HOME_STRIP + (255,),
     )
     idraw.rectangle((6 * s, 125 * s, 70 * s, 126 * s), fill=HOME_GOLD_DARK + (160,))
-    # Fio dourado antes do rodapé.
+    # Gold line before the footer.
     idraw.line((10 * s, 216 * s, (W - 10) * s, 216 * s), fill=HOME_GOLD_DARK + (130,), width=s)
     img.alpha_composite(inv)
 
-    # Recorte arredondado dos cantos externos.
+    # Rounded clip of the outer corners.
     rounded = rounded_mask((w, h), 4 * s)
     img.putalpha(Image.composite(img.getchannel("A"), Image.new("L", (w, h), 0), rounded))
 
     img = img.resize((W, H), Image.LANCZOS)
 
-    # Título dourado em bloco, no cabeçalho.
+    # Blocky gold title, in the header.
     tm = _title_mask(HOME_TITLE, 2)
     tx = (W - tm.width) // 2
     ty = 1
-    # sombra 3D (laranja/escuro) e contorno
+    # 3D shadow (orange/dark) and outline
     for dx, dy, col in [
         (-1, 0, HOME_INK), (1, 0, HOME_INK), (0, -1, HOME_INK), (0, 1, HOME_INK),
         (1, 2, HOME_GOLD_DARK), (2, 2, HOME_GOLD_DARK),
     ]:
         _blit_mask(img, tm, tx + dx, ty + dy, col + (255,))
     _blit_mask(img, tm, tx, ty, HOME_GOLD_LIGHT + (255,))
-    # brilho superior
+    # top highlight
     hi = tm.copy()
     hpx = hi.load()
     for yy in range(hi.height):
@@ -531,7 +531,7 @@ def draw_home():
                 hpx[xx, yy] = 0
     _blit_mask(img, hi, tx, ty, (255, 247, 196) + (255,))
 
-    # Rótulos dos cards, centralizados na plaquinha de baixo.
+    # Card labels, centered on the bottom plate.
     for row in range(3):
         for col in range(3):
             x0 = 8 + 54 * col
@@ -546,7 +546,7 @@ def draw_home():
             _blit_mask(img, mask, lx, ly, HOME_LABEL + (255,))
 
     img.save(HOME_OUT)
-    print("nds_home.png 176x222 escrito")
+    print("nds_home.png 176x222 written")
 
 
 if __name__ == "__main__":

@@ -83,8 +83,8 @@ docs/_build/
 .pybuilder/
 target/
 
-# Backups e logs locais do hot reload (tools/ndshot): jar anterior, jars
-# baixados para cmp e latest.log. Nunca são fonte de verdade.
+# Local backups and logs for hot reload (tools/ndshot): previous jar, jars
+# downloaded for cmp and latest.log. Never source of truth.
 .nds-hotdeploy/
 
 # Jupyter Notebook
@@ -149,11 +149,11 @@ celerybeat.pid
 *.pid
 
 # RabbitMQ
-# Ancorados na raiz de propósito. Sem a "/" inicial, `rabbitmq/` casa com
-# QUALQUER diretório chamado `rabbitmq` em qualquer nível — e engoliu
-# `k8s/apps/persistence/rabbitmq/` inteiro, em silêncio: `git add` não reclamou, o
-# commit ficou vazio para esse caminho, e o ArgoCD simplesmente gerou 12
-# Applications em vez de 13. O manifesto do broker nunca chegou ao remoto.
+# Anchored at the root on purpose. Without the leading "/", `rabbitmq/` matches
+# ANY directory named `rabbitmq` at any level — and it swallowed
+# `k8s/apps/persistence/rabbitmq/` whole, silently: `git add` did not complain,
+# the commit was empty for that path, and ArgoCD simply generated 12
+# Applications instead of 13. The broker manifest never reached the remote.
 /mnesia/
 /rabbitmq/
 /rabbitmq-data/
