@@ -19,13 +19,13 @@ import (
 // The scenario talks about what the RENDER shows; the Given only places the
 // rows a real player would have created through the menus.
 func registerGuildsSteps(sc *godog.ScenarioContext, w *world) {
-	sc.Step(`^a guilda "([^"]*)" com a tag "([^"]*)" do dono "([^"]*)"$`,
+	sc.Step(`^the guild "([^"]*)" with the tag "([^"]*)" owned by "([^"]*)"$`,
 		func(name, tag, owner string) error {
 			_, err := w.guilds.Create(context.Background(), name, tag, uuidOf(owner), owner)
 			return err
 		})
 
-	sc.Step(`^"([^"]*)" é membro da guilda "([^"]*)"$`, func(player, guildName string) error {
+	sc.Step(`^"([^"]*)" is a member of the guild "([^"]*)"$`, func(player, guildName string) error {
 		g, err := w.guildNamed(guildName)
 		if err != nil {
 			return err
@@ -33,7 +33,7 @@ func registerGuildsSteps(sc *godog.ScenarioContext, w *world) {
 		return w.guilds.AddMember(context.Background(), g.ID, uuidOf(player), player, "member")
 	})
 
-	sc.Step(`^"([^"]*)" é co-líder da guilda "([^"]*)"$`, func(player, guildName string) error {
+	sc.Step(`^"([^"]*)" is a co-leader of the guild "([^"]*)"$`, func(player, guildName string) error {
 		g, err := w.guildNamed(guildName)
 		if err != nil {
 			return err
@@ -41,25 +41,25 @@ func registerGuildsSteps(sc *godog.ScenarioContext, w *world) {
 		return w.guilds.AddMember(context.Background(), g.ID, uuidOf(player), player, "co_leader")
 	})
 
-	sc.Step(`^"([^"]*)" registrou (\d+) mortes no placar$`, func(player string, deaths int) error {
+	sc.Step(`^"([^"]*)" recorded (\d+) deaths on the scoreboard$`, func(player string, deaths int) error {
 		return w.putStatsRow(player, 0, deaths, 0, 0, 0, 0, 0)
 	})
 
-	sc.Step(`^"([^"]*)" recebeu a tag de admin "([^"]*)"$`, func(player, tag string) error {
+	sc.Step(`^"([^"]*)" received the admin tag "([^"]*)"$`, func(player, tag string) error {
 		return w.guilds.AddAdminTag(context.Background(), uuidOf(player), tag)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" manda "([^"]*)" para a guilda "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" sends "([^"]*)" to the guild "([^"]*)"$`,
 		func(player, text, tag string) error {
 			return w.guildSay(player, text, tag)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" manda uma mensagem de (\d+) letras para a guilda "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" sends a message of (\d+) letters to the guild "([^"]*)"$`,
 		func(player string, size int, tag string) error {
 			return w.guildSay(player, strings.Repeat("a", size), tag)
 		})
 
-	sc.Step(`^o menu aberto começa com "([^"]*)"$`, func(prefix string) error {
+	sc.Step(`^the open menu starts with "([^"]*)"$`, func(prefix string) error {
 		if !strings.HasPrefix(w.render.Screen, prefix) {
 			return fmt.Errorf("open menu %q does not start with %q", w.render.Screen, prefix)
 		}
@@ -68,7 +68,7 @@ func registerGuildsSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The online roster the plugin sends on click. Without it, a head selector
 	// would have nobody to draw — the GET does not carry the portrait.
-	sc.Step(`^estão online os jogadores "([^"]*)"$`, func(list string) error {
+	sc.Step(`^the players "([^"]*)" are online$`, func(list string) error {
 		roster := make([]ui.HeartOwner, 0, 4)
 		for _, name := range strings.Split(list, ",") {
 			name = strings.TrimSpace(name)

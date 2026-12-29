@@ -93,15 +93,15 @@ const (
 	// Slots the module draws. They exist in the database as glass, so a screen
 	// without the item shows a filler instead of a hole.
 	//
-	// The shop's controls live in ONE bar, beside Voltar and Fechar: Minha loja,
-	// Vender item, Lojas dos jogadores and the three order filters. The filters
+	// The shop's controls live in ONE bar, beside "Voltar" and "Fechar": "Minha loja",
+	// "Vender item", "Lojas dos jogadores" and the three order filters. The filters
 	// are part of the same row because they are buttons the player uses there,
 	// not a legend of the header.
 	//
 	//   row 1 (0..8):  the three order filters (0/1/2), item info (4)
 	//   rows 2..5 (9..44): the list band
-	//   row 6 (45..53): Voltar, Minha loja, Vender item, Lojas dos jogadores,
-	//                   pager arrows (51/52), Fechar
+	//   row 6 (45..53): "Voltar", "Minha loja", "Vender item", "Lojas dos jogadores",
+	//                   pager arrows (51/52), "Fechar"
 	walletSlot    = 48
 	chestSlot     = 47
 	mineSlot      = 46

@@ -146,9 +146,9 @@ A craftable item that opens the **virtual chest** directly, without going throug
 `/nds`:
 
 ```
-couro couro couro
-couro  baú  couro
-couro couro couro
+leather leather leather
+leather  chest  leather
+leather leather leather
 ```
 
 That is 8 leather + 1 chest. The result is a `Mochila NDS` (stack 1) with the

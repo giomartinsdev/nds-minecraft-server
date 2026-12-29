@@ -1,219 +1,219 @@
-Feature: Preço unitário e preço de atacado
+Feature: Unit price and bulk price
 
-  Quem anuncia escolhe como quer cobrar: por unidade (o comprador digita quantas
-  quer no chat/Bigorna) ou pelo estoque inteiro (o comprador leva tudo de uma
-  vez). A venda começa no baú: as pilhas entram por ele, são agrupadas numa
-  linha da prateleira e só viram anúncio depois do preço.
+  Whoever lists chooses how they want to charge: per unit (the buyer types how many
+  they want in chat/Bigorna) or for the whole stock (the buyer takes everything at
+  once). The sale starts at the chest: stacks enter through it, are grouped onto
+  a shelf row and only become a listing after the price.
 
-  O modo NÃO é um detalhe de tela. Ele é escolhido na tela de preço e
-  confirmado junto com o valor digitado no prompt, e fica gravado no anúncio. Um
-  anúncio de atacado não abre pergunta de quantidade: quem clica leva o lote
-  inteiro pelo preço combinado.
+  The mode is NOT a screen detail. It is chosen on the price screen and
+  confirmed together with the value typed in the prompt, and it is stored on the listing. A
+  bulk listing does not open a quantity question: whoever clicks takes the
+  whole batch at the agreed price.
 
-  Essas duas coisas andam juntas por um motivo de dinheiro. Se o modo fosse só
-  visual, um prompt de quantidade aberto antes do anúncio virar atacado cobraria
-  "1 unidade" por um preço que é do lote inteiro. O cenário do prompt velho
-  existe para fixar que a quantidade do cliente não manda no que é atacado: o
-  anúncio manda.
+  These two things go together for a money reason. If the mode were only
+  visual, a quantity prompt opened before the listing became bulk would charge
+  "1 unidade" for a price that belongs to the whole batch. The stale-prompt scenario
+  exists to pin down that the client's quantity does not rule what is bulk: the
+  listing rules.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  # ------------------------------------------------- venda em baú agrupada
+  # ------------------------------------------------- grouped chest sale
 
-  Scenario: o baú de venda agrupa pilhas iguais numa linha só
-    When o jogador "Alex" deposita no baú de venda:
+  Scenario: the sale chest groups identical stacks into a single row
+    When the player "Alex" deposits in the selling chest:
       | slot | material  | name      | qty |
       | 0    | gunpowder | gunpowder | 10  |
       | 1    | gunpowder | gunpowder | 6   |
       | 2    | diamond   | diamond   | 3   |
-    Then a resposta é ok
-    And o menu aberto é a tela "shop_shelf"
-    And a mensagem menciona "Itens guardados"
-    And a prateleira de "Alex" tem 2 linhas
-    And a prateleira de "Alex" guarda 16 unidades de "gunpowder"
-    And a prateleira de "Alex" guarda 3 unidades de "diamond"
+    Then the response is ok
+    And the open menu is the screen "shop_shelf"
+    And the message mentions "Itens guardados"
+    And the shelf of "Alex" has 2 rows
+    And the shelf of "Alex" stores 16 units of "gunpowder"
+    And the shelf of "Alex" stores 3 units of "diamond"
 
-  Scenario: o baú de venda divide o lote acima do teto do anúncio
-    When o jogador "Alex" deposita no baú de venda:
+  Scenario: the sale chest splits the batch above the listing cap
+    When the player "Alex" deposits in the selling chest:
       | slot | material  | name      | qty |
       | 0    | gunpowder | gunpowder | 64  |
       | 1    | gunpowder | gunpowder | 64  |
       | 2    | gunpowder | gunpowder | 64  |
       | 3    | gunpowder | gunpowder | 10  |
-    Then a resposta é ok
-    And a prateleira de "Alex" tem 2 linhas
-    And a prateleira de "Alex" guarda 202 unidades de "gunpowder"
+    Then the response is ok
+    And the shelf of "Alex" has 2 rows
+    And the shelf of "Alex" stores 202 units of "gunpowder"
 
-  Scenario: abrir o baú de venda não pergunta nada no chat
-    When o jogador "Alex" abre o baú de venda
-    Then a resposta é ok
-    And a resposta não pede texto no chat
-    And a resposta abre o baú de venda
+  Scenario: opening the sale chest asks nothing in chat
+    When the player "Alex" opens the selling chest
+    Then the response is ok
+    And the response does not ask for text in chat
+    And the response opens the selling chest
 
-  Scenario: cancelar o baú de venda fecha sem guardar nada
-    When o jogador "Alex" abre o baú de venda
-    And o jogador "Alex" cancela o baú de venda
-    Then a resposta é ok
-    And a resposta fecha o menu
-    And a prateleira de "Alex" está vazia
+  Scenario: cancelling the sale chest closes without storing anything
+    When the player "Alex" opens the selling chest
+    And the player "Alex" cancels the selling chest
+    Then the response is ok
+    And the response closes the menu
+    And the shelf of "Alex" is empty
 
-  # --------------------------------------------- o modo na tela de preço
+  # ------------------------------------------- the mode on the price screen
 
-  Scenario: a tela de preço oferece os dois modos, sem teclado numérico
-    Given o jogador "Alex" deposita no baú de venda as "64" unidades de "diamond"
-    When o jogador "Alex" clica no slot "0" da prateleira
-    Then o menu aberto é a tela "shop_price"
-    And o menu aberto tem o item "Por unidade"
-    And o menu aberto tem o item "Lote inteiro (atacado)"
-    And o menu aberto não tem o item "1"
-    # O modo é escrito na tela antes do número: quem digita 100 precisa saber
-    # se está pedindo 100 por unidade ou 100 pelo lote.
-    And o lore do slot 4 menciona "unidade"
-    And o lore do slot 4 menciona "lote inteiro"
+  Scenario: the price screen offers both modes, without a numeric keypad
+    Given the player "Alex" deposits the "64" units of "diamond" in the selling chest
+    When the player "Alex" clicks slot "0" of the shelf
+    Then the open menu is the screen "shop_price"
+    And the open menu has the item "Por unidade"
+    And the open menu has the item "Lote inteiro (atacado)"
+    And the open menu does not have the item "1"
+    # The mode is written on the screen before the number: whoever types 100 needs to know
+    # whether they are asking 100 per unit or 100 for the batch.
+    And the lore of slot 4 mentions "unidade"
+    And the lore of slot 4 mentions "lote inteiro"
 
-  Scenario: responder o preço unitário grava preço unitário
-    Given o jogador "Alex" deposita no baú de venda as "64" unidades de "diamond"
-    When o jogador "Alex" define o preço da prateleira no slot "0" como "5" em "unitário"
-    Then a resposta é ok
-    And o menu aberto é a loja de "Alex"
-    And a mensagem menciona "por unidade"
-    And a mensagem não menciona "lote inteiro"
-    And a prateleira de "Alex" tem preço "5" no slot "0"
-    And a prateleira de "Alex" não tem preço de atacado no slot "0"
+  Scenario: answering the unit price records the unit price
+    Given the player "Alex" deposits the "64" units of "diamond" in the selling chest
+    When the player "Alex" sets the shelf price in slot "0" to "5" in "unitário"
+    Then the response is ok
+    And the open menu is the shop of "Alex"
+    And the message mentions "por unidade"
+    And the message does not mention "lote inteiro"
+    And the shelf of "Alex" has price "5" in slot "0"
+    And the shelf of "Alex" has no wholesale price in slot "0"
 
-  # O ponto do pedido: o atacado é uma OPÇÃO QUE SE CONFIRMA, não um preço
-  # digitado em outro lugar. Trocar o modo e responder o prompt com o número é o
-  # que grava; escolher o modo e não responder não grava nada.
-  Scenario: o modo de atacado é confirmado junto com o número no prompt
-    Given o jogador "Alex" deposita no baú de venda as "64" unidades de "diamond"
-    When o jogador "Alex" clica no slot "0" da prateleira
-    And o jogador "Alex" escolhe o modo atacado na tela de preço
-    Then a resposta pede um texto no chat
-    And a pergunta menciona "lote inteiro"
-    When o jogador "Alex" responde "100" na pergunta que começa com "shelf_price:"
-    Then a resposta é ok
-    And a mensagem menciona "pelo lote inteiro"
-    And a mensagem não menciona "cada"
-    And a prateleira de "Alex" tem preço de atacado "100" no slot "0"
+  # The point of the order: bulk is an OPTION THAT IS CONFIRMED, not a price
+  # typed somewhere else. Changing the mode and answering the prompt with the number is what
+  # records it; choosing the mode and not answering records nothing.
+  Scenario: bulk mode is confirmed together with the number in the prompt
+    Given the player "Alex" deposits the "64" units of "diamond" in the selling chest
+    When the player "Alex" clicks slot "0" of the shelf
+    And the player "Alex" chooses wholesale mode on the price screen
+    Then the response asks for text in chat
+    And the prompt mentions "lote inteiro"
+    When the player "Alex" answers "100" at the prompt that starts with "shelf_price:"
+    Then the response is ok
+    And the message mentions "pelo lote inteiro"
+    And the message does not mention "cada"
+    And the shelf of "Alex" has wholesale price "100" in slot "0"
 
-  Scenario: escolher o atacado e sair sem responder não grava preço
-    Given o jogador "Alex" deposita no baú de venda as "64" unidades de "diamond"
-    When o jogador "Alex" clica no slot "0" da prateleira
-    And o jogador "Alex" escolhe o modo atacado na tela de preço
-    Then a resposta pede um texto no chat
-    And a pergunta menciona "lote inteiro"
-    And a prateleira de "Alex" não tem preço no slot "0"
-    And a prateleira de "Alex" não tem preço de atacado no slot "0"
+  Scenario: choosing bulk and leaving without answering records no price
+    Given the player "Alex" deposits the "64" units of "diamond" in the selling chest
+    When the player "Alex" clicks slot "0" of the shelf
+    And the player "Alex" chooses wholesale mode on the price screen
+    Then the response asks for text in chat
+    And the prompt mentions "lote inteiro"
+    And the shelf of "Alex" has no price in slot "0"
+    And the shelf of "Alex" has no wholesale price in slot "0"
 
-  # --------------------------------------------------- anunciar em atacado
+  # ---------------------------------------------------- listing in bulk
 
-  Scenario: anunciar em atacado leva o estoque inteiro pelo preço combinado
-    Given o jogador "Alex" deposita no baú de venda as "64" unidades de "gunpowder"
-    When o jogador "Alex" anuncia a prateleira no slot "0" em atacado por "100"
-    Then a resposta é ok
-    And a mensagem menciona "pelo lote inteiro"
-    And a mensagem não menciona "cada"
-    And o jogador "Alex" tem 1 anúncio
-    And o anúncio de "Alex" tem 64 unidades
-    And o anúncio de "Alex" é de atacado
-    And o anúncio de "Alex" vale 100 NDSC
+  Scenario: listing in bulk takes the whole stock for the agreed price
+    Given the player "Alex" deposits the "64" units of "gunpowder" in the selling chest
+    When the player "Alex" announces the shelf in slot "0" at wholesale for "100"
+    Then the response is ok
+    And the message mentions "pelo lote inteiro"
+    And the message does not mention "cada"
+    And the player "Alex" has 1 listing
+    And the listing of "Alex" has 64 units
+    And the listing of "Alex" is wholesale
+    And the listing of "Alex" is worth 100 NDSC
 
-  # ----------------------------------------------------- comprar o atacado
+  # ----------------------------------------------------- buying in bulk
 
-  # O atacado TIRA a etapa da quantidade. O clique no anúncio é a compra e é a
-  # confirmação: o preço do lote já está escrito no lore.
-  Scenario: comprar o atacado leva tudo num clique só
-    Given o jogador "Alex" tem 100 NDSCoins
-    And o jogador "Bia" anunciou 64 unidades de "gunpowder" em atacado por 100 NDSCoins
-    When o jogador "Alex" compra o atacado de "gunpowder" de "Bia"
-    Then a resposta é ok
-    And a resposta não abre menu
-    And a resposta entrega o item "gunpowder" com 64 unidades
-    And a carteira de "Alex" tem 0 NDSCoins
-    # 100 de venda, 5 de imposto.
-    And a carteira de "Bia" tem 95 NDSCoins
-    And o jogador "Bia" tem 0 anúncios
+  # Bulk REMOVES the quantity step. Clicking the listing is the purchase and is the
+  # confirmation: the batch price is already written in the lore.
+  Scenario: buying in bulk takes everything in a single click
+    Given the player "Alex" has 100 NDSCoins
+    And the player "Bia" announced 64 units of "gunpowder" at wholesale for 100 NDSCoins
+    When the player "Alex" buys the wholesale of "gunpowder" from "Bia"
+    Then the response is ok
+    And the response does not open a menu
+    And the response delivers the item "gunpowder" with 64 units
+    And the wallet of "Alex" has 0 NDSCoins
+    # 100 sale, 5 tax.
+    And the wallet of "Bia" has 95 NDSCoins
+    And the player "Bia" has 0 listings
 
-  Scenario: o anúncio de atacado avisa que leva o estoque inteiro
-    Given o jogador "Bia" anunciou 64 unidades de "gunpowder" em atacado por 100 NDSCoins
-    When o jogador "Alex" abre a loja de "Bia"
-    Then o lore do item "gunpowder" menciona "estoque inteiro"
-    And o lore do item "gunpowder" menciona "100 NDSC"
-    And o lore do item "gunpowder" não menciona "cada"
+  Scenario: the bulk listing warns that it takes the whole stock
+    Given the player "Bia" announced 64 units of "gunpowder" at wholesale for 100 NDSCoins
+    When the player "Alex" opens the shop of "Bia"
+    Then the lore of the item "gunpowder" mentions "estoque inteiro"
+    And the lore of the item "gunpowder" mentions "100 NDSC"
+    And the lore of the item "gunpowder" does not mention "cada"
 
-  Scenario: comprar o atacado sem saldo não leva nada
-    Given o jogador "Alex" tem 10 NDSCoins
-    And o jogador "Bia" anunciou 64 unidades de "gunpowder" em atacado por 100 NDSCoins
-    When o jogador "Alex" compra o atacado de "gunpowder" de "Bia"
-    Then a resposta não é ok
-    And a mensagem menciona "saldo"
-    And a carteira de "Alex" tem 10 NDSCoins
-    And o jogador "Bia" tem 1 anúncio
-    And o anúncio de "Bia" tem 64 unidades
-    And nenhuma venda foi registrada
+  Scenario: buying in bulk without balance takes nothing
+    Given the player "Alex" has 10 NDSCoins
+    And the player "Bia" announced 64 units of "gunpowder" at wholesale for 100 NDSCoins
+    When the player "Alex" buys the wholesale of "gunpowder" from "Bia"
+    Then the response is not ok
+    And the message mentions "saldo"
+    And the wallet of "Alex" has 10 NDSCoins
+    And the player "Bia" has 1 listing
+    And the listing of "Bia" has 64 units
+    And no sale was recorded
 
-  # O caso de dinheiro: um prompt de quantidade pode estar aberto de antes (o
-  # anúncio era unitário e virou atacado, ou o menu ficou velho na tela). A
-  # quantidade que o cliente manda NÃO manda no atacado — cobrar "1 unidade" por
-  # um preço que é do lote inteiro daria o estoque todo por 1/64 do preço.
-  Scenario: um prompt de quantidade velho não compra meia carga pelo preço do lote
-    Given o jogador "Alex" tem 100 NDSCoins
-    And o jogador "Bia" anunciou 64 unidades de "gunpowder" em atacado por 100 NDSCoins
-    When o jogador "Alex" confirma "1" unidades no prompt de compra do atacado de "gunpowder" de "Bia"
-    Then a resposta é ok
-    And a resposta entrega o item "gunpowder" com 64 unidades
-    And a carteira de "Alex" tem 0 NDSCoins
+  # The money case: a quantity prompt may be left open from before (the
+  # listing was unit and became bulk, or the menu is stale on screen). The
+  # quantity the client sends does NOT rule for bulk — charging "1 unidade" for
+  # a price that belongs to the whole batch would give the whole stock for 1/64 of the price.
+  Scenario: a stale quantity prompt does not buy half the load for the batch price
+    Given the player "Alex" has 100 NDSCoins
+    And the player "Bia" announced 64 units of "gunpowder" at wholesale for 100 NDSCoins
+    When the player "Alex" confirms "1" units at the purchase prompt for the wholesale of "gunpowder" from "Bia"
+    Then the response is ok
+    And the response delivers the item "gunpowder" with 64 units
+    And the wallet of "Alex" has 0 NDSCoins
 
-  # ------------------------------------------------------------- beira
+  # ------------------------------------------------------------- edge
 
-  Scenario: atacado de uma unidade funciona
-    Given o jogador "Alex" tem 100 NDSCoins
-    And o jogador "Bia" anunciou 1 unidades de "gunpowder" em atacado por 7 NDSCoins
-    When o jogador "Alex" compra o atacado de "gunpowder" de "Bia"
-    Then a resposta é ok
-    And a resposta entrega o item "gunpowder" com 1 unidades
-    And a carteira de "Alex" tem 93 NDSCoins
+  Scenario: bulk for one unit works
+    Given the player "Alex" has 100 NDSCoins
+    And the player "Bia" announced 1 units of "gunpowder" at wholesale for 7 NDSCoins
+    When the player "Alex" buys the wholesale of "gunpowder" from "Bia"
+    Then the response is ok
+    And the response delivers the item "gunpowder" with 1 units
+    And the wallet of "Alex" has 93 NDSCoins
 
-  Scenario: o dono remove o atacado e o lote volta inteiro
-    Given o jogador "Alex" anunciou 64 unidades de "gunpowder" em atacado por 100 NDSCoins
-    When o jogador "Alex" abre a própria loja
-    And o jogador "Alex" clica no item "gunpowder"
-    Then a resposta é ok
-    And a resposta entrega o item "gunpowder" com 64 unidades
-    And o jogador "Alex" tem 0 anúncios
+  Scenario: the owner removes the bulk and the whole batch returns
+    Given the player "Alex" announced 64 units of "gunpowder" at wholesale for 100 NDSCoins
+    When the player "Alex" opens their own shop
+    And the player "Alex" clicks the item "gunpowder"
+    Then the response is ok
+    And the response delivers the item "gunpowder" with 64 units
+    And the player "Alex" has 0 listings
 
-  # ------------------------------------------------ o unitário não mudou
+  # ----------------------------------------------- the unit did not change
 
-  Scenario: preço unitário abre a pergunta da quantidade no chat
-    Given o jogador "Alex" tem 100 NDSCoins
-    And o jogador "Bia" anunciou 10 unidades de "gunpowder" a 5 NDSCoins cada
-    When o jogador "Alex" clica no anúncio de "gunpowder" de "Bia"
-    Then a resposta é ok
-    And a resposta pede a pergunta que começa com "shop_buy:"
-    And a pergunta menciona "unidades"
-    And a resposta não abre menu
+  Scenario: unit price opens the quantity question in chat
+    Given the player "Alex" has 100 NDSCoins
+    And the player "Bia" announced 10 units of "gunpowder" at 5 NDSCoins each
+    When the player "Alex" clicks the listing of "gunpowder" from "Bia"
+    Then the response is ok
+    And the response asks for the prompt that starts with "shop_buy:"
+    And the prompt mentions "unidades"
+    And the response does not open a menu
 
-  Scenario: comprar parte de um anúncio unitário não é atacado
-    Given o jogador "Alex" tem 100 NDSCoins
-    And o jogador "Bia" anunciou 10 unidades de "gunpowder" a 5 NDSCoins cada
-    When o jogador "Alex" compra 4 unidades de "gunpowder" de "Bia"
-    Then a resposta é ok
-    And a resposta entrega o item "gunpowder" com 4 unidades
-    And o anúncio de "Bia" tem 6 unidades
+  Scenario: buying part of a unit listing is not bulk
+    Given the player "Alex" has 100 NDSCoins
+    And the player "Bia" announced 10 units of "gunpowder" at 5 NDSCoins each
+    When the player "Alex" buys 4 units of "gunpowder" from "Bia"
+    Then the response is ok
+    And the response delivers the item "gunpowder" with 4 units
+    And the listing of "Bia" has 6 units
 
-  # ------------------------------------------------------ preço inválido
+  # ------------------------------------------------------ invalid price
 
-  Scenario: preço de atacado zero é recusado
-    Given o jogador "Alex" deposita no baú de venda as "64" unidades de "gunpowder"
-    When o jogador "Alex" tenta definir o preço da prateleira no slot "0" em "0" no modo atacado
-    Then a resposta não é ok
-    And a prateleira de "Alex" não tem preço no slot "0"
-    And o jogador "Alex" tem 0 anúncios
+  Scenario: zero bulk price is rejected
+    Given the player "Alex" deposits the "64" units of "gunpowder" in the selling chest
+    When the player "Alex" tries to set the shelf price in slot "0" to "0" in wholesale mode
+    Then the response is not ok
+    And the shelf of "Alex" has no price in slot "0"
+    And the player "Alex" has 0 listings
 
-  Scenario: preço de atacado acima do teto é recusado
-    Given o jogador "Alex" deposita no baú de venda as "64" unidades de "gunpowder"
-    When o jogador "Alex" tenta definir o preço da prateleira no slot "0" em "1000000001" no modo atacado
-    Then a resposta não é ok
-    And a prateleira de "Alex" não tem preço no slot "0"
-    And o jogador "Alex" tem 0 anúncios
+  Scenario: bulk price above the cap is rejected
+    Given the player "Alex" deposits the "64" units of "gunpowder" in the selling chest
+    When the player "Alex" tries to set the shelf price in slot "0" to "1000000001" in wholesale mode
+    Then the response is not ok
+    And the shelf of "Alex" has no price in slot "0"
+    And the player "Alex" has 0 listings

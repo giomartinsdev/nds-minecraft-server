@@ -1,75 +1,74 @@
-# language: pt
-Funcionalidade: Persistência do NDSHearts pela API
+Feature: NDSHearts persistence through the API
 
-  O NDSHearts continua sendo o dono da regra: ele decide posse, progresso e
-  recarga. A API é um espelho BURRO dessas três coisas, para o servidor de jogo
-  que roda fora do cluster e não alcança o Postgres. Quem lê o retrato da coleção
-  continua sendo o menu, com o payload que o plugin manda — estas rotas nunca
-  viram uma segunda fonte de verdade.
+  NDSHearts remains the owner of the rule: it decides ownership, progress and
+  cooldown. The API is a DUMB mirror of those three things, for the game server
+  that runs outside the cluster and cannot reach Postgres. Whoever reads the collection snapshot
+  remains the menu, with the payload the plugin sends — these routes never
+  become a second source of truth.
 
-  Cenário: a posse gravada volta na lista de donos
-    Quando o plugin grava que o coração "zombie" é do jogador "Alex"
-    E a API devolve os donos dos corações
-    Então a resposta é 200
-    E a lista contém o coração "zombie" do jogador "Alex"
+  Scenario: the recorded ownership comes back in the owners list
+    When the plugin records that the heart "zombie" belongs to the player "Alex"
+    And the API returns the heart owners
+    Then the response is 200
+    And the list contains the heart "zombie" of the player "Alex"
 
-  Cenário: gravar a mesma posse duas vezes não duplica
-    Quando o plugin grava que o coração "zombie" é do jogador "Alex"
-    E o plugin grava de novo que o coração "zombie" é do jogador "Alex"
-    E a API devolve os donos dos corações
-    Então a lista tem 1 coração
+  Scenario: recording the same ownership twice does not duplicate
+    When the plugin records that the heart "zombie" belongs to the player "Alex"
+    And the plugin records again that the heart "zombie" belongs to the player "Alex"
+    And the API returns the heart owners
+    Then the list has 1 heart
 
-  Cenário: tirar um coração de quem não é dono não apaga nada
-    Dado o coração "zombie" é do jogador "Alex"
-    Quando o plugin tenta tirar o coração "zombie" do jogador "Bia"
-    Então a API não apagou nada
-    E a lista contém o coração "zombie" do jogador "Alex"
+  Scenario: removing a heart from a non-owner deletes nothing
+    Given the heart "zombie" belongs to the player "Alex"
+    When the plugin tries to remove the heart "zombie" from the player "Bia"
+    Then the API deleted nothing
+    And the list contains the heart "zombie" of the player "Alex"
 
-  Cenário: apagar todos os corações de um jogador remove só os dele
-    Dado o coração "zombie" é do jogador "Alex"
-    E o coração "blaze" é do jogador "Bia"
-    Quando o plugin apaga todos os corações do jogador "Alex"
-    Então a API apagou 1 coração
-    E a lista contém o coração "blaze" do jogador "Bia"
-    E a lista não contém o coração "zombie"
+  Scenario: deleting all hearts of a player removes only theirs
+    Given the heart "zombie" belongs to the player "Alex"
+    And the heart "blaze" belongs to the player "Bia"
+    When the plugin deletes all hearts of the player "Alex"
+    Then the API deleted 1 heart
+    And the list contains the heart "blaze" of the player "Bia"
+    And the list does not contain the heart "zombie"
 
-  Cenário: o contador de trocas sobrevive ao coração voltar ao pool
-    Dado o coração "zombie" é do jogador "Alex" com 5 trocas
-    Quando o plugin tenta tirar o coração "zombie" do jogador "Alex"
-    E o plugin grava que o coração "zombie" é do jogador "Bia"
-    E a API devolve os donos dos corações
-    Então a lista mostra o coração "zombie" do jogador "Bia" com 5 trocas
+  Scenario: the trade counter survives the heart returning to the pool
+    Given the heart "zombie" belongs to the player "Alex" with 5 transfers
+    When the plugin tries to remove the heart "zombie" from the player "Alex"
+    And the plugin records that the heart "zombie" belongs to the player "Bia"
+    And the API returns the heart owners
+    Then the list shows the heart "zombie" of the player "Bia" with 5 transfers
 
-  Cenário: o progresso é um upsert por jogador e kind
-    Quando o plugin grava o progresso 7 do jogador "Alex" no coração "zombie"
-    E o plugin grava o progresso 9 do jogador "Alex" no coração "zombie"
-    E a API devolve o progresso do jogador "Alex"
-    Então a resposta é 200
-    E o progresso do coração "zombie" é 9
+  Scenario: progress is an upsert per player and kind
+    When the plugin records the progress 7 of the player "Alex" in the heart "zombie"
+    And the plugin records the progress 9 of the player "Alex" in the heart "zombie"
+    And the API returns the progress of the player "Alex"
+    Then the response is 200
+    And the progress of the heart "zombie" is 9
 
-  Cenário: progresso negativo é recusado
-    Quando o plugin tenta gravar o progresso -1 do jogador "Alex" no coração "zombie"
-    Então a resposta é 400
+  Scenario: negative progress is refused
+    When the plugin tries to record the progress -1 of the player "Alex" in the heart "zombie"
+    Then the response is 400
 
-  Cenário: a recarga volta e é atualizada
-    Quando o plugin grava a recarga 1000 do jogador "Alex" na habilidade "burst"
-    E o plugin grava a recarga 2000 do jogador "Alex" na habilidade "burst"
-    E a API devolve a recarga do jogador "Alex" na habilidade "burst"
-    Então a resposta é 200
-    E a recarga é 2000
+  Scenario: cooldown comes back and is updated
+    When the plugin records the cooldown 1000 of the player "Alex" for the ability "burst"
+    And the plugin records the cooldown 2000 of the player "Alex" for the ability "burst"
+    And the API returns the cooldown of the player "Alex" for the ability "burst"
+    Then the response is 200
+    And the cooldown is 2000
 
-  Cenário: o join carrega todas as recargas do jogador
-    Quando o plugin grava a recarga 1000 do jogador "Alex" na habilidade "burst"
-    E o plugin grava a recarga 2000 do jogador "Alex" na habilidade "echo"
-    E a API devolve todas as recargas do jogador "Alex"
-    Então a resposta é 200
-    E a recarga da habilidade "burst" é 1000
-    E a recarga da habilidade "echo" é 2000
+  Scenario: join loads all the player's cooldowns
+    When the plugin records the cooldown 1000 of the player "Alex" for the ability "burst"
+    And the plugin records the cooldown 2000 of the player "Alex" for the ability "echo"
+    And the API returns all cooldowns of the player "Alex"
+    Then the response is 200
+    And the cooldown of the ability "burst" is 1000
+    And the cooldown of the ability "echo" is 2000
 
-  Cenário: uuid inválido é recusado
-    Quando o plugin grava que o coração "zombie" é do uuid "nao-e-uuid"
-    Então a resposta é 400
+  Scenario: invalid uuid is refused
+    When the plugin records that the heart "zombie" belongs to the uuid "nao-e-uuid"
+    Then the response is 400
 
-  Cenário: sem a chave a rota responde 401
-    Quando a API recebe um pedido de donos sem a chave
-    Então a resposta é 401
+  Scenario: without the key the route responds 401
+    When the API receives an owners request without the key
+    Then the response is 401

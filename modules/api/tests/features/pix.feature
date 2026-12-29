@@ -1,215 +1,214 @@
-# language: pt
-Funcionalidade: Pix entre jogadores
+Feature: Pix between players
 
-  O saldo mora no Postgres e a carteira é uma linha só. Um Pix é uma
-  transferência atômica: o débito de quem envia e o crédito de quem recebe
-  acontecem na MESMA transação. O registro da transferência é também a chave de
-  idempotência — responder o mesmo prompt duas vezes não move o dinheiro duas
-  vezes.
+  The balance lives in Postgres and the wallet is a single row. A Pix is an
+  atomic transfer: the debit from the sender and the credit to the receiver
+  happen in the SAME transaction. The transfer record is also the idempotency
+  key — answering the same prompt twice does not move the money
+  twice.
 
-  ## Por que o destinatário vem da lista de online
+  ## Why the recipient comes from the online list
 
-  O menu não conhece UUID: quem conhece o mundo é o plugin, e ele manda o elenco
-  online no retrato de corações que já viaja no clique da home. Escolher da
-  lista evita pedir um nome digitado e transformar "Bia" em "bia" ou em jogador
-  nenhum. Mesmo assim, o Pix não exige que o destino continue online: o dinheiro
-  cai na carteira e espera por ele.
+  The menu does not know UUIDs: the plugin is what knows the world, and it sends the online
+  roster in the heart portrait that already travels on the home click. Choosing from the
+  list avoids asking for a typed name and turning "Bia" into "bia" or into no player
+  at all. Even so, Pix does not require the destination to stay online: the money
+  lands in the wallet and waits for them.
 
-  ## Por que o valor é um prompt
+  ## Why the amount is a prompt
 
-  Um clique não carrega quantidade. O prompt devolve o texto digitado e a API
-  valida antes de abrir a transação: zero, negativo, texto e saldo insuficiente
-  são recusados sem tocar em carteira nenhuma.
+  A click does not carry a quantity. The prompt returns the typed text and the API
+  validates before opening the transaction: zero, negative, text and insufficient balance
+  are rejected without touching any wallet.
 
-  Contexto:
-    Dado um servidor de teste com o seed aplicado
-    E o módulo "pix" está ligado
+  Background:
+    Given a test server with the seed applied
+    And the module "pix" is on
 
-  Cenário: o Pix tem uma porta só, dentro da NDSCoin
-    Quando o jogador "Alex" abre o menu "nds"
-    Então o menu aberto não tem a chave "main.pix"
-    E o menu aberto não tem o item "Pix"
-    Quando o jogador "Alex" abre o menu "ndscoin"
-    Então o menu aberto tem a chave "ndscoin.pix"
-    E o item do slot 22 é "Enviar Pix"
-    E o slot 20 tem uma missão semanal
+  Scenario: Pix has a single door, inside NDSCoin
+    When the player "Alex" opens the menu "nds"
+    Then the open menu does not have the key "main.pix"
+    And the open menu does not have the item "Pix"
+    When the player "Alex" opens the menu "ndscoin"
+    Then the open menu has the key "ndscoin.pix"
+    And the item in slot 22 is "Enviar Pix"
+    And slot 20 has a weekly mission
 
-  Cenário: num banco já semeado, o Pix sai da home e vai para o centro da NDSCoin
-    # O dev foi semeado com o Pix na home (slot 22) e a porta da NDSCoin na
-    # coluna da esquerda (slot 20). O seed roda em todo boot: o DELETE por
-    # chave e o INSERT por slot levam a mudança sem apagar a edição de texto.
-    Dado um banco com o Pix na home e a porta da NDSCoin na coluna da esquerda
-    Quando o servidor sobe e aplica o seed de novo
-    E o jogador "Alex" abre o menu "nds"
-    Então o menu aberto não tem a chave "main.pix"
-    E o menu aberto não tem o item "Guildas"
-    Quando o jogador "Alex" abre o menu "ndscoin"
-    Então o item do slot 22 é "Enviar Pix"
-    E o slot 20 tem uma missão semanal
+  Scenario: in an already seeded database, Pix leaves the home and moves to the center of NDSCoin
+    # Dev was seeded with Pix on the home (slot 22) and the NDSCoin door in the
+    # left column (slot 20). The seed runs on every boot: the DELETE by
+    # key and the INSERT by slot carry the change without erasing the text edit.
+    Given a database with Pix on the home and the NDSCoin door in the left column
+    When the server starts and applies the seed again
+    And the player "Alex" opens the menu "nds"
+    Then the open menu does not have the key "main.pix"
+    And the open menu does not have the item "Guildas"
+    When the player "Alex" opens the menu "ndscoin"
+    Then the item in slot 22 is "Enviar Pix"
+    And slot 20 has a weekly mission
 
-  Cenário: o Pix abre a lista de quem está online, sem o próprio jogador
-    Dado a carteira de "Alex" tem 500 coins
-    Quando o jogador "Alex" abre o pix
-    Então a resposta é ok
-    E o menu aberto é "pix"
-    E o menu aberto tem o item "Bia"
-    E o menu aberto tem o item "PedroDkk"
-    E o menu aberto não tem o item "Alex"
-    E o lore do item "Bia" menciona "Saldo: 0 NDSC"
-    E o lore do item "Pix" menciona "Seu saldo: 500 NDSC"
+  Scenario: Pix opens the list of who is online, without the player themselves
+    Given the wallet of "Alex" has 500 coins
+    When the player "Alex" opens pix
+    Then the response is ok
+    And the open menu is "pix"
+    And the open menu has the item "Bia"
+    And the open menu has the item "PedroDkk"
+    And the open menu does not have the item "Alex"
+    And the lore of the item "Bia" mentions "Saldo: 0 NDSC"
+    And the lore of the item "Pix" mentions "Seu saldo: 500 NDSC"
 
-  Cenário: um Pix debita quem envia e credita quem recebe
-    Dado a carteira de "Alex" tem 500 coins
-    E a carteira de "Bia" tem 50 coins
-    Quando o jogador "Alex" abre o pix
-    E o jogador "Alex" escolhe "Bia" no pix
-    Então o pix pede o valor para "Bia"
-    Quando o jogador "Alex" responde o texto "120"
-    Então a resposta é ok
-    E a mensagem menciona "Pix enviado"
-    E a carteira de "Alex" no banco tem 380 coins
-    E a carteira de "Bia" no banco tem 170 coins
-    E o banco registrou 1 pix
+  Scenario: a Pix debits the sender and credits the receiver
+    Given the wallet of "Alex" has 500 coins
+    And the wallet of "Bia" has 50 coins
+    When the player "Alex" opens pix
+    And the player "Alex" chooses "Bia" in pix
+    Then pix asks for the amount for "Bia"
+    When the player "Alex" answers the text "120"
+    Then the response is ok
+    And the message mentions "Pix enviado"
+    And the wallet of "Alex" in the database has 380 coins
+    And the wallet of "Bia" in the database has 170 coins
+    And the database recorded 1 pix
 
-  Cenário: quem recebe fica sabendo do Pix no chat
-    # O clique devolve mensagem só para QUEM enviou. Sem aviso, quem recebe vê a
-    # carteira engordar sem saber de onde veio o dinheiro. O aviso é PRIVADO: o
-    # valor de um Pix é assunto de duas pessoas, não notícia do servidor.
-    Dado a carteira de "Alex" tem 500 coins
-    E a carteira de "Bia" tem 50 coins
-    Quando o jogador "Alex" abre o pix
-    E o jogador "Alex" escolhe "Bia" no pix
-    E o jogador "Alex" responde o texto "120"
-    Então a resposta é ok
-    E o chat recebe um aviso privado para "Bia"
-    E o aviso menciona "120 NDSC"
-    E o aviso menciona "Alex"
-    E o aviso menciona "170 NDSC"
+  Scenario: the receiver finds out about the Pix in chat
+    # The click returns a message only to WHO sent it. Without a notice, the receiver sees the
+    # wallet grow without knowing where the money came from. The notice is PRIVATE: the
+    # amount of a Pix is a matter for two people, not server news.
+    Given the wallet of "Alex" has 500 coins
+    And the wallet of "Bia" has 50 coins
+    When the player "Alex" opens pix
+    And the player "Alex" chooses "Bia" in pix
+    And the player "Alex" answers the text "120"
+    Then the response is ok
+    And the chat receives a private notice for "Bia"
+    And the notice mentions "120 NDSC"
+    And the notice mentions "Alex"
+    And the notice mentions "170 NDSC"
 
-  Cenário: quem recebe não precisa ter carteira ainda
-    Dado a carteira de "Alex" tem 100 coins
-    Quando o jogador "Alex" abre o pix
-    E o jogador "Alex" escolhe "Bia" no pix
-    E o jogador "Alex" responde o texto "40"
-    Então a resposta é ok
-    E a carteira de "Bia" no banco tem 40 coins
-    E o banco registrou 1 pix
+  Scenario: the receiver does not need a wallet yet
+    Given the wallet of "Alex" has 100 coins
+    When the player "Alex" opens pix
+    And the player "Alex" chooses "Bia" in pix
+    And the player "Alex" answers the text "40"
+    Then the response is ok
+    And the wallet of "Bia" in the database has 40 coins
+    And the database recorded 1 pix
 
-  Cenário: saldo insuficiente não move dinheiro
-    Dado a carteira de "Alex" tem 30 coins
-    E a carteira de "Bia" tem 10 coins
-    Quando o jogador "Alex" abre o pix
-    E o jogador "Alex" escolhe "Bia" no pix
-    E o jogador "Alex" responde o texto "100"
-    Então a resposta não é ok
-    E a mensagem menciona "saldo"
-    E a carteira de "Alex" no banco tem 30 coins
-    E a carteira de "Bia" no banco tem 10 coins
-    E o banco registrou 0 pix
+  Scenario: insufficient balance does not move money
+    Given the wallet of "Alex" has 30 coins
+    And the wallet of "Bia" has 10 coins
+    When the player "Alex" opens pix
+    And the player "Alex" chooses "Bia" in pix
+    And the player "Alex" answers the text "100"
+    Then the response is not ok
+    And the message mentions "saldo"
+    And the wallet of "Alex" in the database has 30 coins
+    And the wallet of "Bia" in the database has 10 coins
+    And the database recorded 0 pix
 
-  Esquema do Cenário: valores inválidos não movem nada
-    Dado a carteira de "Alex" tem 100 coins
-    Quando o jogador "Alex" abre o pix
-    E o jogador "Alex" escolhe "Bia" no pix
-    E o jogador "Alex" responde o texto "<valor>"
-    Então a resposta não é ok
-    E a mensagem menciona "valor"
-    E a carteira de "Alex" no banco tem 100 coins
-    E o banco registrou 0 pix
+  Scenario Outline: invalid values move nothing
+    Given the wallet of "Alex" has 100 coins
+    When the player "Alex" opens pix
+    And the player "Alex" chooses "Bia" in pix
+    And the player "Alex" answers the text "<valor>"
+    Then the response is not ok
+    And the message mentions "valor"
+    And the wallet of "Alex" in the database has 100 coins
+    And the database recorded 0 pix
 
-    Exemplos:
+    Examples:
       | valor |
       | 0     |
       | -3    |
       | abc   |
       | 10.5  |
 
-  Cenário: não dá para mandar para si mesmo
-    Dado a carteira de "Alex" tem 100 coins
-    Quando o jogador "Alex" abre o pix
-    E o jogador "Alex" clica na chave "pix.send.11111111-1111-1111-1111-111111111111.Alex" no pix
-    Então a resposta não é ok
-    E a mensagem menciona "si mesmo"
-    E a carteira de "Alex" no banco tem 100 coins
+  Scenario: you cannot send to yourself
+    Given the wallet of "Alex" has 100 coins
+    When the player "Alex" opens pix
+    And the player "Alex" clicks the key "pix.send.11111111-1111-1111-1111-111111111111.Alex" in pix
+    Then the response is not ok
+    And the message mentions "si mesmo"
+    And the wallet of "Alex" in the database has 100 coins
 
-  Cenário: repetir a mesma resposta não paga duas vezes
-    Dado a carteira de "Alex" tem 100 coins
-    Quando o jogador "Alex" abre o pix
-    E o jogador "Alex" escolhe "Bia" no pix
-    E o jogador "Alex" responde o texto "40" duas vezes
-    Então a resposta é ok
-    E a mensagem menciona "já"
-    # O aviso saiu na PRIMEIRA resposta. Repetir a resposta não paga de novo nem
-    # avisa de novo: o destinatário veria o mesmo Pix duas vezes.
-    E o chat não recebe aviso para "Bia"
-    E a carteira de "Alex" no banco tem 60 coins
-    E a carteira de "Bia" no banco tem 40 coins
-    E o banco registrou 1 pix
+  Scenario: repeating the same answer does not pay twice
+    Given the wallet of "Alex" has 100 coins
+    When the player "Alex" opens pix
+    And the player "Alex" chooses "Bia" in pix
+    And the player "Alex" answers the text "40" twice
+    Then the response is ok
+    And the message mentions "já"
+    # The notice went out on the FIRST answer. Repeating the answer does not pay again nor
+    # notify again: the recipient would see the same Pix twice.
+    And the chat does not receive a notice for "Bia"
+    And the wallet of "Alex" in the database has 60 coins
+    And the wallet of "Bia" in the database has 40 coins
+    And the database recorded 1 pix
 
-  Cenário: o destinatário que saiu do servidor continua recebendo
-    Dado a carteira de "Alex" tem 100 coins
-    Quando o jogador "Alex" abre o pix
-    E o jogador "Alex" escolhe "Bia" no pix
-    E o jogador "Bia" sai do servidor
-    E o jogador "Alex" responde o texto "25"
-    Então a resposta é ok
-    E a carteira de "Bia" no banco tem 25 coins
-    # O aviso é montado mesmo com ela offline: `execute as` sobre um seletor
-    # vazio roda zero vezes e fica quieto, em vez de o Pix falhar por causa do
+  Scenario: the recipient who left the server still receives
+    Given the wallet of "Alex" has 100 coins
+    When the player "Alex" opens pix
+    And the player "Alex" chooses "Bia" in pix
+    And the player "Bia" leaves the server
+    And the player "Alex" answers the text "25"
+    Then the response is ok
+    And the wallet of "Bia" in the database has 25 coins
+    # The notice is built even with her offline: `execute as` on an empty
+    # selector runs zero times and stays quiet, instead of Pix failing because of
     # chat.
-    E o chat recebe um aviso privado para "Bia"
+    And the chat receives a private notice for "Bia"
 
-  Cenário: a porta da NDSCoin não desenha corações, mas a lista não pode ficar vazia
-    # O clique que ABRE o Pix sai da NDSCoin — e a NDSCoin não é tela de
-    # corações, então o plugin não manda o retrato nesse clique. Sem o retrato a
-    # lista viria vazia e o Pix diria "Ninguém online" com o servidor cheio.
-    # A API lembra o último retrato que AQUELE jogador mandou (o clique
-    # anterior, no menu) e usa na lista.
-    Dado a carteira de "Alex" tem 500 coins
-    Quando o jogador "Alex" abre o pix pelo menu sem retrato na porta
-    Então a resposta é ok
-    E o menu aberto é "pix"
-    E o menu aberto tem o item "Bia"
-    E o menu aberto tem o item "PedroDkk"
+  Scenario: the NDSCoin door does not draw hearts, but the list cannot be empty
+    # The click that OPENS Pix comes from NDSCoin — and NDSCoin is not a
+    # hearts screen, so the plugin does not send the portrait on that click. Without the portrait the
+    # list would come empty and Pix would say "Ninguém online" with the server full.
+    # The API remembers the last portrait THAT player sent (the previous click,
+    # in the menu) and uses it for the list.
+    Given the wallet of "Alex" has 500 coins
+    When the player "Alex" opens pix through the menu without a portrait on the door
+    Then the response is ok
+    And the open menu is "pix"
+    And the open menu has the item "Bia"
+    And the open menu has the item "PedroDkk"
 
-  Cenário: ninguém online é um aviso, não uma lista vazia
-    Quando o jogador "Alex" abre o pix sem ninguém online
-    Então o menu aberto tem o item "Ninguém online"
-    E o menu aberto não tem o item "Bia"
-    E o menu aberto não tem o item "PedroDkk"
+  Scenario: nobody online is a notice, not an empty list
+    When the player "Alex" opens pix with nobody online
+    Then the open menu has the item "Ninguém online"
+    And the open menu does not have the item "Bia"
+    And the open menu does not have the item "PedroDkk"
 
-  Cenário: a lista pagina quando há mais jogadores que a grade
-    Quando o jogador "Alex" abre o pix com 40 jogadores online
-    Então o menu aberto tem a chave "pix.page.next"
-    E o menu aberto não tem a chave "pix.page.prev"
-    Quando o jogador "Alex" clica no item "Próxima página" no pix
-    Então o menu aberto é "pix:2"
-    E o menu aberto tem a chave "pix.page.prev"
+  Scenario: the list paginates when there are more players than the grid
+    When the player "Alex" opens pix with 40 players online
+    Then the open menu has the key "pix.page.next"
+    And the open menu does not have the key "pix.page.prev"
+    When the player "Alex" clicks the item "Próxima página" in pix
+    Then the open menu is "pix:2"
+    And the open menu has the key "pix.page.prev"
 
-  Cenário: o Pix volta para a NDSCoin, não para a home
-    # O Pix abriu de dentro da NDSCoin: "Voltar" desfaz um passo, não pula para
-    # o menu do servidor. Sair do menu é o "Fechar".
-    Quando o jogador "Alex" abre o pix
-    E o jogador "Alex" clica no item "Voltar"
-    Então o menu aberto é "ndscoin"
+  Scenario: Pix returns to NDSCoin, not to the home
+    # Pix opened from inside NDSCoin: "Voltar" undoes one step, it does not jump to
+    # the server menu. Leaving the menu is "Fechar".
+    When the player "Alex" opens pix
+    And the player "Alex" clicks the item "Voltar"
+    Then the open menu is "ndscoin"
 
-  Cenário: o módulo desligado some da NDSCoin
-    Dado o módulo "pix" está desligado
-    Quando o jogador "Alex" abre o menu "ndscoin"
-    Então o menu aberto não tem a chave "ndscoin.pix"
-    E o item do slot 22 é vidro
-    Quando o jogador "Alex" abre o menu "pix"
-    Então o menu aberto tem o item "Módulo desligado"
+  Scenario: the disabled module disappears from NDSCoin
+    Given the module "pix" is off
+    When the player "Alex" opens the menu "ndscoin"
+    Then the open menu does not have the key "ndscoin.pix"
+    And the item in slot 22 is glass
+    When the player "Alex" opens the menu "pix"
+    Then the open menu has the item "Módulo desligado"
 
-  Cenário: o extrato mostra os dois lados do Pix
-    Dado a carteira de "Alex" tem 100 coins
-    Quando o jogador "Alex" abre o pix
-    E o jogador "Alex" escolhe "Bia" no pix
-    E o jogador "Alex" responde o texto "40"
-    Então a resposta é ok
-    Quando o jogador "Alex" abre o menu "ledger"
-    Então o menu aberto tem o item "Pix enviado"
-    E o lore do item "Pix enviado" menciona "Para: Bia"
-    Quando o jogador "Bia" abre o menu "ledger"
-    Então o menu aberto tem o item "Pix recebido"
-    E o lore do item "Pix recebido" menciona "De: Alex"
+  Scenario: the statement shows both sides of the Pix
+    Given the wallet of "Alex" has 100 coins
+    When the player "Alex" opens pix
+    And the player "Alex" chooses "Bia" in pix
+    And the player "Alex" answers the text "40"
+    Then the response is ok
+    When the player "Alex" opens the menu "ledger"
+    Then the open menu has the item "Pix enviado"
+    And the lore of the item "Pix enviado" mentions "Para: Bia"
+    When the player "Bia" opens the menu "ledger"
+    Then the open menu has the item "Pix recebido"
+    And the lore of the item "Pix recebido" mentions "De: Alex"

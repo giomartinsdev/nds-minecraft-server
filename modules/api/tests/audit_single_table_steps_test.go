@@ -90,7 +90,7 @@ func tableExists(name string) (bool, error) {
 func registerSingleTrailSteps(sc *godog.ScenarioContext, w *world) {
 	ctx := func() context.Context { return context.Background() }
 
-	sc.Step(`^a trilha tem (\d+) registro com origem "([^"]*)" em "([^"]*)"$`,
+	sc.Step(`^the trail has (\d+) record with source "([^"]*)" in "([^"]*)"$`,
 		func(want int, source, entity string) error {
 			rows, err := trailRows(source, entity)
 			if err != nil {
@@ -103,7 +103,7 @@ func registerSingleTrailSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o registro de trigger guarda o "before" e o "after"$`, func() error {
+	sc.Step(`^the trigger record keeps the "before" and the "after"$`, func() error {
 		rows, err := trailRows("trigger", "storage_slots")
 		if err != nil {
 			return err
@@ -126,7 +126,7 @@ func registerSingleTrailSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o registro de evento "([^"]*)" guarda o payload$`, func(entity string) error {
+	sc.Step(`^the event record "([^"]*)" keeps the payload$`, func(entity string) error {
 		rows, err := trailRows("event", entity)
 		if err != nil {
 			return err
@@ -140,7 +140,7 @@ func registerSingleTrailSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o registro de evento "([^"]*)" tem o autor "([^"]*)"$`,
+	sc.Step(`^the event record "([^"]*)" has the author "([^"]*)"$`,
 		func(entity, player string) error {
 			rows, err := trailRows("event", entity)
 			if err != nil {
@@ -155,7 +155,7 @@ func registerSingleTrailSteps(sc *godog.ScenarioContext, w *world) {
 			return fmt.Errorf("no %q event row has actor %s (rows: %v)", entity, want, summaryOf(rows))
 		})
 
-	sc.Step(`^o registro de app guarda a versão anterior e a nova$`, func() error {
+	sc.Step(`^the app record keeps the previous and the new version$`, func() error {
 		rows, err := trailRows("app", "SYNC")
 		if err != nil {
 			return err
@@ -175,7 +175,7 @@ func registerSingleTrailSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o registro de app guarda o ícone "([^"]*)"$`, func(icon string) error {
+	sc.Step(`^the app record keeps the icon "([^"]*)"$`, func(icon string) error {
 		rows, err := trailRows("app", "set")
 		if err != nil {
 			return err
@@ -190,7 +190,7 @@ func registerSingleTrailSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* ------------------------------------------------------------ immutable */
 
-	sc.Step(`^o banco tenta apagar a linha de evento da trilha$`, func() error {
+	sc.Step(`^the database tries to delete the trail event row$`, func() error {
 		_, err := pool.Exec(ctx(), `
 			DELETE FROM audit_journal
 			WHERE id = (SELECT id FROM audit_journal WHERE source = 'event' ORDER BY id LIMIT 1)`)
@@ -200,7 +200,7 @@ func registerSingleTrailSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a remoção da linha de evento é recusada$`, func() error {
+	sc.Step(`^the removal of the event row is refused$`, func() error {
 		var got int
 		if err := pool.QueryRow(ctx(),
 			`SELECT count(*) FROM audit_journal WHERE source = 'event'`).Scan(&got); err != nil {
@@ -214,7 +214,7 @@ func registerSingleTrailSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* -------------------------------------------------------------- schema */
 
-	sc.Step(`^só existe "([^"]*)" como tabela de trilha$`, func(name string) error {
+	sc.Step(`^only "([^"]*)" exists as a trail table$`, func(name string) error {
 		// The three that must not come back, whatever their row count.
 		for _, gone := range []string{"event_journal", "storage_audit_log", "ui_icons_audit"} {
 			exists, err := tableExists(gone)
@@ -235,7 +235,7 @@ func registerSingleTrailSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a tabela "([^"]*)" não existe$`, func(name string) error {
+	sc.Step(`^the table "([^"]*)" does not exist$`, func(name string) error {
 		exists, err := tableExists(name)
 		if err != nil {
 			return err

@@ -46,7 +46,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* ------------------------------------------------------------- wallet */
 
-	sc.Step(`^o jogador "([^"]*)" tem (\d+) NDSCoins$`, func(player string, amount int) error {
+	sc.Step(`^the player "([^"]*)" has (\d+) NDSCoins$`, func(player string, amount int) error {
 		_, err := pool.Exec(ctx(), `
 			INSERT INTO wallets (player_uuid, player_name, balance)
 			VALUES ($1, $2, $3)
@@ -56,7 +56,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		return err
 	})
 
-	sc.Step(`^a carteira de "([^"]*)" tem (\d+) NDSCoins$`, func(player string, want int) error {
+	sc.Step(`^the wallet of "([^"]*)" has (\d+) NDSCoins$`, func(player string, want int) error {
 		var got int64
 		err := pool.QueryRow(ctx(),
 			`SELECT COALESCE((SELECT balance FROM wallets WHERE player_uuid = $1), 0)`,
@@ -70,7 +70,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o total de NDSCoins no servidor é (\d+)$`, func(want int) error {
+	sc.Step(`^the total NDSCoins on the server is (\d+)$`, func(want int) error {
 		var got int64
 		if err := pool.QueryRow(ctx(), `SELECT COALESCE(sum(balance), 0) FROM wallets`).Scan(&got); err != nil {
 			return err
@@ -81,20 +81,20 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^já é o dia seguinte$`, func() error {
+	sc.Step(`^it is already the next day$`, func() error {
 		dayOffset++
 		return nil
 	})
 
 	/* ----------------------------------------------------------- announce */
 
-	sc.Step(`^o jogador "([^"]*)" está com (\d+) unidades? de "([^"]*)" na mão$`,
+	sc.Step(`^the player "([^"]*)" is holding (\d+) units? of "([^"]*)" in hand$`,
 		func(player string, amount int, material string) error {
 			w.held = heldItem(material, amount)
 			return nil
 		})
 
-	sc.Step(`^o baú de venda aberto tem o título "([^"]*)"$`, func(title string) error {
+	sc.Step(`^the open selling chest has the title "([^"]*)"$`, func(title string) error {
 		if w.result.Chest == nil {
 			return fmt.Errorf("no selling chest is open: %s", w.body)
 		}
@@ -105,29 +105,29 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o jogador "([^"]*)" confirma o baú de venda vazio$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" confirms the empty selling chest$`, func(player string) error {
 		return w.depositSellChest(player, []ui.ChestItem{})
 	})
 
-	sc.Step(`^o jogador "([^"]*)" confirma o baú de venda com um item sem payload$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" confirms the selling chest with an item without payload$`, func(player string) error {
 		return w.depositSellChest(player, []ui.ChestItem{{
 			Slot: 0, Material: "DIAMOND", Name: "diamond", Data: "", Amount: 1,
 		}})
 	})
 
-	sc.Step(`^o jogador "([^"]*)" confirma o baú de venda com um item sem material$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" confirms the selling chest with an item without material$`, func(player string) error {
 		return w.depositSellChest(player, []ui.ChestItem{{
 			Slot: 0, Material: "", Name: "diamond", Data: itemPayload("DIAMOND"), Amount: 1,
 		}})
 	})
 
-	sc.Step(`^o jogador "([^"]*)" confirma o baú de venda com um item sem nome$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" confirms the selling chest with an item without name$`, func(player string) error {
 		return w.depositSellChest(player, []ui.ChestItem{{
 			Slot: 0, Material: "DIAMOND", Name: "", Data: itemPayload("DIAMOND"), Amount: 1,
 		}})
 	})
 
-	sc.Step(`^a prateleira de "([^"]*)" tem exatamente uma linha$`, func(player string) error {
+	sc.Step(`^the shelf of "([^"]*)" has exactly one row$`, func(player string) error {
 		var got int
 		if err := pool.QueryRow(ctx(), `
 			SELECT count(*) FROM shop_shelf
@@ -140,7 +140,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a prateleira de "([^"]*)" está cheia$`, func(player string) error {
+	sc.Step(`^the shelf of "([^"]*)" is full$`, func(player string) error {
 		for slot := 0; slot < shelf.Slots; slot++ {
 			if _, err := pool.Exec(ctx(), `
 				INSERT INTO shop_shelf
@@ -154,17 +154,17 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o jogador "([^"]*)" anuncia o item da mão por "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" announces the held item for "([^"]*)"$`,
 		func(player, price string) error {
 			return w.announce(player, price)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" tenta anunciar o item da mão por "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" tries to announce the held item for "([^"]*)"$`,
 		func(player, price string) error {
 			return w.announce(player, price)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" anunciou (\d+) unidades de "([^"]*)" a (\d+) NDSCoins cada$`,
+	sc.Step(`^the player "([^"]*)" announced (\d+) units of "([^"]*)" at (\d+) NDSCoins each$`,
 		func(player string, qty int, material string, price int) error {
 			_, err := pool.Exec(ctx(), `
 				INSERT INTO shop_listings
@@ -178,7 +178,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	// The SAME listing, priced by the batch: the row every buyer reads as "o
 	// lote inteiro por N". It exists apart from the per-unit step because the
 	// two prices mean different things and a scenario must say which it wants.
-	sc.Step(`^o jogador "([^"]*)" anunciou (\d+) unidades de "([^"]*)" a (\d+) NDSCoins pelo lote$`,
+	sc.Step(`^the player "([^"]*)" announced (\d+) units of "([^"]*)" at (\d+) NDSCoins for the batch$`,
 		func(player string, qty int, material string, price int) error {
 			_, err := pool.Exec(ctx(), `
 				INSERT INTO shop_listings
@@ -189,7 +189,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 			return err
 		})
 
-	sc.Step(`^o anúncio de "([^"]*)" foi removido$`, func(player string) error {
+	sc.Step(`^the listing of "([^"]*)" was removed$`, func(player string) error {
 		_, err := pool.Exec(ctx(), `DELETE FROM shop_listings WHERE seller_uuid = $1`, uuidOf(player))
 		return err
 	})
@@ -199,7 +199,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	// The uuids are written out, NOT derived from the name: uuidOf() hashes by
 	// name LENGTH, and every "Rico %02d" has the same length — forty players
 	// would collapse into one wallet.
-	sc.Step(`^"(\d+)" jogadores têm NDSCoins$`, func(want int) error {
+	sc.Step(`^"(\d+)" players have NDSCoins$`, func(want int) error {
 		for i := 0; i < want; i++ {
 			if _, err := pool.Exec(ctx(), `
 				INSERT INTO wallets (player_uuid, player_name, balance)
@@ -217,9 +217,9 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	// One listing per player, through the repository so the row looks like a
 	// real announcement (id, payload, price) without walking the menu 40 times.
 	// Every row is the SAME item, so the market folds them into one group: that
-	// is the point of the step, and `um anúncio de item diferente cada` is the
+	// is the point of the step, and `"(\d+)" players each have a listing of a different item` is the
 	// one that fills a market with 40 DIFFERENT rows.
-	sc.Step(`^"(\d+)" jogadores têm um anúncio cada$`, func(want int) error {
+	sc.Step(`^"(\d+)" players each have one listing$`, func(want int) error {
 		for i := 0; i < want; i++ {
 			_, err := w.shop.CreateListing(ctx(), shop.Listing{
 				SellerID:  fmt.Sprintf("00000000-0000-0000-0000-%012d", i+1),
@@ -240,7 +240,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	// Forty different ITEMS, one seller each: the step that makes the market
 	// itself paginate. Same helper as above, distinct identity so the rows do
 	// not fold.
-	sc.Step(`^"(\d+)" jogadores têm um anúncio de item diferente cada$`, func(want int) error {
+	sc.Step(`^"(\d+)" players each have a listing of a different item$`, func(want int) error {
 		for i := 0; i < want; i++ {
 			name := fmt.Sprintf("DIAMOND %02d", i+1)
 			_, err := w.shop.CreateListing(ctx(), shop.Listing{
@@ -262,7 +262,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	// One seller, many listings: this is the pagination of ONE shelf, not of
 	// the market list. The names are unique per row so the rows do NOT fold into
 	// one market group — this step feeds the shelf pager, not the market's.
-	sc.Step(`^a loja de "([^"]*)" tem "(\d+)" anúncios$`, func(seller string, want int) error {
+	sc.Step(`^the shop of "([^"]*)" has "(\d+)" listings$`, func(seller string, want int) error {
 		for i := 0; i < want; i++ {
 			name := fmt.Sprintf("DIAMOND %02d", i+1)
 			_, err := w.shop.CreateListing(ctx(), shop.Listing{
@@ -281,7 +281,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o jogador "([^"]*)" gasta todos os NDSCoins$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" spends all NDSCoins$`, func(player string) error {
 		// A real spend, not a zeroed balance: the wallet must still be a valid
 		// one after the drain, which is what makes the refund's guard fire.
 		_, err := pool.Exec(ctx(),
@@ -289,7 +289,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		return err
 	})
 
-	sc.Step(`^o jogador "([^"]*)" tem (\d+) anúncios?$`, func(player string, want int) error {
+	sc.Step(`^the player "([^"]*)" has (\d+) listings?$`, func(player string, want int) error {
 		var got int
 		if err := pool.QueryRow(ctx(),
 			`SELECT count(*) FROM shop_listings WHERE seller_uuid = $1 AND removed_at IS NULL`, uuidOf(player)).Scan(&got); err != nil {
@@ -301,7 +301,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o anúncio de "([^"]*)" tem (\d+) unidades$`, func(player string, want int) error {
+	sc.Step(`^the listing of "([^"]*)" has (\d+) units$`, func(player string, want int) error {
 		var got int
 		err := pool.QueryRow(ctx(),
 			`SELECT COALESCE((SELECT sum(qty) FROM shop_listings WHERE seller_uuid = $1 AND removed_at IS NULL), 0)`,
@@ -317,22 +317,22 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* ------------------------------------------------------------- buying */
 
-	sc.Step(`^o jogador "([^"]*)" compra (\d+) unidades de "([^"]*)" de "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" buys (\d+) units of "([^"]*)" from "([^"]*)"$`,
 		func(buyer string, qty int, material, seller string) error {
 			return w.buy(buyer, fmt.Sprintf("%d", qty), material, seller)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" tenta comprar "([^"]*)" unidades de "([^"]*)" de "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" tries to buy "([^"]*)" units of "([^"]*)" from "([^"]*)"$`,
 		func(buyer, qty, material, seller string) error {
 			return w.buy(buyer, qty, material, seller)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" tenta comprar (\d+) unidades de "([^"]*)" de "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" tries to buy (\d+) units of "([^"]*)" from "([^"]*)"$`,
 		func(buyer string, qty int, material, seller string) error {
 			return w.buy(buyer, fmt.Sprintf("%d", qty), material, seller)
 		})
 
-	sc.Step(`^a venda é estornada porque a entrega falhou$`, func() error {
+	sc.Step(`^the sale is refunded because delivery failed$`, func() error {
 		var id string
 		err := pool.QueryRow(ctx(), `SELECT id FROM sales ORDER BY created_at DESC LIMIT 1`).Scan(&id)
 		if err != nil {
@@ -342,15 +342,15 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		return w.refund(id)
 	})
 
-	sc.Step(`^a venda é estornada de novo$`, func() error {
+	sc.Step(`^the sale is refunded again$`, func() error {
 		return w.refund(w.saleID)
 	})
 
-	sc.Step(`^a venda "([^"]*)" é estornada$`, func(id string) error {
+	sc.Step(`^the sale "([^"]*)" is refunded$`, func(id string) error {
 		return w.refund(id)
 	})
 
-	sc.Step(`^nenhuma venda foi registrada$`, func() error {
+	sc.Step(`^no sale was recorded$`, func() error {
 		var got int
 		if err := pool.QueryRow(ctx(), `SELECT count(*) FROM sales`).Scan(&got); err != nil {
 			return err
@@ -361,7 +361,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a resposta entrega o item "([^"]*)" com (\d+) unidades$`,
+	sc.Step(`^the response delivers the item "([^"]*)" with (\d+) units$`,
 		func(material string, amount int) error {
 			if w.result.Item == nil {
 				return fmt.Errorf("result delivers no item: %s", w.body)
@@ -386,14 +386,14 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	// failed delivery to `POST /v1/sales/<id>/refund`, and without the id in the
 	// purchase answer it would have to guess. The step reads the RESULT (what
 	// the plugin receives), not the database.
-	sc.Step(`^a resposta manda tirar o item da mão$`, func() error {
+	sc.Step(`^the response tells to take the item out of the hand$`, func() error {
 		if !w.result.TakeHeld {
 			return fmt.Errorf("listing answer does not ask for the item to be taken: %s", w.body)
 		}
 		return nil
 	})
 
-	sc.Step(`^a resposta não manda tirar o item da mão$`, func() error {
+	sc.Step(`^the response does not tell to take the item out of the hand$`, func() error {
 		if w.result.TakeHeld {
 			return fmt.Errorf("refused answer asked for the item to be taken: %s", w.body)
 		}
@@ -403,7 +403,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	// The listing id is the key of the compensation that follows: if the item is
 	// no longer in the inventory when the plugin removes it, the listing must be
 	// trimmed to what really left.
-	sc.Step(`^a resposta traz o id do anúncio criado$`, func() error {
+	sc.Step(`^the response carries the id of the created listing$`, func() error {
 		if w.result.ListingID == "" {
 			return fmt.Errorf("listing answer carries no listing id: %s", w.body)
 		}
@@ -416,7 +416,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a resposta traz o id da venda registrada$`, func() error {
+	sc.Step(`^the response carries the id of the recorded sale$`, func() error {
 		if w.result.SaleID == "" {
 			return fmt.Errorf("purchase answer carries no sale id: %s", w.body)
 		}
@@ -429,7 +429,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a resposta não traz id de venda$`, func() error {
+	sc.Step(`^the response carries no sale id$`, func() error {
 		if w.result.SaleID != "" {
 			return fmt.Errorf("refused purchase carried sale id %q", w.result.SaleID)
 		}
@@ -438,7 +438,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 
 	// Uses the id the purchase itself returned: proves the answer's id is the
 	// one the refund route accepts, not an id the test read from the database.
-	sc.Step(`^o estorno usado é o id que a compra devolveu$`, func() error {
+	sc.Step(`^the refund used is the id returned by the purchase$`, func() error {
 		if w.result.SaleID == "" {
 			return fmt.Errorf("purchase answer carries no sale id: %s", w.body)
 		}
@@ -451,14 +451,14 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	// The removal answer must carry the listing id for the same reason the
 	// purchase carries the sale id: it is the key the plugin sends back when the
 	// item cannot be delivered.
-	sc.Step(`^a entrega do item falha e o anúncio é restaurado$`, func() error {
+	sc.Step(`^the item delivery fails and the listing is restored$`, func() error {
 		if w.result.ListingID == "" {
 			return fmt.Errorf("removal answer carries no listing id: %s", w.body)
 		}
 		return w.restore(w.result.ListingID)
 	})
 
-	sc.Step(`^o anúncio de "([^"]*)" é restaurado sem ter sido removido$`, func(seller string) error {
+	sc.Step(`^the listing of "([^"]*)" is restored without having been removed$`, func(seller string) error {
 		var id string
 		err := pool.QueryRow(ctx(),
 			`SELECT id FROM shop_listings WHERE seller_uuid = $1 ORDER BY created_at LIMIT 1`,
@@ -472,7 +472,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	// The whole point of the restore: the item that "failed to deliver" is still
 	// for sale, so the next buyer can take it. A removal that destroyed the row
 	// would leave the plugin holding a payload it cannot put back.
-	sc.Step(`^o jogador "([^"]*)" remove o anúncio e a entrega falha$`, func(seller string) error {
+	sc.Step(`^the player "([^"]*)" removes the listing and delivery fails$`, func(seller string) error {
 		if err := w.open("shop:"+uuidOf(seller), seller); err != nil {
 			return err
 		}
@@ -492,7 +492,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		return w.restore(w.result.ListingID)
 	})
 
-	sc.Step(`^o anúncio "([^"]*)" é restaurado$`, func(id string) error {
+	sc.Step(`^the listing "([^"]*)" is restored$`, func(id string) error {
 		return w.restore(id)
 	})
 
@@ -501,7 +501,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	// with no item behind it. Cancelling is the compensation: the listing keeps
 	// exactly the units that really left the inventory, or disappears when none
 	// did.
-	sc.Step(`^o anúncio criado é cancelado porque saíram (\d+) unidades da mochila$`,
+	sc.Step(`^the created listing is cancelled because (\d+) units left the backpack$`,
 		func(taken int) error {
 			var id string
 			err := pool.QueryRow(ctx(),
@@ -512,7 +512,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 			return w.cancelListing(id, taken)
 		})
 
-	sc.Step(`^o anúncio de "([^"]*)" é cancelado porque saíram (\d+) unidades da mochila$`,
+	sc.Step(`^the listing of "([^"]*)" is cancelled because (\d+) units left the backpack$`,
 		func(seller string, taken int) error {
 			var id string
 			err := pool.QueryRow(ctx(),
@@ -524,7 +524,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 			return w.cancelListing(id, taken)
 		})
 
-	sc.Step(`^o anúncio "([^"]*)" é cancelado porque saíram (\d+) unidades da mochila$`,
+	sc.Step(`^the listing "([^"]*)" is cancelled because (\d+) units left the backpack$`,
 		func(id string, taken int) error {
 			return w.cancelListing(id, taken)
 		})
@@ -533,7 +533,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	// through the BUS with an explicit caller, because the owner is a FIELD of
 	// the command — the route derives it from the request, and a forged request
 	// cannot pretend to be the seller.
-	sc.Step(`^o jogador "([^"]*)" cancela o anúncio de "([^"]*)" porque saíram (\d+) unidades$`,
+	sc.Step(`^the player "([^"]*)" cancels the listing of "([^"]*)" because (\d+) units left$`,
 		func(caller, seller string, taken int) error {
 			var id string
 			err := pool.QueryRow(ctx(),
@@ -545,7 +545,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 			return w.cancelListingAs(id, taken, uuidOf(caller))
 		})
 
-	sc.Step(`^o jogador "([^"]*)" restaura o anúncio de "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" restores the listing of "([^"]*)"$`,
 		func(caller, seller string) error {
 			var id string
 			err := pool.QueryRow(ctx(),
@@ -557,7 +557,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 			return w.restoreAs(id, uuidOf(caller))
 		})
 
-	sc.Step(`^a resposta avisa todo o servidor que "([^"]*)" comprou (\d+) de "([^"]*)" por (\d+) NDSCoins$`,
+	sc.Step(`^the response announces to the whole server that "([^"]*)" bought (\d+) of "([^"]*)" for (\d+) NDSCoins$`,
 		func(buyer string, qty int, seller string, total int) error {
 			announce := strings.TrimSpace(ui.StripColors(w.result.Announce))
 			if announce == "" {
@@ -574,7 +574,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* ---------------------------------------------------------- concurrency */
 
-	sc.Step(`^"([^"]*)" e "([^"]*)" compram (\d+) unidade de "([^"]*)" de "([^"]*)" ao mesmo tempo$`,
+	sc.Step(`^"([^"]*)" and "([^"]*)" buy (\d+) unit of "([^"]*)" from "([^"]*)" at the same time$`,
 		func(buyerA string, buyerB string, qty int, material, seller string) error {
 			var listingID string
 			err := pool.QueryRow(ctx(),
@@ -612,7 +612,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^exatamente (\d+) compras? (?:foi concluída|foram concluídas)$`, func(want int) error {
+	sc.Step(`^exactly (\d+) purchases? (?:was completed|were completed)$`, func(want int) error {
 		var got int
 		if err := pool.QueryRow(ctx(), `SELECT count(*) FROM sales`).Scan(&got); err != nil {
 			return err
@@ -623,7 +623,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^nenhuma carteira ficou negativa$`, func() error {
+	sc.Step(`^no wallet went negative$`, func() error {
 		var negative int
 		if err := pool.QueryRow(ctx(), `SELECT count(*) FROM wallets WHERE balance < 0`).Scan(&negative); err != nil {
 			return err
@@ -636,15 +636,15 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* ------------------------------------------------------------ screens */
 
-	sc.Step(`^o jogador "([^"]*)" abre a loja de "([^"]*)"$`, func(viewer, seller string) error {
+	sc.Step(`^the player "([^"]*)" opens the shop of "([^"]*)"$`, func(viewer, seller string) error {
 		return w.open("shop:"+uuidOf(seller), viewer)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" abre a própria loja$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" opens their own shop$`, func(player string) error {
 		return w.open("shop:"+uuidOf(player), player)
 	})
 
-	sc.Step(`^o menu aberto é a loja de "([^"]*)"$`, func(seller string) error {
+	sc.Step(`^the open menu is the shop of "([^"]*)"$`, func(seller string) error {
 		want := "shop:" + uuidOf(seller)
 		if w.render.Screen != want {
 			return fmt.Errorf("open menu %q, expected %q", w.render.Screen, want)
@@ -657,7 +657,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	// Buying from a specific offer inside a group: the scenario is that the
 	// group shows SEVERAL sellers, and the click must buy from the one whose
 	// price the player read — not from the cheapest of the group.
-	sc.Step(`^o jogador "([^"]*)" compra a oferta de "([^"]*)" em (\d+) unidades$`,
+	sc.Step(`^the player "([^"]*)" buys the offer of "([^"]*)" in (\d+) units$`,
 		func(buyer, seller string, qty int) error {
 			listingID, err := w.listingIDOf(seller)
 			if err != nil {
@@ -679,12 +679,12 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 			return w.answer(screen, buyer, w.result.Prompt.ID, fmt.Sprintf("%d", qty))
 		})
 
-	sc.Step(`^a oferta de "([^"]*)" vem antes da oferta de "([^"]*)"$`,
+	sc.Step(`^the offer of "([^"]*)" comes before the offer of "([^"]*)"$`,
 		func(first, second string) error {
 			return w.offerBefore(first, second)
 		})
 
-	sc.Step(`^o lore da oferta de "([^"]*)" menciona "([^"]*)"$`,
+	sc.Step(`^the lore of the offer of "([^"]*)" mentions "([^"]*)"$`,
 		func(seller, needle string) error {
 			listingID, err := w.listingIDOf(seller)
 			if err != nil {
@@ -707,7 +707,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	// An ENCHANTED item, written straight into the row: the point is that the
 	// payload and the name differ from the plain one, and the market must keep
 	// them apart.
-	sc.Step(`^o jogador "([^"]*)" anunciou um "([^"]*)" encantado por (\d+) NDSCoins$`,
+	sc.Step(`^the player "([^"]*)" announced an enchanted "([^"]*)" for (\d+) NDSCoins$`,
 		func(seller, material string, price int) error {
 			_, err := w.shop.CreateListing(ctx(), shop.Listing{
 				SellerID:  uuidOf(seller),
@@ -721,10 +721,10 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 			return err
 		})
 
-	// Ordered comparison, which `tem o item` cannot express: the Forbes is a
+	// Ordered comparison, which `has the item` cannot express: the Forbes is a
 	// RANKING, and a list that contains everybody in the wrong order is a bug
 	// that no "contains" assertion catches.
-	sc.Step(`^o item "([^"]*)" vem antes do item "([^"]*)"$`, func(first, second string) error {
+	sc.Step(`^the item "([^"]*)" comes before the item "([^"]*)"$`, func(first, second string) error {
 		firstSlot, ok := w.slotOf(first)
 		if !ok {
 			return fmt.Errorf("menu %q has no item %q", w.render.Screen, first)

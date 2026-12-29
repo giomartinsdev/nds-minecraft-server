@@ -1,203 +1,203 @@
-Feature: Notificações ao vivo
+Feature: Live notifications
 
-  A caixa de entrada guarda o histórico; a notificação é o AVISO que chega sem
-  abrir o `/nds`. O plugin pergunta à API, a cada 3 segundos, o que aconteceu
-  para cada jogador online desde o último aviso. A resposta é DERIVADA das
-  mesmas tabelas da caixa (venda, compra, Pix, missão, diária, boas-vindas,
-  enquete encerrada), mais os avisos que o admin manda pela central e os
-  convites de guilda.
+  The inbox keeps the history; the notification is the NOTICE that arrives
+  without opening `/nds`. The plugin asks the API every 3 seconds what happened
+  for each online player since the last notice. The answer is DERIVED from the
+  same inbox tables (sale, purchase, Pix, mission, daily, welcome,
+  finished poll), plus the notices the admin sends from the central and the guild
+  invitations.
 
-  O jogador não configura mais o que recebe: a tela "Notificações" abre já
-  mostrando as notificações recentes (vendas, compras, Pix, missões, diárias,
-  boas-vindas, enquetes encerradas, ordens, avisos e guildas), mais recentes
-  primeiro, só para leitura. Os avisos chegam ao jogo pela Action Bar.
+  The player no longer configures what they receive: the "Notificações" screen
+  opens already showing the recent notifications (sales, purchases, Pix, missions,
+  dailies, welcomes, finished polls, orders, notices and guilds), most recent
+  first, read-only. Notices reach the game through the Action Bar.
 
-  O `desde` viaja no pedido do plugin, não numa tabela de cursor: o API é uma
-  leitura pura, e a marca de "até aqui eu já avisei" mora na memória de quem
-  avisa. Reiniciar o plugin não perde a caixa; no máximo repete um aviso.
+  `desde` travels in the plugin's request, not in a cursor table: the API is a
+  pure read, and the "up to here I have already notified" mark lives in the memory
+  of whoever notifies. Restarting the plugin does not lose the inbox; at most it repeats a notice.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  Scenario: a home leva à tela de notificações
-    When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto tem o item "Notificações"
-    When o jogador "Alex" clica no item "Notificações"
-    Then o menu aberto é "notifications"
-    And o menu aberto tem o item "Notificações"
+  Scenario: the home leads to the notifications screen
+    When the player "Alex" opens the menu "nds"
+    Then the open menu has the item "Notificações"
+    When the player "Alex" clicks the item "Notificações"
+    Then the open menu is "notifications"
+    And the open menu has the item "Notificações"
 
-  Scenario: a tela abre direto com as notificações recentes
-    Given a caixa de "Alex" foi lida há "10" minutos
-    And "Bia" fez um Pix de 30 NDSC para "Alex"
-    And a venda de "Alex" para "Bia" aconteceu há "0" dias
-    When o jogador "Alex" abre o menu "notifications"
-    Then o menu aberto tem o item "Pix recebido"
-    And o lore do item "Pix recebido" menciona "Bia te enviou 30 NDSC"
-    And o menu aberto tem o item "Diamond"
-    And o menu aberto não tem o item "Ligar tudo"
-    And o menu aberto não tem o item "Vendas"
-    And o menu aberto não tem dois itens no mesmo slot
+  Scenario: the screen opens directly with the recent notifications
+    Given the inbox of "Alex" was read "10" minutes ago
+    And "Bia" made a Pix of 30 NDSC to "Alex"
+    And the sale from "Alex" to "Bia" happened "0" days ago
+    When the player "Alex" opens the menu "notifications"
+    Then the open menu has the item "Pix recebido"
+    And the lore of the item "Pix recebido" mentions "Bia te enviou 30 NDSC"
+    And the open menu has the item "Diamond"
+    And the open menu does not have the item "Ligar tudo"
+    And the open menu does not have the item "Vendas"
+    And the open menu does not have two items in the same slot
 
-  Scenario: a tela vazia diz que está tudo em dia
-    When o jogador "Alex" abre o menu "notifications"
-    Then o menu aberto tem o item "Tudo em dia"
-    And o menu aberto tem o item "Caixa de entrada"
+  Scenario: the empty screen says everything is up to date
+    When the player "Alex" opens the menu "notifications"
+    Then the open menu has the item "Tudo em dia"
+    And the open menu has the item "Caixa de entrada"
 
-  Scenario: o feed entrega a venda, a compra e o Pix recentes
-    Given a caixa de "Alex" foi lida há "10" minutos
-    And a venda de "Alex" para "Bia" aconteceu há "0" dias
-    And "Bia" fez um Pix de 30 NDSC para "Alex"
-    Then o feed de notificações de "Alex" tem um evento do tipo "sale"
-    And o feed de notificações de "Alex" tem um evento do tipo "pix_in"
+  Scenario: the feed delivers the recent sale, purchase and Pix
+    Given the inbox of "Alex" was read "10" minutes ago
+    And the sale from "Alex" to "Bia" happened "0" days ago
+    And "Bia" made a Pix of 30 NDSC to "Alex"
+    Then the notification feed of "Alex" has an event of type "sale"
+    And the notification feed of "Alex" has an event of type "pix_in"
 
-  Scenario: o feed respeita o "desde" que o plugin manda
-    # O aviso de hoje já foi dado: a venda de três dias atrás não volta.
-    Given a venda de "Alex" para "Bia" aconteceu há "3" dias
-    And o último aviso de "Alex" foi há "1" minuto
-    Then o feed de notificações de "Alex" tem "0" eventos
+  Scenario: the feed respects the "desde" the plugin sends
+    # Today's notice has already been given: the sale from three days ago does not come back.
+    Given the sale from "Alex" to "Bia" happened "3" days ago
+    And the last notice of "Alex" was "1" minute ago
+    Then the notification feed of "Alex" has "0" events
 
-  Scenario: sem aviso antigo o feed também não despeja a caixa inteira
-    Given a venda de "Alex" para "Bia" aconteceu há "3" dias
-    Then o feed de notificações de "Alex" tem um evento do tipo "sale"
-    When o último aviso de "Alex" foi há "1" minuto
-    Then o feed de notificações de "Alex" tem "0" eventos
+  Scenario: without an old notice the feed also doesn't dump the whole inbox
+    Given the sale from "Alex" to "Bia" happened "3" days ago
+    Then the notification feed of "Alex" has an event of type "sale"
+    When the last notice of "Alex" was "1" minute ago
+    Then the notification feed of "Alex" has "0" events
 
-  Scenario: o primeiro poll do dia já registra a linha de base
-    # O jogador não precisa abrir a NDSCoin para as missões começarem a contar:
-    # o primeiro retrato online do dia grava a linha de base (dia e semana).
-    Given a caixa de "Alex" foi lida há "10" minutos
-    And o feed de "Alex" carrega o retrato zerado
-    And o feed de notificações de "Alex" tem "0" eventos
-    And o feed de "Alex" carrega a missão 1 cumprida
-    Then o feed de notificações de "Alex" tem um evento da missão "1"
-    And a carteira de "Alex" recebeu a recompensa da missão 1
+  Scenario: the first poll of the day already records the baseline
+    # The player doesn't need to open NDSCoin for missions to start counting:
+    # the first online snapshot of the day records the baseline (day and week).
+    Given the inbox of "Alex" was read "10" minutes ago
+    And the feed of "Alex" carries the zeroed portrait
+    And the notification feed of "Alex" has "0" events
+    And the feed of "Alex" carries mission 1 completed
+    Then the notification feed of "Alex" has an event for mission "1"
+    And the wallet of "Alex" received the reward of mission 1
 
-  Scenario: a missão cumprida paga e avisa automaticamente
-    # A missão vira notícia no INSTANTE em que fica completa: o plugin manda o
-    # retrato da missão em cada poll, o NDSCoin paga sozinho e a caixa deriva o
-    # aviso da linha de claim. Ninguém precisa clicar em resgatar.
-    Given a caixa de "Alex" foi lida há "10" minutos
-    And as missões de "Alex" começam a contar agora
-    And o feed de "Alex" carrega a missão 1 cumprida
-    Then o feed de notificações de "Alex" tem um evento do tipo "mission"
-    And o feed de notificações de "Alex" tem um evento da missão "1"
-    And a carteira de "Alex" recebeu a recompensa da missão 1
-    When o saldo de "Alex" é anotado
-    And o feed de "Alex" carrega a missão 1 cumprida
-    Then a missão 1 de "Alex" não foi paga duas vezes
-    And o saldo de "Alex" continua igual
+  Scenario: a completed mission pays and notifies automatically
+    # The mission becomes news the INSTANT it is complete: the plugin sends the
+    # mission snapshot on every poll, NDSCoin pays by itself and the inbox derives the
+    # notice from the claim row. Nobody needs to click claim.
+    Given the inbox of "Alex" was read "10" minutes ago
+    And the missions of "Alex" start counting now
+    And the feed of "Alex" carries mission 1 completed
+    Then the notification feed of "Alex" has an event of type "mission"
+    And the notification feed of "Alex" has an event for mission "1"
+    And the wallet of "Alex" received the reward of mission 1
+    When the balance of "Alex" is recorded
+    And the feed of "Alex" carries mission 1 completed
+    Then mission 1 of "Alex" was not paid twice
+    And the balance of "Alex" stays the same
 
-  Scenario: sem o retrato da missão o feed não inventa missão completa
-    Given a caixa de "Alex" foi lida há "10" minutos
-    And as missões de "Alex" começam a contar agora
-    Then o feed de notificações de "Alex" tem "0" eventos
+  Scenario: without the mission snapshot the feed doesn't invent a completed mission
+    Given the inbox of "Alex" was read "10" minutes ago
+    And the missions of "Alex" start counting now
+    Then the notification feed of "Alex" has "0" events
 
-  Scenario: o pedido atendido avisa para resgatar direto na mochila
-    Given a caixa de "Alex" foi lida há "10" minutos
-    And o jogador "Alex" tem 1000 NDSCoins
-    And o jogador "Alex" tem um pedido aberto de 10 "DIAMOND" a 25 NDSCoins cada
-    When o jogador "Bia" atende o pedido de "Alex" pelo baú com 10 "DIAMOND"
-    Then a resposta é ok
-    And o feed de notificações de "Alex" tem um evento do tipo "order"
-    And o feed de notificações de "Bia" não tem um evento do tipo "order"
-    When o jogador "Alex" abre o menu "notifications"
-    Then o menu aberto tem o item "Pedido atendido"
-    And o lore do item "Pedido atendido" menciona "resgate"
+  Scenario: a fulfilled order notifies to claim directly from the inventory
+    Given the inbox of "Alex" was read "10" minutes ago
+    And the player "Alex" has 1000 NDSCoins
+    And the player "Alex" has an open order for 10 "DIAMOND" at 25 NDSCoins each
+    When the player "Bia" fulfills the order of "Alex" through the chest with 10 "DIAMOND"
+    Then the response is ok
+    And the notification feed of "Alex" has an event of type "order"
+    And the notification feed of "Bia" does not have an event of type "order"
+    When the player "Alex" opens the menu "notifications"
+    Then the open menu has the item "Pedido atendido"
+    And the lore of the item "Pedido atendido" mentions "resgate"
 
-  Scenario: o aviso do admin também chega ao feed sem preferências
-    Given a caixa de "Alex" foi lida há "10" minutos
-    When o admin "PedroDkk" manda o aviso "Servidor reinicia às 20h" para todos
-    Then o feed de notificações de "Alex" tem o aviso "Servidor reinicia às 20h"
+  Scenario: the admin notice also reaches the feed without preferences
+    Given the inbox of "Alex" was read "10" minutes ago
+    When the admin "PedroDkk" sends the notice "Servidor reinicia às 20h" to everyone
+    Then the notification feed of "Alex" has the notice "Servidor reinicia às 20h"
 
-  Scenario: o admin manda um aviso para todos
-    Given a caixa de "Alex" foi lida há "10" minutos
-    When o admin "PedroDkk" manda o aviso "Servidor reinicia às 20h" para todos
-    Then a resposta é ok
-    And o feed de notificações de "Alex" tem o aviso "Servidor reinicia às 20h"
-    And o feed de notificações de "Bia" tem o aviso "Servidor reinicia às 20h"
+  Scenario: the admin sends a notice to everyone
+    Given the inbox of "Alex" was read "10" minutes ago
+    When the admin "PedroDkk" sends the notice "Servidor reinicia às 20h" to everyone
+    Then the response is ok
+    And the notification feed of "Alex" has the notice "Servidor reinicia às 20h"
+    And the notification feed of "Bia" has the notice "Servidor reinicia às 20h"
 
-  Scenario: o aviso do admin também entra na caixa de entrada
-    Given a caixa de "Alex" foi lida há "10" minutos
-    When o admin "PedroDkk" manda o aviso "Evento de sábado" para todos
-    And o jogador "Alex" abre o menu "inbox"
-    Then o menu aberto tem o item "Aviso do servidor"
-    And o lore do item "Aviso do servidor" menciona "Evento de sábado"
+  Scenario: the admin notice also enters the inbox
+    Given the inbox of "Alex" was read "10" minutes ago
+    When the admin "PedroDkk" sends the notice "Evento de sábado" to everyone
+    And the player "Alex" opens the menu "inbox"
+    Then the open menu has the item "Aviso do servidor"
+    And the lore of the item "Aviso do servidor" mentions "Evento de sábado"
 
-  Scenario: o aviso pode ser para um jogador só
-    Given o jogador "Bia" tem 0 NDSCoins
-    When o admin "PedroDkk" manda o aviso "Você ganhou um prêmio" para "Bia"
-    Then o feed de notificações de "Bia" tem o aviso "Você ganhou um prêmio"
-    And o feed de notificações de "Alex" não tem o aviso "Você ganhou um prêmio"
+  Scenario: a notice can be for a single player
+    Given the player "Bia" has 0 NDSCoins
+    When the admin "PedroDkk" sends the notice "Você ganhou um prêmio" to "Bia"
+    Then the notification feed of "Bia" has the notice "Você ganhou um prêmio"
+    And the notification feed of "Alex" does not have the notice "Você ganhou um prêmio"
 
-  Scenario: o aviso para um jogador é escolhido pela cabeça
-    # Escolher uma pessoa é um clique de CABEÇA, como no Pix: o admin não
-    # precisa saber o nome de quem está online.
-    Given estão online os jogadores "Bia"
-    When o admin "PedroDkk" abre o menu "admin_notices"
-    And o admin "PedroDkk" clica no item "Avisar jogador"
-    Then o menu aberto começa com "notice_pick"
-    And o menu aberto tem o item "Bia"
-    And o item "Bia" tem a cabeça de "Bia"
-    When o admin "PedroDkk" clica no item "Bia"
-    Then a resposta pede um texto no chat
-    When o admin "PedroDkk" responde o texto "Você ganhou um prêmio"
-    Then a resposta é ok
-    And o feed de notificações de "Bia" tem o aviso "Você ganhou um prêmio"
+  Scenario: the notice for a player is chosen by head
+    # Picking a person is a HEAD click, like in Pix: the admin doesn't
+    # need to know the name of whoever is online.
+    Given the players "Bia" are online
+    When the admin "PedroDkk" opens the menu "admin_notices"
+    And the admin "PedroDkk" clicks the item "Avisar jogador"
+    Then the open menu starts with "notice_pick"
+    And the open menu has the item "Bia"
+    And the item "Bia" has the head of "Bia"
+    When the admin "PedroDkk" clicks the item "Bia"
+    Then the response asks for text in chat
+    When the admin "PedroDkk" answers the text "Você ganhou um prêmio"
+    Then the response is ok
+    And the notification feed of "Bia" has the notice "Você ganhou um prêmio"
 
-  Scenario: o seletor de aviso mostra quem está online, sem o próprio admin
-    Given estão online os jogadores "PedroDkk, Bia"
-    When o admin "PedroDkk" abre o menu "admin_notices"
-    And o admin "PedroDkk" clica no item "Avisar jogador"
-    Then o menu aberto tem o item "Bia"
-    And o menu aberto não tem o item "PedroDkk"
+  Scenario: the notice picker shows who is online, without the admin themselves
+    Given the players "PedroDkk, Bia" are online
+    When the admin "PedroDkk" opens the menu "admin_notices"
+    And the admin "PedroDkk" clicks the item "Avisar jogador"
+    Then the open menu has the item "Bia"
+    And the open menu does not have the item "PedroDkk"
 
-  Scenario: sem ninguém online o seletor de aviso avisa e guarda o nome digitado
-    When o admin "PedroDkk" abre o menu "admin_notices"
-    And o admin "PedroDkk" clica no item "Avisar jogador"
-    Then o menu aberto começa com "notice_pick"
-    And o menu aberto tem o item "Ninguém online"
-    And o menu aberto tem o item "Digitar nome"
-    When o admin "PedroDkk" clica no item "Digitar nome"
-    Then a resposta pede um texto no chat
+  Scenario: with nobody online the notice picker warns and keeps the typed name
+    When the admin "PedroDkk" opens the menu "admin_notices"
+    And the admin "PedroDkk" clicks the item "Avisar jogador"
+    Then the open menu starts with "notice_pick"
+    And the open menu has the item "Ninguém online"
+    And the open menu has the item "Digitar nome"
+    When the admin "PedroDkk" clicks the item "Digitar nome"
+    Then the response asks for text in chat
 
-  Scenario: avisar um jogador que não existe falha com frase
-    When o admin "PedroDkk" manda o aviso "Oi" para "Fantasma"
-    Then a resposta não é ok
-    And a mensagem menciona "não encontrei"
+  Scenario: notifying a player who doesn't exist fails with a sentence
+    When the admin "PedroDkk" sends the notice "Oi" to "Fantasma"
+    Then the response is not ok
+    And the message mentions "não encontrei"
 
-  Scenario: a tela de avisos é do admin
-    When o jogador "Alex" abre o menu "admin_notices"
-    Then a resposta é 403
-    When o admin "PedroDkk" abre o menu "ndsa"
-    Then o menu aberto tem o item "Avisos"
-    When o admin "PedroDkk" clica no item "Avisos"
-    Then o menu aberto é "admin_notices"
-    And o menu aberto tem o item "Avisar todos"
-    And o menu aberto tem o item "Avisar jogador"
+  Scenario: the notices screen belongs to the admin
+    When the player "Alex" opens the menu "admin_notices"
+    Then the response is 403
+    When the admin "PedroDkk" opens the menu "ndsa"
+    Then the open menu has the item "Avisos"
+    When the admin "PedroDkk" clicks the item "Avisos"
+    Then the open menu is "admin_notices"
+    And the open menu has the item "Avisar todos"
+    And the open menu has the item "Avisar jogador"
 
-  Scenario: o convite de guilda chega como notificação
-    Given a guilda "Lobos" com a tag "LOB" do dono "Caio"
-    And um convite da guilda "Lobos" para "Alex"
-    Then o feed de notificações de "Alex" tem um evento do tipo "guild"
-    And o lore do evento de guilda menciona "Lobos"
+  Scenario: the guild invitation arrives as a notification
+    Given the guild "Lobos" with the tag "LOB" owned by "Caio"
+    And a guild invite from "Lobos" to "Alex"
+    Then the notification feed of "Alex" has an event of type "guild"
+    And the guild event lore mentions "Lobos"
 
-  Scenario: a home tem um sino só — a caixa de entrada mora dentro
-    When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto tem o item "Notificações"
-    And o menu aberto não tem o item "Caixa de entrada"
+  Scenario: the home has a single bell — the inbox lives inside
+    When the player "Alex" opens the menu "nds"
+    Then the open menu has the item "Notificações"
+    And the open menu does not have the item "Caixa de entrada"
 
-  Scenario: a caixa de entrada é uma linha da tela de notificações
-    When o jogador "Alex" abre o menu "notifications"
-    Then o menu aberto tem o item "Caixa de entrada"
-    When o jogador "Alex" clica no item "Caixa de entrada"
-    Then o menu aberto é "inbox"
-    When o jogador "Alex" clica no item "Voltar"
-    Then o menu aberto é "notifications"
+  Scenario: the inbox is one row on the notifications screen
+    When the player "Alex" opens the menu "notifications"
+    Then the open menu has the item "Caixa de entrada"
+    When the player "Alex" clicks the item "Caixa de entrada"
+    Then the open menu is "inbox"
+    When the player "Alex" clicks the item "Voltar"
+    Then the open menu is "notifications"
 
-  Scenario: desligar o módulo inteiro cala o feed
-    Given o módulo "notifications" está desligado
-    And a caixa de "Alex" foi lida há "10" minutos
-    And a venda de "Alex" para "Bia" aconteceu há "0" dias
-    Then o feed de notificações de "Alex" tem "0" eventos
-    When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto não tem o item "Notificações"
+  Scenario: disabling the whole module silences the feed
+    Given the module "notifications" is off
+    And the inbox of "Alex" was read "10" minutes ago
+    And the sale from "Alex" to "Bia" happened "0" days ago
+    Then the notification feed of "Alex" has "0" events
+    When the player "Alex" opens the menu "nds"
+    Then the open menu does not have the item "Notificações"

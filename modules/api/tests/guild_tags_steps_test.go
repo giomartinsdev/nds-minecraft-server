@@ -16,64 +16,64 @@ import (
 // registerGuildTagsSteps wires the ONLY guild read outside a menu: the tag map
 // behind `%ndsguilds_tag%`. Everything else is a screen in `/nds`.
 func registerGuildTagsSteps(sc *godog.ScenarioContext, w *world) {
-	sc.Step(`^o plugin busca as tags de guilda$`, func() error {
+	sc.Step(`^the plugin fetches the guild tags$`, func() error {
 		return w.getGuildTags(false)
 	})
 
-	sc.Step(`^o plugin busca as tags de guilda coloridas$`, func() error {
+	sc.Step(`^the plugin fetches the colored guild tags$`, func() error {
 		return w.getGuildTags(true)
 	})
 
-	sc.Step(`^as tags de guilda trazem "([^"]*)" com "([^"]*)"$`, func(name, tag string) error {
+	sc.Step(`^the guild tags include "([^"]*)" with "([^"]*)"$`, func(name, tag string) error {
 		if got := w.guildTags[uuidOf(name)]; got != tag {
 			return fmt.Errorf("tag of %s is %q, expected %q (map: %+v)", name, got, tag, w.guildTags)
 		}
 		return nil
 	})
 
-	sc.Step(`^as tags de guilda não trazem "([^"]*)"$`, func(name string) error {
+	sc.Step(`^the guild tags do not include "([^"]*)"$`, func(name string) error {
 		if tag, ok := w.guildTags[uuidOf(name)]; ok {
 			return fmt.Errorf("%s has tag %q, expected none", name, tag)
 		}
 		return nil
 	})
 
-	sc.Step(`^as tags de guilda não mencionam "([^"]*)"$`, func(needle string) error {
+	sc.Step(`^the guild tags do not mention "([^"]*)"$`, func(needle string) error {
 		if strings.Contains(strings.ToLower(string(w.body)), strings.ToLower(needle)) {
 			return fmt.Errorf("tags body mentions %q: %s", needle, w.body)
 		}
 		return nil
 	})
 
-	sc.Step(`^o autocompletar de "/guild" traz "([^"]*)"$`, func(tag string) error {
+	sc.Step(`^the autocomplete for "/guild" includes "([^"]*)"$`, func(tag string) error {
 		for _, got := range w.guildTagList {
 			if got == tag {
 				return nil
 			}
 		}
-		return fmt.Errorf("autocompletar não traz %q: %+v", tag, w.guildTagList)
+		return fmt.Errorf("autocomplete does not include %q: %+v", tag, w.guildTagList)
 	})
 
-	sc.Step(`^o autocompletar de "/guild" não traz "([^"]*)"$`, func(tag string) error {
+	sc.Step(`^the autocomplete for "/guild" does not include "([^"]*)"$`, func(tag string) error {
 		for _, got := range w.guildTagList {
 			if got == tag {
-				return fmt.Errorf("autocompletar traz %q, esperado ausente: %+v", tag, w.guildTagList)
+				return fmt.Errorf("autocomplete includes %q, expected it to be absent: %+v", tag, w.guildTagList)
 			}
 		}
 		return nil
 	})
 
-	sc.Step(`^"([^"]*)" escolheu a tag "([^"]*)"$`, func(name, tag string) error {
+	sc.Step(`^"([^"]*)" chose the tag "([^"]*)"$`, func(name, tag string) error {
 		return w.guilds.SetTagChoice(context.Background(), uuidOf(name), tag)
 	})
 
 	// The LEGACY per-player color. The screen no longer writes it (the color is
 	// the guild's, in `guilds.color`); the boot backfill is its only reader.
-	sc.Step(`^"([^"]*)" pintou a tag de "([^"]*)"$`, func(name, color string) error {
+	sc.Step(`^"([^"]*)" painted the tag "([^"]*)"$`, func(name, color string) error {
 		return w.guilds.SetTagColor(context.Background(), uuidOf(name), color)
 	})
 
-	sc.Step(`^a guilda "([^"]*)" é pintada de "([^"]*)"$`, func(guildName, color string) error {
+	sc.Step(`^the guild "([^"]*)" is painted with "([^"]*)"$`, func(guildName, color string) error {
 		g, err := w.guildNamed(guildName)
 		if err != nil {
 			return err
@@ -81,7 +81,7 @@ func registerGuildTagsSteps(sc *godog.ScenarioContext, w *world) {
 		return w.guilds.SetGuildTagColor(context.Background(), g.ID, color)
 	})
 
-	sc.Step(`^a guilda "([^"]*)" tem a cor "([^"]*)"$`, func(guildName, color string) error {
+	sc.Step(`^the guild "([^"]*)" has the color "([^"]*)"$`, func(guildName, color string) error {
 		g, err := w.guildNamed(guildName)
 		if err != nil {
 			return err
@@ -95,7 +95,7 @@ func registerGuildTagsSteps(sc *godog.ScenarioContext, w *world) {
 	// Re-applying the DDL is what production does on every boot, and the
 	// backfill of `guilds.color` rides it. It is idempotent, so a scenario can
 	// seed the legacy rows and see the migration happen for real.
-	sc.Step(`^o schema do banco é aplicado de novo$`, func() error {
+	sc.Step(`^the database schema is applied again$`, func() error {
 		return postgres.Schema(context.Background(), pool)
 	})
 }

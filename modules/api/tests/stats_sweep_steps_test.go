@@ -47,14 +47,14 @@ type statsBatchResult struct {
 func registerStatsSweepSteps(sc *godog.ScenarioContext, w *world) {
 	ctx := func() context.Context { return context.Background() }
 
-	sc.Step(`^o CronJob envia o retrato de "([^"]*)" com (\d+) segundos jogados$`,
+	sc.Step(`^the CronJob sends the snapshot of "([^"]*)" with (\d+) seconds played$`,
 		func(player string, seconds int) error {
 			return w.postStatsBatch(nil, []statsRow{{
 				UUID: uuidOf(player), Name: player, PlaySeconds: seconds,
 			}})
 		})
 
-	sc.Step(`^o CronJob envia o MESMO retrato de "([^"]*)"$`, func(player string) error {
+	sc.Step(`^the CronJob sends the SAME snapshot of "([^"]*)"$`, func(player string) error {
 		row, ok := w.lastStatsBatch[player]
 		if !ok {
 			return fmt.Errorf("no earlier snapshot of %q to repeat", player)
@@ -62,27 +62,27 @@ func registerStatsSweepSteps(sc *godog.ScenarioContext, w *world) {
 		return w.postStatsBatch(nil, []statsRow{row})
 	})
 
-	sc.Step(`^o CronJob envia um lote sem jogador$`, func() error {
+	sc.Step(`^the CronJob sends a batch without a player$`, func() error {
 		return w.postStatsBatch(nil, nil)
 	})
 
-	sc.Step(`^o CronJob envia um lote sem a chave$`, func() error {
+	sc.Step(`^the CronJob sends a batch without the key$`, func() error {
 		return w.postStatsBatch(map[string]string{"X-Api-Key": ""}, []statsRow{{
 			UUID: uuidOf("Alex"), Name: "Alex", PlaySeconds: 1,
 		}})
 	})
 
-	sc.Step(`^o CronJob envia um lote com o UUID "([^"]*)"$`, func(raw string) error {
+	sc.Step(`^the CronJob sends a batch with the UUID "([^"]*)"$`, func(raw string) error {
 		return w.postStatsBatch(nil, []statsRow{{UUID: raw, Name: "Alex", PlaySeconds: 1}})
 	})
 
-	sc.Step(`^o CronJob envia um lote com um jogador sem nome$`, func() error {
+	sc.Step(`^the CronJob sends a batch with a player without a name$`, func() error {
 		return w.postStatsBatch(nil, []statsRow{{UUID: uuidOf("Alex"), Name: ""}})
 	})
 
 	/* ---------------------------------------------------------- assertions */
 
-	sc.Step(`^o retrato gravado de "([^"]*)" tem (\d+) segundos jogados$`,
+	sc.Step(`^the stored snapshot of "([^"]*)" has (\d+) seconds played$`,
 		func(player string, want int) error {
 			var got int64
 			if err := pool.QueryRow(ctx(),
@@ -96,21 +96,21 @@ func registerStatsSweepSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o retrato foi atualizado$`, func() error {
+	sc.Step(`^the snapshot was updated$`, func() error {
 		if w.statsBatch.Changed == 0 {
 			return fmt.Errorf("batch touched no row: %+v", w.statsBatch)
 		}
 		return nil
 	})
 
-	sc.Step(`^o retrato não foi atualizado$`, func() error {
+	sc.Step(`^the snapshot was not updated$`, func() error {
 		if w.statsBatch.Changed != 0 {
 			return fmt.Errorf("batch rewrote %d identical rows, expected 0", w.statsBatch.Changed)
 		}
 		return nil
 	})
 
-	sc.Step(`^a resposta tem (\d+) jogadores?$`, func(want int) error {
+	sc.Step(`^the response has (\d+) players?$`, func(want int) error {
 		if w.statsBatch.Players != want {
 			return fmt.Errorf("%d players in the answer, expected %d: %+v",
 				w.statsBatch.Players, want, w.statsBatch)
@@ -120,7 +120,7 @@ func registerStatsSweepSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The ranking is what the batch exists for: a player who never opened their
 	// profile has to appear in it.
-	sc.Step(`^o ranking de tempo jogado começa com "([^"]*)"$`, func(player string) error {
+	sc.Step(`^the playtime ranking starts with "([^"]*)"$`, func(player string) error {
 		var name string
 		if err := pool.QueryRow(ctx(), `
 			SELECT player_name FROM player_stats
@@ -137,7 +137,7 @@ func registerStatsSweepSteps(sc *godog.ScenarioContext, w *world) {
 /* ------------------------------------------------------------------ helpers */
 
 // postStatsBatch sends the batch. A nil header map means "with the API key"; a
-// map with an empty value sends that header empty, which is how the "sem chave"
+// map with an empty value sends that header empty, which is how the "without the key"
 // case is expressed without a second helper.
 func (w *world) postStatsBatch(headers map[string]string, rows []statsRow) error {
 	body, err := json.Marshal(statsBatch{Players: rows})

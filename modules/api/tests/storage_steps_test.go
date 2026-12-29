@@ -29,13 +29,13 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* -------------------------------------------------------------- given */
 
-	sc.Step(`^o jogador "([^"]*)" tem (\d+) unidades de "([^"]*)" na mochila$`,
+	sc.Step(`^the player "([^"]*)" has (\d+) units of "([^"]*)" in the backpack$`,
 		func(player string, amount int, material string) error {
 			w.held = heldItem(material, amount)
 			return nil
 		})
 
-	sc.Step(`^o jogador "([^"]*)" guardou (\d+) unidades de "([^"]*)" no baú$`,
+	sc.Step(`^the player "([^"]*)" stored (\d+) units of "([^"]*)" in the chest$`,
 		func(player string, amount int, material string) error {
 			if err := w.depositChest(player, material, amount); err != nil {
 				return err
@@ -46,7 +46,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o baú de "([^"]*)" está cheio com "([^"]*)"$`,
+	sc.Step(`^the chest of "([^"]*)" is full with "([^"]*)"$`,
 		func(player, material string) error {
 			for slot := 0; slot < storage.Slots; slot++ {
 				if _, err := pool.Exec(ctx(), `
@@ -65,7 +65,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 	// chest is full but the last slot still has room for exactly one item.
 	// One slot short of full: the state in which a withdrawal frees a slot and
 	// two deposits can take it back, leaving no room for the restore.
-	sc.Step(`^o baú de "([^"]*)" está quase cheio com "([^"]*)", com um slot livre$`,
+	sc.Step(`^the chest of "([^"]*)" is almost full with "([^"]*)", with one free slot$`,
 		func(player, material string) error {
 			for slot := 0; slot < storage.Slots-1; slot++ {
 				if _, err := pool.Exec(ctx(), `
@@ -80,7 +80,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^a linha da retirada continua guardada$`, func() error {
+	sc.Step(`^the withdrawal row is still kept$`, func() error {
 		// The item must still exist somewhere: the row is marked removed and kept,
 		// which is what lets an admin give it back later.
 		id := w.withdrawalStorageID
@@ -98,7 +98,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o baú de "([^"]*)" está cheio com "([^"]*)" e só um slot com 63 unidades$`,
+	sc.Step(`^the chest of "([^"]*)" is full with "([^"]*)" and only one slot with 63 units$`,
 		func(player, material string) error {
 			for slot := 0; slot < storage.Slots; slot++ {
 				qty := 64
@@ -119,7 +119,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* ----------------------------------------------------------- deposit */
 
-	sc.Step(`^o jogador "([^"]*)" deposita as "([^"]*)" unidades de "([^"]*)" no baú$`,
+	sc.Step(`^the player "([^"]*)" deposits the "([^"]*)" units of "([^"]*)" in the chest$`,
 		func(player, amount, material string) error {
 			n, err := strconv.Atoi(amount)
 			if err != nil {
@@ -128,7 +128,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return w.depositChest(player, material, n)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" tenta depositar as "([^"]*)" unidades de "([^"]*)" no baú$`,
+	sc.Step(`^the player "([^"]*)" tries to deposit the "([^"]*)" units of "([^"]*)" in the chest$`,
 		func(player, amount, material string) error {
 			n, err := strconv.Atoi(amount)
 			if err != nil {
@@ -137,7 +137,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return w.depositChest(player, material, n)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" tenta depositar um item sem payload no baú$`,
+	sc.Step(`^the player "([^"]*)" tries to deposit an item without payload in the chest$`,
 		func(player string) error {
 			if err := w.open("storage", player); err != nil {
 				return err
@@ -146,11 +146,11 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return w.click("storage", player, nil, storage.DepositKey)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" põe o item da mão na prateleira$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" puts the item in hand on the shelf$`, func(player string) error {
 		return w.depositBenchHeld(player)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" deposita as "([^"]*)" unidades de "([^"]*)" na prateleira$`,
+	sc.Step(`^the player "([^"]*)" deposits the "([^"]*)" units of "([^"]*)" on the shelf$`,
 		func(player, amount, material string) error {
 			n, err := strconv.Atoi(amount)
 			if err != nil {
@@ -161,17 +161,17 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* ---------------------------------------------------------- withdraw */
 
-	sc.Step(`^o jogador "([^"]*)" retira o slot "([^"]*)" do baú$`,
+	sc.Step(`^the player "([^"]*)" withdraws slot "([^"]*)" from the chest$`,
 		func(player, slot string) error {
 			return w.withdrawChest(player, slot)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" tenta retirar o slot "([^"]*)" do baú$`,
+	sc.Step(`^the player "([^"]*)" tries to withdraw slot "([^"]*)" from the chest$`,
 		func(player, slot string) error {
 			return w.withdrawChest(player, slot)
 		})
 
-	sc.Step(`^a entrega do item falha e o slot é restaurado$`, func() error {
+	sc.Step(`^the item delivery fails and the slot is restored$`, func() error {
 		// The id must be the WITHDRAWAL's, not the newest answer's: a deposit
 		// after the withdrawal also returns an id (for its own trim), and using
 		// that one would restore the wrong row — which is exactly the bug this
@@ -182,22 +182,22 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return w.restoreStorage(w.withdrawalStorageID, uuidOf("Alex"))
 	})
 
-	sc.Step(`^o jogador "([^"]*)" restaura uma retirada que não existe$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" restores a withdrawal that does not exist$`, func(player string) error {
 		return w.restoreStorage("stor_does_not_exist", uuidOf(player))
 	})
 
-	sc.Step(`^o jogador "([^"]*)" restaura a última retirada$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" restores the last withdrawal$`, func(player string) error {
 		if w.withdrawalStorageID == "" {
 			return fmt.Errorf("withdrawal carries no storage id: %s", w.body)
 		}
 		return w.restoreStorage(w.withdrawalStorageID, uuidOf(player))
 	})
 
-	sc.Step(`^o jogador "([^"]*)" restaura a última retirada de novo$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" restores the last withdrawal again$`, func(player string) error {
 		return w.restoreStorage(w.withdrawalStorageID, uuidOf(player))
 	})
 
-	sc.Step(`^a resposta traz o id da retirada$`, func() error {
+	sc.Step(`^the response carries the withdrawal id$`, func() error {
 		if w.result.StorageID == "" {
 			return fmt.Errorf("withdrawal carries no storage id: %s", w.body)
 		}
@@ -210,17 +210,17 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a saída do depósito falha e saíram (\d+) unidades$`,
+	sc.Step(`^the deposit removal fails and (\d+) units left$`,
 		func(taken int) error {
 			return w.trimStorage(taken)
 		})
 
-	sc.Step(`^a saída do depósito da prateleira falha e saíram (\d+) unidades$`,
+	sc.Step(`^the shelf deposit removal fails and (\d+) units left$`,
 		func(taken int) error {
 			return w.trimShelf(taken)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" reporta que saíram (\d+) unidades do depósito de "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" reports that (\d+) units left the deposit of "([^"]*)"$`,
 		func(caller string, taken int, owner string) error {
 			// The caller is a DIFFERENT player than the owner. The id is the
 			// owner's row, so only the ownership check can refuse it.
@@ -231,7 +231,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return w.trimStorageAs(id, taken, uuidOf(caller))
 		})
 
-	sc.Step(`^a resposta traz o id da prateleira$`, func() error {
+	sc.Step(`^the response carries the shelf id$`, func() error {
 		if w.result.ShelfID == "" {
 			return fmt.Errorf("bench withdrawal carries no shelf id: %s", w.body)
 		}
@@ -246,7 +246,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* -------------------------------------------------------- assertions */
 
-	sc.Step(`^o baú de "([^"]*)" tem (\d+) unidades de "([^"]*)"$`,
+	sc.Step(`^the chest of "([^"]*)" has (\d+) units of "([^"]*)"$`,
 		func(player string, want int, material string) error {
 			got, err := chestUnits(uuidOf(player), material)
 			if err != nil {
@@ -259,7 +259,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o baú de "([^"]*)" tem (\d+) unidades em algum slot$`,
+	sc.Step(`^the chest of "([^"]*)" has (\d+) units in some slot$`,
 		func(player string, want int) error {
 			var got int
 			err := pool.QueryRow(ctx(), `
@@ -274,7 +274,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o baú de "([^"]*)" não tem dois itens no slot "([^"]*)"$`,
+	sc.Step(`^the chest of "([^"]*)" does not have two items in slot "([^"]*)"$`,
 		func(player, slot string) error {
 			n, err := strconv.Atoi(slot)
 			if err != nil {
@@ -296,7 +296,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o baú de "([^"]*)" usa (\d+) slots$`, func(player string, want int) error {
+	sc.Step(`^the chest of "([^"]*)" uses (\d+) slots$`, func(player string, want int) error {
 		got, err := chestSlots(uuidOf(player))
 		if err != nil {
 			return err
@@ -307,7 +307,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o baú de "([^"]*)" está vazio$`, func(player string) error {
+	sc.Step(`^the chest of "([^"]*)" is empty$`, func(player string) error {
 		got, err := chestSlots(uuidOf(player))
 		if err != nil {
 			return err
@@ -318,7 +318,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o payload guardado no baú de "([^"]*)" é igual ao enviado$`,
+	sc.Step(`^the payload stored in the chest of "([^"]*)" equals the one sent$`,
 		func(player string) error {
 			var got string
 			err := pool.QueryRow(ctx(), `
@@ -333,7 +333,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^a prateleira de "([^"]*)" tem (\d+) unidades de "([^"]*)"$`,
+	sc.Step(`^the shelf of "([^"]*)" has (\d+) units of "([^"]*)"$`,
 		func(player string, want int, material string) error {
 			got, err := benchUnits(uuidOf(player), material)
 			if err != nil {
@@ -346,7 +346,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^a prateleira de "([^"]*)" está vazia$`, func(player string) error {
+	sc.Step(`^the shelf of "([^"]*)" is empty$`, func(player string) error {
 		var got int
 		if err := pool.QueryRow(ctx(), `
 			SELECT count(*) FROM shop_shelf
@@ -359,7 +359,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a prateleira de "([^"]*)" tem preço "([^"]*)" no slot "([^"]*)"$`,
+	sc.Step(`^the shelf of "([^"]*)" has price "([^"]*)" in slot "([^"]*)"$`,
 		func(player, price, slot string) error {
 			id, err := benchIDAt(uuidOf(player), slot)
 			if err != nil {
@@ -382,7 +382,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* ------------------------------------------------------------- shelf */
 
-	sc.Step(`^o jogador "([^"]*)" clica no slot "([^"]*)" da prateleira$`,
+	sc.Step(`^the player "([^"]*)" clicks slot "([^"]*)" of the shelf$`,
 		func(player, slot string) error {
 			id, err := benchIDAt(uuidOf(player), slot)
 			if err != nil {
@@ -400,17 +400,17 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o jogador "([^"]*)" define o preço do slot "([^"]*)" da prateleira em "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" sets the price of slot "([^"]*)" of the shelf to "([^"]*)"$`,
 		func(player, slot, price string) error {
 			return w.priceBench(player, slot, price)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" tenta definir o preço do slot "([^"]*)" da prateleira em "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" tries to set the price of slot "([^"]*)" of the shelf to "([^"]*)"$`,
 		func(player, slot, price string) error {
 			return w.priceBench(player, slot, price)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" tenta definir o preço do slot "([^"]*)" da prateleira de "([^"]*)" em "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" tries to set the price of slot "([^"]*)" of the shelf of "([^"]*)" to "([^"]*)"$`,
 		func(player, slot, owner, price string) error {
 			// The caller is a DIFFERENT player than the owner. The id is the
 			// owner's row, so only the ownership check can refuse it.
@@ -421,7 +421,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return w.setPriceAs(player, id, price)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" confirma o preço sem digitar nada$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" confirms the price without typing anything$`, func(player string) error {
 		// The price choice screen is open on the current row. The mode click
 		// opens the chat prompt, and answering it with no text is the "empty
 		// price" case — the API must refuse it without storing a price.
@@ -444,16 +444,16 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return w.answer(screen, player, w.result.Prompt.ID, "")
 	})
 
-	sc.Step(`^o jogador "([^"]*)" anuncia o slot "([^"]*)" da prateleira$`,
+	sc.Step(`^the player "([^"]*)" announces slot "([^"]*)" of the shelf$`,
 		func(player, slot string) error {
 			return w.announceBench(player, slot, "shop_shelf")
 		})
 
-	sc.Step(`^o jogador "([^"]*)" anuncia o último item da prateleira$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" announces the last item of the shelf$`, func(player string) error {
 		return w.announceLast(player)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" anuncia o último item da prateleira de novo$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" announces the last item of the shelf again$`, func(player string) error {
 		// The row is already gone, so the SAME key must be refused. Sending the
 		// key the answer used is the only way to prove the row is the guard.
 		if err := w.open("shop_shelf", player); err != nil {
@@ -462,11 +462,11 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return w.click("shop_shelf", player, nil, shelf.ItemPrefix+w.lastShelfID)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" tenta anunciar o último item da prateleira$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" tries to announce the last item of the shelf$`, func(player string) error {
 		return w.announceLast(player)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" tira o item do slot "([^"]*)" da prateleira$`,
+	sc.Step(`^the player "([^"]*)" removes the item from slot "([^"]*)" of the shelf$`,
 		func(player, slot string) error {
 			id, err := benchIDAt(uuidOf(player), slot)
 			if err != nil {
@@ -482,7 +482,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return w.click(screen, player, nil, shelf.PriceKeyPrefix+id+":withdraw")
 		})
 
-	sc.Step(`^o jogador "([^"]*)" limpa a prateleira$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" clears the shelf$`, func(player string) error {
 		// One withdraw per live row: the same path the player uses, one item at
 		// a time. A bulk clear would be a second delivery mechanism to lose
 		// items in.
@@ -520,7 +520,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* --------------------------------------------------------- navigation */
 
-	sc.Step(`^o menu aberto é a tela "([^"]*)"$`, func(base string) error {
+	sc.Step(`^the open menu is the screen "([^"]*)"$`, func(base string) error {
 		gotBase, _ := splitScreen(w.render.Screen)
 		if gotBase != base {
 			return fmt.Errorf("open screen %q (base %q), expected base %q",
@@ -529,7 +529,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a resposta manda abrir o guia$`, func() error {
+	sc.Step(`^the response tells to open the guide$`, func() error {
 		if w.result.Guide == "" {
 			return fmt.Errorf("answer does not open a guide: %s", w.body)
 		}
@@ -538,7 +538,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* ----------------------------------------------------------- native chest */
 
-	sc.Step(`^o jogador "([^"]*)" consulta os itens do baú nativo$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" queries the items of the native chest$`, func(player string) error {
 		req, err := http.NewRequest(http.MethodGet,
 			w.server.URL+"/v1/storage?uuid="+url.QueryEscape(uuidOf(player))+"&name="+url.QueryEscape(player), nil)
 		if err != nil {
@@ -555,14 +555,14 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a resposta de itens do baú é (\d+)$`, func(code int) error {
+	sc.Step(`^the chest items response is (\d+)$`, func(code int) error {
 		if w.status != code {
 			return fmt.Errorf("expected status %d, got %d: %s", code, w.status, string(w.body))
 		}
 		return nil
 	})
 
-	sc.Step(`^a versão do baú é (\d+)$`, func(version int) error {
+	sc.Step(`^the chest version is (\d+)$`, func(version int) error {
 		var resp struct {
 			Version int `json:"version"`
 		}
@@ -575,7 +575,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o baú nativo tem o item "([^"]*)" com (\d+) unidades no slot (\d+)$`,
+	sc.Step(`^the native chest has the item "([^"]*)" with (\d+) units in slot (\d+)$`,
 		func(material string, qty, slot int) error {
 			var resp struct {
 				Slots []struct {
@@ -599,29 +599,29 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return fmt.Errorf("slot %d not found in response: %s", slot, string(w.body))
 		})
 
-	sc.Step(`^o jogador "([^"]*)" sincroniza o baú nativo da versão (\d+) com os itens:$`,
+	sc.Step(`^the player "([^"]*)" syncs the native chest version (\d+) with the items:$`,
 		func(player string, version int, table *godog.Table) error {
 			return w.syncNativeStorage(player, version, table)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" tenta sincronizar o baú nativo da versão antiga (\d+) com os itens:$`,
+	sc.Step(`^the player "([^"]*)" tries to sync the native chest old version (\d+) with the items:$`,
 		func(player string, version int, table *godog.Table) error {
 			return w.syncNativeStorage(player, version, table)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" sincroniza o baú nativo da versão (\d+) com os itens inválidos:$`,
+	sc.Step(`^the player "([^"]*)" syncs the native chest version (\d+) with the invalid items:$`,
 		func(player string, version int, table *godog.Table) error {
 			return w.syncNativeStorage(player, version, table)
 		})
 
-	sc.Step(`^o status do sync é (\d+)$`, func(code int) error {
+	sc.Step(`^the sync status is (\d+)$`, func(code int) error {
 		if w.status != code {
 			return fmt.Errorf("expected sync status %d, got %d: %s", code, w.status, string(w.body))
 		}
 		return nil
 	})
 
-	sc.Step(`^a versão do baú de "([^"]*)" passa a ser (\d+)$`, func(player string, version int) error {
+	sc.Step(`^the chest version of "([^"]*)" becomes (\d+)$`, func(player string, version int) error {
 		var got int
 		err := pool.QueryRow(ctx(), `SELECT version FROM storage_state WHERE player_uuid = $1`, uuidOf(player)).Scan(&got)
 		if err != nil {
@@ -633,7 +633,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a versão do baú de "([^"]*)" continua (\d+)$`, func(player string, version int) error {
+	sc.Step(`^the chest version of "([^"]*)" stays (\d+)$`, func(player string, version int) error {
 		var got int
 		err := pool.QueryRow(ctx(), `SELECT version FROM storage_state WHERE player_uuid = $1`, uuidOf(player)).Scan(&got)
 		if err != nil {
@@ -646,7 +646,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o baú de "([^"]*)" não tem o item antigo no slot (\d+)$`, func(player string, slot int) error {
+	sc.Step(`^the chest of "([^"]*)" does not have the old item in slot (\d+)$`, func(player string, slot int) error {
 		var material string
 		err := pool.QueryRow(ctx(), `
 			SELECT material FROM storage_slots
@@ -660,7 +660,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o log de auditoria do baú de "([^"]*)" tem (\d+) registro de "([^"]*)"$`,
+	sc.Step(`^the chest audit log of "([^"]*)" has (\d+) entries of "([^"]*)"$`,
 		func(player string, count int, action string) error {
 			var got int
 			err := pool.QueryRow(ctx(), `
@@ -675,14 +675,14 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^a resposta menciona "([^"]*)"$`, func(text string) error {
+	sc.Step(`^the response mentions "([^"]*)"$`, func(text string) error {
 		if !strings.Contains(string(w.body), text) {
 			return fmt.Errorf("expected body to contain %q, got: %s", text, string(w.body))
 		}
 		return nil
 	})
 
-	sc.Step(`^o baú de "([^"]*)" mantém (\d+) unidades de "([^"]*)"$`,
+	sc.Step(`^the chest of "([^"]*)" keeps (\d+) units of "([^"]*)"$`,
 		func(player string, expectedQty int, material string) error {
 			units, err := chestUnits(uuidOf(player), material)
 			if err != nil {
@@ -694,7 +694,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o baú de "([^"]*)" não tem "([^"]*)"$`, func(player, material string) error {
+	sc.Step(`^the chest of "([^"]*)" does not have "([^"]*)"$`, func(player, material string) error {
 		units, err := chestUnits(uuidOf(player), material)
 		if err != nil {
 			return err
@@ -709,7 +709,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* -------------------------------------------------------- native shelf */
 
-	sc.Step(`^o jogador "([^"]*)" consulta os itens da prateleira nativa$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" queries the items of the native shelf$`, func(player string) error {
 		req, err := http.NewRequest(http.MethodGet,
 			w.server.URL+"/v1/shelf?uuid="+url.QueryEscape(uuidOf(player)), nil)
 		if err != nil {
@@ -726,14 +726,14 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a resposta de itens da prateleira é (\d+)$`, func(code int) error {
+	sc.Step(`^the shelf items response is (\d+)$`, func(code int) error {
 		if w.status != code {
 			return fmt.Errorf("expected status %d, got %d: %s", code, w.status, string(w.body))
 		}
 		return nil
 	})
 
-	sc.Step(`^a versão da prateleira é (\d+)$`, func(version int) error {
+	sc.Step(`^the shelf version is (\d+)$`, func(version int) error {
 		var resp struct {
 			Version int `json:"version"`
 		}
@@ -746,7 +746,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a prateleira nativa tem o item "([^"]*)" com (\d+) unidades no slot (\d+)$`,
+	sc.Step(`^the native shelf has the item "([^"]*)" with (\d+) units in slot (\d+)$`,
 		func(material string, qty, slot int) error {
 			var resp struct {
 				Slots []struct {
@@ -770,22 +770,22 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return fmt.Errorf("slot %d not found in response: %s", slot, string(w.body))
 		})
 
-	sc.Step(`^o jogador "([^"]*)" sincroniza a prateleira nativa da versão (\d+) com os itens:$`,
+	sc.Step(`^the player "([^"]*)" syncs the native shelf version (\d+) with the items:$`,
 		func(player string, version int, table *godog.Table) error {
 			return w.syncNativeShelf(player, version, table)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" tenta sincronizar a prateleira nativa da versão antiga (\d+) com os itens:$`,
+	sc.Step(`^the player "([^"]*)" tries to sync the native shelf old version (\d+) with the items:$`,
 		func(player string, version int, table *godog.Table) error {
 			return w.syncNativeShelf(player, version, table)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" sincroniza a prateleira nativa da versão (\d+) com os itens inválidos:$`,
+	sc.Step(`^the player "([^"]*)" syncs the native shelf version (\d+) with the invalid items:$`,
 		func(player string, version int, table *godog.Table) error {
 			return w.syncNativeShelf(player, version, table)
 		})
 
-	sc.Step(`^a versão da prateleira de "([^"]*)" passa a ser (\d+)$`, func(player string, version int) error {
+	sc.Step(`^the shelf version of "([^"]*)" becomes (\d+)$`, func(player string, version int) error {
 		var got int
 		err := pool.QueryRow(ctx(), `SELECT version FROM shelf_state WHERE seller_uuid = $1`, uuidOf(player)).Scan(&got)
 		if err != nil {
@@ -797,7 +797,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a versão da prateleira de "([^"]*)" continua (\d+)$`, func(player string, version int) error {
+	sc.Step(`^the shelf version of "([^"]*)" stays (\d+)$`, func(player string, version int) error {
 		var got int
 		err := pool.QueryRow(ctx(), `SELECT version FROM shelf_state WHERE seller_uuid = $1`, uuidOf(player)).Scan(&got)
 		if err != nil {
@@ -809,7 +809,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a prateleira de "([^"]*)" mantém (\d+) unidades de "([^"]*)"$`,
+	sc.Step(`^the shelf of "([^"]*)" keeps (\d+) units of "([^"]*)"$`,
 		func(player string, want int, material string) error {
 			got, err := benchUnits(uuidOf(player), material)
 			if err != nil {
@@ -822,7 +822,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^a prateleira de "([^"]*)" não tem preço no slot "([^"]*)"$`,
+	sc.Step(`^the shelf of "([^"]*)" has no price in slot "([^"]*)"$`,
 		func(player, slot string) error {
 			id, err := benchIDAt(uuidOf(player), slot)
 			if err != nil {

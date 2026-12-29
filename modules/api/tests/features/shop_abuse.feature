@@ -1,129 +1,129 @@
-# Ataques contra a loja — o que um jogador mal-intencionado tentaria
+# Attacks against the shop — what a malicious player would try
 #
-# A feature `shop.feature` prova que a loja FUNCIONA. Esta prova que ela não
-# PODE SER ABUSADA. A diferença importa porque as duas falhas têm custos
-# opostos: um bug funcional aparece (o jogador reclama), um buraco de duplicação
-# é silencioso e cresce com o tempo.
+# The `shop.feature` feature proves the shop WORKS. This one proves it cannot
+# BE ABUSED. The difference matters because the two failures have opposite
+# costs: a functional bug shows up (the player complains), a duplication hole
+# is silent and grows over time.
 #
-# Cada cenário aqui ataca uma hipótese concreta, não um comportamento genérico:
+# Each scenario here attacks a concrete hypothesis, not generic behavior:
 #
-#   1. duplicar item usando o caminho de COMPENSAÇÃO (`restore`), que existe
-#      justamente para consertar entrega falha;
-#   2. esconder ou apagar o anúncio de outro jogador (`cancel`);
-#   3. estourar número em algum ponto que não o total da compra;
-#   4. forjar o prompt de compra para comprar de si mesmo e mover dinheiro em
-#      círculo.
+#   1. duplicating an item using the COMPENSATION path (`restore`), which exists
+#      precisely to fix a failed delivery;
+#   2. hiding or deleting another player's listing (`cancel`);
+#   3. overflowing a number somewhere other than the purchase total;
+#   4. forging the purchase prompt to buy from yourself and move money in
+#      a circle.
 #
-# Nada aqui testa "o servidor é educado". Testa se o dinheiro e o item
-# continuam contáveis depois do ataque.
+# Nothing here tests "the server is polite". It tests whether money and the item
+# remain countable after the attack.
 
-Feature: A loja resiste a abuso
+Feature: The shop resists abuse
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  # ------------------------------------------------- o caminho de compensação
+  # ----------------------------------------------- the compensation path
   #
-  # `restore` é a rota que o plugin chama DEPOIS que o jogador saiu: o dono
-  # clicou no próprio anúncio, levou o item, a mochila estava cheia e a entrega
-  # falhou. A rota devolve o anúncio à custódia.
+  # `restore` is the route the plugin calls AFTER the player left: the owner
+  # clicked their own listing, took the item, the backpack was full and delivery
+  # failed. The route returns the listing to custody.
   #
-  # O buraco: ela aceita `caller` vazio. Com `caller` vazio o SQL não filtra
-  # vendedor, então QUALQUER anúncio removido volta para a loja. E um anúncio
-  # removido é justamente um anúncio cujo item já está na mão do dono — devolvê-lo
-  # coloca à venda um item que ninguém tem em custódia. O dono vende duas vezes.
+  # The hole: it accepts an empty `caller`. With an empty `caller` the SQL does not filter
+  # seller, so ANY removed listing returns to the shop. And a removed
+  # listing is precisely one whose item is already in the owner's hand — returning it
+  # puts up for sale an item nobody has in custody. The owner sells twice.
   #
-  # O plugin implantado já manda `caller` (confirmado no jar), então exigir o
-  # parâmetro não quebra o rollback.
+  # The deployed plugin already sends `caller` (confirmed in the jar), so requiring the
+  # parameter does not break the rollback.
 
-  Scenario: restaurar sem dizer quem chama não devolve o anúncio à custódia
-    Given o jogador "Bia" anunciou 1 unidades de "gunpowder" a 10 NDSCoins cada
-    And o jogador "Bia" removeu o anúncio dela com a entrega falhando
-    When o anúncio de "Bia" é restaurado sem caller
-    Then a resposta não é ok
-    And o jogador "Bia" tem 0 anúncios
+  Scenario: restoring without saying who is calling does not return the listing to custody
+    Given the player "Bia" announced 1 units of "gunpowder" at 10 NDSCoins each
+    And the player "Bia" removed their own listing with delivery failing
+    When the listing of "Bia" is restored without caller
+    Then the response is not ok
+    And the player "Bia" has 0 listings
 
-  Scenario: restaurar sem dizer quem chama não duplica o anúncio que já voltou para a mão
-    Given o jogador "Bia" anunciou 1 unidades de "gunpowder" a 10 NDSCoins cada
-    And o jogador "Bia" removeu o anúncio dela
-    When o anúncio de "Bia" é restaurado sem caller
-    Then a resposta não é ok
-    And o jogador "Bia" tem 0 anúncios
+  Scenario: restoring without saying who is calling does not duplicate a listing that already returned to hand
+    Given the player "Bia" announced 1 units of "gunpowder" at 10 NDSCoins each
+    And the player "Bia" removed their own listing
+    When the listing of "Bia" is restored without caller
+    Then the response is not ok
+    And the player "Bia" has 0 listings
 
-  # ------------------------------------------------------- apagar o dos outros
+  # ---------------------------------------------------- deleting others' listings
   #
-  # `cancel` encolhe ou apaga um anúncio. Com `caller` vazio o repositório não
-  # filtra dono (`ownerUUID != "" && ...`), então um id errado do plugin — ou uma
-  # chamada com a chave na mão — apaga o anúncio de outra pessoa. O item some da
-  # loja sem o dono ter pedido.
+  # `cancel` shrinks or deletes a listing. With an empty `caller` the repository does not
+  # filter owner (`ownerUUID != "" && ...`), so a wrong id from the plugin — or a
+  # call with the key in hand — deletes another person's listing. The item vanishes from the
+  # shop without the owner asking.
 
-  Scenario: cancelar sem dizer quem chama não apaga o anúncio de ninguém
-    Given o jogador "Bia" anunciou 5 unidades de "gunpowder" a 10 NDSCoins cada
-    When o anúncio de "Bia" é cancelado sem caller porque saíram 0 unidades
-    Then a resposta não é ok
-    And o jogador "Bia" tem 1 anúncio
-    And o anúncio de "Bia" tem 5 unidades
+  Scenario: cancelling without saying who is calling deletes nobody's listing
+    Given the player "Bia" announced 5 units of "gunpowder" at 10 NDSCoins each
+    When the listing of "Bia" is cancelled without caller because 0 units left
+    Then the response is not ok
+    And the player "Bia" has 1 listing
+    And the listing of "Bia" has 5 units
 
-  Scenario: cancelar o anúncio de outro jogador não encolhe o anúncio
-    Given o jogador "Bia" anunciou 5 unidades de "gunpowder" a 10 NDSCoins cada
-    When o jogador "Alex" cancela o anúncio de "Bia" porque saíram 0 unidades
-    Then a resposta não é ok
-    And o jogador "Bia" tem 1 anúncio
-    And o anúncio de "Bia" tem 5 unidades
+  Scenario: cancelling another player's listing does not shrink the listing
+    Given the player "Bia" announced 5 units of "gunpowder" at 10 NDSCoins each
+    When the player "Alex" cancels the listing of "Bia" because 0 units left
+    Then the response is not ok
+    And the player "Bia" has 1 listing
+    And the listing of "Bia" has 5 units
 
-  # ------------------------------------------------------------ números hostis
+  # ---------------------------------------------------------- hostile numbers
   #
-  # `cleanNumber` toma o texto do chat. Um preço que é só separador vira string
-  # vazia — e string vazia não pode virar preço 0, nem 1, nem estourar o parse.
+  # `cleanNumber` takes the chat text. A price that is only a separator becomes an empty
+  # string — and an empty string cannot become price 0, nor 1, nor blow up the parse.
 
-  Scenario: um preço que é só separador não cria anúncio
-    Given o jogador "Alex" está com 5 unidades de "gunpowder" na mão
-    When o jogador "Alex" tenta anunciar o item da mão por ",00"
-    Then a resposta não é ok
-    And o jogador "Alex" tem 0 anúncios
+  Scenario: a price that is only a separator creates no listing
+    Given the player "Alex" is holding 5 units of "gunpowder" in hand
+    When the player "Alex" tries to announce the held item for ",00"
+    Then the response is not ok
+    And the player "Alex" has 0 listings
 
-  Scenario: uma quantidade que é só separador não compra
-    Given o jogador "Alex" tem 100 NDSCoins
-    And o jogador "Bia" anunciou 5 unidades de "gunpowder" a 10 NDSCoins cada
-    When o jogador "Alex" tenta comprar ".00" unidades de "gunpowder" de "Bia"
-    Then a resposta não é ok
-    And a carteira de "Alex" tem 100 NDSCoins
+  Scenario: a quantity that is only a separator does not buy
+    Given the player "Alex" has 100 NDSCoins
+    And the player "Bia" announced 5 units of "gunpowder" at 10 NDSCoins each
+    When the player "Alex" tries to buy ".00" units of "gunpowder" from "Bia"
+    Then the response is not ok
+    And the wallet of "Alex" has 100 NDSCoins
 
-  Scenario: comprar a quantidade máxima pelo preço máximo não cria dinheiro
-    Given o jogador "Alex" tem 100 NDSCoins
-    And o jogador "Bia" anunciou 192 unidades de "gunpowder" a 1000000000 NDSCoins cada
-    When o jogador "Alex" tenta comprar "192" unidades de "gunpowder" de "Bia"
-    Then a resposta não é ok
-    And a carteira de "Alex" tem 100 NDSCoins
-    And o anúncio de "Bia" tem 192 unidades
+  Scenario: buying the maximum quantity at the maximum price creates no money
+    Given the player "Alex" has 100 NDSCoins
+    And the player "Bia" announced 192 units of "gunpowder" at 1000000000 NDSCoins each
+    When the player "Alex" tries to buy "192" units of "gunpowder" from "Bia"
+    Then the response is not ok
+    And the wallet of "Alex" has 100 NDSCoins
+    And the listing of "Bia" has 192 units
 
-  # --------------------------------------------------------- o próprio anúncio
+  # ------------------------------------------------------ the own listing
   #
-  # O vendedor que clica no próprio item REMOVE o anúncio — é o caminho certo.
-  # O ataque é outro: mandar a resposta do prompt de compra com o id do próprio
-  # anúncio. Aí a compra não passa por clique nenhum, e a checagem de dono tem
-  # que estar no handler da compra.
+  # The seller who clicks their own item REMOVES the listing — that is the right path.
+  # The attack is another one: sending the purchase prompt answer with their own
+  # listing id. Then the purchase goes through no click at all, and the owner check has
+  # to be in the purchase handler.
 
-  Scenario: responder a compra do próprio anúncio pelo prompt é recusado
-    Given o jogador "Bia" tem 100 NDSCoins
-    And o jogador "Bia" anunciou 5 unidades de "gunpowder" a 10 NDSCoins cada
-    When o jogador "Bia" responde a compra do anúncio dele com "5"
-    Then a resposta não é ok
-    And a carteira de "Bia" tem 100 NDSCoins
-    And o anúncio de "Bia" tem 5 unidades
+  Scenario: answering the purchase of your own listing through the prompt is rejected
+    Given the player "Bia" has 100 NDSCoins
+    And the player "Bia" announced 5 units of "gunpowder" at 10 NDSCoins each
+    When the player "Bia" answers the purchase of their listing with "5"
+    Then the response is not ok
+    And the wallet of "Bia" has 100 NDSCoins
+    And the listing of "Bia" has 5 units
 
-  # ------------------------------------------------------------ integridade
+  # ----------------------------------------------------------- integrity
   #
-  # Depois de todos os ataques, o invariante que fecha a loja: a soma de todas
-  # as carteiras tem que ser exatamente o que o cenário criou. Um ataque que
-  # duplicasse dinheiro apareceria aqui mesmo se passasse por todos os outros.
+  # After all the attacks, the invariant that closes the shop: the sum of all
+  # wallets must be exactly what the scenario created. An attack that
+  # duplicated money would show up right here even if it passed all the others.
 
-  Scenario: nenhum ataque muda o total de NDSCoins do servidor
-    Given o jogador "Alex" tem 100 NDSCoins
-    And o jogador "Bia" tem 100 NDSCoins
-    And o jogador "Bia" anunciou 5 unidades de "gunpowder" a 10 NDSCoins cada
-    When o jogador "Alex" cancela o anúncio de "Bia" porque saíram 0 unidades
-    And o jogador "Bia" responde a compra do anúncio dele com "5"
-    And o jogador "Alex" tenta comprar "192" unidades de "gunpowder" de "Bia"
-    And o anúncio de "Bia" é restaurado sem caller
-    Then o total de NDSCoins no servidor é 200
+  Scenario: no attack changes the server's total NDSCoins
+    Given the player "Alex" has 100 NDSCoins
+    And the player "Bia" has 100 NDSCoins
+    And the player "Bia" announced 5 units of "gunpowder" at 10 NDSCoins each
+    When the player "Alex" cancels the listing of "Bia" because 0 units left
+    And the player "Bia" answers the purchase of their listing with "5"
+    And the player "Alex" tries to buy "192" units of "gunpowder" from "Bia"
+    And the listing of "Bia" is restored without caller
+    Then the total NDSCoins on the server is 200

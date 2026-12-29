@@ -11,7 +11,7 @@ import (
 // feature needs. Everything else in `tax.feature` walks the REAL menu: the
 // admin opens the central, clicks the button, answers in chat and buys.
 func registerTaxSteps(sc *godog.ScenarioContext, w *world) {
-	sc.Step(`^a taxa de imposto configurada é "([^"]*)"$`, func(want string) error {
+	sc.Step(`^the configured tax rate is "([^"]*)"$`, func(want string) error {
 		// No row means the code's default (5%), exactly like the module flags:
 		// the seed never owns this setting, the admin does.
 		var raw string

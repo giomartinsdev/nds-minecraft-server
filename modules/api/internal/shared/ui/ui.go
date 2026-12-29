@@ -298,7 +298,7 @@ type DeliveredItem struct {
 // Enchant is one enchantment of a city item, applied by the plugin.
 //
 // `ID` is the vanilla key without the `minecraft:` prefix ("efficiency"), and
-// `Level` may EXCEED the vanilla maximum on purpose: Eficiência VI is the reward
+// `Level` may EXCEED the vanilla maximum on purpose: "Eficiência VI" is the reward
 // for reaching level 25, and the paper API lets the plugin set it — the client
 // draws whatever it is told.
 type Enchant struct {

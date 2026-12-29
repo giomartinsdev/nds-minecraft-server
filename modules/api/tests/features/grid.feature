@@ -1,482 +1,482 @@
-Feature: Uma grade só em todas as telas
+Feature: One grid on every screen
 
-  O jogador não deveria precisar reaprender onde ficam os botões. Antes disto o
-  servidor tinha duas grades: as telas novas (loja, baú, prateleira, tela de preço,
-  Forbes, admin, perfil detalhado) com 54 slots, e as antigas (home, enquetes,
-  perfil, voz) com 27. "Voltar" e "Fechar" mudavam de lugar de uma tela para a
-  outra, e o mesmo menu abria mais alto ou mais baixo conforme a aba.
+  The player should not have to relearn where the buttons are. Before this, the
+  server had two grids: the new screens (shop, chest, shelf, price screen,
+  Forbes, admin, detailed profile) with 54 slots, and the old ones (home, polls,
+  profile, voice) with 27. "Voltar" and "Fechar" changed places from one screen to
+  the other, and the same menu opened higher or lower depending on the tab.
 
-  A regra agora é uma só, e vale para TODA tela:
+  The rule now is a single one, and it applies to EVERY screen:
 
-    - a tela tem 54 slots (6 linhas de 9), o formato de um baú grande;
-    - o conteúdo mora nas linhas do meio, uma faixa contínua começando no slot 9;
-    - "Voltar" fica no slot 45, "Fechar" no slot 53, iguais em todas as telas;
-    - "Menu principal" fica no slot 49 — só onde o "Voltar" não vai já para a
-      home (do detalhe do perfil e do Forbes); na enquete aberta o atalho saiu:
-      "Voltar" já cobre o caminho em dois cliques (enquete → lista → home);
-    - as listas longas paginam: "‹" no slot 51 e "›" no slot 52, e fora delas
-      esses slots são vidro; as setas usam o mesmo banner do Voltar (espelhado
-      para a próxima página) em TODA lista, inclusive na loja;
-    - nenhum slot é desenhado duas vezes (o plugin desenha um mapa por slot: o
-      segundo item apagaria o primeiro em silêncio).
+    - the screen has 54 slots (6 rows of 9), the format of a large chest;
+    - the content lives in the middle rows, a continuous band starting at slot 9;
+    - "Voltar" goes in slot 45, "Fechar" in slot 53, the same on every screen;
+    - "Menu principal" goes in slot 49 — only where the "Voltar" does not already go to
+      home (from the profile detail and from Forbes); on the open poll the shortcut left:
+      "Voltar" already covers the path in two clicks (poll → list → home);
+    - long lists paginate: "‹" in slot 51 and "›" in slot 52, and outside them
+      those slots are glass; the arrows use the same banner as Voltar (mirrored
+      for the next page) on EVERY list, including the shop;
+    - no slot is drawn twice (the plugin draws one map per slot: the
+      second item would silently erase the first).
 
-  As telas de 27 slots não foram "migradas por estética": elas são o menu que o
-  jogador mais abre, e eram justamente onde o "Fechar" da home (slot 26) não
-  ficava onde o "Fechar" da loja (slot 53) fica.
+  The 27-slot screens were not "migrated for aesthetics": they are the menu the
+  player opens most, and they were precisely where the home's "Fechar" (slot 26) was not
+  where the shop's "Fechar" (slot 53) is.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  # ------------------------------------------------------------------- a home
+  # ------------------------------------------------------------------- home
 
-  Scenario: a home usa a grade de 54 slots
-    When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto tem 54 slots
-    And o menu aberto tem o título "&6☀ &e&lNascer do Sol &8› &fMenu"
+  Scenario: home uses the 54-slot grid
+    When the player "Alex" opens the menu "nds"
+    Then the open menu has 54 slots
+    And the open menu has the title "&6☀ &e&lNascer do Sol &8› &fMenu"
 
-  Scenario: na home, não há Fechar nem Voltar
-    When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto não tem o item "Fechar"
-    And o menu aberto não tem o item "Voltar"
+  Scenario: on home, there is no Close or Back
+    When the player "Alex" opens the menu "nds"
+    Then the open menu does not have the item "Fechar"
+    And the open menu does not have the item "Voltar"
 
-  Scenario: os controles de navegação usam materiais de banner
-    When o jogador "Alex" abre o menu "profile"
-    Then o item do slot 45 é "Voltar"
-    And o item do slot 45 usa um banner de controle
-    And o item do slot 45 tem os padrões "rhombus:white,half_vertical_right:black,border:black"
-    And o item do slot 53 é "Fechar"
-    And o item do slot 53 usa um banner de controle
-    And o item do slot 53 tem os padrões "cross:red,border:black"
+  Scenario: the navigation controls use banner materials
+    When the player "Alex" opens the menu "profile"
+    Then the item in slot 45 is "Voltar"
+    And the item in slot 45 uses a control banner
+    And the item in slot 45 has the patterns "rhombus:white,half_vertical_right:black,border:black"
+    And the item in slot 53 is "Fechar"
+    And the item in slot 53 uses a control banner
+    And the item in slot 53 has the patterns "cross:red,border:black"
 
-  Scenario: o seed retoma os controles de um banco velho
-    # Um banco semeado antes dos banners guarda Voltar = ARROW e Fechar =
-    # BARRIER nos MESMOS slots e chaves de hoje. O ON CONFLICT DO NOTHING não
-    # substitui uma linha que já existe: sem o resgate do seed, a flecha e a
-    # barreira sobrevivem a todo restart (foi o que apareceu no dev).
-    Given um banco antigo com Voltar de "ARROW" e Fechar de "BARRIER" nos slots de sempre
-    When o servidor sobe e aplica o seed de novo
-    And o jogador "Alex" abre o menu "profile"
-    Then o item do slot 45 é "Voltar"
-    And o item do slot 45 usa o material "BLACK_BANNER"
-    And o item do slot 45 tem os padrões "rhombus:white,half_vertical_right:black,border:black"
-    When o jogador "Alex" abre o menu "polls"
-    Then o item do slot 45 é "Voltar"
-    And o item do slot 45 usa o material "BLACK_BANNER"
-    When o jogador "Alex" abre o menu "shop"
-    Then o item do slot 53 é "Fechar"
-    And o item do slot 53 usa o material "BLACK_BANNER"
-    And o item do slot 53 tem os padrões "cross:red,border:black"
+  Scenario: the seed rescues the controls from an old database
+    # A database seeded before the banners stores Voltar = ARROW and Fechar =
+    # BARRIER in the SAME slots and keys as today. ON CONFLICT DO NOTHING does not
+    # replace a row that already exists: without the seed's rescue, the arrow and the
+    # barrier survive every restart (that is what showed up in dev).
+    Given an old database with Voltar of "ARROW" and Fechar of "BARRIER" in the usual slots
+    When the server starts and applies the seed again
+    And the player "Alex" opens the menu "profile"
+    Then the item in slot 45 is "Voltar"
+    And the item in slot 45 uses the material "BLACK_BANNER"
+    And the item in slot 45 has the patterns "rhombus:white,half_vertical_right:black,border:black"
+    When the player "Alex" opens the menu "polls"
+    Then the item in slot 45 is "Voltar"
+    And the item in slot 45 uses the material "BLACK_BANNER"
+    When the player "Alex" opens the menu "shop"
+    Then the item in slot 53 is "Fechar"
+    And the item in slot 53 uses the material "BLACK_BANNER"
+    And the item in slot 53 has the patterns "cross:red,border:black"
 
-  Scenario: o seed devolve a caixa de entrada de um banco velho
-    # Num banco JÁ semeado as telas `notifications` e `admin_notices` existiam
-    # quando o preenchimento genérico de vidro rodou: o vidro ocupou os slots
-    # livres ANTES do INSERT das linhas fixas, e o `ON CONFLICT DO NOTHING`
-    # descartou a linha de verdade em silêncio. Num banco novo as telas só
-    # nascem depois do vidro — por isso a suíte passava e a produção perdeu a
-    # caixa de entrada (slot 8) e o Voltar/Fechar das notificações.
-    Given um banco antigo só com o vidro das notificações
-    When o servidor sobe e aplica o seed de novo
-    And o jogador "Alex" abre o menu "notifications"
-    Then o item do slot 4 é "Notificações"
-    And o item do slot 8 é "Caixa de entrada"
-    And o item do slot 45 é "Voltar"
-    And o item do slot 53 é "Fechar"
+  Scenario: the seed gives back the inbox of an old database
+    # In an ALREADY seeded database the `notifications` and `admin_notices` screens existed
+    # when the generic glass fill ran: the glass took the free slots
+    # BEFORE the INSERT of the fixed rows, and `ON CONFLICT DO NOTHING`
+    # silently discarded the real row. In a new database the screens are only
+    # born after the glass — that is why the suite passed and production lost the
+    # inbox (slot 8) and the notifications' Voltar/Fechar.
+    Given an old database with only the notifications glass
+    When the server starts and applies the seed again
+    And the player "Alex" opens the menu "notifications"
+    Then the item in slot 4 is "Notificações"
+    And the item in slot 8 is "Caixa de entrada"
+    And the item in slot 45 is "Voltar"
+    And the item in slot 53 is "Fechar"
 
-  Scenario: o controle sem padrão continua compatível
-    When o jogador "Alex" abre o menu "nds"
-    Then o item chamado "Loja" tem os padrões vazios
+  Scenario: a control without patterns remains compatible
+    When the player "Alex" opens the menu "nds"
+    Then the item named "Loja" has empty patterns
 
-  Scenario: a tela de preço usa os mesmos cantos e banners de controle
-    # Não há mais teclado numérico: a tela de preço escolhe o modo e o valor
-    # vem do prompt. Os controles continuam nos cantos de sempre.
-    When o jogador "Alex" deposita as "1" unidades de "diamond" na prateleira
-    And o jogador "Alex" clica no slot "0" da prateleira
-    Then o menu aberto é a tela "shop_price"
-    And o menu aberto tem o item "Por unidade"
-    And o menu aberto tem o item "Lote inteiro (atacado)"
-    And o menu aberto não tem o item "Confirmar preço"
-    And o menu aberto não tem o item "1"
-    And o item do slot 45 é "Voltar"
-    And o item do slot 45 usa um banner de controle
-    And o item do slot 45 tem os padrões "rhombus:white,half_vertical_right:black,border:black"
-    And o item do slot 47 é "Tirar da prateleira"
-    And o item do slot 53 é "Fechar"
-    And o item do slot 53 usa um banner de controle
-    And o item do slot 53 tem os padrões "cross:red,border:black"
-    And o menu aberto não tem dois itens no mesmo slot
+  Scenario: the price screen uses the same corners and control banners
+    # There is no more numeric keypad: the price screen chooses the mode and the value
+    # comes from the prompt. The controls remain in the usual corners.
+    When the player "Alex" deposits the "1" units of "diamond" on the shelf
+    And the player "Alex" clicks slot "0" of the shelf
+    Then the open menu is the screen "shop_price"
+    And the open menu has the item "Por unidade"
+    And the open menu has the item "Lote inteiro (atacado)"
+    And the open menu does not have the item "Confirmar preço"
+    And the open menu does not have the item "1"
+    And the item in slot 45 is "Voltar"
+    And the item in slot 45 uses a control banner
+    And the item in slot 45 has the patterns "rhombus:white,half_vertical_right:black,border:black"
+    And the item in slot 47 is "Tirar da prateleira"
+    And the item in slot 53 is "Fechar"
+    And the item in slot 53 uses a control banner
+    And the item in slot 53 has the patterns "cross:red,border:black"
+    And the open menu does not have two items in the same slot
 
-  Scenario: a home tem os nove cards da grade 3x3
-    When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto tem o item "Perfil"
-    And o menu aberto tem o item "Placar"
-    And o menu aberto tem o item "Loja"
-    And o menu aberto tem o item "Coins"
-    And o menu aberto tem o item "Baú Virtual"
-    And o menu aberto tem o item "Notificações"
-    And o menu aberto tem o item "VoiceMobile"
-    And o menu aberto tem o item "Pets"
-    # O admin também saiu: ele mora em /ndsa, não na home do jogador.
-    And o menu aberto não tem o item "Painel do admin"
-    And o menu aberto não tem o item "Profissões"
-    And o menu aberto não tem o item "Guildas"
-    And o menu aberto não tem o item "Enquetes"
-    And o menu aberto não tem o item "Fechar"
-    # "Minha loja" saiu da home: a prateleira própria fica dentro da Loja.
-    And o menu aberto não tem o item "Minha loja"
-    And o menu aberto não tem dois itens no mesmo slot
+  Scenario: home has the nine cards of the 3x3 grid
+    When the player "Alex" opens the menu "nds"
+    Then the open menu has the item "Perfil"
+    And the open menu has the item "Placar"
+    And the open menu has the item "Loja"
+    And the open menu has the item "Coins"
+    And the open menu has the item "Baú Virtual"
+    And the open menu has the item "Notificações"
+    And the open menu has the item "VoiceMobile"
+    And the open menu has the item "Pets"
+    # The admin also left: it lives in /ndsa, not on the player's home.
+    And the open menu does not have the item "Painel do admin"
+    And the open menu does not have the item "Profissões"
+    And the open menu does not have the item "Guildas"
+    And the open menu does not have the item "Enquetes"
+    And the open menu does not have the item "Fechar"
+    # "Minha loja" left home: the player's own shelf lives inside the Shop.
+    And the open menu does not have the item "Minha loja"
+    And the open menu does not have two items in the same slot
 
-  Scenario: a home usa a grade 3x3 de cards
-    # Cada card ocupa 3 colunas x 2 fileiras; o item clicável fica no slot de
-    # cima da coluna central. A arte do pacote (gui/nds_home.png) desenha os
-    # cards e os rótulos.
-    Given o módulo "hearts" está ligado
-    When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto tem 54 slots
-    And o menu aberto tem o título "&6☀ &e&lNascer do Sol &8› &fMenu"
-    And o item do slot 1 é "Perfil"
-    And o item do slot 4 é "Placar"
-    And o item do slot 7 é "Corações"
-    And o item do slot 19 é "Loja"
-    And o item do slot 22 é "Coins"
-    And o item do slot 25 é "Baú Virtual"
-    And o item do slot 37 é "Notificações"
-    And o item do slot 40 é "VoiceMobile"
-    And o item do slot 43 é "Pets"
-    And o slot 0 está vazio
-    And o slot 20 está vazio
-    And o slot 53 está vazio
-    And a home não tem "Voltar", porque não há para onde voltar
-    And o menu aberto não tem dois itens no mesmo slot
+  Scenario: home uses the 3x3 card grid
+    # Each card occupies 3 columns x 2 rows; the clickable item goes in the top
+    # slot of the central column. The pack art (gui/nds_home.png) draws the
+    # cards and labels.
+    Given the module "hearts" is on
+    When the player "Alex" opens the menu "nds"
+    Then the open menu has 54 slots
+    And the open menu has the title "&6☀ &e&lNascer do Sol &8› &fMenu"
+    And the item in slot 1 is "Perfil"
+    And the item in slot 4 is "Placar"
+    And the item in slot 7 is "Corações"
+    And the item in slot 19 is "Loja"
+    And the item in slot 22 is "Coins"
+    And the item in slot 25 is "Baú Virtual"
+    And the item in slot 37 is "Notificações"
+    And the item in slot 40 is "VoiceMobile"
+    And the item in slot 43 is "Pets"
+    And the slot 0 is empty
+    And the slot 20 is empty
+    And the slot 53 is empty
+    And the home does not have "Voltar", because there is nowhere to go back to
+    And the open menu does not have two items in the same slot
 
-  Scenario: a porta de Pets num banco antigo é reescrita para o álbum do /nds
-    Given um banco antigo com a porta de Pets no slot 41
-    When o servidor sobe e aplica o seed de novo
-    And o jogador "Alex" abre o menu "nds"
-    Then o item do slot 43 é "Pets"
-    When o jogador "Alex" clica no item "Pets"
-    Then o menu aberto é "pets:@nds"
+  Scenario: the Pets door in an old database is rewritten to the /nds album
+    Given an old database with the Pets door in slot 41
+    When the server starts and applies the seed again
+    And the player "Alex" opens the menu "nds"
+    Then the item in slot 43 is "Pets"
+    When the player "Alex" clicks the item "Pets"
+    Then the open menu is "pets:@nds"
 
-  Scenario: um banco antigo com a home espalhada adota a grade nova
-    # O dev já estava semeado com as portas no layout antigo. O seed roda em
-    # todo boot: o DELETE por chave/slot errado move as linhas sem apagar quem
-    # já está no card certo.
-    Given o módulo "hearts" está ligado
-    And um banco antigo com a home espalhada e o atalho "Minha loja"
-    When o servidor sobe e aplica o seed de novo
-    And o jogador "Alex" abre o menu "nds"
-    Then o item do slot 1 é "Perfil"
-    And o item do slot 4 é "Placar"
-    And o item do slot 7 é "Corações"
-    And o item do slot 19 é "Loja"
-    And o item do slot 22 é "Coins"
-    And o item do slot 37 é "Notificações"
-    And o menu aberto não tem o item "Minha loja"
-    And o menu aberto não tem o item "Caixa de entrada"
-    And o menu aberto não tem dois itens no mesmo slot
+  Scenario: an old database with a scattered home adopts the new grid
+    # Dev was already seeded with the doors in the old layout. The seed runs on
+    # every boot: the DELETE by wrong key/slot moves the rows without deleting whoever
+    # is already on the right card.
+    Given the module "hearts" is on
+    And an old database with the spread-out home and the shortcut "Minha loja"
+    When the server starts and applies the seed again
+    And the player "Alex" opens the menu "nds"
+    Then the item in slot 1 is "Perfil"
+    And the item in slot 4 is "Placar"
+    And the item in slot 7 is "Corações"
+    And the item in slot 19 is "Loja"
+    And the item in slot 22 is "Coins"
+    And the item in slot 37 is "Notificações"
+    And the open menu does not have the item "Minha loja"
+    And the open menu does not have the item "Caixa de entrada"
+    And the open menu does not have two items in the same slot
 
-  # ------------------------------------------------------------ home promovida
+  # ------------------------------------------------------------ promoted home
 
-  Scenario: a tela canary aposentada não existe mais
-    When o jogador "Alex" abre o menu "nds_canary"
-    Then a resposta é 404
+  Scenario: the retired canary screen no longer exists
+    When the player "Alex" opens the menu "nds_canary"
+    Then the response is 404
 
-  Scenario: os ícones novos da home existem no resource pack
-    When o jogador "Alex" abre o menu "nds"
-    Then o item chamado "Perfil" usa o modelo "icons/perfil"
-    And o item chamado "Baú Virtual" usa o modelo "icons/bau_virtual"
-    And o item chamado "Notificações" usa o modelo "icons/notificacoes"
-    And o item chamado "VoiceMobile" usa o modelo "icons/voice"
-    And o item chamado "Pets" usa o modelo "icons/pets"
-    And o modelo "icons/perfil" existe no resource pack
-    And o modelo "icons/bau_virtual" existe no resource pack
-    And o modelo "icons/notificacoes" existe no resource pack
-    And o modelo "icons/voice" existe no resource pack
-    And o modelo "icons/pets" existe no resource pack
+  Scenario: the new home icons exist in the resource pack
+    When the player "Alex" opens the menu "nds"
+    Then the item named "Perfil" uses the model "icons/perfil"
+    And the item named "Baú Virtual" uses the model "icons/bau_virtual"
+    And the item named "Notificações" uses the model "icons/notificacoes"
+    And the item named "VoiceMobile" uses the model "icons/voice"
+    And the item named "Pets" uses the model "icons/pets"
+    And the model "icons/perfil" exists in the resource pack
+    And the model "icons/bau_virtual" exists in the resource pack
+    And the model "icons/notificacoes" exists in the resource pack
+    And the model "icons/voice" exists in the resource pack
+    And the model "icons/pets" exists in the resource pack
 
-  # ---------------------------------------------------------------- enquetes
+  # ---------------------------------------------------------------- polls
 
-  Scenario: a lista de enquetes usa a grade de 54 slots
-    When o jogador "Alex" abre o menu "polls"
-    Then o menu aberto tem 54 slots
-    And o item do slot 45 é "Voltar"
-    And o item do slot 53 é "Fechar"
-    And o menu aberto não tem dois itens no mesmo slot
+  Scenario: the poll list uses the 54-slot grid
+    When the player "Alex" opens the menu "polls"
+    Then the open menu has 54 slots
+    And the item in slot 45 is "Voltar"
+    And the item in slot 53 is "Fechar"
+    And the open menu does not have two items in the same slot
 
-  Scenario: a lista de enquetes continua listando as enquetes do banco
-    Given uma enquete "prefeito" chamada "Melhor bloco do servidor"
-    When o jogador "Alex" abre o menu "polls"
-    Then o menu aberto tem o item "Melhor bloco do servidor"
-    And o menu aberto não tem dois itens no mesmo slot
+  Scenario: the poll list keeps listing the polls from the database
+    Given a poll "prefeito" called "Melhor bloco do servidor"
+    When the player "Alex" opens the menu "polls"
+    Then the open menu has the item "Melhor bloco do servidor"
+    And the open menu does not have two items in the same slot
 
-  Scenario: a enquete aberta usa a grade de 54 slots
-    Given a enquete "mayor" tem a opção "Zumbi"
-    When o jogador "Alex" abre o menu "poll:mayor"
-    Then o menu aberto tem 54 slots
-    And o item do slot 45 é "Voltar"
-    And o item do slot 53 é "Fechar"
-    # A Nether Star do "Menu principal" saiu: Voltar já cobre o caminho
-    # (enquete -> lista -> home). O slot 49, que sobrava vidro, é agora o
-    # "Apagar enquete" — a fileira do dono vai de 46 a 50.
-    And o slot 49 não tem "Menu principal"
-    And o item do slot 49 não é vidro
-    And o menu aberto não tem dois itens no mesmo slot
+  Scenario: an open poll uses the 54-slot grid
+    Given the poll "mayor" has the option "Zumbi"
+    When the player "Alex" opens the menu "poll:mayor"
+    Then the open menu has 54 slots
+    And the item in slot 45 is "Voltar"
+    And the item in slot 53 is "Fechar"
+    # The Nether Star of "Menu principal" left: Voltar already covers the path
+    # (poll -> list -> home). Slot 49, which used to be leftover glass, is now the
+    # "Apagar enquete" — the owner's row goes from 46 to 50.
+    And the slot 49 does not have "Menu principal"
+    And the item in slot 49 is not glass
+    And the open menu does not have two items in the same slot
 
-  # ----------------------------------------------------------------- perfil
+  # ----------------------------------------------------------------- profile
 
-  Scenario: o perfil usa a grade de 54 slots
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    Then o menu aberto tem 54 slots
-    And o item do slot 45 é "Voltar"
-    And o item do slot 53 é "Fechar"
-    And o menu aberto não tem dois itens no mesmo slot
+  Scenario: the profile uses the 54-slot grid
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    Then the open menu has 54 slots
+    And the item in slot 45 is "Voltar"
+    And the item in slot 53 is "Fechar"
+    And the open menu does not have two items in the same slot
 
-  Scenario: o perfil continua mostrando as seis categorias, sem cabeça
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    Then o menu aberto tem o item "Tempo jogado"
-    And o menu aberto tem o item "Mobs mortos"
-    And o menu aberto tem o item "Blocos minerados"
-    And o menu aberto tem o item "Itens usados"
-    And o menu aberto tem o item "Mortes"
-    And o menu aberto tem o item "Distância andada"
-    And o menu aberto tem o item "Extrato"
-    And o perfil não tem cabeça
+  Scenario: the profile keeps showing the six categories, without a head
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    Then the open menu has the item "Tempo jogado"
+    And the open menu has the item "Mobs mortos"
+    And the open menu has the item "Blocos minerados"
+    And the open menu has the item "Itens usados"
+    And the open menu has the item "Mortes"
+    And the open menu has the item "Distância andada"
+    And the open menu has the item "Extrato"
+    And the profile has no head
 
-  Scenario: o detalhe do perfil volta ao perfil e tem atalho para a home
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Mobs mortos"
-    Then o item do slot 45 é "Voltar"
-    And o item do slot 49 é "Menu principal"
-    And o item do slot 53 é "Fechar"
-    And o menu aberto não tem dois itens no mesmo slot
-    When o jogador "TaldoJovis" clica no item "Menu principal"
-    Then o menu aberto é "nds"
+  Scenario: profile detail goes back to the profile and has a shortcut to home
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Mobs mortos"
+    Then the item in slot 45 is "Voltar"
+    And the item in slot 49 is "Menu principal"
+    And the item in slot 53 is "Fechar"
+    And the open menu does not have two items in the same slot
+    When the player "TaldoJovis" clicks the item "Menu principal"
+    Then the open menu is "nds"
 
-  # -------------------------------------------------------------------- voz
+  # -------------------------------------------------------------------- voice
 
-  Scenario: a tela de voz usa a grade de 54 slots
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    Then o menu aberto tem 54 slots
-    And o item do slot 45 é "Voltar"
-    And o item do slot 53 é "Fechar"
-    And o menu aberto não tem dois itens no mesmo slot
+  Scenario: the voice screen uses the 54-slot grid
+    When the player "Alex" opens the voice screen with an active session
+    Then the open menu has 54 slots
+    And the item in slot 45 is "Voltar"
+    And the item in slot 53 is "Fechar"
+    And the open menu does not have two items in the same slot
 
-  Scenario: a lista de grupos de voz usa a grade de 54 slots
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    And o jogador "Alex" clica no item "Juntar a um grupo"
-    Then o menu aberto tem 54 slots
-    And o item do slot 45 é "Voltar"
-    And o item do slot 53 é "Fechar"
-    And o menu aberto não tem dois itens no mesmo slot
+  Scenario: the voice group list uses the 54-slot grid
+    When the player "Alex" opens the voice screen with an active session
+    And the player "Alex" clicks the item "Juntar a um grupo"
+    Then the open menu has 54 slots
+    And the item in slot 45 is "Voltar"
+    And the item in slot 53 is "Fechar"
+    And the open menu does not have two items in the same slot
 
-  Scenario: a lista de grupos continua listando os grupos abertos
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    And o jogador "Alex" clica no item "Juntar a um grupo"
-    Then o menu aberto tem o item "Sala do café"
-    And o menu aberto não tem dois itens no mesmo slot
+  Scenario: the group list keeps listing the open groups
+    When the player "Alex" opens the voice screen with an active session
+    And the player "Alex" clicks the item "Juntar a um grupo"
+    Then the open menu has the item "Sala do café"
+    And the open menu does not have two items in the same slot
 
-  Scenario: o detalhe de um grupo usa a grade de 54 slots
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    And o jogador "Alex" clica no item "Juntar a um grupo"
-    And o jogador "Alex" clica no item "Sala do café"
-    Then o menu aberto tem 54 slots
-    And o item do slot 45 é "Voltar"
-    And o item do slot 53 é "Fechar"
-    And o menu aberto não tem dois itens no mesmo slot
-    And o menu aberto tem o item "Juntar-se"
+  Scenario: a group detail uses the 54-slot grid
+    When the player "Alex" opens the voice screen with an active session
+    And the player "Alex" clicks the item "Juntar a um grupo"
+    And the player "Alex" clicks the item "Sala do café"
+    Then the open menu has 54 slots
+    And the item in slot 45 is "Voltar"
+    And the item in slot 53 is "Fechar"
+    And the open menu does not have two items in the same slot
+    And the open menu has the item "Juntar-se"
 
-  # ------------------------------------------------------- as telas já grandes
+  # ------------------------------------------------------- the already large screens
 
-  # As telas que já eram 54 não podem regredir: o cenário existe para que uma
-  # mudança no seed não encolha a loja ou o baú sem ninguém notar.
+  # The screens that were already 54 cannot regress: the scenario exists so that a
+  # change in the seed does not shrink the shop or the chest without anyone noticing.
 
-  Scenario: a loja, o baú e o Forbes continuam na grade de 54
-    When o jogador "Alex" abre o menu "shop"
-    Then o menu aberto tem 54 slots
-    When o jogador "Alex" abre o menu "storage"
-    Then o menu aberto tem 54 slots
-    When o jogador "Alex" abre o menu "forbes"
-    Then o menu aberto tem 54 slots
+  Scenario: the shop, the chest and Forbes stay in the 54 grid
+    When the player "Alex" opens the menu "shop"
+    Then the open menu has 54 slots
+    When the player "Alex" opens the menu "storage"
+    Then the open menu has 54 slots
+    When the player "Alex" opens the menu "forbes"
+    Then the open menu has 54 slots
 
   # ------------------------------------------------------------ breadcrumb
 
-  # O título diz onde o jogador está DENTRO da seção: uma enquete aberta é
-  # "Enquete › Enquetes", o Forbes é "Forbes › Placar". Sem isso, dois níveis com
-  # o mesmo nome de tela parecem a mesma tela aberta duas vezes.
+  # The title says where the player is INSIDE the section: an open poll is
+  # "Enquete › Enquetes", Forbes is "Forbes › Placar". Without this, two levels with
+  # the same screen name look like the same screen opened twice.
 
-  Scenario: uma enquete aberta mostra a seção no título
-    When o jogador "Alex" abre o menu "poll:mayor"
-    Then o menu aberto tem o título "&e&lEnquete &8› &e&lEnquetes"
+  Scenario: an open poll shows the section in the title
+    When the player "Alex" opens the menu "poll:mayor"
+    Then the open menu has the title "&e&lEnquete &8› &e&lEnquetes"
 
-  Scenario: o Forbes mostra a seção no título
-    When o jogador "Alex" abre o menu "forbes"
-    Then o menu aberto tem o título "&6&lForbes &8› &6&lPlacar"
+  Scenario: Forbes shows the section in the title
+    When the player "Alex" opens the menu "forbes"
+    Then the open menu has the title "&6&lForbes &8› &6&lPlacar"
 
-  Scenario: o detalhe do perfil mostra a seção no título
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Mobs mortos"
-    Then o menu aberto tem o título "&c&lMobs mortos &8› &f&lMeu perfil"
+  Scenario: profile detail shows the section in the title
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Mobs mortos"
+    Then the open menu has the title "&c&lMobs mortos &8› &f&lMeu perfil"
 
-  # ------------------------------------------------- a faixa de sete colunas
+  # ------------------------------------------------- the seven-column band
 
-  # Nove itens por linha encostam nas duas bordas, e uma lista cujo último item
-  # cai sozinho na coluna 1 lê como torta. A faixa é SETE colunas, centrada na
-  # linha: colunas 1..7 (slots 10..16 numa tela de 54), com vidro em cada ponta.
+  # Nine items per row touch both borders, and a list whose last item
+  # falls alone in column 1 reads as crooked. The band is SEVEN columns, centered on the
+  # row: columns 1..7 (slots 10..16 on a 54 screen), with glass at each end.
 
-  Scenario: uma lista cheia desenha sete colunas por linha
-    Given o admin "PedroDkk" cria "28" enquetes
-    When o jogador "Alex" abre o menu "polls"
-    Then o item do slot 9 é vidro
-    And o item do slot 10 não é vidro
-    And o item do slot 16 não é vidro
-    And o item do slot 17 é vidro
-    And o menu aberto não tem dois itens no mesmo slot
+  Scenario: a full list draws seven columns per row
+    Given the admin "PedroDkk" creates "28" polls
+    When the player "Alex" opens the menu "polls"
+    Then the item in slot 9 is glass
+    And the item in slot 10 is not glass
+    And the item in slot 16 is not glass
+    And the item in slot 17 is glass
+    And the open menu does not have two items in the same slot
 
-  # Oito itens viram 4+4, não 7+1: a última linha é centrada na própria linha em
-  # vez de começar na coluna 1.
-  Scenario: a última linha de uma lista curta é centrada
-    When o jogador "Alex" abre o menu "profile"
-    Then o item do slot 10 não é vidro
-    And o item do slot 16 não é vidro
-    And o item do slot 17 é vidro
-    And o item do slot 19 não é vidro
-    And o item do slot 25 não é vidro
-    And o item do slot 26 é vidro
-    And o menu aberto não tem dois itens no mesmo slot
+  # Eight items become 4+4, not 7+1: the last row is centered on its own row
+  # instead of starting in column 1.
+  Scenario: the last row of a short list is centered
+    When the player "Alex" opens the menu "profile"
+    Then the item in slot 10 is not glass
+    And the item in slot 16 is not glass
+    And the item in slot 17 is glass
+    And the item in slot 19 is not glass
+    And the item in slot 25 is not glass
+    And the item in slot 26 is glass
+    And the open menu does not have two items in the same slot
 
-  # A prova que faltava: os testes acima conferem CONTAGEM e ORDEM, que passam
-  # com o bloco inteiro uma coluna fora do lugar. O vidro da esquerda tem que
-  # ser <= o da direita, ou a lista lê torta — foi o que aconteceu com quatro
-  # itens (3 vidros à esquerda, 2 à direita).
-  Scenario: toda linha de lista fica centrada na linha
-    Given o admin "PedroDkk" cria "8" enquetes
-    When o jogador "Alex" abre o menu "polls"
-    Then a linha 1 da lista está centrada
-    And a linha 2 da lista está centrada
-    When o jogador "Alex" abre o menu "profile"
-    Then a linha 1 da lista está centrada
-    And a linha 2 da lista está centrada
-    When o jogador "Alex" abre o menu "ranks"
-    Then a linha 1 da lista está centrada
-    And a linha 2 da lista está centrada
-    When o admin "PedroDkk" abre o menu "admin"
-    Then a linha 1 da lista está centrada
+  # The missing proof: the tests above check COUNT and ORDER, which pass
+  # with the whole block one column out of place. The left glass has to
+  # be <= the right one, or the list reads crooked — that is what happened with four
+  # items (3 glass on the left, 2 on the right).
+  Scenario: every list row is centered on the row
+    Given the admin "PedroDkk" creates "8" polls
+    When the player "Alex" opens the menu "polls"
+    Then row 1 of the list is centered
+    And row 2 of the list is centered
+    When the player "Alex" opens the menu "profile"
+    Then row 1 of the list is centered
+    And row 2 of the list is centered
+    When the player "Alex" opens the menu "ranks"
+    Then row 1 of the list is centered
+    And row 2 of the list is centered
+    When the admin "PedroDkk" opens the menu "admin"
+    Then row 1 of the list is centered
 
-  # Centrado não basta: quatro itens apertados em 2..5 deixam dois vidros de
-  # cada lado e o bloco lê espremido no meio. A faixa tem que ser ocupada — um
-  # vidro em cada ponta e os itens espalhados entre eles (1, 3, 5, 7).
-  # --------------------------------------------------------------- paginação
+  # Centered is not enough: four items squeezed into 2..5 leave two glass on
+  # each side and the block reads squeezed in the middle. The band has to be occupied — one
+  # glass at each end and the items spread between them (1, 3, 5, 7).
+  # --------------------------------------------------------------- pagination
 
-  # Uma lista maior que a faixa de conteúdo (36 slots, 9..44) não some: a página
-  # 1 mostra os 36 primeiros e "›" leva à página seguinte. Fora da paginação, os
-  # slots 51/52 são vidro — seta que não leva a lugar nenhum é mentira.
+  # A list larger than the content band (36 slots, 9..44) does not vanish: page
+  # 1 shows the first 36 and "›" leads to the next page. Outside pagination, slots
+  # 51/52 are glass — an arrow that leads nowhere is a lie.
 
-  Scenario: uma lista dentro da faixa não tem setas de página
-    Given uma enquete "prefeito" chamada "Melhor bloco do servidor"
-    When o jogador "Alex" abre o menu "polls"
-    Then o menu aberto tem o item "Melhor bloco do servidor"
-    And o menu aberto não tem o item "Próxima página"
+  Scenario: a list inside the band has no page arrows
+    Given a poll "prefeito" called "Melhor bloco do servidor"
+    When the player "Alex" opens the menu "polls"
+    Then the open menu has the item "Melhor bloco do servidor"
+    And the open menu does not have the item "Próxima página"
 
-  Scenario: uma lista maior que a faixa pagina
-    Given o admin "PedroDkk" cria "40" enquetes
-    When o jogador "Alex" abre o menu "polls"
-    Then o menu aberto tem "28" enquetes
-    And o item do slot 52 é "Próxima página"
-    And o item do slot 52 usa um banner de controle
-    And o item do slot 52 tem os padrões "rhombus:white,half_vertical_left:black,border:black"
-    And o item chamado "Próxima página" usa o modelo "icons/avancar"
-    And o modelo "icons/avancar" existe no resource pack
-    When o jogador "Alex" clica no item "Próxima página"
-    Then o menu aberto tem o título "&e&lEnquetes"
-    And o menu aberto tem "13" enquetes
-    And o menu aberto não tem o item "Próxima página"
-    And o item do slot 51 é "Página anterior"
-    And o item do slot 51 usa um banner de controle
-    And o item do slot 51 tem os padrões "rhombus:white,half_vertical_right:black,border:black"
-    And o item chamado "Página anterior" usa o modelo "icons/voltar"
-    And o modelo "icons/voltar" existe no resource pack
+  Scenario: a list larger than the band paginates
+    Given the admin "PedroDkk" creates "40" polls
+    When the player "Alex" opens the menu "polls"
+    Then the open menu has "28" polls
+    And the item in slot 52 is "Próxima página"
+    And the item in slot 52 uses a control banner
+    And the item in slot 52 has the patterns "rhombus:white,half_vertical_left:black,border:black"
+    And the item named "Próxima página" uses the model "icons/avancar"
+    And the model "icons/avancar" exists in the resource pack
+    When the player "Alex" clicks the item "Próxima página"
+    Then the open menu has the title "&e&lEnquetes"
+    And the open menu has "13" polls
+    And the open menu does not have the item "Próxima página"
+    And the item in slot 51 is "Página anterior"
+    And the item in slot 51 uses a control banner
+    And the item in slot 51 has the patterns "rhombus:white,half_vertical_right:black,border:black"
+    And the item named "Página anterior" uses the model "icons/voltar"
+    And the model "icons/voltar" exists in the resource pack
 
-  Scenario: a página 2 volta para a 1
-    Given o admin "PedroDkk" cria "40" enquetes
-    When o jogador "Alex" abre o menu "polls:2"
-    Then o menu aberto tem "13" enquetes
-    When o jogador "Alex" clica no item "Página anterior"
-    Then o menu aberto tem "28" enquetes
+  Scenario: page 2 goes back to 1
+    Given the admin "PedroDkk" creates "40" polls
+    When the player "Alex" opens the menu "polls:2"
+    Then the open menu has "13" polls
+    When the player "Alex" clicks the item "Página anterior"
+    Then the open menu has "28" polls
 
-  Scenario: uma página que não existe cai na última página real
-    Given uma enquete "prefeito" chamada "Melhor bloco do servidor"
-    When o jogador "Alex" abre o menu "polls:9"
-    Then o menu aberto tem "2" enquetes
-    And o menu aberto não tem o item "Próxima página"
+  Scenario: a page that does not exist falls back to the last real page
+    Given a poll "prefeito" called "Melhor bloco do servidor"
+    When the player "Alex" opens the menu "polls:9"
+    Then the open menu has "2" polls
+    And the open menu does not have the item "Próxima página"
 
-  Scenario: o Forbes pagina como as enquetes
-    Given "40" jogadores têm NDSCoins
-    When o jogador "Alex" abre o menu "forbes"
-    Then o menu aberto tem "28" carteiras
-    When o jogador "Alex" clica no item "Próxima página"
-    Then o menu aberto tem "12" carteiras
-    And o menu aberto não tem o item "Próxima página"
+  Scenario: Forbes paginates like the polls
+    Given "40" players have NDSCoins
+    When the player "Alex" opens the menu "forbes"
+    Then the open menu has "28" wallets
+    When the player "Alex" clicks the item "Próxima página"
+    Then the open menu has "12" wallets
+    And the open menu does not have the item "Próxima página"
 
-  # A loja perdeu a fileira de controles do meio: a barra inteira desceu para
-  # 45..53, então a faixa da lista é 9..44: 36 itens por página.
-  Scenario: o mercado pagina como as enquetes
-    Given "40" jogadores têm um anúncio de item diferente cada
-    When o jogador "Alex" abre o menu "shop"
-    Then o menu aberto tem "36" grupos
-    When o jogador "Alex" clica no item "Próxima página"
-    Then o menu aberto tem "4" grupos
-    And o menu aberto não tem o item "Próxima página"
+  # The shop lost its middle control row: the whole bar moved down to
+  # 45..53, so the list band is 9..44: 36 items per page.
+  Scenario: the marketplace paginates like the polls
+    Given "40" players each have a listing of a different item
+    When the player "Alex" opens the menu "shop"
+    Then the open menu has "36" groups
+    When the player "Alex" clicks the item "Próxima página"
+    Then the open menu has "4" groups
+    And the open menu does not have the item "Próxima página"
 
-  Scenario: os anúncios de uma loja pagina
-    Given a loja de "Alex" tem "40" anúncios
-    When o jogador "Alex" abre a loja de "Alex"
-    Then o menu aberto tem "36" anúncios
-    When o jogador "Alex" clica no item "Próxima página"
-    Then o menu aberto tem "4" anúncios
-    And o menu aberto não tem o item "Próxima página"
+  Scenario: a shop's listings paginate
+    Given the shop of "Alex" has "40" listings
+    When the player "Alex" opens the shop of "Alex"
+    Then the open menu has "36" listings
+    When the player "Alex" clicks the item "Próxima página"
+    Then the open menu has "4" listings
+    And the open menu does not have the item "Próxima página"
 
-  # ------------------------------------------- a migração de um banco que já existe
+  # ------------------------------------------- migrating a database that already exists
 
-  # O seed roda em TODO boot, contra um banco que já tem dados. Um `ON CONFLICT DO
-  # NOTHING` faria o seed "aplicar" e o banco continuar com a geometria velha para
-  # sempre: verde no CI, 27 slots no jogo. Este cenário monta o banco de ANTES (home
-  # com 27 e "Fechar" no 26) e prova que o seed o move — é o caminho que vai rodar
-  # no servidor com os mundos de jogadores de verdade.
+  # The seed runs on EVERY boot, against a database that already has data. An `ON CONFLICT DO
+  # NOTHING` would make the seed "apply" and the database keep the old geometry
+  # forever: green in CI, 27 slots in the game. This scenario builds the BEFORE database (home
+  # with 27 and "Fechar" in 26) and proves the seed moves it — it is the path that will run
+  # on the server with real players' worlds.
 
-  # O vidro escrito à mão do seed ANTIGO cai justamente em 21..24, que é onde as
-  # quatro cartas de baixo do perfil foram morar quando a faixa encolheu de nove
-  # colunas para sete. Sem apagar o filler, o `DO NOTHING` engole as cartas.
-  Scenario: um banco antigo não deixa o vidro velho esconder as cartas do perfil
-    Given um banco antigo com a faixa de nove colunas no perfil
-    When o servidor sobe e aplica o seed de novo
-    And o jogador "Alex" abre o menu "profile"
-    Then o item do slot 19 é "Mortes"
-    And o item do slot 25 é "Extrato"
-    And o item do slot 10 não é vidro
+  # The hand-written glass from the OLD seed falls exactly in 21..24, which is where the
+  # four bottom cards of the profile went to live when the band shrank from nine
+  # columns to seven. Without deleting the filler, `DO NOTHING` swallows the cards.
+  Scenario: an old database does not let the old glass hide the profile cards
+    Given an old database with the nine-column band in the profile
+    When the server starts and applies the seed again
+    And the player "Alex" opens the menu "profile"
+    Then the item in slot 19 is "Mortes"
+    And the item in slot 25 is "Extrato"
+    And the item in slot 10 is not glass
 
-  # O seed move linhas mudando o SLOT, e o guard do DELETE só apaga o que tem
-  # (key, slot) fora do layout novo. Uma chave que mudou de coluna precisa estar
-  # nomeada no DELETE: sem isso a linha velha sobrevive e o INSERT morre no
-  # UNIQUE (screen_id, key) — a API nem sobe. Foi o que aconteceu no dev quando
-  # "Minha loja" andou de 14 para 13.
-  # O vidro genérico do seed atual leva a chave `glass`, não `filler` — e a
-  # limpeza do topo só apagava `%.filler.%`. Num banco já semeado o vidro velho
-  # ficou em 11 e 20, que é exatamente onde "Tempo jogado" e "Mortes" passaram a
-  # morar, e o `ON CONFLICT DO NOTHING` do perfil pulou as duas linhas: a tela
-  # abria com seis das oito cartas (visto no dev).
-  Scenario: um banco antigo não perde as cartas que mudaram de coluna no perfil
-    Given um banco antigo com o perfil uma coluna à esquerda
-    When o servidor sobe e aplica o seed de novo
-    And o jogador "Alex" abre o menu "profile"
-    Then o item do slot 10 é "Tempo jogado"
-    And o item do slot 19 é "Mortes"
-    And o item do slot 16 é "Itens usados"
-    And o item do slot 25 é "Extrato"
-    And o menu aberto não tem dois itens no mesmo slot
+  # The seed moves rows by changing the SLOT, and the DELETE guard only deletes what has
+  # (key, slot) outside the new layout. A key that changed column has to be
+  # named in the DELETE: without that the old row survives and the INSERT dies on
+  # UNIQUE (screen_id, key) — the API does not even come up. That is what happened in dev when
+  # "Minha loja" moved from 14 to 13.
+  # The generic glass of the current seed carries the key `glass`, not `filler` — and the
+  # top cleanup only deleted `%.filler.%`. In an already seeded database the old glass
+  # stayed at 11 and 20, which is exactly where "Tempo jogado" and "Mortes" came to
+  # live, and the profile's `ON CONFLICT DO NOTHING` skipped both rows: the screen
+  # opened with six of the eight cards (seen in dev).
+  Scenario: an old database does not lose the cards that changed column in the profile
+    Given an old database with the profile one column to the left
+    When the server starts and applies the seed again
+    And the player "Alex" opens the menu "profile"
+    Then the item in slot 10 is "Tempo jogado"
+    And the item in slot 19 is "Mortes"
+    And the item in slot 16 is "Itens usados"
+    And the item in slot 25 is "Extrato"
+    And the open menu does not have two items in the same slot
 
-  # O painel de enquetes do admin também cumpre os cantos: Voltar no 45,
-  # Fechar no 53. A central é raiz, como a home — só Fechar.
-  Scenario: o painel de enquetes do admin também usa os cantos de sempre
-    When o admin "PedroDkk" abre o menu "admin_polls"
-    Then o item do slot 45 é "Voltar"
-    And o item do slot 53 é "Fechar"
-    And o menu aberto não tem dois itens no mesmo slot
+  # The admin polls panel also honors the corners: Voltar in 45,
+  # Fechar in 53. The center is root, like home — only Fechar.
+  Scenario: the admin polls panel also uses the usual corners
+    When the admin "PedroDkk" opens the menu "admin_polls"
+    Then the item in slot 45 is "Voltar"
+    And the item in slot 53 is "Fechar"
+    And the open menu does not have two items in the same slot

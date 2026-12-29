@@ -1,106 +1,106 @@
-Feature: Meu perfil e as estatísticas do jogador
+Feature: My profile and player statistics
 
-  O perfil era um item "em breve": abria uma mensagem e o lore do menu principal
-  mostrava votos — que é assunto de votação, não de perfil. Quem está na tela
-  inicial não está votando, então o número ali é ruído que confunde.
+  The profile used to be a "em breve" item: it opened a message and the main menu lore
+  showed votes — which is a matter for voting, not the profile. Whoever is on the
+  home screen is not voting, so the number there is confusing noise.
 
-  Agora o perfil é uma TELA. Ela mostra, ao redor do centro, uma categoria de
-  estatística por item: tempo jogado, mobs mortos, blocos minerados, blocos
-  colocados, mortes e distância andada. Cada item pode
-  ter um "destaque" — o mob que mais morreu, o bloco mais minerado — para o
-  número grande não ser só um número.
+  Now the profile is a SCREEN. It shows, around the center, one statistic category
+  per item: time played, mobs killed, blocks mined, blocks
+  placed, deaths, and distance walked. Each item can
+  have a "destaque" — the mob most killed, the block most mined — so the
+  big number is not just a number.
 
-  De onde vêm os números: o PLUGIN é o único que sabe. O Paper guarda as
-  estatísticas do jogador, a API não tem como ler o mundo. Então o plugin manda
-  as estatísticas junto com o pedido do menu, e a API só desenha o que recebeu.
-  Nada é gravado no banco: o número é sempre o do instante do clique, nunca
-  fica velho esperando sincronização.
+  Where the numbers come from: the PLUGIN is the only one that knows. Paper stores the
+  player's statistics, the API has no way to read the world. So the plugin sends
+  the statistics along with the menu request, and the API only draws what it received.
+  Nothing is saved to the database: the number is always from the instant of the click, never
+  grows stale waiting for synchronization.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  # ---------------------------------------------------------- o lore do menu
+  # ---------------------------------------------------------------- the menu lore
 
-  Scenario: o perfil no menu principal não fala de votação
-    When o jogador "Alex" abre o menu "nds"
-    Then a resposta é 200
-    And o lore do item "Perfil" não menciona "Votos"
+  Scenario: the profile in the main menu does not talk about voting
+    When the player "Alex" opens the menu "nds"
+    Then the response is 200
+    And the lore of the item "Perfil" does not mention "Votos"
 
-  Scenario: o perfil no menu principal ainda diz quem é o jogador
-    When o jogador "Alex" abre o menu "nds"
-    Then o lore do item "Perfil" menciona "Jogador"
-    And o lore do item "Perfil" menciona "Alex"
+  Scenario: the profile in the main menu still says who the player is
+    When the player "Alex" opens the menu "nds"
+    Then the lore of the item "Perfil" mentions "Jogador"
+    And the lore of the item "Perfil" mentions "Alex"
 
-  Scenario: clicar em "Perfil" abre a tela de perfil
-    When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "Perfil"
-    Then a resposta é ok
-    And o menu aberto é "profile"
+  Scenario: clicking "Perfil" opens the profile screen
+    When the player "Alex" opens the menu "nds"
+    And the player "Alex" clicks the item "Perfil"
+    Then the response is ok
+    And the open menu is "profile"
 
-  # ------------------------------------------------------- a tela sem números
+  # ------------------------------------------------------- the screen without numbers
 
-  Scenario: a tela de perfil abre mesmo sem o plugin mandar estatística
-    When o jogador "Alex" abre o menu "profile"
-    Then a resposta é 200
-    And o menu aberto é "profile"
-    And o menu aberto tem o item "Tempo jogado"
+  Scenario: the profile screen opens even without the plugin sending statistics
+    When the player "Alex" opens the menu "profile"
+    Then the response is 200
+    And the open menu is "profile"
+    And the open menu has the item "Tempo jogado"
 
-  Scenario: sem estatística o perfil mostra zero, não um buraco
-    When o jogador "Alex" abre o menu "profile"
-    Then o lore do item "Tempo jogado" menciona "0"
-    And o lore do item "Mobs mortos" menciona "0"
-    And o lore do item "Blocos minerados" menciona "0"
+  Scenario: without statistics the profile shows zero, not a hole
+    When the player "Alex" opens the menu "profile"
+    Then the lore of the item "Tempo jogado" mentions "0"
+    And the lore of the item "Mobs mortos" mentions "0"
+    And the lore of the item "Blocos minerados" mentions "0"
 
-  Scenario: o perfil mostra todas as categorias combinadas
-    When o jogador "Alex" abre o menu "profile"
-    Then o menu aberto tem o item "Tempo jogado"
-    And o menu aberto tem o item "Mobs mortos"
-    And o menu aberto tem o item "Blocos minerados"
-    And o menu aberto tem o item "Itens usados"
-    And o menu aberto tem o item "Mortes"
-    And o menu aberto tem o item "Distância andada"
+  Scenario: the profile shows all categories combined
+    When the player "Alex" opens the menu "profile"
+    Then the open menu has the item "Tempo jogado"
+    And the open menu has the item "Mobs mortos"
+    And the open menu has the item "Blocos minerados"
+    And the open menu has the item "Itens usados"
+    And the open menu has the item "Mortes"
+    And the open menu has the item "Distância andada"
 
-  # ------------------------------------------------------- a tela com números
+  # ---------------------------------------------------------- the screen with numbers
 
-  Scenario: as estatísticas enviadas pelo plugin aparecem formatadas
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    Then o lore do item "Tempo jogado" menciona "18h 2m"
-    And o lore do item "Mobs mortos" menciona "2.216"
-    And o lore do item "Blocos minerados" menciona "10.750"
-    And o lore do item "Mortes" menciona "2"
-    And o lore do item "Itens usados" menciona "16.966"
+  Scenario: the statistics sent by the plugin appear formatted
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    Then the lore of the item "Tempo jogado" mentions "18h 2m"
+    And the lore of the item "Mobs mortos" mentions "2.216"
+    And the lore of the item "Blocos minerados" mentions "10.750"
+    And the lore of the item "Mortes" mentions "2"
+    And the lore of the item "Itens usados" mentions "16.966"
 
-  Scenario: o número grande é legível, com separador de milhar
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    Then o lore do item "Mobs mortos" não menciona "2216"
-    And o lore do item "Mobs mortos" menciona "1.794"
+  Scenario: the big number is readable, with a thousands separator
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    Then the lore of the item "Mobs mortos" does not mention "2216"
+    And the lore of the item "Mobs mortos" mentions "1.794"
 
-  Scenario: o perfil mostra o destaque, não só o total
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    Then o lore do item "Mobs mortos" menciona "Enderman"
-    And o lore do item "Blocos minerados" menciona "Stone"
-    And o lore do item "Blocos minerados" menciona "3.647"
+  Scenario: the profile shows the highlight, not just the total
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    Then the lore of the item "Mobs mortos" mentions "Enderman"
+    And the lore of the item "Blocos minerados" mentions "Stone"
+    And the lore of the item "Blocos minerados" mentions "3.647"
 
-  Scenario: distância é convertida de centímetros para uma unidade legível
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    Then o lore do item "Distância andada" menciona "km"
+  Scenario: distance is converted from centimeters to a readable unit
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    Then the lore of the item "Distância andada" mentions "km"
 
-  Scenario: o perfil não desenha a cabeça
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    Then o perfil não tem cabeça
+  Scenario: the profile does not draw the head
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    Then the profile has no head
 
-  # ------------------------------------------------------------------ bordas
+  # -------------------------------------------------------------------- edges
 
-  Scenario: número zero não vira destaque inventado
-    When o jogador "Bia" abre o menu "profile" com estatística zerada
-    Then o lore do item "Mobs mortos" menciona "0"
-    And o lore do item "Mobs mortos" não menciona "mais morto"
+  Scenario: a zero number does not become an invented highlight
+    When the player "Bia" opens the menu "profile" with zeroed statistics
+    Then the lore of the item "Mobs mortos" mentions "0"
+    And the lore of the item "Mobs mortos" does not mention "mais morto"
 
-  Scenario: um segundo a mais não vira uma hora a mais
-    When o jogador "Bia" abre o menu "profile" com 3599 segundos jogados
-    Then o lore do item "Tempo jogado" menciona "59m"
+  Scenario: one extra second does not become one extra hour
+    When the player "Bia" opens the menu "profile" with 3599 seconds played
+    Then the lore of the item "Tempo jogado" mentions "59m"
 
-  Scenario: as estatísticas de um jogador não vazam para o outro
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "Bia" abre o menu "profile"
-    Then o lore do item "Mobs mortos" menciona "0"
+  Scenario: one player's statistics do not leak to another
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "Bia" opens the menu "profile"
+    Then the lore of the item "Mobs mortos" mentions "0"

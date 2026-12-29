@@ -1,56 +1,56 @@
-# Observabilidade da API — o que aconteceu quando o jogador clicou
+# API observability — what happened when the player clicked
 #
-# A API não registrava NADA: nenhuma linha por requisição, nenhum contador. Um
-# menu que não abria deixava como único rastro a ausência de resposta — sem
-# status, sem rota, sem duração, sem jogador. Este arquivo cobre o mínimo para
-# responder "quem está chamando o quê, e com que resultado".
+# The API recorded NOTHING: no line per request, no counter. A
+# menu that did not open left as its only trace the absence of a response — no
+# status, no route, no duration, no player. This file covers the minimum to
+# answer "who is calling what, and with what result".
 #
-# O teste roda contra o router REAL, com Postgres real (testcontainers): o que se
-# prova é o efeito no handler HTTP, não uma função de formatação isolada.
+# The test runs against the REAL router, with real Postgres (testcontainers): what is
+# proven is the effect in the HTTP handler, not an isolated formatting function.
 
-Feature: A API expõe o que foi chamado
+Feature: The API exposes what was called
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  # O painel do Grafana lê `/metrics` pelo Service, dentro do cluster. Sem esta
-  # rota, "requisições por rota" só existiria inventando número.
-  Scenario: as rotas chamadas aparecem em /metrics
-    When o jogador "Alex" abre o menu "nds"
-    And eu leio as métricas da API
-    Then as métricas têm a rota "GET /v1/screens/{id}" com pelo menos 1 requisição
+  # The Grafana dashboard reads `/metrics` through the Service, inside the cluster. Without this
+  # route, "requests per route" would only exist by making up numbers.
+  Scenario: the called routes appear in /metrics
+    When the player "Alex" opens the menu "nds"
+    And I read the API metrics
+    Then the metrics have the route "GET /v1/screens/{id}" with at least 1 requests
 
-  Scenario: o clique é contado separado do GET
-    When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "Perfil"
-    And eu leio as métricas da API
-    Then as métricas têm a rota "GET /v1/screens/{id}" com pelo menos 1 requisição
-    And as métricas têm a rota "POST /v1/click" com pelo menos 1 requisição
+  Scenario: the click is counted separately from the GET
+    When the player "Alex" opens the menu "nds"
+    And the player "Alex" clicks the item "Perfil"
+    And I read the API metrics
+    Then the metrics have the route "GET /v1/screens/{id}" with at least 1 requests
+    And the metrics have the route "POST /v1/click" with at least 1 requests
 
-  # O código de status é o que separa "o menu abriu" de "o jogador tomou 401".
-  # Um contador só por rota mostraria as duas coisas iguais.
-  Scenario: a resposta de erro é contada pelo status
-    When eu chamo a API sem a chave
-    And eu leio as métricas da API
-    Then as métricas têm a rota "GET /v1/screens/{id}" com status "401"
+  # The status code is what separates "the menu opened" from "the player got a 401".
+  # A counter only per route would show both things the same.
+  Scenario: an error response is counted by status
+    When I call the API without the key
+    And I read the API metrics
+    Then the metrics have the route "GET /v1/screens/{id}" with status "401"
 
-  # `healthz` não pode poluir o painel: o kubelet chama isso a cada 15s, para
-  # sempre, e a linha de menu sumiria na escala.
-  Scenario: healthz não entra na contagem de rotas
-    When eu chamo o healthz
-    And eu leio as métricas da API
-    Then as métricas não têm a rota "/healthz"
+  # `healthz` cannot pollute the dashboard: the kubelet calls it every 15s,
+  # forever, and the menu line would vanish in the scale.
+  Scenario: healthz does not enter the route count
+    When I call healthz
+    And I read the API metrics
+    Then the metrics do not have the route "/healthz"
 
-  # O log é o que sobrevive depois que o pod reinicia: o contador volta a zero,
-  # a linha do log não. Sem isso, um erro de ontem é invisível.
-  Scenario: toda requisição vira uma linha de log
-    When o jogador "Alex" abre o menu "nds"
-    Then há uma linha de log da requisição com método "GET" e status 200
+  # The log is what survives after the pod restarts: the counter goes back to zero,
+  # the log line does not. Without this, yesterday's error is invisible.
+  Scenario: every request becomes a log line
+    When the player "Alex" opens the menu "nds"
+    Then there is a request log line with method "GET" and status 200
 
-  # O UUID do jogador é dado pessoal e não serve para operar: o log guarda o
-  # caminho da rota, não a query. A chave da API também nunca aparece — um log
-  # com a chave é a chave vazada.
-  Scenario: o log não guarda a query nem a chave
-    When o jogador "Alex" abre o menu "nds"
-    Then o log da requisição não contém a chave da API
-    And o log da requisição não contém o uuid do jogador
+  # The player's UUID is personal data and is not useful to operate: the log keeps the
+  # route path, not the query. The API key also never appears — a log
+  # with the key is a leaked key.
+  Scenario: the log does not keep the query or the key
+    When the player "Alex" opens the menu "nds"
+    Then the request log does not contain the API key
+    And the request log does not contain the player's uuid

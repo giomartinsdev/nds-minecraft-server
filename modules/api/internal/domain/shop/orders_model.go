@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Order is a buy request published in Loja → Ordens: the requester locks the
+// Order is a buy request published in "Loja" → "Ordens": the requester locks the
 // payment in escrow up front and any player can fulfill it by handing over the
 // requested item.
 type Order struct {

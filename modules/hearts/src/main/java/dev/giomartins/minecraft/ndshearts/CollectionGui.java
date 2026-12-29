@@ -507,7 +507,7 @@ final class CollectionGui implements Listener {
         }
     }
 
-    // ------------------------------------------------------------------ utilidades
+    // ------------------------------------------------------------------ utilities
 
     private static String pretty(String raw) {
         if (raw == null) {

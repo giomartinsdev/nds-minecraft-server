@@ -27,7 +27,7 @@ const (
 func registerDVCSteps(sc *godog.ScenarioContext, w *world) {
 	var deployment, dvcConfigMap, pluginDockerfile string
 
-	sc.Step(`^os manifestos do servidor de jogo$`, func() error {
+	sc.Step(`^the game server manifests$`, func() error {
 		var err error
 		if deployment, err = readRepoFile(filepath.Join(liveDir, "deployment.yaml")); err != nil {
 			return err
@@ -43,7 +43,7 @@ func registerDVCSteps(sc *godog.ScenarioContext, w *world) {
 
 	// --- the jar reaching the volume ---------------------------------------
 
-	sc.Step(`^o initContainer copia o DVC para "([^"]*)"$`, func(path string) error {
+	sc.Step(`^the initContainer copies the DVC to "([^"]*)"$`, func(path string) error {
 		if !strings.Contains(deployment, path) {
 			return fmt.Errorf("deployment does not copy the DVC to %q", path)
 		}
@@ -55,7 +55,7 @@ func registerDVCSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a imagem do plugin traz o DVC em "([^"]*)"$`, func(path string) error {
+	sc.Step(`^the plugin image brings the DVC at "([^"]*)"$`, func(path string) error {
 		if !strings.Contains(pluginDockerfile, path) {
 			return fmt.Errorf("plugin Dockerfile does not place the DVC at %q", path)
 		}
@@ -69,7 +69,7 @@ func registerDVCSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The server is the product; voice is a feature of it. A missing DVC must
 	// degrade to "the bridge is unavailable", never to "the game does not boot".
-	sc.Step(`^o initContainer avisa em vez de falhar quando falta o DVC$`, func() error {
+	sc.Step(`^the initContainer warns instead of failing when the DVC is missing$`, func() error {
 		if !strings.Contains(deployment, "WARNING: DVC missing from image") {
 			return fmt.Errorf("deployment has no warning path for a missing DVC")
 		}
@@ -78,14 +78,14 @@ func registerDVCSteps(sc *godog.ScenarioContext, w *world) {
 
 	// --- the DVC config ----------------------------------------------------
 
-	sc.Step(`^o initContainer escreve o config do DVC em "([^"]*)"$`, func(path string) error {
+	sc.Step(`^the initContainer writes the DVC config to "([^"]*)"$`, func(path string) error {
 		if !strings.Contains(deployment, path) {
 			return fmt.Errorf("deployment does not write the DVC config at %q", path)
 		}
 		return nil
 	})
 
-	sc.Step(`^o template do DVC tem o marcador "([^"]*)"$`, func(marker string) error {
+	sc.Step(`^the DVC template has the marker "([^"]*)"$`, func(marker string) error {
 		if !strings.Contains(dvcConfigMap, marker) {
 			return fmt.Errorf("DVC config template has no %q marker", marker)
 		}
@@ -94,7 +94,7 @@ func registerDVCSteps(sc *godog.ScenarioContext, w *world) {
 
 	// --- the secret never reaches git --------------------------------------
 
-	sc.Step(`^o manifesto lê "([^"]*)" do Secret "([^"]*)"$`, func(key, secret string) error {
+	sc.Step(`^the manifest reads "([^"]*)" from the Secret "([^"]*)"$`, func(key, secret string) error {
 		// Both the key and the secret name must appear near each other; a
 		// secretKeyRef with the wrong name is a pod that never starts.
 		needle := "key: " + key
@@ -107,7 +107,7 @@ func registerDVCSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^nenhum manifesto contém um token de bot do Discord$`, func() error {
+	sc.Step(`^no manifest contains a Discord bot token$`, func() error {
 		// A Discord bot token is `<base64ish>.<6 chars>.<38 chars>`; the
 		// placeholder in the template is the only allowed value.
 		for name, body := range map[string]string{
@@ -130,7 +130,7 @@ func registerDVCSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The pod must boot before the token exists: `optional: true` is what makes
 	// "install now, token later" safe.
-	sc.Step(`^a chave "([^"]*)" do Secret é opcional no manifesto$`, func(key string) error {
+	sc.Step(`^the Secret key "([^"]*)" is optional in the manifest$`, func(key string) error {
 		idx := strings.Index(deployment, "key: "+key)
 		if idx < 0 {
 			return fmt.Errorf("deployment does not read %q", key)
@@ -157,7 +157,7 @@ func registerDVCSteps(sc *godog.ScenarioContext, w *world) {
 	// The removal is DECLARATIVE because the PVC came from a backup: a handwritten
 	// `rm` would come back with the next restore, and the volume's history is not
 	// in git. The initContainer is the only place that survives a rebuild.
-	sc.Step(`^o initContainer remove os jars do PlasmoVoice$`, func() error {
+	sc.Step(`^the initContainer removes the PlasmoVoice jars$`, func() error {
 		if !strings.Contains(deployment, "PlasmoVoice") {
 			return fmt.Errorf("deployment does not remove PlasmoVoice from the volume")
 		}
@@ -170,7 +170,7 @@ func registerDVCSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o initContainer remove o addon "([^"]*)"$`, func(addon string) error {
+	sc.Step(`^the initContainer removes the addon "([^"]*)"$`, func(addon string) error {
 		if !strings.Contains(deployment, addon+"*.jar") {
 			return fmt.Errorf("deployment does not remove the %s addon", addon)
 		}

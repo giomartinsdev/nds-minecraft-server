@@ -1,234 +1,234 @@
-# Ataques contra a loja pelas ROTAS HTTP, não pelo bus
+# Attacks against the shop through the HTTP ROUTES, not through the bus
 #
-# ## Por que esta feature existe separada de `shop.feature`
+# ## Why this feature exists separately from `shop.feature`
 #
-# `shop.feature` chama o BUS diretamente para `refund`, `restore` e `cancel`. Isso
-# prova a regra de negócio, mas pula o HANDLER — e é no handler que ficam a
-# validação do `caller`, a exigência de `taken` e a conversão do JSON. Um handler
-# que aceitasse `taken: -1`, ou que tratasse `caller` vazio como "qualquer um",
-# passaria verde na suíte atual.
+# `shop.feature` calls the BUS directly for `refund`, `restore` and `cancel`. That
+# proves the business rule, but skips the HANDLER — and it is in the handler that
+# `caller` validation, the `taken` requirement and JSON conversion live. A handler
+# that accepted `taken: -1`, or treated an empty `caller` as "anyone",
+# would pass green in the current suite.
 #
-# Aqui cada ataque é um `POST` de verdade contra o router real, com a API key de
-# verdade. É a superfície que um cliente comprometido veria — e a única que um
-# dia vai receber um pedido de alguém além do plugin.
+# Here each attack is a real `POST` against the real router, with the real
+# API key. It is the surface a compromised client would see — and the only one that
+# will ever receive a request from someone other than the plugin.
 #
-# ## O que NÃO está aqui, e por quê
+# ## What is NOT here, and why
 #
-# Não há cenário de "jogador forja o UUID": o plugin é quem põe o UUID no corpo,
-# a partir da conexão do jogador, e a rota confia na API key para isso. Quem
-# forja UUID está com a chave na mão, e aí a loja é o menor dos problemas. O que
-# dá para garantir sem a chave na mão é o que está abaixo.
+# There is no "player forges the UUID" scenario: the plugin is what puts the UUID in the body,
+# from the player's connection, and the route trusts the API key for that. Someone
+# forging a UUID has the key in hand, and then the shop is the least of the problems. What
+# can be guaranteed without the key in hand is what follows below.
 
-Feature: As rotas de compensação não são uma porta dos fundos
+Feature: The compensation routes are not a back door
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  # ------------------------------------------------------- autenticação primeiro
+  # ------------------------------------------------------- authentication first
   #
-  # Toda rota `/v1` exige a chave. Se uma delas fosse anônima, qualquer scanner
-  # que achasse o host poderia estornar vendas. O `healthz` é a única exceção
-  # declarada e não toca em nada.
+  # Every `/v1` route requires the key. If one of them were anonymous, any scanner
+  # that found the host could refund sales. `healthz` is the only declared
+  # exception and touches nothing.
 
-  Scenario: estorno sem a chave da API não passa
-    Given o jogador "Alex" tem 100 NDSCoins
-    And o jogador "Bia" anunciou 1 unidades de "gunpowder" a 10 NDSCoins cada
-    And o jogador "Alex" compra 1 unidades de "gunpowder" de "Bia"
-    When eu chamo a rota "POST /v1/sales/SALE_ID/refund" sem a chave
-    Then a resposta HTTP é 401
-    And a carteira de "Alex" tem 90 NDSCoins
+  Scenario: refund without the API key does not pass
+    Given the player "Alex" has 100 NDSCoins
+    And the player "Bia" announced 1 units of "gunpowder" at 10 NDSCoins each
+    And the player "Alex" buys 1 units of "gunpowder" from "Bia"
+    When I call the route "POST /v1/sales/SALE_ID/refund" without the key
+    Then the HTTP response is 401
+    And the wallet of "Alex" has 90 NDSCoins
 
-  Scenario: restauração sem a chave da API não passa
-    Given o jogador "Bia" anunciou 1 unidades de "gunpowder" a 10 NDSCoins cada
-    When eu chamo a rota "POST /v1/listings/LISTING_ID/restore" sem a chave
-    Then a resposta HTTP é 401
+  Scenario: restoration without the API key does not pass
+    Given the player "Bia" announced 1 units of "gunpowder" at 10 NDSCoins each
+    When I call the route "POST /v1/listings/LISTING_ID/restore" without the key
+    Then the HTTP response is 401
 
-  # ------------------------------------------------------ identidade no restore
+  # ------------------------------------------------------ identity on restore
   #
-  # `restore` tira um anúncio de `removed_at`, devolvendo o item à custódia. Um
-  # anúncio removido é um cujo item JÁ está na mão do dono, então devolvê-lo
-  # coloca à venda um item que ninguém tem em custódia — o dono vende duas vezes.
-  # A rota exige `caller` e o confere contra o dono; ausente é 400, e o
-  # repositório também falha fechado, para nenhum outro chamador esquecer.
+  # `restore` takes a listing out of `removed_at`, returning the item to custody. A
+  # removed listing is one whose item IS already in the owner's hand, so returning it
+  # puts up for sale an item nobody has in custody — the owner sells twice.
+  # The route requires `caller` and checks it against the owner; missing is 400, and the
+  # repository also fails closed, so no other caller forgets.
 
-  Scenario: restaurar sem dizer quem chama é recusado pelo handler
-    Given o jogador "Bia" anunciou 1 unidades de "gunpowder" a 10 NDSCoins cada
-    And o jogador "Bia" removeu o anúncio dela
-    When eu chamo a rota de restaurar o anúncio de "Bia" sem caller
-    Then a resposta HTTP é 400
-    And o jogador "Bia" tem 0 anúncios
+  Scenario: restoring without saying who is calling is rejected by the handler
+    Given the player "Bia" announced 1 units of "gunpowder" at 10 NDSCoins each
+    And the player "Bia" removed their own listing
+    When I call the route to restore the listing of "Bia" without caller
+    Then the HTTP response is 400
+    And the player "Bia" has 0 listings
 
-  Scenario: restaurar o anúncio de outra pessoa, dizendo quem chama, é recusado
-    Given o jogador "Bia" anunciou 1 unidades de "gunpowder" a 10 NDSCoins cada
-    And o jogador "Bia" removeu o anúncio dela
-    When o jogador "Alex" chama a rota de restaurar o anúncio de "Bia"
-    Then a resposta não é ok
-    # "não existe mais" seria uma mentira: o anúncio existe, só não é dele. A
-    # frase importa porque o plugin a mostra ao jogador e um operador a lê no log
-    # quando investiga custódia.
-    And a mensagem menciona "não é seu"
-    And o jogador "Bia" tem 0 anúncios
+  Scenario: restoring someone else's listing, while saying who is calling, is rejected
+    Given the player "Bia" announced 1 units of "gunpowder" at 10 NDSCoins each
+    And the player "Bia" removed their own listing
+    When the player "Alex" calls the route to restore the listing of "Bia"
+    Then the response is not ok
+    # "não existe mais" would be a lie: the listing exists, it just is not theirs. The
+    # phrase matters because the plugin shows it to the player and an operator reads it in the log
+    # when investigating custody.
+    And the message mentions "não é seu"
+    And the player "Bia" has 0 listings
 
-  Scenario: restaurar o próprio anúncio com a entrega falha devolve o item à loja
-    Given o jogador "Bia" anunciou 1 unidades de "gunpowder" a 10 NDSCoins cada
-    And o jogador "Bia" removeu o anúncio dela
-    When a rota de restaurar o anúncio de "Bia" é chamada pela dona
-    Then a resposta é ok
-    And o jogador "Bia" tem 1 anúncio
-    And o anúncio de "Bia" tem 1 unidades
+  Scenario: restoring your own listing with a failed delivery returns the item to the shop
+    Given the player "Bia" announced 1 units of "gunpowder" at 10 NDSCoins each
+    And the player "Bia" removed their own listing
+    When the route to restore the listing of "Bia" is called by the owner
+    Then the response is ok
+    And the player "Bia" has 1 listing
+    And the listing of "Bia" has 1 units
 
-  # ---------------------------------------- o baú e a prateleira (mesma porta)
+  # --------------------------------------- the chest and the shelf (same door)
   #
-  # `restore` e `trim` do baú e da prateleira existem pelo mesmo motivo do
-  # `restore` do anúncio: o item saiu da custódia na API e a entrega pode falhar
-  # no plugin. As rotas são novas, então precisam da MESMA prova: a chave é
-  # exigida, `caller` é obrigatório e ninguém compensa a custódia de outra
-  # pessoa. Sem isso, uma rota nova seria a porta dos fundos que esta feature
-  # existe para fechar.
+  # `restore` and `trim` of the chest and the shelf exist for the same reason as the
+  # listing `restore`: the item left custody in the API and delivery can fail
+  # in the plugin. The routes are new, so they need the SAME proof: the key is
+  # required, `caller` is mandatory and nobody compensates another person's
+  # custody. Without that, a new route would be the back door that this feature
+  # exists to close.
 
-  Scenario: restaurar o baú sem a chave da API não passa
-    Given o jogador "Alex" guardou 4 unidades de "diamond" no baú
-    When eu chamo a rota "POST /v1/storage/STORAGE_ID/restore" sem a chave
-    Then a resposta HTTP é 401
+  Scenario: restoring the chest without the API key does not pass
+    Given the player "Alex" stored 4 units of "diamond" in the chest
+    When I call the route "POST /v1/storage/STORAGE_ID/restore" without the key
+    Then the HTTP response is 401
 
-  Scenario: restaurar a prateleira sem a chave da API não passa
-    Given o jogador "Alex" deposita as "4" unidades de "diamond" na prateleira
-    When eu chamo a rota "POST /v1/shelf/SHELF_ID/restore" sem a chave
-    Then a resposta HTTP é 401
+  Scenario: restoring the shelf without the API key does not pass
+    Given the player "Alex" deposits the "4" units of "diamond" on the shelf
+    When I call the route "POST /v1/shelf/SHELF_ID/restore" without the key
+    Then the HTTP response is 401
 
-  Scenario: restaurar o baú sem dizer quem chama é recusado pelo handler
-    Given o jogador "Alex" guardou 4 unidades de "diamond" no baú
-    When eu chamo a rota de restaurar o baú de "Alex" sem caller
-    Then a resposta HTTP é 400
+  Scenario: restoring the chest without saying who is calling is rejected by the handler
+    Given the player "Alex" stored 4 units of "diamond" in the chest
+    When I call the route to restore the chest of "Alex" without caller
+    Then the HTTP response is 400
 
-  Scenario: restaurar a prateleira sem dizer quem chama é recusado pelo handler
-    Given o jogador "Alex" deposita as "4" unidades de "diamond" na prateleira
-    When eu chamo a rota de restaurar a prateleira de "Alex" sem caller
-    Then a resposta HTTP é 400
+  Scenario: restoring the shelf without saying who is calling is rejected by the handler
+    Given the player "Alex" deposits the "4" units of "diamond" on the shelf
+    When I call the route to restore the shelf of "Alex" without caller
+    Then the HTTP response is 400
 
-  Scenario: corrigir o depósito do baú sem dizer quem chama é recusado
-    Given o jogador "Alex" guardou 4 unidades de "diamond" no baú
-    When eu chamo a rota de corrigir o baú de "Alex" sem caller
-    Then a resposta HTTP é 400
+  Scenario: correcting the chest deposit without saying who is calling is rejected
+    Given the player "Alex" stored 4 units of "diamond" in the chest
+    When I call the route to trim the chest of "Alex" without caller
+    Then the HTTP response is 400
 
-  Scenario: corrigir o depósito da prateleira sem dizer quem chama é recusado
-    Given o jogador "Alex" deposita as "4" unidades de "diamond" na prateleira
-    When eu chamo a rota de corrigir a prateleira de "Alex" sem caller
-    Then a resposta HTTP é 400
+  Scenario: correcting the shelf deposit without saying who is calling is rejected
+    Given the player "Alex" deposits the "4" units of "diamond" on the shelf
+    When I call the route to trim the shelf of "Alex" without caller
+    Then the HTTP response is 400
 
-  Scenario: corrigir o baú com taken negativo é recusado pelo handler
-    Given o jogador "Alex" guardou 4 unidades de "diamond" no baú
-    When o jogador "Alex" chama a rota de corrigir o baú dizendo que saíram -1
-    Then a resposta HTTP é 400
-    And o baú de "Alex" tem 4 unidades de "diamond"
+  Scenario: correcting the chest with negative taken is rejected by the handler
+    Given the player "Alex" stored 4 units of "diamond" in the chest
+    When the player "Alex" calls the route to trim the chest saying that -1 units left
+    Then the HTTP response is 400
+    And the chest of "Alex" has 4 units of "diamond"
 
-  # A custódia é de UM jogador. Se a rota aceitasse `caller` de outra pessoa, um
-  # cliente com a chave moveria o item do baú de alguém para o próprio.
-  Scenario: restaurar o baú de outra pessoa pela rota é recusado
-    Given o jogador "Alex" guardou 4 unidades de "diamond" no baú
-    When o jogador "Bia" chama a rota de restaurar o baú de "Alex"
-    Then a resposta não é ok
-    And a mensagem menciona "não é seu"
+  # Custody belongs to ONE player. If the route accepted another person's `caller`, a
+  # client with the key would move the item from someone's chest to their own.
+  Scenario: restoring another person's chest through the route is rejected
+    Given the player "Alex" stored 4 units of "diamond" in the chest
+    When the player "Bia" calls the route to restore the chest of "Alex"
+    Then the response is not ok
+    And the message mentions "não é seu"
 
-  Scenario: corrigir o depósito do baú de outra pessoa pela rota é recusado
-    Given o jogador "Alex" guardou 4 unidades de "diamond" no baú
-    When o jogador "Bia" chama a rota de corrigir o baú de "Alex" dizendo que saíram 0
-    Then a resposta não é ok
-    And a mensagem menciona "não é seu"
-    And o baú de "Alex" tem 4 unidades de "diamond"
+  Scenario: correcting another person's chest deposit through the route is rejected
+    Given the player "Alex" stored 4 units of "diamond" in the chest
+    When the player "Bia" calls the route to trim the chest of "Alex" saying that 0 units left
+    Then the response is not ok
+    And the message mentions "não é seu"
+    And the chest of "Alex" has 4 units of "diamond"
 
-  # E a dona consegue, que é o caminho que o plugin usa de verdade.
-  Scenario: a dona restaura a própria retirada do baú pela rota
-    Given o jogador "Alex" guardou 4 unidades de "diamond" no baú
-    And o jogador "Alex" retira o slot "0" do baú
-    When a rota de restaurar o baú de "Alex" é chamada pela dona
-    Then a resposta é ok
-    And o baú de "Alex" tem 4 unidades de "diamond"
+  # And the owner can, which is the path the plugin actually uses.
+  Scenario: the owner restores their own chest withdrawal through the route
+    Given the player "Alex" stored 4 units of "diamond" in the chest
+    And the player "Alex" withdraws slot "0" from the chest
+    When the route to restore the chest of "Alex" is called by the owner
+    Then the response is ok
+    And the chest of "Alex" has 4 units of "diamond"
 
-  Scenario: a dona corrige o próprio depósito do baú pela rota
-    Given o jogador "Alex" guardou 4 unidades de "diamond" no baú
-    When a rota de corrigir o baú de "Alex" é chamada pela dona dizendo que saíram 2
-    Then a resposta é ok
-    And o baú de "Alex" tem 2 unidades de "diamond"
+  Scenario: the owner corrects their own chest deposit through the route
+    Given the player "Alex" stored 4 units of "diamond" in the chest
+    When the route to trim the chest of "Alex" is called by the owner saying that 2 units left
+    Then the response is ok
+    And the chest of "Alex" has 2 units of "diamond"
 
-  Scenario: a dona corrige o próprio depósito da prateleira pela rota
-    Given o jogador "Alex" deposita as "4" unidades de "diamond" na prateleira
-    When a rota de corrigir a prateleira de "Alex" é chamada pela dona dizendo que saíram 3
-    Then a resposta é ok
-    And a prateleira de "Alex" tem 3 unidades de "diamond"
+  Scenario: the owner corrects their own shelf deposit through the route
+    Given the player "Alex" deposits the "4" units of "diamond" on the shelf
+    When the route to trim the shelf of "Alex" is called by the owner saying that 3 units left
+    Then the response is ok
+    And the shelf of "Alex" has 3 units of "diamond"
 
-  Scenario: corrigir o depósito duas vezes pela rota não infla nada
-    Given o jogador "Alex" guardou 4 unidades de "diamond" no baú
-    When a rota de corrigir o baú de "Alex" é chamada pela dona dizendo que saíram 2
-    And a rota de corrigir o baú de "Alex" é chamada pela dona dizendo que saíram 2 de novo
-    Then o baú de "Alex" tem 2 unidades de "diamond"
+  Scenario: correcting the deposit twice through the route inflates nothing
+    Given the player "Alex" stored 4 units of "diamond" in the chest
+    When the route to trim the chest of "Alex" is called by the owner saying that 2 units left
+    And the route to trim the chest of "Alex" is called by the owner saying that 2 units left again
+    Then the chest of "Alex" has 2 units of "diamond"
 
-  # ---------------------------------------------------------- números inválidos
+  # ----------------------------------------------------------- invalid numbers
   #
-  # O `taken` do cancelamento é um número vindo de fora. Negativo não pode
-  # significar "devolve tudo" (viraria item do nada), e ausente não pode virar
-  # zero por acidente (apagaria o anúncio inteiro).
+  # A cancellation's `taken` is a number coming from outside. Negative cannot
+  # mean "return everything" (would become items out of nowhere), and absent cannot become
+  # zero by accident (would erase the whole listing).
 
-  Scenario: cancelar com taken negativo é recusado pelo handler
-    Given o jogador "Bia" anunciou 5 unidades de "gunpowder" a 10 NDSCoins cada
-    When eu chamo cancelar o anúncio de "Bia" com taken -1
-    Then a resposta HTTP é 400
-    And o anúncio de "Bia" tem 5 unidades
+  Scenario: cancelling with negative taken is rejected by the handler
+    Given the player "Bia" announced 5 units of "gunpowder" at 10 NDSCoins each
+    When I call cancel for the listing of "Bia" with taken -1
+    Then the HTTP response is 400
+    And the listing of "Bia" has 5 units
 
-  Scenario: cancelar sem taken é recusado pelo handler
-    Given o jogador "Bia" anunciou 5 unidades de "gunpowder" a 10 NDSCoins cada
-    When eu chamo cancelar o anúncio de "Bia" sem taken
-    Then a resposta HTTP é 400
-    And o anúncio de "Bia" tem 5 unidades
+  Scenario: cancelling without taken is rejected by the handler
+    Given the player "Bia" announced 5 units of "gunpowder" at 10 NDSCoins each
+    When I call cancel for the listing of "Bia" without taken
+    Then the HTTP response is 400
+    And the listing of "Bia" has 5 units
 
-  Scenario: cancelar um anúncio de outra pessoa pela rota é recusado
-    Given o jogador "Bia" anunciou 5 unidades de "gunpowder" a 10 NDSCoins cada
-    When o jogador "Alex" chama cancelar o anúncio de "Bia" dizendo que saíram 5
-    Then a resposta não é ok
-    And o anúncio de "Bia" tem 5 unidades
+  Scenario: cancelling someone else's listing through the route is rejected
+    Given the player "Bia" announced 5 units of "gunpowder" at 10 NDSCoins each
+    When the player "Alex" calls cancel for the listing of "Bia" saying that 5 units left
+    Then the response is not ok
+    And the listing of "Bia" has 5 units
 
-  # ------------------------------------------------- os ids CODIFICADOS na URL
+  # ------------------------------------------------- the ENCODED ids in the URL
   #
-  # O plugin Java monta a URL com `URLEncoder.encode(screenId)`, que transforma o
-  # `:` em `%3A`. Telas com slug dependem disso: a loja de alguém
-  # (`shop:<uuid>`), a tela de preço (`shop_price:<id>`), uma votação e um grupo
-  # de voz. A compra unitária não é tela: o clique devolve o prompt
-  # `shop_buy:<id>` e a quantidade volta pelo chat.
+  # The Java plugin builds the URL with `URLEncoder.encode(screenId)`, which turns the
+  # `:` into `%3A`. Slug screens depend on this: someone's shop
+  # (`shop:<uuid>`), the price screen (`shop_price:<id>`), a poll and a voice
+  # group. Unit purchase is not a screen: the click returns the prompt
+  # `shop_buy:<id>` and the quantity comes back through chat.
   #
-  # Medido contra a API de dev: `/v1/screens/shop%3A<uuid>` respondia 404
-  # "não encontrado" enquanto `/v1/screens/shop:<uuid>` respondia 200. Ou seja,
-  # NENHUMA dessas telas abria no jogo — o roteador não desescapa o parâmetro — e
-  # o teste antigo não pegava porque ele monta a URL com o `:` cru.
+  # Measured against the dev API: `/v1/screens/shop%3A<uuid>` responded 404
+  # "não encontrado" while `/v1/screens/shop:<uuid>` responded 200. That is,
+  # NONE of those screens opened in the game — the router does not unescape the parameter — and
+  # the old test did not catch it because it builds the URL with a raw `:`.
   #
-  # O cenário usa o caminho do plugin, não o conveniente: é a URL que o jogador
-  # recebe.
+  # The scenario uses the plugin's path, not the convenient one: it is the URL the player
+  # receives.
 
-  Scenario: a loja de alguém abre com o id codificado como o plugin manda
-    Given o jogador "Bia" anunciou 10 unidades de "gunpowder" a 5 NDSCoins cada
-    When o jogador "Alex" abre a loja de "Bia" pela URL codificada
-    Then a resposta HTTP é 200
-    And o menu aberto tem o item "gunpowder"
+  Scenario: someone's shop opens with the id encoded as the plugin sends it
+    Given the player "Bia" announced 10 units of "gunpowder" at 5 NDSCoins each
+    When the player "Alex" opens the shop of "Bia" through the encoded URL
+    Then the HTTP response is 200
+    And the open menu has the item "gunpowder"
 
-  Scenario: a tela de preço abre com o id codificado
-    Given o jogador "Alex" está com 64 unidades de "gunpowder" na mão
-    And o jogador "Alex" põe o item da mão na prateleira
-    When o jogador "Alex" abre a tela de preço pela URL codificada
-    Then a resposta HTTP é 200
-    And o menu aberto é a tela de preço
-    And o menu aberto tem o item "Por unidade"
-    And o menu aberto tem o item "Lote inteiro (atacado)"
+  Scenario: the price screen opens with the id encoded
+    Given the player "Alex" is holding 64 units of "gunpowder" in hand
+    And the player "Alex" puts the item in hand on the shelf
+    When the player "Alex" opens the price screen through the encoded URL
+    Then the HTTP response is 200
+    And the open menu is the price screen
+    And the open menu has the item "Por unidade"
+    And the open menu has the item "Lote inteiro (atacado)"
 
-  # -------------------------------------------------------------- idempotência
+  # ---------------------------------------------------------------- idempotence
   #
-  # O estorno é chamado quando a entrega falha. Se a chamada for repetida (o
-  # plugin tenta de novo, ou o jogador reconecta e o cliente reenvia), o segundo
-  # POST não pode pagar de novo. A rota é a mesma; o efeito tem que ser nenhum.
+  # The refund is called when delivery fails. If the call is repeated (the
+  # plugin retries, or the player reconnects and the client resends), the second
+  # POST cannot pay again. The route is the same; the effect must be none.
 
-  Scenario: estornar a mesma venda duas vezes pela rota paga uma vez só
-    Given o jogador "Alex" tem 100 NDSCoins
-    And o jogador "Bia" anunciou 1 unidades de "gunpowder" a 10 NDSCoins cada
-    And o jogador "Alex" compra 1 unidades de "gunpowder" de "Bia"
-    When eu chamo a rota de estornar a última venda
-    And eu chamo a rota de estornar a última venda de novo
-    Then a carteira de "Alex" tem 100 NDSCoins
-    And a carteira de "Bia" tem 0 NDSCoins
+  Scenario: refunding the same sale twice through the route pays only once
+    Given the player "Alex" has 100 NDSCoins
+    And the player "Bia" announced 1 units of "gunpowder" at 10 NDSCoins each
+    And the player "Alex" buys 1 units of "gunpowder" from "Bia"
+    When I call the route to refund the last sale
+    And I call the route to refund the last sale again
+    Then the wallet of "Alex" has 100 NDSCoins
+    And the wallet of "Bia" has 0 NDSCoins

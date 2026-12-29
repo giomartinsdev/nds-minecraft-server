@@ -43,7 +43,7 @@ func (s countingStore) Balances(ctx context.Context, uuids []string) ([]balance.
 }
 
 // switchableCache is the memory cache with an off switch, so a scenario can
-// prove the "sem Redis" path without rebuilding the server.
+// prove the "without Redis" path without rebuilding the server.
 type switchableCache struct {
 	inner *balance.MemoryCache
 	off   *atomic.Bool
@@ -74,7 +74,7 @@ func (c switchableCache) Drop(ctx context.Context) {
 func registerBalanceSteps(sc *godog.ScenarioContext, w *world) {
 	ctx := func() context.Context { return context.Background() }
 
-	sc.Step(`^a carteira de "([^"]*)" tem (\d+) coins$`, func(player string, amount int) error {
+	sc.Step(`^the wallet of "([^"]*)" has (\d+) coins$`, func(player string, amount int) error {
 		_, err := pool.Exec(ctx(), `
 			INSERT INTO wallets (player_uuid, player_name, balance)
 			VALUES ($1, $2, $3)
@@ -90,7 +90,7 @@ func registerBalanceSteps(sc *godog.ScenarioContext, w *world) {
 	// A balance change made OUTSIDE the API (an operator's SQL, another service).
 	// It must invalidate the cache exactly like a purchase does, otherwise the
 	// sidebar keeps drawing the old number.
-	sc.Step(`^a carteira de "([^"]*)" passa a ter (\d+) coins$`, func(player string, amount int) error {
+	sc.Step(`^the wallet of "([^"]*)" now has (\d+) coins$`, func(player string, amount int) error {
 		_, err := pool.Exec(ctx(), `
 			UPDATE wallets SET balance = $2 WHERE player_uuid = $1`,
 			uuidOf(player), amount)
@@ -101,40 +101,40 @@ func registerBalanceSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o plugin pede o saldo das carteiras de "([^"]*)" e "([^"]*)"$`,
+	sc.Step(`^the plugin asks for the balance of the wallets of "([^"]*)" and "([^"]*)"$`,
 		func(first, second string) error {
 			return w.getBalances(uuidOf(first), uuidOf(second))
 		})
 
-	sc.Step(`^o plugin pede o saldo das carteiras de "([^"]*)"$`, func(player string) error {
+	sc.Step(`^the plugin asks for the balance of the wallets of "([^"]*)"$`, func(player string) error {
 		return w.getBalances(uuidOf(player))
 	})
 
 	// The second read is the whole point of the cache: same question, no query.
-	sc.Step(`^o plugin pede o saldo das carteiras de "([^"]*)" de novo$`, func(player string) error {
+	sc.Step(`^the plugin asks for the balance of the wallets of "([^"]*)" again$`, func(player string) error {
 		return w.getBalances(uuidOf(player))
 	})
 
-	sc.Step(`^o plugin pede o saldo das carteiras de ninguém$`, func() error {
+	sc.Step(`^the plugin asks for the balance of nobody's wallets$`, func() error {
 		return w.getBalances()
 	})
 
-	sc.Step(`^o plugin pede o saldo da carteira do UUID "([^"]*)"$`, func(raw string) error {
+	sc.Step(`^the plugin asks for the wallet balance of the UUID "([^"]*)"$`, func(raw string) error {
 		return w.getBalances(raw)
 	})
 
-	sc.Step(`^o plugin pede o saldo das carteiras sem a chave$`, func() error {
+	sc.Step(`^the plugin asks for the wallets' balance without the key$`, func() error {
 		return w.getBalancesRaw(nil, uuidOf("Alex"))
 	})
 
-	sc.Step(`^o plugin pede o saldo das carteiras de "([^"]*)" sem cache$`, func(player string) error {
+	sc.Step(`^the plugin asks for the balance of the wallets of "([^"]*)" without cache$`, func(player string) error {
 		w.cacheOff.Store(true)
 		return w.getBalances(uuidOf(player))
 	})
 
 	/* ---------------------------------------------------------- assertions */
 
-	sc.Step(`^o saldo de "([^"]*)" na resposta é (\d+)$`, func(player string, want int) error {
+	sc.Step(`^the balance of "([^"]*)" in the response is (\d+)$`, func(player string, want int) error {
 		if got, ok := w.balanceOf(uuidOf(player)); ok {
 			if got != want {
 				return fmt.Errorf("balance of %q is %d, expected %d", player, got, want)
@@ -144,7 +144,7 @@ func registerBalanceSteps(sc *godog.ScenarioContext, w *world) {
 		return fmt.Errorf("player %q is not in the response: %+v", player, w.balances)
 	})
 
-	sc.Step(`^a resposta tem (\d+) carteiras?$`, func(want int) error {
+	sc.Step(`^the response has (\d+) wallets?$`, func(want int) error {
 		if got := len(w.balances.Wallets); got != want {
 			return fmt.Errorf("%d wallets in the response, expected %d: %+v",
 				got, want, w.balances)
@@ -155,7 +155,7 @@ func registerBalanceSteps(sc *godog.ScenarioContext, w *world) {
 	// The cache only proves itself by what it SAVES. A second read that still hits
 	// Postgres is a cache that is not there, and the sidebar would be paying the
 	// query once a second.
-	sc.Step(`^a segunda leitura não foi ao banco$`, func() error {
+	sc.Step(`^the second read did not go to the database$`, func() error {
 		if reads := w.balanceReads.Load(); reads > 1 {
 			return fmt.Errorf("%d reads reached the database, expected at most 1", reads)
 		}
@@ -203,7 +203,7 @@ func (w *world) getBalancesRaw(headers map[string]string, uuids ...string) error
 		return nil
 	}
 	// A refused request answers {"error": …}. Landing it in the same field as a
-	// menu message lets the generic `a mensagem menciona` assertion read it.
+	// menu message lets the generic `the message mentions` assertion read it.
 	var apiErr struct {
 		Error string `json:"error"`
 	}

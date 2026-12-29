@@ -82,7 +82,7 @@ final class AdminHeartsGui implements Listener {
         this.plugin = plugin;
     }
 
-    // ------------------------------------------------------------------ abertura
+    // ------------------------------------------------------------------ opening
 
     /** Opens the tab: the player list first. */
     void open(Player viewer) {
@@ -117,7 +117,7 @@ final class AdminHeartsGui implements Listener {
         controls(holder, inv);
     }
 
-    // ------------------------------------------------------------------ lista
+    // ------------------------------------------------------------------ list
 
     private void drawPlayers(Holder holder, Inventory inv) {
         List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
@@ -155,7 +155,7 @@ final class AdminHeartsGui implements Listener {
         return item;
     }
 
-    // ------------------------------------------------------------------ grade
+    // ------------------------------------------------------------------ grid
 
     private void drawHearts(Holder holder, Inventory inv) {
         Player target = Bukkit.getPlayer(holder.target);
@@ -229,7 +229,7 @@ final class AdminHeartsGui implements Listener {
         return item;
     }
 
-    // ------------------------------------------------------------------ controles
+    // ------------------------------------------------------------------ controls
 
     private void controls(Holder holder, Inventory inv) {
         ItemStack glass = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
@@ -401,7 +401,7 @@ final class AdminHeartsGui implements Listener {
         }
     }
 
-    // ------------------------------------------------------------------ utilidades
+    // ------------------------------------------------------------------ utilities
 
     private static String nameOf(UUID id) {
         Player online = Bukkit.getPlayer(id);

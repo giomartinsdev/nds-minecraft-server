@@ -1,143 +1,143 @@
-# O diário de auditoria
+# The audit journal
 #
-# Todo caminho que guarda um item ou move uma moeda escreve numa tabela do
-# Postgres. Em vez de instrumentar cada função (e esquecer uma), o banco escreve
-# o diário: uma linha por mudança de linha, com o ANTES e o DEPOIS completos.
+# Every path that stores an item or moves a coin writes to a Postgres
+# table. Instead of instrumenting each function (and forgetting one), the database writes
+# the journal: one row per row change, with the full BEFORE and AFTER.
 #
-# ## Por que no banco e não no código
+# ## Why in the database and not in the code
 #
-# O `Trim` corrige um depósito com `UPDATE qty`, sobrescrevendo a quantidade. Um
-# log escrito pela aplicação precisaria lembrar de registrar o valor antigo em
-# cada um dos quatro caminhos (depositar, retirar, restaurar, corrigir). O
-# trigger vê a linha inteira antes e depois, então o valor antigo existe mesmo
-# quando o código o descarta — e um caminho novo que esquecer de logar continua
-# auditado.
+# The `Trim` fixes a deposit with `UPDATE qty`, overwriting the quantity. A
+# log written by the application would need to remember to record the old value in
+# each of the four paths (deposit, withdraw, restore, correct). The
+# trigger sees the whole row before and after, so the old value exists even
+# when the code discards it — and a new path that forgets to log keeps
+# being audited.
 #
-# ## O que o diário NÃO é
+# ## What the journal is NOT
 #
-# Não é uma tabela de estado: nada aqui é lido para desenhar o baú. É o livro
-# razão. Se ele discordar de `storage_slots`, o diário é a verdade e o estado é o
-# suspeito.
+# It is not a state table: nothing here is read to draw the chest. It is the
+# ledger. If it disagrees with `storage_slots`, the journal is the truth and the state is the
+# suspect.
 #
-# ## Ator
+# ## Actor
 #
-# O diário grava o dono da LINHA quando ela tem um (`player_uuid`, `seller_uuid`,
-# `buyer_uuid`). Ele não grava "quem clicou" quando a linha não tem esse dado
-# (`module_flags` guarda o interruptor, não o admin). O caminho para isso é a
-# trilha de eventos, que leva o jogador no payload — não um campo inventado.
+# The journal records the owner of the ROW when it has one (`player_uuid`, `seller_uuid`,
+# `buyer_uuid`). It does not record "who clicked" when the row lacks that data
+# (`module_flags` stores the switch, not the admin). The path for that is the
+# event trail, which carries the player in the payload — not an invented field.
 
-Feature: Diário de auditoria de itens e dinheiro
+Feature: Audit journal for items and money
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  # ------------------------------------------------------------- custódia
+  # ------------------------------------------------------------- custody
 
-  Scenario: depositar guarda a linha inteira no diário
-    Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
-    When o jogador "Alex" deposita as "64" unidades de "diamond" no baú
-    Then o diário registra 1 criação em "storage_slots" de "Alex"
-    And o diário mostra 64 unidades de "diamond" na criação do slot 0 de "Alex"
-    And o diário guarda o payload e o material da criação do slot 0 de "Alex"
+  Scenario: depositing stores the whole row in the journal
+    Given the player "Alex" has 64 units of "diamond" in the backpack
+    When the player "Alex" deposits the "64" units of "diamond" in the chest
+    Then the journal records 1 creation in "storage_slots" by "Alex"
+    And the journal shows 64 units of "diamond" at the creation of slot 0 of "Alex"
+    And the journal keeps the payload and the material of the creation of slot 0 of "Alex"
 
-  Scenario: retirar aparece no diário como saída, não como desaparecimento
-    Given o jogador "Alex" guardou 64 unidades de "diamond" no baú
-    When o jogador "Alex" retira o slot "0" do baú
-    Then o diário registra 1 alteração em "storage_slots" de "Alex"
-    And o diário mostra a saída do slot 0 de "Alex"
+  Scenario: withdrawing appears in the journal as an exit, not as a disappearance
+    Given the player "Alex" stored 64 units of "diamond" in the chest
+    When the player "Alex" withdraws slot "0" from the chest
+    Then the journal records 1 change in "storage_slots" by "Alex"
+    And the journal shows the removal of slot 0 of "Alex"
 
-  Scenario: a restauração de uma entrega que falhou também fica registrada
-    Given o jogador "Alex" guardou 64 unidades de "diamond" no baú
-    When o jogador "Alex" retira o slot "0" do baú
-    And a entrega do item falha e o slot é restaurado
-    Then o diário registra 2 alterações em "storage_slots" de "Alex"
-    And o diário mostra a volta do slot 0 de "Alex"
+  Scenario: restoring a delivery that failed is also recorded
+    Given the player "Alex" stored 64 units of "diamond" in the chest
+    When the player "Alex" withdraws slot "0" from the chest
+    And the item delivery fails and the slot is restored
+    Then the journal records 2 changes in "storage_slots" by "Alex"
+    And the journal shows the return of slot 0 of "Alex"
 
-  # O furo que o diário fecha: a correção parcial sobrescreve `qty`, e sem o
-  # ANTES no diário a pilha original de 64 não existiria em lugar nenhum.
-  Scenario: a correção parcial guarda a quantidade anterior
-    Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
-    When o jogador "Alex" deposita as "64" unidades de "diamond" no baú
-    And a saída do depósito falha e saíram 40 unidades
-    Then o diário mostra a quantidade do slot 0 de "Alex" mudando de 64 para 40
+  # The gap the journal closes: the partial correction overwrites `qty`, and without
+  # the BEFORE in the journal the original stack of 64 would not exist anywhere.
+  Scenario: the partial correction stores the previous quantity
+    Given the player "Alex" has 64 units of "diamond" in the backpack
+    When the player "Alex" deposits the "64" units of "diamond" in the chest
+    And the deposit removal fails and 40 units left
+    Then the journal shows the quantity of slot 0 of "Alex" changing from 64 to 40
 
-  Scenario: depositar zero desfaz o depósito e o diário mostra a saída
-    Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
-    When o jogador "Alex" deposita as "64" unidades de "diamond" no baú
-    And a saída do depósito falha e saíram 0 unidades
-    Then o diário mostra a saída do slot 0 de "Alex"
+  Scenario: depositing zero undoes the deposit and the journal shows the exit
+    Given the player "Alex" has 64 units of "diamond" in the backpack
+    When the player "Alex" deposits the "64" units of "diamond" in the chest
+    And the deposit removal fails and 0 units left
+    Then the journal shows the removal of slot 0 of "Alex"
 
-  Scenario: o diário de um jogador não recebe linha de outro
-    Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
-    When o jogador "Alex" deposita as "64" unidades de "diamond" no baú
-    Then o diário não tem criação em "storage_slots" de "Bia"
+  Scenario: one player's journal does not receive another's row
+    Given the player "Alex" has 64 units of "diamond" in the backpack
+    When the player "Alex" deposits the "64" units of "diamond" in the chest
+    Then the journal has no creation in "storage_slots" by "Bia"
 
-  Scenario: a prateleira é auditada pelo mesmo diário
-    Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
-    When o jogador "Alex" deposita as "64" unidades de "diamond" na prateleira
-    Then o diário registra 1 criação em "shop_shelf" de "Alex"
+  Scenario: the shelf is audited by the same journal
+    Given the player "Alex" has 64 units of "diamond" in the backpack
+    When the player "Alex" deposits the "64" units of "diamond" on the shelf
+    Then the journal records 1 creation in "shop_shelf" by "Alex"
 
-  # --------------------------------------------------------------- dinheiro
+  # --------------------------------------------------------------- money
 
-  Scenario: a compra move duas carteiras e o diário mostra as duas
-    Given o jogador "Alex" tem 1000 NDSCoins
-    And o jogador "Bia" anunciou 1 unidades de "DIAMOND" a 50 NDSCoins cada
-    When o jogador "Alex" compra 1 unidades de "DIAMOND" de "Bia"
-    Then o diário registra uma alteração em "wallets" de "Alex"
-    And o diário registra uma alteração em "wallets" de "Bia"
-    # A loja da prefeitura saiu: não há mais tesouro municipal movendo dinheiro
-    # numa venda entre jogadores. O preço vai inteiro do comprador ao vendedor.
-    And o diário não registra nenhuma alteração em "treasury"
+  Scenario: the purchase moves two wallets and the journal shows both
+    Given the player "Alex" has 1000 NDSCoins
+    And the player "Bia" announced 1 units of "DIAMOND" at 50 NDSCoins each
+    When the player "Alex" buys 1 units of "DIAMOND" from "Bia"
+    Then the journal records a change in "wallets" by "Alex"
+    And the journal records a change in "wallets" by "Bia"
+    # The city hall shop is gone: there is no more municipal treasury moving money
+    # on a sale between players. The price goes entirely from buyer to seller.
+    And the journal records no change in "treasury"
 
-  Scenario: o bônus de boas-vindas credita e registra quem recebeu
-    When o jogador "Alex" entra no servidor pela primeira vez
-    Then o diário registra uma alteração em "wallets" de "Alex"
-    And o diário registra 1 criação em "welcome_bonuses" de "Alex"
+  Scenario: the welcome bonus credits and records who received it
+    When the player "Alex" joins the server for the first time
+    Then the journal records a change in "wallets" by "Alex"
+    And the journal records 1 creation in "welcome_bonuses" by "Alex"
 
-  Scenario: o interruptor de módulo do admin fica registrado
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    And o jogador "PedroDkk" clica no item "Baú virtual"
-    Then o diário registra uma alteração em "module_flags"
+  Scenario: the admin module switch is recorded
+    When the player "PedroDkk" opens the menu "admin_modules"
+    And the player "PedroDkk" clicks the item "Baú virtual"
+    Then the journal records a change in "module_flags"
 
-  # --------------------------------------------------------------- eventos
+  # --------------------------------------------------------------- events
 
-  # O diário diz que a LINHA mudou; o evento diz o que o jogador FEZ. Os dois
-  # existem porque respondem perguntas diferentes: "como estava o baú às 3h" é
-  # diário, "quem depositou e quando" é evento.
+  # The journal says the ROW changed; the event says what the player DID. Both
+  # exist because they answer different questions: "how was the chest at 3am" is
+  # journal, "who deposited and when" is event.
 
-  Scenario: o depósito publica o evento de item guardado
-    Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
-    When o jogador "Alex" deposita as "64" unidades de "diamond" no baú
-    Then o diário de eventos registra "storage.item_stored" de "Alex"
+  Scenario: the deposit publishes the item stored event
+    Given the player "Alex" has 64 units of "diamond" in the backpack
+    When the player "Alex" deposits the "64" units of "diamond" in the chest
+    Then the event journal records "storage.item_stored" of "Alex"
 
-  Scenario: a retirada publica o evento de item retirado
-    Given o jogador "Alex" guardou 64 unidades de "diamond" no baú
-    When o jogador "Alex" retira o slot "0" do baú
-    Then o diário de eventos registra "storage.item_withdrawn" de "Alex"
+  Scenario: the withdrawal publishes the item withdrawn event
+    Given the player "Alex" stored 64 units of "diamond" in the chest
+    When the player "Alex" withdraws slot "0" from the chest
+    Then the event journal records "storage.item_withdrawn" of "Alex"
 
-  Scenario: o voto de uma enquete é persistido como evento
-    Given a enquete "mayor" tem a opção "Mayor"
-    When o jogador "Alex" vota em "Mayor"
-    Then o diário de eventos registra "poll.vote_cast" de "Alex"
+  Scenario: a poll vote is persisted as an event
+    Given the poll "mayor" has the option "Mayor"
+    When the player "Alex" votes for "Mayor"
+    Then the event journal records "poll.vote_cast" of "Alex"
 
-  Scenario: a compra é persistida como evento
-    Given o jogador "Alex" tem 1000 NDSCoins
-    And o jogador "Bia" anunciou 1 unidades de "DIAMOND" a 50 NDSCoins cada
-    When o jogador "Alex" compra 1 unidades de "DIAMOND" de "Bia"
-    Then o diário de eventos registra "shop.sale_completed" de "Alex"
+  Scenario: the purchase is persisted as an event
+    Given the player "Alex" has 1000 NDSCoins
+    And the player "Bia" announced 1 units of "DIAMOND" at 50 NDSCoins each
+    When the player "Alex" buys 1 units of "DIAMOND" from "Bia"
+    Then the event journal records "shop.sale_completed" of "Alex"
 
-  # ------------------------------------------------------------ imutável
+  # ------------------------------------------------------------ immutable
 
-  Scenario: o diário não pode ser editado nem apagado
-    Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
-    And o jogador "Alex" deposita as "64" unidades de "diamond" no baú
-    When o banco tenta alterar o diário
-    Then a alteração do diário é recusada
-    When o banco tenta apagar o diário
-    Then a remoção do diário é recusada
+  Scenario: the journal cannot be edited or deleted
+    Given the player "Alex" has 64 units of "diamond" in the backpack
+    And the player "Alex" deposits the "64" units of "diamond" in the chest
+    When the database tries to change the journal
+    Then the journal change is refused
+    When the database tries to delete the journal
+    Then the journal removal is refused
 
-  Scenario: o diário de eventos também é imutável
-    Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
-    And o jogador "Alex" deposita as "64" unidades de "diamond" no baú
-    When o banco tenta apagar o diário de eventos
-    Then a remoção do diário é recusada
+  Scenario: the event journal is also immutable
+    Given the player "Alex" has 64 units of "diamond" in the backpack
+    And the player "Alex" deposits the "64" units of "diamond" in the chest
+    When the database tries to delete the event journal
+    Then the journal removal is refused

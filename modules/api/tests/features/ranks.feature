@@ -1,182 +1,182 @@
-Feature: Placar do servidor
+Feature: Server scoreboard
 
-  A API não alcança o mundo: os totais vêm do Paper no corpo de cada pedido. O
-  placar lê o CACHE (`player_stats`) — a linha de cada jogador é a do último
-  perfil que ele abriu, e a lore diz isso em vez de fingir número ao vivo. É o
-  preço honesto de não ter o mundo: o placar é um retrato, não um relógio.
+  The API cannot reach the world: totals come from Paper in the body of each request. The
+  scoreboard reads the CACHE (`player_stats`) — each player's row is from the last
+  profile they opened, and the lore says so instead of pretending to be live numbers. It is the
+  honest price of not having the world: the scoreboard is a snapshot, not a clock.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  Scenario: a home leva ao placar e o placar a todas as listas
-    When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "Placar"
-    Then o menu aberto é "ranks"
-    And o menu aberto tem o item "Tempo jogado"
-    And o menu aberto tem o item "Mobs mortos"
-    And o menu aberto tem o item "Blocos minerados"
-    And o menu aberto tem o item "Itens usados"
-    And o menu aberto tem o item "Mortes"
-    And o menu aberto tem o item "Distância andada"
-    And o menu aberto tem o item "Jogadores mortos"
-    And o menu aberto tem o item "Carisma de profissão"
-    And o menu aberto tem o item "Ranking de NDSCoins"
-    When o jogador "Alex" clica no item "Tempo jogado"
-    Then o menu aberto é "rank_playtime"
-    And o menu aberto tem o item "Voltar"
-    When o jogador "Alex" clica no item "Voltar"
-    Then o menu aberto é "ranks"
+  Scenario: the home leads to the scoreboard and the scoreboard to all lists
+    When the player "Alex" opens the menu "nds"
+    And the player "Alex" clicks the item "Placar"
+    Then the open menu is "ranks"
+    And the open menu has the item "Tempo jogado"
+    And the open menu has the item "Mobs mortos"
+    And the open menu has the item "Blocos minerados"
+    And the open menu has the item "Itens usados"
+    And the open menu has the item "Mortes"
+    And the open menu has the item "Distância andada"
+    And the open menu has the item "Jogadores mortos"
+    And the open menu has the item "Carisma de profissão"
+    And the open menu has the item "Ranking de NDSCoins"
+    When the player "Alex" clicks the item "Tempo jogado"
+    Then the open menu is "rank_playtime"
+    And the open menu has the item "Voltar"
+    When the player "Alex" clicks the item "Voltar"
+    Then the open menu is "ranks"
 
-  # Um eixo sem tela é um botão morto. Cada porta do hub tem que abrir a SUA
-  # lista — o mesmo nome em duas telas esconderia uma porta copiada.
-  Scenario: cada eixo do placar abre a sua própria tela
-    When o jogador "Alex" abre o menu "ranks"
-    And o jogador "Alex" clica no item "Mobs mortos"
-    Then o menu aberto é "rank_mobs"
-    When o jogador "Alex" clica no item "Voltar"
-    And o jogador "Alex" clica no item "Blocos minerados"
-    Then o menu aberto é "rank_blocks"
-    When o jogador "Alex" clica no item "Voltar"
-    And o jogador "Alex" clica no item "Itens usados"
-    Then o menu aberto é "rank_items"
-    When o jogador "Alex" clica no item "Voltar"
-    And o jogador "Alex" clica no item "Mortes"
-    Then o menu aberto é "rank_deaths"
-    When o jogador "Alex" clica no item "Voltar"
-    And o jogador "Alex" clica no item "Distância andada"
-    Then o menu aberto é "rank_distance"
-    When o jogador "Alex" clica no item "Voltar"
-    And o jogador "Alex" clica no item "Jogadores mortos"
-    Then o menu aberto é "rank_pvp"
-    When o jogador "Alex" clica no item "Voltar"
-    And o jogador "Alex" clica no item "Carisma de profissão"
-    Then o menu aberto é "rank_professions"
+  # An axis without a screen is a dead button. Each hub door has to open ITS OWN
+  # list — the same name on two screens would hide a copied door.
+  Scenario: each scoreboard axis opens its own screen
+    When the player "Alex" opens the menu "ranks"
+    And the player "Alex" clicks the item "Mobs mortos"
+    Then the open menu is "rank_mobs"
+    When the player "Alex" clicks the item "Voltar"
+    And the player "Alex" clicks the item "Blocos minerados"
+    Then the open menu is "rank_blocks"
+    When the player "Alex" clicks the item "Voltar"
+    And the player "Alex" clicks the item "Itens usados"
+    Then the open menu is "rank_items"
+    When the player "Alex" clicks the item "Voltar"
+    And the player "Alex" clicks the item "Mortes"
+    Then the open menu is "rank_deaths"
+    When the player "Alex" clicks the item "Voltar"
+    And the player "Alex" clicks the item "Distância andada"
+    Then the open menu is "rank_distance"
+    When the player "Alex" clicks the item "Voltar"
+    And the player "Alex" clicks the item "Jogadores mortos"
+    Then the open menu is "rank_pvp"
+    When the player "Alex" clicks the item "Voltar"
+    And the player "Alex" clicks the item "Carisma de profissão"
+    Then the open menu is "rank_professions"
 
-  Scenario: o placar abre o ranking de dinheiro, e ele volta para o placar
-    When o jogador "Alex" abre o menu "ranks"
-    And o jogador "Alex" clica no item "Ranking de NDSCoins"
-    Then o menu aberto é "forbes"
-    When o jogador "Alex" clica no item "Voltar"
-    Then o menu aberto é "ranks"
+  Scenario: the scoreboard opens the money ranking, and it returns to the scoreboard
+    When the player "Alex" opens the menu "ranks"
+    And the player "Alex" clicks the item "Ranking de NDSCoins"
+    Then the open menu is "forbes"
+    When the player "Alex" clicks the item "Voltar"
+    Then the open menu is "ranks"
 
-  Scenario: o placar e seus rankings usam o ícone de ranking do pack
-    When o jogador "Alex" abre o menu "nds"
-    Then o item chamado "Placar" usa o modelo "icons/ranking"
-    When o jogador "Alex" abre o menu "ranks"
-    Then o item chamado "Ranking de NDSCoins" usa o modelo "icons/ranking"
-    And o modelo "icons/ranking" existe no resource pack
+  Scenario: the scoreboard and its rankings use the pack's ranking icon
+    When the player "Alex" opens the menu "nds"
+    Then the item named "Placar" uses the model "icons/ranking"
+    When the player "Alex" opens the menu "ranks"
+    Then the item named "Ranking de NDSCoins" uses the model "icons/ranking"
+    And the model "icons/ranking" exists in the resource pack
 
-  Scenario: o placar vazio é um aviso, não um erro
-    When o jogador "Alex" abre o menu "rank_mobs"
-    Then o menu aberto tem o item "Placar vazio"
-    And o lore do item "Placar vazio" menciona "Ninguém abriu o perfil ainda."
-    And o menu aberto não tem dois itens no mesmo slot
+  Scenario: an empty scoreboard is a warning, not an error
+    When the player "Alex" opens the menu "rank_mobs"
+    Then the open menu has the item "Placar vazio"
+    And the lore of the item "Placar vazio" mentions "Ninguém abriu o perfil ainda."
+    And the open menu does not have two items in the same slot
 
-  Scenario: as linhas vêm do cache, ordenadas, e a do espectador brilha
-    Given a linha de "Bia" no placar tem tempo "3600", mobs "30" e blocos "500"
-    And a linha de "Alex" no placar tem tempo "18000", mobs "10" e blocos "90"
-    When o jogador "Alex" abre o menu "rank_playtime"
-    Then o item do slot 10 é "Alex"
-    And o item do slot 16 é "Bia"
-    And o lore do item "Alex" menciona "Este é você."
-    And o lore do item "Bia" não menciona "Este é você."
-    # A skin vem do nome e do UUID: sem eles o Paper desenha Steve para todos.
-    And o item "Alex" tem a cabeça de "Alex"
-    And o item "Bia" tem a cabeça de "Bia"
-    When o jogador "Alex" abre o menu "rank_mobs"
-    Then o item do slot 10 é "Bia"
-    And o item do slot 16 é "Alex"
-    When o jogador "Alex" abre o menu "rank_blocks"
-    Then o item do slot 10 é "Bia"
-    And o lore do item "Bia" menciona "500"
+  Scenario: rows come from the cache, sorted, and the viewer's row shines
+    Given the row of "Bia" on the scoreboard has time "3600", mobs "30" and blocks "500"
+    And the row of "Alex" on the scoreboard has time "18000", mobs "10" and blocks "90"
+    When the player "Alex" opens the menu "rank_playtime"
+    Then the item in slot 10 is "Alex"
+    And the item in slot 16 is "Bia"
+    And the lore of the item "Alex" mentions "Este é você."
+    And the lore of the item "Bia" does not mention "Este é você."
+    # The skin comes from the name and UUID: without them Paper draws Steve for everyone.
+    And the item "Alex" has the head of "Alex"
+    And the item "Bia" has the head of "Bia"
+    When the player "Alex" opens the menu "rank_mobs"
+    Then the item in slot 10 is "Bia"
+    And the item in slot 16 is "Alex"
+    When the player "Alex" opens the menu "rank_blocks"
+    Then the item in slot 10 is "Bia"
+    And the lore of the item "Bia" mentions "500"
 
-  # Cada eixo novo ordena pela SUA coluna: uma coluna trocada no SQL faria
-  # todo mundo aparecer na ordem do eixo anterior, e o número da lore negaria
-  # a posição — o tipo de erro que só um cenário por eixo pega.
-  Scenario: os eixos novos ordenam e formatam pela própria coluna
-    Given a linha de "Bia" no placar tem itens "40", mortes "2", distância "120000" e pvp "0"
-    And a linha de "Alex" no placar tem itens "7", mortes "9", distância "5000" e pvp "3"
-    When o jogador "Alex" abre o menu "rank_items"
-    Then o item do slot 10 é "Bia"
-    And o lore do item "Bia" menciona "40"
-    When o jogador "Alex" abre o menu "rank_deaths"
-    Then o item do slot 10 é "Alex"
-    And o lore do item "Alex" menciona "9"
-    When o jogador "Alex" abre o menu "rank_pvp"
-    Then o item do slot 10 é "Alex"
-    And o lore do item "Alex" menciona "3"
-    # Centímetros viram "1.2 km": o número cru seria fiel e ilegível.
-    When o jogador "Alex" abre o menu "rank_distance"
-    Then o item do slot 10 é "Bia"
-    And o lore do item "Bia" menciona "1.2 km"
+  # Each new axis sorts by ITS OWN column: a swapped column in SQL would make
+  # everyone appear in the previous axis's order, and the lore number would contradict
+  # the position — the kind of bug only a scenario per axis catches.
+  Scenario: the new axes sort and format by their own column
+    Given the row of "Bia" on the scoreboard has items "40", deaths "2", distance "120000" and pvp "0"
+    And the row of "Alex" on the scoreboard has items "7", deaths "9", distance "5000" and pvp "3"
+    When the player "Alex" opens the menu "rank_items"
+    Then the item in slot 10 is "Bia"
+    And the lore of the item "Bia" mentions "40"
+    When the player "Alex" opens the menu "rank_deaths"
+    Then the item in slot 10 is "Alex"
+    And the lore of the item "Alex" mentions "9"
+    When the player "Alex" opens the menu "rank_pvp"
+    Then the item in slot 10 is "Alex"
+    And the lore of the item "Alex" mentions "3"
+    # Centimeters become "1.2 km": the raw number would be faithful and unreadable.
+    When the player "Alex" opens the menu "rank_distance"
+    Then the item in slot 10 is "Bia"
+    And the lore of the item "Bia" mentions "1.2 km"
 
-  Scenario: abrir o perfil atualiza a linha do placar
-    When o jogador "Alex" abre o menu "profile" com as estatísticas
-    Then o jogador "Alex" abre o menu "rank_playtime"
-    And o menu aberto tem o item "Alex"
-    And o lore do item "Alex" menciona "Este é você."
+  Scenario: opening the profile updates the scoreboard row
+    When the player "Alex" opens the menu "profile" with the statistics
+    Then the player "Alex" opens the menu "rank_playtime"
+    And the open menu has the item "Alex"
+    And the lore of the item "Alex" mentions "Este é você."
 
-  # A seta do placar é a única navegação da tela. O prefixo da linha é `rank.`
-  # e o da seta é `rank_deaths.`: tratá-las no mesmo ramo fazia toda seta
-  # responder "só leitura" e a lista nunca saía da página 1.
-  Scenario: o placar passa de página e volta
-    Given o placar tem 30 jogadores com mortes de 1 a 30
-    When o jogador "Alex" abre o menu "rank_deaths"
-    Then o item do slot 10 é "Jogador30"
-    And o menu aberto tem o item "Próxima página"
-    And o menu aberto não tem o item "Página anterior"
-    When o jogador "Alex" clica no item "Próxima página"
-    Then o menu aberto é "rank_deaths:2"
-    And o item do slot 10 é "Jogador02"
-    And o item do slot 16 é "Jogador01"
-    And o menu aberto tem o item "Página anterior"
-    And o menu aberto não tem o item "Próxima página"
-    When o jogador "Alex" clica no item "Página anterior"
-    Then o menu aberto é "rank_deaths"
-    And o item do slot 10 é "Jogador30"
+  # The scoreboard arrow is the screen's only navigation. The row prefix is `rank.`
+  # and the arrow's is `rank_deaths.`: treating them in the same branch made every arrow
+  # reply "só leitura" and the list never left page 1.
+  Scenario: the scoreboard pages forward and back
+    Given the scoreboard has 30 players with deaths from 1 to 30
+    When the player "Alex" opens the menu "rank_deaths"
+    Then the item in slot 10 is "Jogador30"
+    And the open menu has the item "Próxima página"
+    And the open menu does not have the item "Página anterior"
+    When the player "Alex" clicks the item "Próxima página"
+    Then the open menu is "rank_deaths:2"
+    And the item in slot 10 is "Jogador02"
+    And the item in slot 16 is "Jogador01"
+    And the open menu has the item "Página anterior"
+    And the open menu does not have the item "Próxima página"
+    When the player "Alex" clicks the item "Página anterior"
+    Then the open menu is "rank_deaths"
+    And the item in slot 10 is "Jogador30"
 
-  Scenario: clicar numa linha do placar não faz nada além de ler
-    Given a linha de "Alex" no placar tem tempo "60", mobs "1" e blocos "2"
-    When o jogador "Alex" abre o menu "rank_playtime"
-    And o jogador "Alex" clica no item "Alex"
-    Then a resposta é ok
-    And a mensagem menciona "só leitura"
+  Scenario: clicking a scoreboard row does nothing beyond reading
+    Given the row of "Alex" on the scoreboard has time "60", mobs "1" and blocks "2"
+    When the player "Alex" opens the menu "rank_playtime"
+    And the player "Alex" clicks the item "Alex"
+    Then the response is ok
+    And the message mentions "só leitura"
 
-  # --- o carisma de profissão ----------------------------------------------------
+  # --- profession charisma ---------------------------------------------------
 
-  # A verdade do carisma mora no plugin NDSProfessions, e o ranking chega no corpo do
-  # CLIQUE. A tela é do Placar — a profissão de cada jogador só se vê aqui.
-  Scenario: o placar ranqueia o carisma de profissão e mostra a profissão de cada um
-    When o jogador "Alex" abre o menu "ranks" com três jogadores
-    And o jogador "Alex" clica no item "Carisma de profissão" com o ranking de profissões
-    Then o menu aberto é "rank_professions"
-    # Nível 12 na frente dos nível 6, e o desempate é o carisma: TaldoJovis tem mais
-    # carisma que UkesleyJ no MESMO nível, então vem antes.
-    And o item "Alex" aparece antes de "TaldoJovis"
-    And o item "TaldoJovis" aparece antes de "UkesleyJ"
-    And o lore do item "TaldoJovis" menciona "Agricultor"
-    And o lore do item "TaldoJovis" menciona "Nível: 6"
-    And o lore do item "TaldoJovis" menciona "999"
-    And o lore do item "Alex" menciona "Este é você."
-    And o item "TaldoJovis" tem a cabeça de "TaldoJovis"
+  # The truth of charisma lives in the NDSProfessions plugin, and the ranking arrives in the body of
+  # the CLICK. The screen belongs to the Scoreboard — each player's profession is only seen here.
+  Scenario: the scoreboard ranks profession charisma and shows each one's profession
+    When the player "Alex" opens the menu "ranks" with three players
+    And the player "Alex" clicks the item "Carisma de profissão" with the professions ranking
+    Then the open menu is "rank_professions"
+    # Level 12 ahead of level 6, and the tiebreaker is charisma: TaldoJovis has more
+    # charisma than UkesleyJ at the SAME level, so comes first.
+    And the item "Alex" appears before "TaldoJovis"
+    And the item "TaldoJovis" appears before "UkesleyJ"
+    And the lore of the item "TaldoJovis" mentions "Agricultor"
+    And the lore of the item "TaldoJovis" mentions "Nível: 6"
+    And the lore of the item "TaldoJovis" mentions "999"
+    And the lore of the item "Alex" mentions "Este é você."
+    And the item "TaldoJovis" has the head of "TaldoJovis"
 
-  Scenario: ninguém com profissão é uma lista vazia honesta
-    When o jogador "Alex" abre o menu "ranks" sem profissão
-    And o jogador "Alex" clica no item "Carisma de profissão" sem ranking de profissões
-    Then o menu aberto é "rank_professions"
-    And o menu aberto tem o item "Ninguém ainda"
+  Scenario: nobody with a profession is an honest empty list
+    When the player "Alex" opens the menu "ranks" without a profession
+    And the player "Alex" clicks the item "Carisma de profissão" without a professions ranking
+    Then the open menu is "rank_professions"
+    And the open menu has the item "Ninguém ainda"
 
-  # Clicar na linha do OUTRO abre a trilha dele: o ranking já traz nível e
-  # carisma, e "quem é essa pessoa?" é a pergunta que a linha provoca. A
-  # comparação mora DENTRO da trilha ("Comparar comigo"), então continua a um
-  # clique e o nome viaja na SCREEN ID — nada de estado escondido.
-  Scenario: clicar numa linha do ranking abre a trilha do jogador
-    When o jogador "Alex" abre o menu "ranks" com três jogadores
-    And o jogador "Alex" clica no item "Carisma de profissão" com o ranking de profissões
-    And o jogador "Alex" clica no item "TaldoJovis" com o ranking de profissões
-    Then a resposta é ok
-    And o menu aberto é "professions_trail:TaldoJovis"
-    And o lore do item "Trilha de TaldoJovis" menciona "Nível: 6"
-    When o jogador "Alex" clica no item "Comparar comigo" com a profissão
-    Then o menu aberto é "professions_compare:Alex:TaldoJovis"
-    And o lore do item "TaldoJovis" menciona "Agricultor"
+  # Clicking ANOTHER person's row opens their trail: the ranking already brings level and
+  # charisma, and "quem é essa pessoa?" is the question the row provokes. The
+  # comparison lives INSIDE the trail ("Comparar comigo"), so it remains one
+  # click away and the name travels in the SCREEN ID — no hidden state.
+  Scenario: clicking a ranking row opens the player's trail
+    When the player "Alex" opens the menu "ranks" with three players
+    And the player "Alex" clicks the item "Carisma de profissão" with the professions ranking
+    And the player "Alex" clicks the item "TaldoJovis" with the professions ranking
+    Then the response is ok
+    And the open menu is "professions_trail:TaldoJovis"
+    And the lore of the item "Trilha de TaldoJovis" mentions "Nível: 6"
+    When the player "Alex" clicks the item "Comparar comigo" with the profession
+    Then the open menu is "professions_compare:Alex:TaldoJovis"
+    And the lore of the item "TaldoJovis" mentions "Agricultor"

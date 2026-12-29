@@ -183,7 +183,7 @@ public final class ProtectionListener implements Listener {
         // Normal interaction: authorize, password prompt, open. Existing
         // unlocked containers (legacy ChestLockLite never auto-locked on
         // place) stay unlocked; only placed blocks and the explicit
-        // Shift+clique action create a new lock. This prevents the first
+        // Shift+click action creates a new lock. This prevents the first
         // player to open an old/community chest from stealing ownership.
         ContainerInfo info = store.container(key);
         if (info == null) {

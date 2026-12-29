@@ -251,7 +251,7 @@ func marketOrder(mode SortMode) string {
 // The payload is opaque here — it is only compared byte for byte, never read.
 //
 // The group's price is `min(unit_price)` — what one purchase decision costs.
-// It is NOT the batch divided by its units: an atacado of 64 glass at 5 NDSC is
+// It is NOT the batch divided by its units: a wholesale lot ("atacado") of 64 glass at 5 NDSC is
 // 5/64 = 0 in integer division, and the market advertised "A partir de: 0
 // NDSC" for an item nobody sold for zero. A wholesale price IS the lot price,
 // so the raw column is the honest number in both modes (a per-unit price is

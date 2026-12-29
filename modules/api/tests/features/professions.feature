@@ -1,368 +1,368 @@
-# Profissões: escolher, trocar (perdendo tudo), a trilha de habilidades e o carisma.
+# Professions: choose, switch (losing everything), the skill trail, and charisma.
 #
-# A verdade mora no plugin NDSProfessions (carisma, nível, catálogo, trilha, SQLite).
-# A API é renderer: recebe o retrato no pedido e desenha. Estes cenários provam o
-# que um retrato mal tratado esconderia:
+# The truth lives in the NDSProfessions plugin (charisma, level, catalog, trail, SQLite).
+# The API is a renderer: it receives the snapshot in the request and draws. These scenarios prove
+# what a mishandled snapshot would hide:
 #
-#   1. escolha/troca respondem com o COMANDO que o plugin executa — a API não
-#      escreve nada, então o único jeito de a escolha acontecer é o comando sair;
-#   2. trocar PERDE tudo, e por isso pede confirmação digitada: o clique não pode
-#      ser a única barreira entre um menu e o nível 30 de alguém;
-#   3. o nível abre HABILIDADE, não bônus abstrato: a trilha é a tela em que o
-#      jogador lê o que cada marco dá, e ela é por profissão;
-#   4. catálogo ausente (plugin velho, servidor sem o jar) não vira tela quebrada.
+#   1. choose/switch answer with the COMMAND the plugin executes — the API
+#      writes nothing, so the only way the choice happens is for the command to go out;
+#   2. switching LOSES everything, and so it asks for typed confirmation: the click cannot
+#      be the only barrier between a menu and someone's level 30;
+#   3. the level unlocks SKILLS, not an abstract bonus: the trail is the screen where
+#      the player reads what each milestone gives, and it is per profession;
+#   4. a missing catalog (old plugin, server without the jar) does not become a broken screen.
 #
-# A subprofissão e a loja da prefeitura saíram: a sub existia para dar metade do
-# carisma a uma loja que não vende mais nada, e os `bonuses` eram números que
-# ninguém sentia no jogo.
+# The subprofession and the town hall shop are gone: the sub existed to give half the
+# charisma to a shop that no longer sells anything, and `bonuses` were numbers that
+# nobody felt in the game.
 
-Feature: Profissões no menu
+Feature: Professions in the menu
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  # --- a porta de entrada ---------------------------------------------------
+  # --- the entry door -------------------------------------------------------
 
-  Scenario: o /nds não tem mais a porta de profissões
-    When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto não tem o item "Profissões"
-    When o jogador "Alex" abre o menu "professions"
-    Then a resposta é 200
-    And o menu aberto é "professions"
+  Scenario: /nds no longer has the professions door
+    When the player "Alex" opens the menu "nds"
+    Then the open menu does not have the item "Profissões"
+    When the player "Alex" opens the menu "professions"
+    Then the response is 200
+    And the open menu is "professions"
 
-  Scenario: quem não escolheu vê o convite, não um troféu vazio
-    When o jogador "Alex" abre o menu "professions" sem profissão
-    Then o menu aberto tem a chave "profession.card"
-    And o menu aberto não tem a chave "profession.change"
-    And o lore do item "Alex" menciona "Sem profissão"
-    And o lore do item "Alex" menciona "Clique na sua cabeça para escolher"
+  Scenario: whoever has not chosen sees the invitation, not an empty trophy
+    When the player "Alex" opens the menu "professions" without a profession
+    Then the open menu has the key "profession.card"
+    And the open menu does not have the key "profession.change"
+    And the lore of the item "Alex" mentions "Sem profissão"
+    And the lore of the item "Alex" mentions "Clique na sua cabeça para escolher"
 
-  Scenario: quem não tem profissão escolhe clicando na própria cabeça
-    When o jogador "Alex" abre o menu "professions" sem profissão
-    And o jogador "Alex" clica no item "Alex" com a profissão
-    Then o menu aberto é "professions_choose"
+  Scenario: someone without a profession chooses by clicking their own head
+    When the player "Alex" opens the menu "professions" without a profession
+    And the player "Alex" clicks the item "Alex" with the profession
+    Then the open menu is "professions_choose"
 
-  Scenario: quem já tem profissão vê nível, barra e a trilha na mesma tela
-    When o jogador "Alex" abre o menu "professions" como minerador nível 12
-    Then o menu aberto tem a chave "profession.card"
-    And o menu aberto tem o item "Mineração Rápida"
-    And o lore do item "Minerador" menciona "Nível: 12"
-    # A barra é o que o jogador lê de relance: 1.500 de 4.472 não é óbvio.
-    And o lore do item "Minerador" menciona "|"
-    And o lore do item "Minerador" menciona "Habilidades: 1 de 3"
-    And o lore do item "Minerador" menciona "Veio Mine"
-    And o lore do item "Minerador" menciona "Clique na sua cabeça para trocar"
+  Scenario: someone who already has a profession sees level, bar, and the trail on the same screen
+    When the player "Alex" opens the menu "professions" as minerador level 12
+    Then the open menu has the key "profession.card"
+    And the open menu has the item "Mineração Rápida"
+    And the lore of the item "Minerador" mentions "Nível: 12"
+    # The bar is what the player reads at a glance: 1.500 of 4.472 is not obvious.
+    And the lore of the item "Minerador" mentions "|"
+    And the lore of the item "Minerador" mentions "Habilidades: 1 de 3"
+    And the lore of the item "Minerador" mentions "Veio Mine"
+    And the lore of the item "Minerador" mentions "Clique na sua cabeça para trocar"
 
-  Scenario: trocar de profissão começa clicando na própria cabeça
-    When o jogador "Alex" abre o menu "professions" como minerador nível 12
-    And o jogador "Alex" clica no item "Minerador" com a profissão
-    Then o menu aberto é "professions_change"
+  Scenario: switching profession starts by clicking your own head
+    When the player "Alex" opens the menu "professions" as minerador level 12
+    And the player "Alex" clicks the item "Minerador" with the profession
+    Then the open menu is "professions_change"
 
-  # O plugin manda esta chave depois de aplicar a escolha: o render que veio
-  # junto do comando foi feito ANTES dele, então a tela precisa ser pedida de
-  # novo — é o que mostra a profissão já salva.
-  Scenario: a chave de refresh reabre o hub com a ficha nova
-    When o jogador "Alex" tenta clicar na chave "profession.refresh" do menu "professions"
-    Then o menu aberto é "professions"
+  # The plugin sends this key after applying the choice: the render that came
+  # with the command was made BEFORE it, so the screen has to be requested
+  # again — that is what shows the already saved profession.
+  Scenario: the refresh key reopens the hub with the new sheet
+    When the player "Alex" tries to click the key "profession.refresh" of the menu "professions"
+    Then the open menu is "professions"
 
-  # --- escolher -------------------------------------------------------------
+  # --- choose ---------------------------------------------------------------
 
-  Scenario: a tela de escolha lista as quinze, com o ícone do jogo
-    When o jogador "Alex" abre o menu "professions_choose" sem profissão
-    Then o menu aberto tem a chave "profession.pick.minerador"
-    And o menu aberto tem a chave "profession.pick.alquimista"
-    And o menu aberto não tem a chave "profession.pick.joalheiro"
-    And o item "Lenhador" tem o material "IRON_AXE"
+  Scenario: the choose screen lists all fifteen, with the game icon
+    When the player "Alex" opens the menu "professions_choose" without a profession
+    Then the open menu has the key "profession.pick.minerador"
+    And the open menu has the key "profession.pick.alquimista"
+    And the open menu does not have the key "profession.pick.joalheiro"
+    And the item "Lenhador" has the material "IRON_AXE"
 
-  # O carisma é o XP dentro do nível, e o RITMO vem da ação: sem a taxa, o
-  # jogador escolhe a profissão no escuro ("qual rende mais?").
-  Scenario: o catálogo mostra quanto cada profissão rende por ação
-    When o jogador "Alex" abre o menu "professions_choose" sem profissão
-    Then o lore do item "Minerador" menciona "2 XP por pedra ou deepslate"
-    And o lore do item "Lenhador" menciona "2 XP por tronco"
-    And o lore do item "Pescador" menciona "2 XP por peixe"
+  # Charisma is the XP within the level, and the RATE comes from the action: without it, the
+  # player chooses their profession in the dark ("qual rende mais?").
+  Scenario: the catalog shows how much each profession yields per action
+    When the player "Alex" opens the menu "professions_choose" without a profession
+    Then the lore of the item "Minerador" mentions "2 XP por pedra ou deepslate"
+    And the lore of the item "Lenhador" mentions "2 XP por tronco"
+    And the lore of the item "Pescador" mentions "2 XP por peixe"
 
-  Scenario: a ficha do hub mostra o ritmo da profissão que o jogador tem
-    When o jogador "Alex" abre o menu "professions" como minerador nível 12
-    Then o lore do item "Minerador" menciona "2 XP por pedra ou deepslate"
+  Scenario: the hub sheet shows the rate of the player's profession
+    When the player "Alex" opens the menu "professions" as minerador level 12
+    Then the lore of the item "Minerador" mentions "2 XP por pedra ou deepslate"
 
-  Scenario: escolher manda o comando que o plugin executa
-    When o jogador "Alex" abre o menu "professions_choose" sem profissão
-    And o jogador "Alex" clica no item "Agricultor" com a profissão
-    Then a resposta é ok
-    And a resposta executa o comando "prof escolher agricultor"
+  Scenario: choosing sends the command the plugin executes
+    When the player "Alex" opens the menu "professions_choose" without a profession
+    And the player "Alex" clicks the item "Agricultor" with the profession
+    Then the response is ok
+    And the response runs the command "prof escolher agricultor"
 
-  # O catálogo é do PLUGIN: um id que ele não mandou não pode virar comando. Se a
-  # API inventasse a lista, este cenário passaria — e um id morto iria para o chat.
-  Scenario: um id fora do catálogo não vira comando
-    When o jogador "Alex" abre o menu "professions_choose" sem profissão
-    Then o menu aberto não tem a chave "profession.pick.dentista"
+  # The catalog belongs to the PLUGIN: an id it did not send cannot become a command. If the
+  # API invented the list, this scenario would pass — and a dead id would go to chat.
+  Scenario: an id outside the catalog does not become a command
+    When the player "Alex" opens the menu "professions_choose" without a profession
+    Then the open menu does not have the key "profession.pick.dentista"
 
-  # --- trocar (perde tudo) --------------------------------------------------
+  # --- switch (loses everything) --------------------------------------------
 
-  Scenario: trocar avisa que perde tudo e espera uma confirmação no chat
-    When o jogador "Alex" abre o menu "professions_change" como minerador nível 30
-    And o jogador "Alex" clica no item "Caçador" com a profissão
-    Then a resposta é ok
-    And a resposta pede um texto no chat
-    And a mensagem não menciona "prof trocar"
+  Scenario: switching warns that everything is lost and waits for a chat confirmation
+    When the player "Alex" opens the menu "professions_change" as minerador level 30
+    And the player "Alex" clicks the item "Caçador" with the profession
+    Then the response is ok
+    And the response asks for text in chat
+    And the message does not mention "prof trocar"
 
-  Scenario: a confirmação digitada é o que troca
-    When o jogador "Alex" abre o menu "professions_change" como minerador nível 30
-    And o jogador "Alex" clica no item "Caçador" com a profissão
-    And o jogador "Alex" responde o texto "confirmar"
-    Then a resposta é ok
-    And a resposta executa o comando "prof trocar cacador confirmar"
+  Scenario: the typed confirmation is what performs the switch
+    When the player "Alex" opens the menu "professions_change" as minerador level 30
+    And the player "Alex" clicks the item "Caçador" with the profession
+    And the player "Alex" answers the text "confirmar"
+    Then the response is ok
+    And the response runs the command "prof trocar cacador confirmar"
 
-  # O campo do anvil abre com o valor que a API espera: sem isso o jogador lia
-  # "Digite aqui", digitava por cima e o texto virava outra coisa (que cancela).
-  Scenario: a confirmação já vem escrita com o valor esperado
-    When o jogador "Alex" abre o menu "professions_change" como minerador nível 30
-    And o jogador "Alex" clica no item "Caçador" com a profissão
-    Then a resposta pede um texto no chat
-    And a pergunta espera o texto "confirmar"
+  # The anvil field opens with the value the API expects: without that the player read
+  # "Digite aqui", typed over it, and the text became something else (which cancels).
+  Scenario: the confirmation already comes filled with the expected value
+    When the player "Alex" opens the menu "professions_change" as minerador level 30
+    And the player "Alex" clicks the item "Caçador" with the profession
+    Then the response asks for text in chat
+    And the prompt expects the text "confirmar"
 
-  Scenario: qualquer outra palavra cancela e nada é perdido
-    When o jogador "Alex" abre o menu "professions_change" como minerador nível 30
-    And o jogador "Alex" clica no item "Caçador" com a profissão
-    And o jogador "Alex" responde o texto "sim"
-    Then a resposta não executa nenhum comando
-    And a mensagem menciona "Cancelado"
+  Scenario: any other word cancels and nothing is lost
+    When the player "Alex" opens the menu "professions_change" as minerador level 30
+    And the player "Alex" clicks the item "Caçador" with the profession
+    And the player "Alex" answers the text "sim"
+    Then the response runs no command
+    And the message mentions "Cancelado"
 
-  # --- a trilha -------------------------------------------------------------
+  # --- the trail ------------------------------------------------------------
 
-  # A trilha é a resposta a "o que eu ganho no nível 15?". Quem está no 12 vê o nó
-  # de nível 15 como o PRÓXIMO (amarelo, "a próxima") e o de 10 como aberto.
+  # The trail answers "o que eu ganho no nível 15?". Whoever is at 12 sees the level 15 node
+  # as the NEXT one (yellow, "a próxima") and the level 10 one as open.
   #
-  # Os três nós moram no HUB, junto da ficha: clicar num nó não abre uma
-  # segunda tela com a mesma informação — ele é leitura, não botão.
-  Scenario: a trilha do minerador mora no hub, sem segunda tela
-    When o jogador "Alex" abre o menu "professions" como minerador nível 12
-    Then o menu aberto tem o item "Mineração Rápida"
-    And o lore do item "Mineração Rápida" menciona "aberta"
-    And o lore do item "Veio Mine" menciona "a próxima"
-    When o jogador "Alex" clica no item "Mineração Rápida" com a profissão
-    Then a resposta não abre menu
+  # The three nodes live in the HUB, next to the sheet: clicking a node does not open a
+  # second screen with the same information — it is reading, not a button.
+  Scenario: the miner's trail lives in the hub, with no second screen
+    When the player "Alex" opens the menu "professions" as minerador level 12
+    Then the open menu has the item "Mineração Rápida"
+    And the lore of the item "Mineração Rápida" mentions "aberta"
+    And the lore of the item "Veio Mine" mentions "a próxima"
+    When the player "Alex" clicks the item "Mineração Rápida" with the profession
+    Then the response does not open a menu
 
-  # A mesma regra na trilha de uma profissão: os nós são leitura. Sem isso o
-  # clique redesenhava a própria tela — um "refresh" que não mudava nada.
-  Scenario: os nós da trilha são leitura, não botões
-    When o jogador "Alex" abre o menu "professions" como minerador nível 12
-    And o jogador "Alex" abre a trilha "minerador"
-    And o jogador "Alex" clica no item "Mineração Rápida" com a profissão
-    Then a resposta não abre menu
+  # The same rule on a profession's trail: the nodes are reading. Without it the
+  # click redrew the screen itself — a "refresh" that changed nothing.
+  Scenario: the trail nodes are reading, not buttons
+    When the player "Alex" opens the menu "professions" as minerador level 12
+    And the player "Alex" opens the trail "minerador"
+    And the player "Alex" clicks the item "Mineração Rápida" with the profession
+    Then the response does not open a menu
 
-  # Ler a trilha de OUTRA profissão é permitido, e é justamente o que evita trocar
-  # no escuro. Mas o nível do visitante não conta: nenhum nó aparece aberto.
-  Scenario: a trilha de outra profissão aparece toda bloqueada
-    When o jogador "Alex" abre o menu "professions" como minerador nível 25
-    And o jogador "Alex" abre a trilha "pescador"
-    Then o lore do item "Águas Raras" menciona "bloqueada"
+  # Reading ANOTHER profession's trail is allowed, and that is exactly what avoids switching
+  # in the dark. But the visitor's level does not count: no node appears open.
+  Scenario: another profession's trail appears entirely locked
+    When the player "Alex" opens the menu "professions" as minerador level 25
+    And the player "Alex" opens the trail "pescador"
+    Then the lore of the item "Águas Raras" mentions "bloqueada"
 
-  # Os quinze nós do terceiro nível (25) têm arte própria no pack. O modelo é o que o
-  # cliente Java desenha no lugar do material; no Bedrock o mesmo nome vira
-  # `textures/items/hab_<kind>` no pack de ícones. Se um dos três arquivos do
-  # pack sumir, o jogador vê o cubo roxo — por isso o teste confere o disco.
-  Scenario: a habilidade de nível 25 usa o ícone próprio no hub e na trilha
-    When o jogador "Alex" abre o menu "professions" como minerador nível 25
-    Then o item chamado "Visão de Minério" usa o modelo "icons/hab_ore_vision"
-    When o jogador "Alex" abre a trilha "lenhador"
-    Then o item chamado "Viveiro de Diamante" usa o modelo "icons/hab_diamond_nursery"
-    And o modelo "icons/hab_ore_vision" existe no resource pack
-    And o modelo "icons/hab_diamond_nursery" existe no resource pack
+  # The fifteen third-tier nodes (25) have their own art in the pack. The model is what the
+  # Java client draws in place of the material; on Bedrock the same name becomes
+  # `textures/items/hab_<kind>` in the icon pack. If one of the three files in the
+  # pack disappears, the player sees the purple cube — so the test checks the disk.
+  Scenario: the level 25 skill uses its own icon in the hub and on the trail
+    When the player "Alex" opens the menu "professions" as minerador level 25
+    Then the item named "Visão de Minério" uses the model "icons/hab_ore_vision"
+    When the player "Alex" opens the trail "lenhador"
+    Then the item named "Viveiro de Diamante" uses the model "icons/hab_diamond_nursery"
+    And the model "icons/hab_ore_vision" exists in the resource pack
+    And the model "icons/hab_diamond_nursery" exists in the resource pack
 
-  Scenario: os quinze ícones do terceiro nível existem no resource pack
-    Then o modelo "icons/hab_diamond_furnace" existe no resource pack
-    And o modelo "icons/hab_diamond_greenhouse" existe no resource pack
-    And o modelo "icons/hab_tide_trap" existe no resource pack
-    And o modelo "icons/hab_ore_vision" existe no resource pack
-    And o modelo "icons/hab_extraction_altar" existe no resource pack
-    And o modelo "icons/hab_knife" existe no resource pack
-    And o modelo "icons/hab_diamond_stable" existe no resource pack
-    And o modelo "icons/hab_mix_cauldron" existe no resource pack
-    And o modelo "icons/hab_plating_table" existe no resource pack
-    And o modelo "icons/hab_tool_bench" existe no resource pack
-    And o modelo "icons/hab_forge_table" existe no resource pack
-    And o modelo "icons/hab_watch_tower" existe no resource pack
-    And o modelo "icons/hab_diamond_nursery" existe no resource pack
-    And o modelo "icons/hab_eat_flower" existe no resource pack
-    And o modelo "icons/hab_hunt_altar" existe no resource pack
+  Scenario: the fifteen third-tier icons exist in the resource pack
+    Then the model "icons/hab_diamond_furnace" exists in the resource pack
+    And the model "icons/hab_diamond_greenhouse" exists in the resource pack
+    And the model "icons/hab_tide_trap" exists in the resource pack
+    And the model "icons/hab_ore_vision" exists in the resource pack
+    And the model "icons/hab_extraction_altar" exists in the resource pack
+    And the model "icons/hab_knife" exists in the resource pack
+    And the model "icons/hab_diamond_stable" exists in the resource pack
+    And the model "icons/hab_mix_cauldron" exists in the resource pack
+    And the model "icons/hab_plating_table" exists in the resource pack
+    And the model "icons/hab_tool_bench" exists in the resource pack
+    And the model "icons/hab_forge_table" exists in the resource pack
+    And the model "icons/hab_watch_tower" exists in the resource pack
+    And the model "icons/hab_diamond_nursery" exists in the resource pack
+    And the model "icons/hab_eat_flower" exists in the resource pack
+    And the model "icons/hab_hunt_altar" exists in the resource pack
 
-  # Um id que o plugin não conhece não abre uma grade vazia, que parece defeito.
-  Scenario: trilha desconhecida diz que é desconhecida
-    When o jogador "Alex" abre a trilha "dentista"
-    Then o menu aberto tem o item "Trilha desconhecida"
+  # An id the plugin does not know does not open an empty grid, which looks like a defect.
+  Scenario: an unknown trail says it is unknown
+    When the player "Alex" opens the trail "dentista"
+    Then the open menu has the item "Trilha desconhecida"
 
-  # --- a trilha de QUALQUER jogador ----------------------------------------
+  # --- the trail of ANY player ----------------------------------------------
 
-  # O ranking já viaja no pedido com nível e carisma de cada um, então a trilha
-  # de outro jogador é a mesma tela — sem segunda consulta e sem estado.
-  Scenario: a trilha de outro jogador mostra nível, o que falta e as habilidades
-    When o jogador "Alex" abre a trilha do jogador "TaldoJovis"
-    Then o menu aberto é "professions_trail:TaldoJovis"
-    And o menu aberto tem o item "Trilha de TaldoJovis"
-    And o lore do item "Trilha de TaldoJovis" menciona "Nível: 6"
-    And o lore do item "Trilha de TaldoJovis" menciona "Faltam"
-    And o lore do item "Trilha de TaldoJovis" menciona "0 de 3"
-    And o lore do item "Colheita Farta" menciona "a próxima"
-    And o lore do item "Replantio" menciona "bloqueada"
+  # The ranking already travels in the request with each player's level and charisma, so another
+  # player's trail is the same screen — with no second query and no state.
+  Scenario: another player's trail shows level, what is missing, and the skills
+    When the player "Alex" opens the trail of the player "TaldoJovis"
+    Then the open menu is "professions_trail:TaldoJovis"
+    And the open menu has the item "Trilha de TaldoJovis"
+    And the lore of the item "Trilha de TaldoJovis" mentions "Nível: 6"
+    And the lore of the item "Trilha de TaldoJovis" mentions "Faltam"
+    And the lore of the item "Trilha de TaldoJovis" mentions "0 de 3"
+    And the lore of the item "Colheita Farta" mentions "a próxima"
+    And the lore of the item "Replantio" mentions "bloqueada"
 
-  Scenario: da trilha de outro jogador dá para comparar as duas fichas
-    When o jogador "Alex" abre a trilha do jogador "TaldoJovis"
-    And o jogador "Alex" clica no item "Comparar comigo" com a profissão
-    Then o menu aberto é "professions_compare:Alex:TaldoJovis"
-    And o lore do item "TaldoJovis" menciona "Profissão: Agricultor"
+  Scenario: from another player's trail you can compare the two sheets
+    When the player "Alex" opens the trail of the player "TaldoJovis"
+    And the player "Alex" clicks the item "Comparar comigo" with the profession
+    Then the open menu is "professions_compare:Alex:TaldoJovis"
+    And the lore of the item "TaldoJovis" mentions "Profissão: Agricultor"
 
-  Scenario: um nome que não está no ranking diz que não achou
-    When o jogador "Alex" abre a trilha do jogador "ZéNinguém"
-    Then o menu aberto tem o item "Jogador não encontrado"
+  Scenario: a name that is not in the ranking says it was not found
+    When the player "Alex" opens the trail of the player "ZéNinguém"
+    Then the open menu has the item "Jogador não encontrado"
 
-  # --- carisma --------------------------------------------------------------
+  # --- charisma -------------------------------------------------------------
 
-  # O nome do eixo no jogo é CARISMA. "XP" é vocabulário de plugin e não do
-  # jogador; um número que ele não sabe nomear não serve de progresso.
-  Scenario: o retrato fala em carisma, não em XP
-    When o jogador "Alex" abre o menu "professions" como minerador nível 12
-    Then o lore do item "Minerador" menciona "Carisma"
+  # The axis name in the game is CHARISMA. "XP" is plugin vocabulary, not the
+  # player's; a number they cannot name does not serve as progress.
+  Scenario: the snapshot speaks of charisma, not XP
+    When the player "Alex" opens the menu "professions" as minerador level 12
+    Then the lore of the item "Minerador" mentions "Carisma"
 
-  Scenario: o hub é só a trilha; o carisma mora no Placar
-    When o jogador "Alex" abre o menu "professions" como minerador nível 12
-    Then o menu aberto não tem o item "Carisma"
-    And o menu aberto tem a chave "profession.card"
+  Scenario: the hub is only the trail; charisma lives in the Scoreboard
+    When the player "Alex" opens the menu "professions" as minerador level 12
+    Then the open menu does not have the item "Carisma"
+    And the open menu has the key "profession.card"
 
-  # --- comparar -------------------------------------------------------------
+  # --- compare --------------------------------------------------------------
 
-  # O ranking viaja no pedido, então a comparação são duas linhas dele lado a
-  # lado — não uma segunda consulta.
-  Scenario: comparar dois jogadores põe as duas fichas lado a lado
-    When o jogador "Alex" abre o comparador de "Alex" com "TaldoJovis"
-    Then o menu aberto tem o item "Alex"
-    And o menu aberto tem o item "TaldoJovis"
-    And o lore do item "TaldoJovis" menciona "Profissão: Agricultor"
-    And o lore do item "TaldoJovis" menciona "Habilidades: 0 de 3"
+  # The ranking travels in the request, so the comparison is two of its rows side by
+  # side — not a second query.
+  Scenario: comparing two players puts the two sheets side by side
+    When the player "Alex" opens the comparator of "Alex" with "TaldoJovis"
+    Then the open menu has the item "Alex"
+    And the open menu has the item "TaldoJovis"
+    And the lore of the item "TaldoJovis" mentions "Profissão: Agricultor"
+    And the lore of the item "TaldoJovis" mentions "Habilidades: 0 de 3"
 
-  Scenario: comparar com quem não está no ranking diz isso
-    When o jogador "Alex" abre o comparador de "Alex" com "ZéNinguém"
-    Then o menu aberto tem o item "Jogador não encontrado"
+  Scenario: comparing with someone not in the ranking says so
+    When the player "Alex" opens the comparator of "Alex" with "ZéNinguém"
+    Then the open menu has the item "Jogador não encontrado"
 
-  # A ficha do hub é a cabeça de QUEM ABRIU: sem nome e UUID, todo jogador
-  # veria a skin padrão no próprio retrato.
-  Scenario: a ficha do hub mostra a skin de quem abriu
-    When o jogador "Alex" abre o menu "professions" com três jogadores
-    Then o item "Minerador" tem a cabeça de "Alex"
+  # The hub sheet is the head of WHOEVER OPENED IT: without name and UUID, every player
+  # would see the default skin in their own snapshot.
+  Scenario: the hub sheet shows the skin of whoever opened it
+    When the player "Alex" opens the menu "professions" with three players
+    Then the item "Minerador" has the head of "Alex"
 
-  # --- o plugin ausente -----------------------------------------------------
+  # --- the missing plugin ---------------------------------------------------
 
-  # Servidor sem o jar, ou plugin velho: o pedido chega sem catálogo. A tela tem
-  # que DIZER isso. Uma grade vazia parece defeito; uma frase não.
-  Scenario: sem catálogo a tela de escolha explica, em vez de ficar vazia
-    When o jogador "Alex" abre o menu "professions_choose" sem catálogo
-    Then o menu aberto tem o item "Catálogo indisponível"
+  # Server without the jar, or an old plugin: the request arrives without a catalog. The screen has
+  # to SAY that. An empty grid looks like a defect; a sentence does not.
+  Scenario: without a catalog the choose screen explains, instead of staying empty
+    When the player "Alex" opens the menu "professions_choose" without a catalog
+    Then the open menu has the item "Catálogo indisponível"
 
-  # --- módulo desligado -----------------------------------------------------
+  # --- module disabled ------------------------------------------------------
 
-  Scenario: o admin desliga profissões e a tela fecha sem deploy
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    And o jogador "PedroDkk" clica no item "Profissões"
-    Then a resposta é ok
-    When o jogador "Alex" abre o menu "professions" como minerador nível 12
-    Then o menu aberto tem o item "Módulo desligado"
-    And o menu aberto não tem a chave "profession.card"
+  Scenario: the admin disables professions and the screen closes without a deploy
+    When the player "PedroDkk" opens the menu "admin_modules"
+    And the player "PedroDkk" clicks the item "Profissões"
+    Then the response is ok
+    When the player "Alex" opens the menu "professions" as minerador level 12
+    Then the open menu has the item "Módulo desligado"
+    And the open menu does not have the key "profession.card"
 
-  # --- admin: dar/tirar XP e o cap global -----------------------------------
+  # --- admin: give/remove XP and the global cap -----------------------------
 
-  # O cap é a trava do rush: acima dele ninguém ganha carisma até o staff
-  # liberar. É uma decisão de servidor, então vive na porta de admin.
-  Scenario: a central do admin abre o painel de profissões
-    When o jogador "PedroDkk" abre o menu "ndsa"
-    And o jogador "PedroDkk" clica no item "Profissões"
-    Then o menu aberto é "admin_professions"
+  # The cap is the rush lock: above it nobody gains charisma until the staff
+  # unlocks it. It is a server decision, so it lives behind the admin door.
+  Scenario: the admin center opens the professions panel
+    When the player "PedroDkk" opens the menu "ndsa"
+    And the player "PedroDkk" clicks the item "Profissões"
+    Then the open menu is "admin_professions"
 
-  Scenario: o painel de profissões é só para admin
-    When o jogador "Alex" abre o menu "admin_professions" sem profissão
-    Then o menu aberto tem o item "Só para admins"
+  Scenario: the professions panel is admin-only
+    When the player "Alex" opens the menu "admin_professions" without a profession
+    Then the open menu has the item "Só para admins"
 
-  Scenario: o admin vê o cap atual e as três portas
-    When o admin "PedroDkk" abre o painel de profissões com cap 20
-    Then o lore do item "Cap em vigor" menciona "Nível 20"
-    And o menu aberto tem a chave "profession.admin.give"
-    And o menu aberto tem a chave "profession.admin.take"
-    And o menu aberto tem a chave "profession.admin.cap"
+  Scenario: the admin sees the current cap and the three doors
+    When the admin "PedroDkk" opens the professions panel with cap 20
+    Then the lore of the item "Cap em vigor" mentions "Nível 20"
+    And the open menu has the key "profession.admin.give"
+    And the open menu has the key "profession.admin.take"
+    And the open menu has the key "profession.admin.cap"
 
-  Scenario: dar XP escolhe a cabeça e depois pergunta só a quantidade
-    # Escolher a pessoa é um clique de CABEÇA (como no Pix). O chat fica só
-    # com o número, que é o único dado que um clique não carrega.
-    Given estão online os jogadores "TaldoJovis"
-    When o admin "PedroDkk" abre o painel de profissões com cap 20
-    And o admin "PedroDkk" clica no item "Dar XP" com a profissão
-    Then o menu aberto começa com "admin_professions_pick:give"
-    And o menu aberto tem o item "TaldoJovis"
-    And o item "TaldoJovis" tem a cabeça de "TaldoJovis"
-    When o admin "PedroDkk" clica no item "TaldoJovis" com a profissão
-    Then a resposta pede um texto no chat
-    When o admin "PedroDkk" responde o texto "500"
-    Then a resposta executa o comando "prof admin darxp TaldoJovis 500"
+  Scenario: giving XP picks the head and then asks only the amount
+    # Choosing the person is a HEAD click (like in Pix). The chat keeps only
+    # the number, which is the only datum a click does not carry.
+    Given the players "TaldoJovis" are online
+    When the admin "PedroDkk" opens the professions panel with cap 20
+    And the admin "PedroDkk" clicks the item "Dar XP" with the profession
+    Then the open menu starts with "admin_professions_pick:give"
+    And the open menu has the item "TaldoJovis"
+    And the item "TaldoJovis" has the head of "TaldoJovis"
+    When the admin "PedroDkk" clicks the item "TaldoJovis" with the profession
+    Then the response asks for text in chat
+    When the admin "PedroDkk" answers the text "500"
+    Then the response runs the command "prof admin darxp TaldoJovis 500"
 
-  Scenario: tirar XP usa o mesmo seletor, com o verbo no slug
-    Given estão online os jogadores "TaldoJovis"
-    When o admin "PedroDkk" abre o painel de profissões com cap 20
-    And o admin "PedroDkk" clica no item "Tirar XP" com a profissão
-    Then o menu aberto começa com "admin_professions_pick:take"
-    When o admin "PedroDkk" clica no item "TaldoJovis" com a profissão
-    Then a resposta pede um texto no chat
-    When o admin "PedroDkk" responde o texto "250"
-    Then a resposta executa o comando "prof admin tirarxp TaldoJovis 250"
+  Scenario: removing XP uses the same picker, with the verb in the slug
+    Given the players "TaldoJovis" are online
+    When the admin "PedroDkk" opens the professions panel with cap 20
+    And the admin "PedroDkk" clicks the item "Tirar XP" with the profession
+    Then the open menu starts with "admin_professions_pick:take"
+    When the admin "PedroDkk" clicks the item "TaldoJovis" with the profession
+    Then the response asks for text in chat
+    When the admin "PedroDkk" answers the text "250"
+    Then the response runs the command "prof admin tirarxp TaldoJovis 250"
 
-  Scenario: quantidade fora do número não vira comando
-    Given estão online os jogadores "TaldoJovis"
-    When o admin "PedroDkk" abre o painel de profissões com cap 20
-    And o admin "PedroDkk" clica no item "Dar XP" com a profissão
-    And o admin "PedroDkk" clica no item "TaldoJovis" com a profissão
-    When o admin "PedroDkk" responde o texto "muito"
-    Then a resposta não executa nenhum comando
-    And a mensagem menciona "quantidade"
+  Scenario: a non-numeric amount does not become a command
+    Given the players "TaldoJovis" are online
+    When the admin "PedroDkk" opens the professions panel with cap 20
+    And the admin "PedroDkk" clicks the item "Dar XP" with the profession
+    And the admin "PedroDkk" clicks the item "TaldoJovis" with the profession
+    When the admin "PedroDkk" answers the text "muito"
+    Then the response runs no command
+    And the message mentions "quantidade"
 
-  Scenario: quem está offline continua pelo botão Digitar nome
-    # A cabeça só existe para quem está online; o alvo offline segue pelo
-    # formato antigo "jogador quantidade".
-    When o admin "PedroDkk" abre o painel de profissões com cap 20
-    And o admin "PedroDkk" clica no item "Dar XP" com a profissão
-    Then o menu aberto começa com "admin_professions_pick:give"
-    And o menu aberto tem o item "Ninguém online"
-    When o admin "PedroDkk" clica no item "Digitar nome" com a profissão
-    Then a resposta pede um texto no chat
-    When o admin "PedroDkk" responde o texto "TaldoJovis 500"
-    Then a resposta executa o comando "prof admin darxp TaldoJovis 500"
+  Scenario: offline players continue via the "Digitar nome" button
+    # The head only exists for whoever is online; an offline target goes through the
+    # old "jogador quantidade" format.
+    When the admin "PedroDkk" opens the professions panel with cap 20
+    And the admin "PedroDkk" clicks the item "Dar XP" with the profession
+    Then the open menu starts with "admin_professions_pick:give"
+    And the open menu has the item "Ninguém online"
+    When the admin "PedroDkk" clicks the item "Digitar nome" with the profession
+    Then the response asks for text in chat
+    When the admin "PedroDkk" answers the text "TaldoJovis 500"
+    Then the response runs the command "prof admin darxp TaldoJovis 500"
 
-  Scenario: o seletor de XP não oferece o próprio admin
-    Given estão online os jogadores "PedroDkk, TaldoJovis"
-    When o admin "PedroDkk" abre o painel de profissões com cap 20
-    And o admin "PedroDkk" clica no item "Dar XP" com a profissão
-    Then o menu aberto tem o item "TaldoJovis"
-    And o menu aberto não tem o item "PedroDkk"
+  Scenario: the XP picker does not offer the admin themselves
+    Given the players "PedroDkk, TaldoJovis" are online
+    When the admin "PedroDkk" opens the professions panel with cap 20
+    And the admin "PedroDkk" clicks the item "Dar XP" with the profession
+    Then the open menu has the item "TaldoJovis"
+    And the open menu does not have the item "PedroDkk"
 
-  # O campo já vem com o limite em vigor: pegar o item sem editar mantém o
-  # cap (não desliga nada), e editar é o caso raro.
-  Scenario: o campo do cap já vem com o limite em vigor
-    When o admin "PedroDkk" abre o painel de profissões com cap 20
-    And o admin "PedroDkk" clica no item "Limite de nível" com a profissão
-    Then a pergunta espera o texto "20"
+  # The field already comes with the current limit: taking the item without editing keeps the
+  # cap (disables nothing), and editing is the rare case.
+  Scenario: the cap field already comes with the current limit
+    When the admin "PedroDkk" opens the professions panel with cap 20
+    And the admin "PedroDkk" clicks the item "Limite de nível" with the profession
+    Then the prompt expects the text "20"
 
-  Scenario: o cap aceita um nível
-    When o admin "PedroDkk" abre o painel de profissões com cap 20
-    And o admin "PedroDkk" clica no item "Limite de nível" com a profissão
-    When o admin "PedroDkk" responde o texto "20"
-    Then a resposta executa o comando "prof admin cap 20"
+  Scenario: the cap accepts a level
+    When the admin "PedroDkk" opens the professions panel with cap 20
+    And the admin "PedroDkk" clicks the item "Limite de nível" with the profession
+    When the admin "PedroDkk" answers the text "20"
+    Then the response runs the command "prof admin cap 20"
 
-  Scenario: o cap desliga no zero
-    When o admin "PedroDkk" abre o painel de profissões com cap 20
-    And o admin "PedroDkk" clica no item "Limite de nível" com a profissão
-    When o admin "PedroDkk" responde o texto "0"
-    Then a resposta executa o comando "prof admin cap 0"
+  Scenario: the cap turns off at zero
+    When the admin "PedroDkk" opens the professions panel with cap 20
+    And the admin "PedroDkk" clicks the item "Limite de nível" with the profession
+    When the admin "PedroDkk" answers the text "0"
+    Then the response runs the command "prof admin cap 0"
 
-  Scenario: um cap fora da faixa não vira comando
-    When o admin "PedroDkk" abre o painel de profissões com cap 20
-    And o admin "PedroDkk" clica no item "Limite de nível" com a profissão
-    When o admin "PedroDkk" responde o texto "-3"
-    Then a resposta não executa nenhum comando
-    And a mensagem menciona "0 e 30"
+  Scenario: an out-of-range cap does not become a command
+    When the admin "PedroDkk" opens the professions panel with cap 20
+    And the admin "PedroDkk" clicks the item "Limite de nível" with the profession
+    When the admin "PedroDkk" answers the text "-3"
+    Then the response runs no command
+    And the message mentions "0 e 30"

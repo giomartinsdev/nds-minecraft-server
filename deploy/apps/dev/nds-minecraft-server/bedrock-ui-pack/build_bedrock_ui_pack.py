@@ -97,7 +97,7 @@ PACK_ICON = "coracao_central.png"
 # item behind it. Including only what exists in the inventory avoids a mapping
 # that would never match.
 ITEM_MODELS = {
-    # Backpack.java: `new ItemStack(Material.CHEST)` + modelo da mochila.
+    # Backpack.java: `new ItemStack(Material.CHEST)` + the backpack model.
     "backpack": ("minecraft:chest", "nascerdosol:icons/backpack", "Mochila NDS"),
 }
 

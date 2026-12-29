@@ -41,7 +41,7 @@ func registerTooltipSteps(sc *godog.ScenarioContext, w *world) {
 		return data, nil
 	}
 
-	sc.Step(`^o item de prateleira traz o payload do item depositado$`, func() error {
+	sc.Step(`^the shelf item carries the deposited item payload$`, func() error {
 		want, err := storedPayload("shop_shelf", "seller_uuid", "Alex")
 		if err != nil {
 			return err
@@ -49,7 +49,7 @@ func registerTooltipSteps(sc *godog.ScenarioContext, w *world) {
 		return assertPayload(w, "shop_shelf", "shelf.item.", want)
 	})
 
-	sc.Step(`^o item do baú de "([^"]*)" traz o payload guardado$`, func(player string) error {
+	sc.Step(`^the chest item of "([^"]*)" carries the stored payload$`, func(player string) error {
 		want, err := storedPayload("storage_slots", "player_uuid", player)
 		if err != nil {
 			return err
@@ -57,7 +57,7 @@ func registerTooltipSteps(sc *godog.ScenarioContext, w *world) {
 		return assertPayload(w, "storage", "storage.slot.", want)
 	})
 
-	sc.Step(`^o anúncio de "([^"]*)" traz o payload do item depositado$`, func(player string) error {
+	sc.Step(`^the listing of "([^"]*)" carries the deposited item payload$`, func(player string) error {
 		want, err := storedPayload("shop_listings", "seller_uuid", player)
 		if err != nil {
 			return err
@@ -68,7 +68,7 @@ func registerTooltipSteps(sc *godog.ScenarioContext, w *world) {
 		return assertPayload(w, "shop:"+uuidOf(player), "shop.item.", want)
 	})
 
-	sc.Step(`^o anúncio desenhado para "([^"]*)" traz o payload do item depositado$`,
+	sc.Step(`^the listing drawn for "([^"]*)" carries the deposited item payload$`,
 		func(viewer string) error {
 			want, err := storedPayload("shop_listings", "seller_uuid", "Alex")
 			if err != nil {
@@ -80,7 +80,7 @@ func registerTooltipSteps(sc *godog.ScenarioContext, w *world) {
 			return assertPayload(w, "shop:"+uuidOf("Alex"), "shop.item.", want)
 		})
 
-	sc.Step(`^o item "([^"]*)" não traz payload$`, func(name string) error {
+	sc.Step(`^the item "([^"]*)" carries no payload$`, func(name string) error {
 		it, ok := w.itemNamed(name)
 		if !ok {
 			return fmt.Errorf("menu %q has no item %q: %s", w.render.Screen, name, w.body)

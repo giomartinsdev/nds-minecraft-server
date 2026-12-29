@@ -1,333 +1,333 @@
-Feature: Enquete por tópico
-  Cada enquete tem opções e votos próprios. O DONO (quem criou) gerencia tudo
-  dentro da própria enquete: adiciona opções, esconde a contagem e estende o
-  prazo. Um voto por jogador POR enquete, trocável — trocar de ideia é clicar
-  em outra opção; não existe botão de "remover voto". A contagem é derivada de
-  `poll_votes` a cada leitura — não existe coluna de contador, então trocar o
-  voto se corrige sozinho.
+Feature: Topic poll
+  Each poll has its own options and votes. The OWNER (who created it) manages everything
+  inside the poll: adds options, hides the count and extends the
+  deadline. One vote per player PER poll, changeable — changing your mind means clicking
+  another option; there is no "remove vote" button. The count is derived from
+  `poll_votes` on every read — there is no counter column, so changing the
+  vote fixes itself.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  Scenario: a enquete vazia abre sem quebrar
-    When o jogador "Alex" abre o menu "poll:mayor"
-    Then a resposta é 200
-    And o menu aberto tem o título "&e&lEnquete &8› &e&lEnquetes"
-    And o lore do item "Enquete" menciona "Melhor mob do servidor"
+  Scenario: the empty poll opens without breaking
+    When the player "Alex" opens the menu "poll:mayor"
+    Then the response is 200
+    And the open menu has the title "&e&lEnquete &8› &e&lEnquetes"
+    And the lore of the item "Enquete" mentions "Melhor mob do servidor"
 
-  Scenario: o dono vê os controles dentro da enquete
-    When o jogador "Alex" abre o menu "poll:mayor"
-    Then o menu aberto tem o item "Adicionar opção"
-    And o menu aberto tem o item "Contagem visível"
-    And o menu aberto tem o item "Prazo: +1 dia"
-    And o menu aberto tem o item "Prazo: +7 dias"
-    And o menu aberto tem o item "Apagar enquete"
+  Scenario: the owner sees the controls inside the poll
+    When the player "Alex" opens the menu "poll:mayor"
+    Then the open menu has the item "Adicionar opção"
+    And the open menu has the item "Contagem visível"
+    And the open menu has the item "Prazo: +1 dia"
+    And the open menu has the item "Prazo: +7 dias"
+    And the open menu has the item "Apagar enquete"
 
-  Scenario: quem não é o dono não vê os controles
-    When o jogador "Bia" abre o menu "poll:mayor"
-    Then a resposta é 200
-    And o menu aberto não tem o controle de dono
+  Scenario: non-owners do not see the controls
+    When the player "Bia" opens the menu "poll:mayor"
+    Then the response is 200
+    And the open menu does not have the owner control
 
-  Scenario: o admin age como dono em qualquer enquete
-    When o admin "PedroDkk" abre o menu "poll:mayor"
-    Then o menu aberto tem o item "Adicionar opção"
+  Scenario: the admin acts as owner in any poll
+    When the admin "PedroDkk" opens the menu "poll:mayor"
+    Then the open menu has the item "Adicionar opção"
 
-  Scenario: qualquer jogador pode votar
-    Given a enquete "mayor" tem a opção "Zumbi"
-    When o jogador "Bia" abre o menu "poll:mayor"
-    And o jogador "Bia" clica na opção "Zumbi"
-    Then a resposta é ok
-    And a resposta toca o som "entity.arrow.hit_player"
-    And a mensagem menciona "registrado"
-    And a opção de "Zumbi" tem 1 voto
-    And a opção de "Zumbi" está brilhando
+  Scenario: any player can vote
+    Given the poll "mayor" has the option "Zumbi"
+    When the player "Bia" opens the menu "poll:mayor"
+    And the player "Bia" clicks the option "Zumbi"
+    Then the response is ok
+    And the response plays the sound "entity.arrow.hit_player"
+    And the message mentions "registrado"
+    And the option for "Zumbi" has 1 vote
+    And the option for "Zumbi" is glowing
 
-  Scenario: votar duas vezes na mesma opção não conta duas vezes
-    Given a enquete "mayor" tem a opção "Zumbi"
-    When o jogador "Bia" vota em "Zumbi"
-    And o jogador "Bia" vota em "Zumbi"
-    Then a resposta é ok
-    And a mensagem menciona "já"
-    And a opção de "Zumbi" tem 1 voto
-    And a tabela de votos tem 1 linha de "Bia"
+  Scenario: voting twice on the same option does not count twice
+    Given the poll "mayor" has the option "Zumbi"
+    When the player "Bia" votes for "Zumbi"
+    And the player "Bia" votes for "Zumbi"
+    Then the response is ok
+    And the message mentions "já"
+    And the option for "Zumbi" has 1 vote
+    And the votes table has 1 row of "Bia"
 
-  Scenario: trocar o voto move o voto de opção
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And a enquete "mayor" tem a opção "Esqueleto"
-    When o jogador "Bia" vota em "Zumbi"
-    And o jogador "Bia" vota em "Esqueleto"
-    Then a opção de "Zumbi" tem 0 votos
-    And a opção de "Zumbi" não está brilhando
-    And a opção de "Esqueleto" tem 1 voto
-    And a opção de "Esqueleto" está brilhando
-    And a tabela de votos tem 1 linha de "Bia"
+  Scenario: changing the vote moves the vote to the other option
+    Given the poll "mayor" has the option "Zumbi"
+    And the poll "mayor" has the option "Esqueleto"
+    When the player "Bia" votes for "Zumbi"
+    And the player "Bia" votes for "Esqueleto"
+    Then the option for "Zumbi" has 0 votes
+    And the option for "Zumbi" is not glowing
+    And the option for "Esqueleto" has 1 vote
+    And the option for "Esqueleto" is glowing
+    And the votes table has 1 row of "Bia"
 
-  Scenario: o mais votado aparece primeiro
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And a enquete "mayor" tem a opção "Esqueleto"
-    When o jogador "Bia" vota em "Esqueleto"
-    Then "Esqueleto" aparece antes de "Zumbi"
+  Scenario: the most voted appears first
+    Given the poll "mayor" has the option "Zumbi"
+    And the poll "mayor" has the option "Esqueleto"
+    When the player "Bia" votes for "Esqueleto"
+    Then "Esqueleto" appears before "Zumbi"
 
-  Scenario: opção repetida não entra duas vezes
-    Given a enquete "mayor" tem a opção "Zumbi"
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica no item "Adicionar opção"
-    Then a resposta fecha o menu
-    When o jogador "Alex" digita "Zumbi" na pergunta "poll_option"
-    Then a resposta é ok
-    And a mensagem menciona "já existia"
-    And o menu aberto tem só uma opção de "Zumbi"
+  Scenario: a repeated option is not added twice
+    Given the poll "mayor" has the option "Zumbi"
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the item "Adicionar opção"
+    Then the response closes the menu
+    When the player "Alex" types "Zumbi" at the prompt "poll_option"
+    Then the response is ok
+    And the message mentions "já existia"
+    And the open menu has only one option for "Zumbi"
 
-  Scenario: o dono adiciona uma opção pelo prompt do chat
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica no item "Adicionar opção"
-    Then a resposta pede um texto no chat
-    When o jogador "Alex" digita "Creeper" na pergunta "poll_option"
-    Then a resposta é ok
-    And a mensagem menciona "adicionada"
-    And o menu aberto tem a opção de "Creeper"
-    And a opção de "Creeper" tem 0 votos
+  Scenario: the owner adds an option through the chat prompt
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the item "Adicionar opção"
+    Then the response asks for text in chat
+    When the player "Alex" types "Creeper" at the prompt "poll_option"
+    Then the response is ok
+    And the message mentions "adicionada"
+    And the open menu has the option for "Creeper"
+    And the option for "Creeper" has 0 votes
 
-  Scenario: opção longa demais é recusada
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica no item "Adicionar opção"
-    And o jogador "Alex" digita "uma opção que passa do limite de trinta e dois caracteres" na pergunta "poll_option"
-    Then a resposta não é ok
-    And a mensagem menciona "longa demais"
-    And a lista de enquetes tem 1 enquete
+  Scenario: an option that is too long is rejected
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the item "Adicionar opção"
+    And the player "Alex" types "uma opção que passa do limite de trinta e dois caracteres" at the prompt "poll_option"
+    Then the response is not ok
+    And the message mentions "longa demais"
+    And the poll list has 1 poll
 
-  Scenario: quem não é o dono não adiciona opção
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica no item "Adicionar opção"
-    When o jogador "Bia" tenta clicar na chave "poll.add" do menu "poll:mayor"
-    Then a resposta não é ok
-    And a mensagem menciona "dono"
+  Scenario: non-owners cannot add an option
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the item "Adicionar opção"
+    When the player "Bia" tries to click the key "poll.add" of the menu "poll:mayor"
+    Then the response is not ok
+    And the message mentions "dono"
 
-  Scenario: o dono esconde a contagem e os números somem
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And a enquete "mayor" tem a opção "Esqueleto"
-    And o jogador "Bia" vota em "Esqueleto"
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica no item "Contagem visível"
-    Then a resposta é ok
-    And a mensagem menciona "escondida"
-    And o resultado da enquete "mayor" está escondido no banco
-    When o jogador "Bia" abre o menu "poll:mayor"
-    Then a opção de "Zumbi" não mostra a contagem
-    And a opção de "Esqueleto" não mostra a contagem
+  Scenario: the owner hides the count and the numbers disappear
+    Given the poll "mayor" has the option "Zumbi"
+    And the poll "mayor" has the option "Esqueleto"
+    And the player "Bia" votes for "Esqueleto"
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the item "Contagem visível"
+    Then the response is ok
+    And the message mentions "escondida"
+    And the result of the poll "mayor" is hidden in the database
+    When the player "Bia" opens the menu "poll:mayor"
+    Then the option for "Zumbi" does not show the count
+    And the option for "Esqueleto" does not show the count
 
-  Scenario: com suspense ligado o voto continua funcionando
-    Given a enquete "mayor" está com os resultados escondidos
-    And a enquete "mayor" tem a opção "Zumbi"
-    When o jogador "Bia" abre o menu "poll:mayor"
-    And o jogador "Bia" clica na opção "Zumbi"
-    Then a resposta é ok
-    And a opção de "Zumbi" não mostra a contagem
-    And a tabela de votos tem 1 linha de "Bia"
+  Scenario: with suspense enabled voting still works
+    Given the poll "mayor" has its results hidden
+    And the poll "mayor" has the option "Zumbi"
+    When the player "Bia" opens the menu "poll:mayor"
+    And the player "Bia" clicks the option "Zumbi"
+    Then the response is ok
+    And the option for "Zumbi" does not show the count
+    And the votes table has 1 row of "Bia"
 
-  Scenario: com suspense ligado a ordem não entrega o resultado
-    Given a enquete "mayor" está com os resultados escondidos
-    And a enquete "mayor" tem a opção "Zumbi"
-    And a enquete "mayor" tem a opção "Esqueleto"
-    When o jogador "Bia" vota em "Esqueleto"
-    Then "Zumbi" aparece antes de "Esqueleto"
+  Scenario: with suspense enabled the order does not reveal the result
+    Given the poll "mayor" has its results hidden
+    And the poll "mayor" has the option "Zumbi"
+    And the poll "mayor" has the option "Esqueleto"
+    When the player "Bia" votes for "Esqueleto"
+    Then "Zumbi" appears before "Esqueleto"
 
-  Scenario: o dono mostra a contagem de novo
-    Given a enquete "mayor" está com os resultados escondidos
-    And a enquete "mayor" tem a opção "Zumbi"
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica no item "Contagem escondida"
-    Then a resposta é ok
-    And a mensagem menciona "visível"
-    And o resultado da enquete "mayor" está visível no banco
+  Scenario: the owner shows the count again
+    Given the poll "mayor" has its results hidden
+    And the poll "mayor" has the option "Zumbi"
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the item "Contagem escondida"
+    Then the response is ok
+    And the message mentions "visível"
+    And the result of the poll "mayor" is visible in the database
 
-  Scenario: estender soma prazo, não substitui
-    Given a enquete "mayor" termina em 2 horas
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica no item "Prazo: +1 dia"
-    Then a resposta é ok
-    And a mensagem menciona "estendido"
-    And o prazo da enquete "mayor" termina depois de 2 horas
+  Scenario: extending adds time, it does not replace it
+    Given the poll "mayor" ends in 2 hours
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the item "Prazo: +1 dia"
+    Then the response is ok
+    And the message mentions "estendido"
+    And the deadline of the poll "mayor" ends after 2 hours
 
-  Scenario: estender uma enquete sem prazo define o prazo
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica no item "Prazo: +7 dias"
-    Then a resposta é ok
-    And o prazo da enquete "mayor" termina depois de 167 horas
+  Scenario: extending a poll with no deadline sets the deadline
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the item "Prazo: +7 dias"
+    Then the response is ok
+    And the deadline of the poll "mayor" ends after 167 hours
 
-  Scenario: depois do fim o voto é recusado
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And a enquete "mayor" já terminou
-    When o jogador "Bia" abre o menu "poll:mayor"
-    And o jogador "Bia" clica na opção "Zumbi"
-    Then a resposta não é ok
-    And a mensagem menciona "encerrada"
-    And a tabela de votos tem 0 linha de "Bia"
+  Scenario: after the end voting is rejected
+    Given the poll "mayor" has the option "Zumbi"
+    And the poll "mayor" has already ended
+    When the player "Bia" opens the menu "poll:mayor"
+    And the player "Bia" clicks the option "Zumbi"
+    Then the response is not ok
+    And the message mentions "encerrada"
+    And the votes table has 0 row of "Bia"
 
-  Scenario: encerrada, a contagem fica pública
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And a enquete "mayor" está com os resultados escondidos
-    And a enquete "mayor" já terminou
-    When o jogador "Bia" abre o menu "poll:mayor"
-    Then a opção de "Zumbi" tem 0 votos
+  Scenario: once ended, the count becomes public
+    Given the poll "mayor" has the option "Zumbi"
+    And the poll "mayor" has its results hidden
+    And the poll "mayor" has already ended
+    When the player "Bia" opens the menu "poll:mayor"
+    Then the option for "Zumbi" has 0 votes
 
-  Scenario: estender uma enquete encerrada a reabre
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And a enquete "mayor" já terminou
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica no item "Prazo: +1 dia"
-    Then a resposta é ok
-    And a mensagem menciona "reaberta"
-    When o jogador "Bia" abre o menu "poll:mayor"
-    And o jogador "Bia" clica na opção "Zumbi"
-    Then a resposta é ok
-    And a opção de "Zumbi" tem 1 voto
+  Scenario: extending an ended poll reopens it
+    Given the poll "mayor" has the option "Zumbi"
+    And the poll "mayor" has already ended
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the item "Prazo: +1 dia"
+    Then the response is ok
+    And the message mentions "reaberta"
+    When the player "Bia" opens the menu "poll:mayor"
+    And the player "Bia" clicks the option "Zumbi"
+    Then the response is ok
+    And the option for "Zumbi" has 1 vote
 
-  Scenario: enquetes diferentes não compartilham opções nem votos
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And uma enquete "building" chamada "Melhor bloco do servidor"
-    And a enquete "building" tem a opção "Zumbi"
-    When o jogador "Bia" vota em "Zumbi"
-    Then a opção de "Zumbi" tem 1 voto
-    When o jogador "Bia" abre o menu "poll:building"
-    Then a opção de "Zumbi" tem 0 votos
+  Scenario: different polls do not share options or votes
+    Given the poll "mayor" has the option "Zumbi"
+    And a poll "building" called "Melhor bloco do servidor"
+    And the poll "building" has the option "Zumbi"
+    When the player "Bia" votes for "Zumbi"
+    Then the option for "Zumbi" has 1 vote
+    When the player "Bia" opens the menu "poll:building"
+    Then the option for "Zumbi" has 0 votes
 
-  Scenario: opção que não existe é recusada
-    Given um menu "quebrado" com o item do slot 0 votando na opção 999
-    When o jogador "Alex" abre o menu "quebrado"
-    And o jogador "Alex" clica no slot 0
-    Then a resposta não é ok
-    And a mensagem menciona "não existe"
+  Scenario: an option that does not exist is rejected
+    Given a menu "quebrado" with the item in slot 0 voting for the option 999
+    When the player "Alex" opens the menu "quebrado"
+    And the player "Alex" clicks slot 0
+    Then the response is not ok
+    And the message mentions "não existe"
 
-  Scenario: qualquer jogador cria a própria enquete
-    When o jogador "Bia" abre o menu "polls"
-    And o jogador "Bia" clica no item "Criar enquete"
-    Then a resposta pede um texto no chat
-    When o jogador "Bia" digita "Melhor comida do servidor" na pergunta "poll_title"
-    Then a resposta é ok
-    And a mensagem menciona "criada"
-    And o menu aberto é "poll:melhor-comida-do-servidor"
-    And o menu aberto tem o item "Adicionar opção"
+  Scenario: any player creates their own poll
+    When the player "Bia" opens the menu "polls"
+    And the player "Bia" clicks the item "Criar enquete"
+    Then the response asks for text in chat
+    When the player "Bia" types "Melhor comida do servidor" at the prompt "poll_title"
+    Then the response is ok
+    And the message mentions "criada"
+    And the open menu is "poll:melhor-comida-do-servidor"
+    And the open menu has the item "Adicionar opção"
 
-  Scenario: responder "cancelar" não cria nada
-    When o jogador "Bia" abre o menu "polls"
-    And o jogador "Bia" clica no item "Criar enquete"
-    And o jogador "Bia" digita "cancelar" na pergunta "poll_title"
-    Then a resposta é ok
-    And a mensagem menciona "Nada foi criado"
-    And a lista de enquetes tem 1 enquete
+  Scenario: answering "cancelar" creates nothing
+    When the player "Bia" opens the menu "polls"
+    And the player "Bia" clicks the item "Criar enquete"
+    And the player "Bia" types "cancelar" at the prompt "poll_title"
+    Then the response is ok
+    And the message mentions "Nada foi criado"
+    And the poll list has 1 poll
 
-  Scenario: nome longo demais é recusado
-    When o jogador "Bia" abre o menu "polls"
-    And o jogador "Bia" clica no item "Criar enquete"
-    And o jogador "Bia" digita "um nome de enquete que definitivamente passa do limite de quarenta e oito caracteres permitidos" na pergunta "poll_title"
-    Then a resposta não é ok
-    And a mensagem menciona "longo demais"
-    And a lista de enquetes tem 1 enquete
+  Scenario: a name that is too long is rejected
+    When the player "Bia" opens the menu "polls"
+    And the player "Bia" clicks the item "Criar enquete"
+    And the player "Bia" types "um nome de enquete que definitivamente passa do limite de quarenta e oito caracteres permitidos" at the prompt "poll_title"
+    Then the response is not ok
+    And the message mentions "longo demais"
+    And the poll list has 1 poll
 
-  Scenario: passar o mouse na opção mostra quem votou
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And "Bia" já votou na opção "Zumbi" da enquete "mayor"
-    And "Caio" já votou na opção "Zumbi" da enquete "mayor"
-    When o jogador "Alex" abre o menu "poll:mayor"
-    Then o lore do item "Zumbi" menciona "Bia"
-    And o lore do item "Zumbi" menciona "Caio"
+  Scenario: hovering over the option shows who voted
+    Given the poll "mayor" has the option "Zumbi"
+    And "Bia" has already voted for the option "Zumbi" of the poll "mayor"
+    And "Caio" has already voted for the option "Zumbi" of the poll "mayor"
+    When the player "Alex" opens the menu "poll:mayor"
+    Then the lore of the item "Zumbi" mentions "Bia"
+    And the lore of the item "Zumbi" mentions "Caio"
 
-  Scenario: opção sem voto nenhum diz que ninguém votou
-    Given a enquete "mayor" tem a opção "Zumbi"
-    When o jogador "Alex" abre o menu "poll:mayor"
-    Then o lore do item "Zumbi" menciona "Ninguém votou"
+  Scenario: an option with no votes says nobody voted
+    Given the poll "mayor" has the option "Zumbi"
+    When the player "Alex" opens the menu "poll:mayor"
+    Then the lore of the item "Zumbi" mentions "Ninguém votou"
 
-  Scenario: com suspense ligado o lore não entrega quem votou
-    Given a enquete "mayor" está com os resultados escondidos
-    And a enquete "mayor" tem a opção "Zumbi"
-    And "Bia" já votou na opção "Zumbi" da enquete "mayor"
-    When o jogador "Alex" abre o menu "poll:mayor"
-    Then o lore do item "Zumbi" não menciona "Bia"
-    And o lore do item "Zumbi" não menciona "Quem votou"
+  Scenario: with suspense enabled the lore does not reveal who voted
+    Given the poll "mayor" has its results hidden
+    And the poll "mayor" has the option "Zumbi"
+    And "Bia" has already voted for the option "Zumbi" of the poll "mayor"
+    When the player "Alex" opens the menu "poll:mayor"
+    Then the lore of the item "Zumbi" does not mention "Bia"
+    And the lore of the item "Zumbi" does not mention "Quem votou"
 
-  Scenario: encerrada, o lore mostra quem votou mesmo com suspense
-    Given a enquete "mayor" está com os resultados escondidos
-    And a enquete "mayor" tem a opção "Zumbi"
-    And "Bia" já votou na opção "Zumbi" da enquete "mayor"
-    And a enquete "mayor" já terminou
-    When o jogador "Alex" abre o menu "poll:mayor"
-    Then o lore do item "Zumbi" menciona "Bia"
+  Scenario: once ended, the lore shows who voted even with suspense
+    Given the poll "mayor" has its results hidden
+    And the poll "mayor" has the option "Zumbi"
+    And "Bia" has already voted for the option "Zumbi" of the poll "mayor"
+    And the poll "mayor" has already ended
+    When the player "Alex" opens the menu "poll:mayor"
+    Then the lore of the item "Zumbi" mentions "Bia"
 
-  Scenario: muita gente votando não estoura o lore
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And 12 jogadores já votaram na opção "Zumbi" da enquete "mayor"
-    When o jogador "Alex" abre o menu "poll:mayor"
-    Then o lore do item "Zumbi" menciona "Votante01"
-    And o lore do item "Zumbi" menciona "e mais 2"
-    And o lore do item "Zumbi" não menciona "Votante12"
+  Scenario: many people voting does not overflow the lore
+    Given the poll "mayor" has the option "Zumbi"
+    And 12 players have already voted for the option "Zumbi" of the poll "mayor"
+    When the player "Alex" opens the menu "poll:mayor"
+    Then the lore of the item "Zumbi" mentions "Votante01"
+    And the lore of the item "Zumbi" mentions "e mais 2"
+    And the lore of the item "Zumbi" does not mention "Votante12"
 
-  Scenario: o dono apaga a enquete e os votos vão junto
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And "Bia" já votou na opção "Zumbi" da enquete "mayor"
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica no item "Apagar enquete"
-    Then a resposta pede um texto no chat
-    And a pergunta espera o texto "confirmar"
-    When o jogador "Alex" digita "confirmar" na pergunta "poll_delete"
-    Then a resposta é ok
-    And a mensagem menciona "apagada"
-    And a lista de enquetes tem 0 enquetes
-    And a tabela de votos tem 0 linha de "Bia"
+  Scenario: the owner deletes the poll and the votes go with it
+    Given the poll "mayor" has the option "Zumbi"
+    And "Bia" has already voted for the option "Zumbi" of the poll "mayor"
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the item "Apagar enquete"
+    Then the response asks for text in chat
+    And the prompt expects the text "confirmar"
+    When the player "Alex" types "confirmar" at the prompt "poll_delete"
+    Then the response is ok
+    And the message mentions "apagada"
+    And the poll list has 0 polls
+    And the votes table has 0 row of "Bia"
 
-  Scenario: palavra diferente de confirmar cancela a exclusão
-    Given a enquete "mayor" tem a opção "Zumbi"
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica no item "Apagar enquete"
-    And o jogador "Alex" digita "talvez" na pergunta "poll_delete"
-    Then a resposta é ok
-    And a mensagem menciona "Cancelado"
-    And a lista de enquetes tem 1 enquete
-    And o menu aberto tem a opção de "Zumbi"
+  Scenario: a word other than confirmar cancels deletion
+    Given the poll "mayor" has the option "Zumbi"
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the item "Apagar enquete"
+    And the player "Alex" types "talvez" at the prompt "poll_delete"
+    Then the response is ok
+    And the message mentions "Cancelado"
+    And the poll list has 1 poll
+    And the open menu has the option for "Zumbi"
 
-  Scenario: quem não é o dono não apaga
-    When o jogador "Bia" tenta clicar na chave "poll.delete" do menu "poll:mayor"
-    Then a resposta não é ok
-    And a mensagem menciona "dono"
-    And a lista de enquetes tem 1 enquete
+  Scenario: non-owners cannot delete
+    When the player "Bia" tries to click the key "poll.delete" of the menu "poll:mayor"
+    Then the response is not ok
+    And the message mentions "dono"
+    And the poll list has 1 poll
 
-  Scenario: o admin apaga qualquer enquete
-    Given a enquete "mayor" tem a opção "Zumbi"
-    When o admin "PedroDkk" abre o menu "poll:mayor"
-    And o admin "PedroDkk" clica no item "Apagar enquete"
-    And o jogador "PedroDkk" digita "confirmar" na pergunta "poll_delete"
-    Then a resposta é ok
-    And a lista de enquetes tem 0 enquetes
+  Scenario: the admin deletes any poll
+    Given the poll "mayor" has the option "Zumbi"
+    When the admin "PedroDkk" opens the menu "poll:mayor"
+    And the admin "PedroDkk" clicks the item "Apagar enquete"
+    And the player "PedroDkk" types "confirmar" at the prompt "poll_delete"
+    Then the response is ok
+    And the poll list has 0 polls
 
-  Scenario: apagar uma enquete encerrada tira o anúncio pendente
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And a enquete "mayor" já terminou
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica no item "Apagar enquete"
-    And o jogador "Alex" digita "confirmar" na pergunta "poll_delete"
-    Then a resposta é ok
-    When o plugin busca os anúncios pendentes
-    Then a fila de anúncios está vazia
+  Scenario: deleting an ended poll removes the pending announcement
+    Given the poll "mayor" has the option "Zumbi"
+    And the poll "mayor" has already ended
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the item "Apagar enquete"
+    And the player "Alex" types "confirmar" at the prompt "poll_delete"
+    Then the response is ok
+    When the plugin fetches the pending announcements
+    Then the announcement queue is empty
 
-  Scenario: apagar duas vezes diz que não existe mais
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica no item "Apagar enquete"
-    And o jogador "Alex" digita "confirmar" na pergunta "poll_delete"
-    Then a resposta é ok
-    When o jogador "Alex" tenta clicar na chave "poll.delete" do menu "poll:mayor"
-    Then a resposta não é ok
-    And a mensagem menciona "não existe"
+  Scenario: deleting twice says it no longer exists
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the item "Apagar enquete"
+    And the player "Alex" types "confirmar" at the prompt "poll_delete"
+    Then the response is ok
+    When the player "Alex" tries to click the key "poll.delete" of the menu "poll:mayor"
+    Then the response is not ok
+    And the message mentions "não existe"
 
-  Scenario: abrir uma enquete já apagada não quebra
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica no item "Apagar enquete"
-    And o jogador "Alex" digita "confirmar" na pergunta "poll_delete"
-    Then a resposta é ok
-    When o jogador "Alex" abre o menu "poll:mayor"
-    Then a resposta é 200
+  Scenario: opening an already deleted poll does not break
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the item "Apagar enquete"
+    And the player "Alex" types "confirmar" at the prompt "poll_delete"
+    Then the response is ok
+    When the player "Alex" opens the menu "poll:mayor"
+    Then the response is 200
 
-  # O formulário é o desenho do botão que abre um prompt de texto (bigorna).
-  Scenario: o botão de criar enquete usa o formulário do pack
-    When o jogador "Alex" abre o menu "polls"
-    Then o item chamado "Criar enquete" usa o modelo "icons/formulario"
-    And o modelo "icons/formulario" existe no resource pack
+  # The form is the drawing of the button that opens a text prompt (anvil).
+  Scenario: the create poll button uses the pack's form
+    When the player "Alex" opens the menu "polls"
+    Then the item named "Criar enquete" uses the model "icons/formulario"
+    And the model "icons/formulario" exists in the resource pack

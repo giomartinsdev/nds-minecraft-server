@@ -428,7 +428,7 @@ final class Activities {
         return null;
     }
 
-    /** The weapon/tool band: wood/stone count as madeira, copper as ferro. */
+    /** The weapon/tool band: wood/stone count as "madeira", copper as "ferro". */
     static String gearTier(Material type) {
         if (!isWeapon(type) && !isTool(type)) {
             // NETHERITE_INGOT is not a weapon: the prefix alone would file it

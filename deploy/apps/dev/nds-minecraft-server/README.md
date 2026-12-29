@@ -411,9 +411,9 @@ with the icons and the title using the 1.21.4 textures/font and writes
 The `Mochila NDS` item is craftable and opens the virtual chest directly:
 
 ```
-couro couro couro
-couro  baú  couro
-couro couro couro
+leather leather leather
+leather  chest  leather
+leather leather leather
 ```
 
 It's **8 leather + 1 chest**. The icon (`backpack.png`, 16×16) goes into the

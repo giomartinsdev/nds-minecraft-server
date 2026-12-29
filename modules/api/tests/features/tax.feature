@@ -1,103 +1,103 @@
-# A taxa de imposto é o pedaço de cada venda que sai de circulação. Ela nasceu
-# fixa em 5% (constante no código) e agora é um ajuste do admin: a central
-# (`ndsa`) mostra a taxa em vigor e pede a nova em chat, como o cap das
-# profissões.
+# The tax rate is the piece of every sale that leaves circulation. It was born
+# fixed at 5% (a constant in the code) and now it is an admin setting: the central
+# (`ndsa`) shows the current rate and asks for the new one in chat, like the professions
+# cap.
 #
-# ## Por que a taxa não reescreve o passado
+# ## Why the rate does not rewrite the past
 #
-# O imposto é gravado POR VENDA (`sales.tax`). Mudar a taxa muda a próxima
-# venda, nunca o extrato de uma venda que já aconteceu — quem pagou 10% pagou
-# 10%, e o estorno devolve o valor exato que saiu.
+# Tax is recorded PER SALE (`sales.tax`). Changing the rate changes the next
+# sale, never the statement of a sale that already happened — whoever paid 10% paid
+# 10%, and the refund returns the exact amount that left.
 #
-# ## Por que o padrão mora no código e não no seed
+# ## Why the default lives in the code and not in the seed
 #
-# A linha é do ADMIN, como o interruptor de módulos: banco sem linha = 5%, e o
-# seed nunca a sobrescreve. Assim um deploy não desfaz o ajuste.
+# The row belongs to the ADMIN, like the modules switch: database without a row = 5%, and the
+# seed never overwrites it. Thus a deploy does not undo the adjustment.
 
-Feature: Taxa de imposto configurável pelo admin
+Feature: Admin-configurable tax rate
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  Scenario: sem ajuste, a taxa é os 5% de sempre
-    Given o jogador "Alex" tem 100 NDSCoins
-    And o jogador "Bia" anunciou 1 unidades de "gunpowder" a 100 NDSCoins cada
-    When o jogador "Alex" compra 1 unidades de "gunpowder" de "Bia"
-    Then a carteira de "Alex" tem 0 NDSCoins
-    And a carteira de "Bia" tem 95 NDSCoins
-    And o total de NDSCoins no servidor é 95
+  Scenario: without adjustment, the rate is the usual 5%
+    Given the player "Alex" has 100 NDSCoins
+    And the player "Bia" announced 1 units of "gunpowder" at 100 NDSCoins each
+    When the player "Alex" buys 1 units of "gunpowder" from "Bia"
+    Then the wallet of "Alex" has 0 NDSCoins
+    And the wallet of "Bia" has 95 NDSCoins
+    And the total NDSCoins on the server is 95
 
-  Scenario: a central mostra a taxa em vigor
-    When o admin "PedroDkk" abre o menu "ndsa"
-    Then a resposta é 200
-    And o menu aberto tem o item "Taxa de imposto"
-    And o lore do item "Taxa de imposto" menciona "5%"
+  Scenario: the central shows the current rate
+    When the admin "PedroDkk" opens the menu "ndsa"
+    Then the response is 200
+    And the open menu has the item "Taxa de imposto"
+    And the lore of the item "Taxa de imposto" mentions "5%"
 
-  Scenario: o admin muda a taxa e a venda seguinte já usa a nova
-    Given o jogador "Alex" tem 100 NDSCoins
-    And o jogador "Bia" anunciou 1 unidades de "gunpowder" a 100 NDSCoins cada
-    When o admin "PedroDkk" abre o menu "ndsa"
-    And o admin "PedroDkk" clica no item "Taxa de imposto"
-    Then a resposta pede um texto no chat
-    And a pergunta espera o texto "5"
-    When o admin "PedroDkk" responde o texto "10"
-    Then a resposta é ok
-    And a mensagem menciona "10%"
-    # A central redesenha com o valor novo, sem sair do lugar.
-    And o menu aberto é "ndsa"
-    And o lore do item "Taxa de imposto" menciona "10%"
-    # "Quem mudou o imposto?" é pergunta que a trilha responde.
-    And o diário registra uma alteração em "server_settings"
-    When o jogador "Alex" compra 1 unidades de "gunpowder" de "Bia"
-    Then a carteira de "Alex" tem 0 NDSCoins
-    And a carteira de "Bia" tem 90 NDSCoins
-    And o total de NDSCoins no servidor é 90
-    When o jogador "Bia" abre o menu "ledger"
-    Then o lore do item "Imposto da venda" menciona "10 NDSC"
+  Scenario: the admin changes the rate and the next sale already uses the new one
+    Given the player "Alex" has 100 NDSCoins
+    And the player "Bia" announced 1 units of "gunpowder" at 100 NDSCoins each
+    When the admin "PedroDkk" opens the menu "ndsa"
+    And the admin "PedroDkk" clicks the item "Taxa de imposto"
+    Then the response asks for text in chat
+    And the prompt expects the text "5"
+    When the admin "PedroDkk" answers the text "10"
+    Then the response is ok
+    And the message mentions "10%"
+    # The central redraws with the new value, without going anywhere.
+    And the open menu is "ndsa"
+    And the lore of the item "Taxa de imposto" mentions "10%"
+    # "Who changed the tax?" is a question the audit trail answers.
+    And the journal records a change in "server_settings"
+    When the player "Alex" buys 1 units of "gunpowder" from "Bia"
+    Then the wallet of "Alex" has 0 NDSCoins
+    And the wallet of "Bia" has 90 NDSCoins
+    And the total NDSCoins on the server is 90
+    When the player "Bia" opens the menu "ledger"
+    Then the lore of the item "Imposto da venda" mentions "10 NDSC"
 
-  Scenario: taxa zero isenta a venda, e o admin pode voltar atrás
-    Given o jogador "Alex" tem 100 NDSCoins
-    And o jogador "Bia" anunciou 1 unidades de "gunpowder" a 100 NDSCoins cada
-    When o admin "PedroDkk" abre o menu "ndsa"
-    And o admin "PedroDkk" clica no item "Taxa de imposto"
-    And o admin "PedroDkk" responde o texto "0"
-    Then a resposta é ok
-    And a mensagem menciona "isenta"
-    When o jogador "Alex" compra 1 unidades de "gunpowder" de "Bia"
-    Then a carteira de "Bia" tem 100 NDSCoins
-    And o total de NDSCoins no servidor é 100
-    # Voltar para 5% volta a cobrar: o ajuste não é de uma vez só.
-    When o admin "PedroDkk" abre o menu "ndsa"
-    And o admin "PedroDkk" clica no item "Taxa de imposto"
-    And o admin "PedroDkk" responde o texto "5"
-    Then a resposta é ok
-    And o lore do item "Taxa de imposto" menciona "5%"
+  Scenario: zero rate exempts the sale, and the admin can revert
+    Given the player "Alex" has 100 NDSCoins
+    And the player "Bia" announced 1 units of "gunpowder" at 100 NDSCoins each
+    When the admin "PedroDkk" opens the menu "ndsa"
+    And the admin "PedroDkk" clicks the item "Taxa de imposto"
+    And the admin "PedroDkk" answers the text "0"
+    Then the response is ok
+    And the message mentions "isenta"
+    When the player "Alex" buys 1 units of "gunpowder" from "Bia"
+    Then the wallet of "Bia" has 100 NDSCoins
+    And the total NDSCoins on the server is 100
+    # Going back to 5% charges again: the adjustment is not one-time.
+    When the admin "PedroDkk" opens the menu "ndsa"
+    And the admin "PedroDkk" clicks the item "Taxa de imposto"
+    And the admin "PedroDkk" answers the text "5"
+    Then the response is ok
+    And the lore of the item "Taxa de imposto" mentions "5%"
 
-  Scenario: uma venda antiga guarda o imposto que pagou
-    Given o jogador "Alex" tem 200 NDSCoins
-    And o jogador "Bia" anunciou 1 unidades de "gunpowder" a 100 NDSCoins cada
-    When o admin "PedroDkk" abre o menu "ndsa"
-    And o admin "PedroDkk" clica no item "Taxa de imposto"
-    And o admin "PedroDkk" responde o texto "10"
-    And o jogador "Alex" compra 1 unidades de "gunpowder" de "Bia"
-    # A taxa cai para zero DEPOIS da venda: o extrato não pode reescrever
-    # o imposto que já saiu de circulação.
-    When o admin "PedroDkk" abre o menu "ndsa"
-    And o admin "PedroDkk" clica no item "Taxa de imposto"
-    And o admin "PedroDkk" responde o texto "0"
-    And o jogador "Bia" abre o menu "ledger"
-    Then o lore do item "Imposto da venda" menciona "10 NDSC"
-    And o lore do item "gunpowder" menciona "90 NDSC"
+  Scenario: an old sale keeps the tax it paid
+    Given the player "Alex" has 200 NDSCoins
+    And the player "Bia" announced 1 units of "gunpowder" at 100 NDSCoins each
+    When the admin "PedroDkk" opens the menu "ndsa"
+    And the admin "PedroDkk" clicks the item "Taxa de imposto"
+    And the admin "PedroDkk" answers the text "10"
+    And the player "Alex" buys 1 units of "gunpowder" from "Bia"
+    # The rate drops to zero AFTER the sale: the statement cannot rewrite
+    # the tax that already left circulation.
+    When the admin "PedroDkk" opens the menu "ndsa"
+    And the admin "PedroDkk" clicks the item "Taxa de imposto"
+    And the admin "PedroDkk" answers the text "0"
+    And the player "Bia" opens the menu "ledger"
+    Then the lore of the item "Imposto da venda" mentions "10 NDSC"
+    And the lore of the item "gunpowder" mentions "90 NDSC"
 
-  Scenario Outline: um valor inválido é recusado sem mudar a taxa
-    When o admin "PedroDkk" abre o menu "ndsa"
-    And o admin "PedroDkk" clica no item "Taxa de imposto"
-    And o admin "PedroDkk" responde o texto "<valor>"
-    Then a resposta não é ok
-    And a mensagem menciona "entre 0 e 100"
-    # O ajuste continua o de antes: nada foi gravado.
-    And a taxa de imposto configurada é "5"
-    And o lore do item "Taxa de imposto" menciona "5%"
+  Scenario Outline: an invalid value is rejected without changing the rate
+    When the admin "PedroDkk" opens the menu "ndsa"
+    And the admin "PedroDkk" clicks the item "Taxa de imposto"
+    And the admin "PedroDkk" answers the text "<valor>"
+    Then the response is not ok
+    And the message mentions "entre 0 e 100"
+    # The setting remains the previous one: nothing was recorded.
+    And the configured tax rate is "5"
+    And the lore of the item "Taxa de imposto" mentions "5%"
 
     Examples:
       | valor |
@@ -107,9 +107,9 @@ Feature: Taxa de imposto configurável pelo admin
       | 10,5  |
       | 5%    |
 
-  Scenario: jogador comum não vê nem muda a taxa
-    When o jogador "Alex" abre o menu "ndsa"
-    Then a resposta é 403
-    When o jogador "Alex" tenta clicar na chave "shop.admin.tax" do menu "ndsa"
-    Then a resposta não é ok
-    And a mensagem menciona "permissão"
+  Scenario: a regular player does not see or change the rate
+    When the player "Alex" opens the menu "ndsa"
+    Then the response is 403
+    When the player "Alex" tries to click the key "shop.admin.tax" of the menu "ndsa"
+    Then the response is not ok
+    And the message mentions "permissão"

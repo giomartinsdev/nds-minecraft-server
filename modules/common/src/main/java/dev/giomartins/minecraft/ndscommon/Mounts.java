@@ -176,7 +176,7 @@ public final class Mounts {
         return type.acceptsBaseItem(hand.getType());
     }
 
-    /* ------------------------------------------------------------- doma */
+    /* ----------------------------------------------------------- taming */
 
     private void attemptTame(Player player, Entity entity, MountType type, ItemStack hand) {
         long now = System.currentTimeMillis();
@@ -776,7 +776,7 @@ public final class Mounts {
         return base * multiplier;
     }
 
-    /* --------------------------------------------------------- utilidades */
+    /* --------------------------------------------------------- utilities */
 
     private Input input(Player player) {
         try {

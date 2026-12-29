@@ -27,11 +27,11 @@ type joinAnswer struct {
 func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 	ctx := func() context.Context { return context.Background() }
 
-	sc.Step(`^o jogador "([^"]*)" entra no servidor pela primeira vez$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" joins the server for the first time$`, func(player string) error {
 		return w.join(player)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" entrou no servidor pela primeira vez$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" joined the server for the first time$`, func(player string) error {
 		if err := w.join(player); err != nil {
 			return err
 		}
@@ -41,7 +41,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o bônus de "([^"]*)" foi concedido$`, func(player string) error {
+	sc.Step(`^the bonus of "([^"]*)" was granted$`, func(player string) error {
 		if !w.joined.Granted {
 			return fmt.Errorf("bonus was not granted: %+v", w.joined)
 		}
@@ -51,14 +51,14 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o bônus de "([^"]*)" não foi concedido de novo$`, func(string) error {
+	sc.Step(`^the bonus of "([^"]*)" was not granted again$`, func(string) error {
 		if w.joined.Granted {
 			return fmt.Errorf("bonus was granted a second time: %+v", w.joined)
 		}
 		return nil
 	})
 
-	sc.Step(`^o bônus de "([^"]*)" tem (\d+) NDSCoins no banco$`, func(player string, want int) error {
+	sc.Step(`^the bonus of "([^"]*)" has (\d+) NDSCoins in the database$`, func(player string, want int) error {
 		var got int64
 		err := pool.QueryRow(ctx(),
 			`SELECT amount FROM welcome_bonuses WHERE player_uuid = $1`, uuidOf(player)).Scan(&got)
@@ -71,31 +71,31 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o bootstrap de dev roda com (\d+)$`, func(amount int) error {
+	sc.Step(`^the dev bootstrap runs with (\d+)$`, func(amount int) error {
 		_, err := postgres.ApplyDevBalance(ctx(), pool, int64(amount))
 		return err
 	})
 
-	sc.Step(`^o bootstrap de dev roda com (\d+) de novo$`, func(amount int) error {
+	sc.Step(`^the dev bootstrap runs with (\d+) again$`, func(amount int) error {
 		_, err := postgres.ApplyDevBalance(ctx(), pool, int64(amount))
 		return err
 	})
 
 	/* ---------------------------------------------------------- missions */
 
-	sc.Step(`^o jogador "([^"]*)" abriu o NDSCoin sem progresso$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" opened NDSCoin without progress$`, func(player string) error {
 		return w.openWithStats("ndscoin", player, stats{})
 	})
 
-	sc.Step(`^o jogador "([^"]*)" cumpre a missão (\d+)$`, func(player string, n int) error {
+	sc.Step(`^the player "([^"]*)" completes mission (\d+)$`, func(player string, n int) error {
 		return w.claimMission(player, n)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" cumpre a missão (\d+) de novo$`, func(player string, n int) error {
+	sc.Step(`^the player "([^"]*)" completes mission (\d+) again$`, func(player string, n int) error {
 		return w.claimMission(player, n)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" tenta resgatar a missão (\d+) sem progresso$`,
+	sc.Step(`^the player "([^"]*)" tries to claim mission (\d+) without progress$`,
 		func(player string, n int) error {
 			mission, ok := missionAt(n)
 			if !ok {
@@ -106,7 +106,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 				ndscoin.MissionPrefix+mission.ID, &stats{})
 		})
 
-	sc.Step(`^o menu aberto tem "(\d+)" missões diárias$`, func(want int) error {
+	sc.Step(`^the open menu has "(\d+)" daily missions$`, func(want int) error {
 		got := 0
 		for _, item := range w.render.Items {
 			if strings.HasPrefix(item.Key, ndscoin.MissionPrefix) {
@@ -119,7 +119,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^as missões de hoje são cinco e sem repetição$`, func() error {
+	sc.Step(`^today's missions are five and without repetition$`, func() error {
 		missions := ndscoin.MissionsFor(clock())
 		if len(missions) != 5 {
 			return fmt.Errorf("%d missions today, expected 5", len(missions))
@@ -134,7 +134,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^as missões de amanhã são diferentes das de hoje$`, func() error {
+	sc.Step(`^tomorrow's missions are different from today's$`, func() error {
 		today := ndscoin.MissionsFor(clock())
 		tomorrow := ndscoin.MissionsFor(clock().AddDate(0, 0, 1))
 		inToday := map[string]bool{}
@@ -151,7 +151,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The cutover is a DATE, not a deploy: a scenario asks the module what a
 	// specific day pays, so the assertion never depends on when the suite runs.
-	sc.Step(`^as missões do dia "([^"]*)" não têm missão de PvP$`, func(day string) error {
+	sc.Step(`^the missions of the day "([^"]*)" have no PvP mission$`, func(day string) error {
 		at, err := missionDay(day)
 		if err != nil {
 			return err
@@ -164,7 +164,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^as missões do dia "([^"]*)" pagam no máximo (\d+) NDSCoins$`,
+	sc.Step(`^the missions of the day "([^"]*)" pay at most (\d+) NDSCoins$`,
 		func(day string, limit int) error {
 			at, err := missionDay(day)
 			if err != nil {
@@ -181,7 +181,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^a carteira de "([^"]*)" tem a recompensa da missão (\d+)$`,
+	sc.Step(`^the wallet of "([^"]*)" has the reward of mission (\d+)$`,
 		func(player string, n int) error {
 			mission, ok := missionAt(n)
 			if !ok {
@@ -190,7 +190,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 			return w.walletEquals(player, mission.Reward)
 		})
 
-	sc.Step(`^a carteira de "([^"]*)" continua com a recompensa da missão (\d+)$`,
+	sc.Step(`^the wallet of "([^"]*)" still has the reward of mission (\d+)$`,
 		func(player string, n int) error {
 			mission, ok := missionAt(n)
 			if !ok {
@@ -199,7 +199,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 			return w.walletEquals(player, mission.Reward)
 		})
 
-	sc.Step(`^a carteira de "([^"]*)" recebeu a recompensa da missão (\d+)$`,
+	sc.Step(`^the wallet of "([^"]*)" received the reward of mission (\d+)$`,
 		func(player string, n int) error {
 			mission, ok := missionAt(n)
 			if !ok {
@@ -228,7 +228,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^a missão (\d+) de "([^"]*)" não foi paga duas vezes$`,
+	sc.Step(`^mission (\d+) of "([^"]*)" was not paid twice$`,
 		func(n int, player string) error {
 			mission, ok := missionAt(n)
 			if !ok {
@@ -247,7 +247,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o saldo de "([^"]*)" é anotado$`, func(player string) error {
+	sc.Step(`^the balance of "([^"]*)" is recorded$`, func(player string) error {
 		var got int64
 		if err := pool.QueryRow(ctx(),
 			`SELECT COALESCE((SELECT balance FROM wallets WHERE player_uuid = $1), 0)`,
@@ -258,10 +258,10 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o saldo de "([^"]*)" continua igual$`, func(player string) error {
+	sc.Step(`^the balance of "([^"]*)" stays the same$`, func(player string) error {
 		want, ok := w.balanceNotes[player]
 		if !ok {
-			return fmt.Errorf("saldo de %q não foi anotado", player)
+			return fmt.Errorf("balance of %q was not recorded", player)
 		}
 		var got int64
 		if err := pool.QueryRow(ctx(),
@@ -275,7 +275,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o menu aberto não tem nenhuma missão resgatada$`, func() error {
+	sc.Step(`^the open menu does not have any claimed mission$`, func() error {
 		for _, item := range w.render.Items {
 			if !strings.HasPrefix(item.Key, ndscoin.MissionPrefix) {
 				continue
@@ -289,7 +289,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o slot (\d+) tem uma missão semanal$`, func(slot int) error {
+	sc.Step(`^slot (\d+) has a weekly mission$`, func(slot int) error {
 		for _, item := range w.render.Items {
 			if item.Slot == slot && strings.HasPrefix(item.Key, ndscoin.WeeklyMissionPrefix) {
 				return nil
@@ -298,7 +298,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		return fmt.Errorf("slot %d is not a weekly mission in %q", slot, w.render.Screen)
 	})
 
-	sc.Step(`^o menu aberto tem "(\d+)" missões semanais$`, func(want int) error {
+	sc.Step(`^the open menu has "(\d+)" weekly missions$`, func(want int) error {
 		got := 0
 		for _, item := range w.render.Items {
 			if strings.HasPrefix(item.Key, ndscoin.WeeklyMissionPrefix) {
@@ -311,7 +311,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^as missões semanais de hoje são quatro e sem repetição$`, func() error {
+	sc.Step(`^today's weekly missions are four and without repetition$`, func() error {
 		missions := ndscoin.WeeklyMissionsFor(clock())
 		if len(missions) != ndscoin.WeeklyMissions {
 			return fmt.Errorf("%d weekly missions, expected %d", len(missions), ndscoin.WeeklyMissions)
@@ -331,7 +331,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^as missões semanais da semana seguinte são diferentes das de hoje$`, func() error {
+	sc.Step(`^next week's weekly missions are different from today's$`, func() error {
 		today := ndscoin.WeeklyMissionsFor(clock())
 		next := ndscoin.WeeklyMissionsFor(clock().AddDate(0, 0, 7))
 		inToday := map[string]bool{}
@@ -346,7 +346,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		return fmt.Errorf("next week's weekly missions are the same set as this week's: %+v", today)
 	})
 
-	sc.Step(`^as missões semanais são mais difíceis e pagam mais que as diárias$`, func() error {
+	sc.Step(`^weekly missions are harder and pay more than daily ones$`, func() error {
 		daily := ndscoin.MissionsFor(clock())
 		weekly := ndscoin.WeeklyMissionsFor(clock())
 		maxDailyReward := int64(0)
@@ -380,12 +380,12 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^já é a semana seguinte$`, func() error {
+	sc.Step(`^it is already the next week$`, func() error {
 		dayOffset += 7
 		return nil
 	})
 
-	sc.Step(`^o menu aberto não tem nenhuma missão semanal resgatada$`, func() error {
+	sc.Step(`^the open menu does not have any claimed weekly mission$`, func() error {
 		for _, item := range w.render.Items {
 			if !strings.HasPrefix(item.Key, ndscoin.WeeklyMissionPrefix) {
 				continue
@@ -399,7 +399,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a carteira de "([^"]*)" recebeu a recompensa da missão semanal (\d+)$`,
+	sc.Step(`^the wallet of "([^"]*)" received the reward of weekly mission (\d+)$`,
 		func(player string, n int) error {
 			mission, ok := weeklyMissionAt(n)
 			if !ok {
@@ -429,7 +429,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^a missão semanal (\d+) de "([^"]*)" não foi paga duas vezes$`,
+	sc.Step(`^weekly mission (\d+) of "([^"]*)" was not paid twice$`,
 		func(n int, player string) error {
 			mission, ok := weeklyMissionAt(n)
 			if !ok {
@@ -481,7 +481,7 @@ func (w *world) join(player string) error {
 		if err := json.Unmarshal(raw, &w.joined); err != nil {
 			return fmt.Errorf("decode joined: %w (body: %s)", err, raw)
 		}
-		// The generic "a resposta é ok" step reads w.result; a join has its own
+		// The generic "the response is ok" step reads w.result; a join has its own
 		// answer shape, so mirror only the success bit.
 		w.result = ui.Result{OK: w.joined.OK}
 	}
@@ -505,7 +505,7 @@ func weeklyMissionAt(n int) (ndscoin.Mission, bool) {
 }
 
 // claimMission clicks the mission row carrying every metric above its target.
-// The baseline was captured by the "sem progresso" Given; the claim therefore
+// The baseline was captured by the "without progress" Given; the claim therefore
 // sees real progress and the reward is credited.
 func (w *world) claimMission(player string, n int) error {
 	mission, ok := missionAt(n)

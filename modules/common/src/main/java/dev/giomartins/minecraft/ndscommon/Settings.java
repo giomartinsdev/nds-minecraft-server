@@ -110,7 +110,7 @@ public final class Settings {
         return (int) Math.round(number(key));
     }
 
-    /* ------------------------------------------------------------- doma */
+    /* ----------------------------------------------------------- taming */
 
     public int cooldownMs() {
         return integer("taming.cooldown-ms");
@@ -122,7 +122,7 @@ public final class Settings {
         return number("taming." + type.id() + "." + suffix);
     }
 
-    /* ----------------------------------------------------------- selas */
+    /* ---------------------------------------------------------- saddles */
 
     public SaddleSpec saddle(SaddleKind kind) {
         String base = "saddle." + (kind == SaddleKind.NONE ? "normal" : kind.id()) + ".";
@@ -132,7 +132,7 @@ public final class Settings {
                 integer(base + "ability-level"));
     }
 
-    /* ------------------------------------------------------- movimento */
+    /* -------------------------------------------------------- movement */
 
     public double movement(String key) {
         return number("movement." + key);
@@ -164,7 +164,7 @@ public final class Settings {
 
     private static Map<String, String> defaultMap() {
         Map<String, String> map = new LinkedHashMap<>();
-        // doma
+        // taming
         map.put("taming.cooldown-ms", "900");
         putChance(map, "horse", "2.0", "7.0");
         putChance(map, "chicken", "1.0", "6.0");
@@ -173,11 +173,11 @@ public final class Settings {
         putChance(map, "bee", "1.0", "6.0");
         putChance(map, "turtle", "1.5", "6.5");
         putChance(map, "phantom", "0.8", "5.8");
-        // selas
+        // saddles
         putSaddle(map, "normal", "0.75", "0.75", "0");
         putSaddle(map, "gold", "1.00", "1.00", "1");
         putSaddle(map, "diamond", "2.25", "2.25", "2");
-        // movimento
+        // movement
         map.put("movement.chicken-ground", "0.28");
         map.put("movement.chicken-glide", "0.26");
         map.put("movement.cow-ground", "0.26");

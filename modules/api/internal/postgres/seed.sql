@@ -26,7 +26,7 @@
 -- voice_group      TEMPLATE of one group (renderer `voice_group`), opened as
 --                  `voice_group:<uuid>` because the group UUID changes
 
-/* ----------------------------------------------------- a limpeza do vidro velho */
+/* ------------------------------------------------------- cleaning old glass */
 
 -- The OLD hand-written filler rows are dropped BEFORE any screen is drawn. Every
 -- seed of an earlier generation enumerated its own glass slots

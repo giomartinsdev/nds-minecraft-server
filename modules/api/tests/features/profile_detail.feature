@@ -1,189 +1,189 @@
-Feature: Detalhamento das estatísticas do perfil
+Feature: Profile statistics detail
 
-  O perfil mostra o total de mobs mortos, blocos minerados e itens usados, mas
-  um total sozinho não conta história: "2.216 mobs" não diz se o jogador caça
-  enderman ou vaca. Clicar na categoria abre a LISTA, do maior para o menor — o
-  mesmo número, agora com nome.
+  The profile shows the total of mobs killed, blocks mined, and items used, but
+  a total alone does not tell a story: "2.216 mobs" does not say whether the player hunts
+  endermen or cows. Clicking the category opens the LIST, from largest to smallest — the
+  same number, now with a name.
 
-  De onde vem a lista: do mesmo lugar de onde vêm os totais. Quem sabe a
-  contagem por mob é o Paper, então o PLUGIN monta o ranking e manda junto do
-  clique, no objeto `stats` que já leva os totais. É o clique (e não a query do
-  GET) que carrega a lista, porque uma lista de nomes não cabe numa URL sem
-  inventar um formato novo.
+  Where the list comes from: from the same place the totals come from. Whoever knows the
+  per-mob count is Paper, so the PLUGIN builds the ranking and sends it along with the
+  click, in the `stats` object that already carries the totals. It is the click (and not the
+  GET query) that carries the list, because a list of names does not fit in a URL without
+  inventing a new format.
 
-  Consequência de desenho: abrir a tela de detalhe DIRETO pela URL funciona,
-  mas abre sem os nomes — a API não tem de onde tirá-los. Ela mostra um aviso em
-  vez de fingir que o jogador não matou nada.
+  Design consequence: opening the detail screen DIRECTLY by URL works,
+  but it opens without the names — the API has nowhere to get them from. It shows a warning
+  instead of pretending the player killed nothing.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  # ------------------------------------------------------------ a lista de mobs
+  # --------------------------------------------------------------- the mob list
 
-  Scenario: clicar em "Mobs mortos" abre o detalhamento
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Mobs mortos" com as estatísticas
-    Then a resposta é ok
-    And o menu aberto é "profile_mobs"
+  Scenario: clicking "Mobs mortos" opens the detail
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Mobs mortos" with the statistics
+    Then the response is ok
+    And the open menu is "profile_mobs"
 
-  Scenario: a lista de mobs vem do maior para o menor
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Mobs mortos" com as estatísticas
-    Then o menu aberto é "profile_mobs"
-    And o item "Enderman" aparece antes de "Zombie"
-    And o item "Zombie" aparece antes de "Vaca"
+  Scenario: the mob list comes from largest to smallest
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Mobs mortos" with the statistics
+    Then the open menu is "profile_mobs"
+    And the item "Enderman" appears before "Zombie"
+    And the item "Zombie" appears before "Vaca"
 
-  Scenario: a lista de mobs mostra a contagem de cada um
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Mobs mortos" com as estatísticas
-    Then o lore do item "Enderman" menciona "1.794"
+  Scenario: the mob list shows each one's count
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Mobs mortos" with the statistics
+    Then the lore of the item "Enderman" mentions "1.794"
 
-  Scenario: o detalhamento mantém o total visível
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Mobs mortos" com as estatísticas
-    Then o lore do item "Mobs mortos" menciona "2.216"
+  Scenario: the detail keeps the total visible
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Mobs mortos" with the statistics
+    Then the lore of the item "Mobs mortos" mentions "2.216"
 
-  # ----------------------------------------------------------- blocos e itens
+  # ---------------------------------------------------------- blocks and items
 
-  Scenario: clicar em "Blocos minerados" abre o detalhamento de blocos
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Blocos minerados" com as estatísticas
-    Then a resposta é ok
-    And o menu aberto é "profile_blocks"
-    And o item "Stone" aparece antes de "Dirt"
+  Scenario: clicking "Blocos minerados" opens the block detail
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Blocos minerados" with the statistics
+    Then the response is ok
+    And the open menu is "profile_blocks"
+    And the item "Stone" appears before "Dirt"
 
-  Scenario: clicar em "Itens usados" abre o detalhamento de itens
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Itens usados" com as estatísticas
-    Then a resposta é ok
-    And o menu aberto é "profile_items"
-    And o item "Bread" aparece antes de "Bucket"
+  Scenario: clicking "Itens usados" opens the item detail
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Itens usados" with the statistics
+    Then the response is ok
+    And the open menu is "profile_items"
+    And the item "Bread" appears before "Bucket"
 
-  Scenario: a lista de blocos não mistura com a de mobs
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Blocos minerados" com as estatísticas
-    Then o menu aberto não tem o item "Enderman"
+  Scenario: the block list does not mix with the mob list
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Blocos minerados" with the statistics
+    Then the open menu does not have the item "Enderman"
 
-  # ------------------------------------------------------------------- bordas
+  # -------------------------------------------------------------------- edges
 
-  Scenario: jogador sem nenhum mob morto vê um aviso, não uma tela vazia
-    When o jogador "Bia" abre o menu "profile" com estatística zerada
-    And o jogador "Bia" clica no item "Mobs mortos" com estatística zerada
-    Then o menu aberto é "profile_mobs"
-    And o menu aberto tem o item "Nada registrado"
+  Scenario: a player with no mobs killed sees a warning, not an empty screen
+    When the player "Bia" opens the menu "profile" with zeroed statistics
+    And the player "Bia" clicks the item "Mobs mortos" with zeroed statistics
+    Then the open menu is "profile_mobs"
+    And the open menu has the item "Nada registrado"
 
-  Scenario: abrir o detalhamento direto pela URL não quebra
-    When o jogador "TaldoJovis" abre o menu "profile_mobs"
-    Then a resposta é 200
-    And o menu aberto é "profile_mobs"
-    And o menu aberto tem o item "Nada registrado"
+  Scenario: opening the detail directly by URL does not break
+    When the player "TaldoJovis" opens the menu "profile_mobs"
+    Then the response is 200
+    And the open menu is "profile_mobs"
+    And the open menu has the item "Nada registrado"
 
-  Scenario: uma lista maior que a tela é cortada, não estoura
-    When o jogador "TaldoJovis" abre o menu "profile" com uma lista de 50 mobs
-    And o jogador "TaldoJovis" clica no item "Mobs mortos" com uma lista de 50 mobs
-    Then o menu aberto é "profile_mobs"
-    And o menu aberto não tem dois itens no mesmo slot
-    And o menu aberto tem o item "Voltar"
-    And o menu aberto tem o item "Fechar"
+  Scenario: a list larger than the screen is trimmed, not overflowed
+    When the player "TaldoJovis" opens the menu "profile" with a list of 50 mobs
+    And the player "TaldoJovis" clicks the item "Mobs mortos" with a list of 50 mobs
+    Then the open menu is "profile_mobs"
+    And the open menu does not have two items in the same slot
+    And the open menu has the item "Voltar"
+    And the open menu has the item "Fechar"
 
-  Scenario: a lista de um jogador não vaza para o outro
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Mobs mortos" com as estatísticas
-    And o jogador "Bia" abre o menu "profile_mobs"
-    Then o menu aberto não tem o item "Enderman"
+  Scenario: one player's list does not leak to another
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Mobs mortos" with the statistics
+    And the player "Bia" opens the menu "profile_mobs"
+    Then the open menu does not have the item "Enderman"
 
-  # --------------------------------------------------------------- os ícones
+  # ----------------------------------------------------------------- the icons
 
-  # A lista usava cabeça de jogador com o nome do mob — por isso parecia
-  # estranha: a cabeça de Steve ao lado de "Enderman". O jogo não tem cabeça
-  # para todo mob (só zombie, creeper, esqueleto, piglin e dragão), então a
-  # escolha é o OVO de invocação, que tem a cara do mob e existe para todos.
+  # The list used a player head with the mob's name — that is why it looked
+  # strange: Steve's head next to "Enderman". The game does not have a head
+  # for every mob (only zombie, creeper, skeleton, piglin, and dragon), so the
+  # choice is the SPAWN EGG, which has the mob's face and exists for all.
 
-  Scenario: cada mob da lista aparece com o próprio ovo de invocação
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Mobs mortos" com as estatísticas
-    Then o item "Enderman" tem o material "ENDERMAN_SPAWN_EGG"
-    And o item "Zombie" tem o material "ZOMBIE_SPAWN_EGG"
-    And o item "Vaca" tem o material "COW_SPAWN_EGG"
+  Scenario: each mob in the list appears with its own spawn egg
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Mobs mortos" with the statistics
+    Then the item "Enderman" has the material "ENDERMAN_SPAWN_EGG"
+    And the item "Zombie" has the material "ZOMBIE_SPAWN_EGG"
+    And the item "Vaca" has the material "COW_SPAWN_EGG"
 
-  Scenario: a lista de mobs não usa mais cabeça de jogador
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Mobs mortos" com as estatísticas
-    Then nenhum item da lista tem cabeça
+  Scenario: the mob list no longer uses a player head
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Mobs mortos" with the statistics
+    Then no item in the list has a head
 
-  Scenario: a lista de blocos usa o bloco do jogo
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Blocos minerados" com as estatísticas
-    Then o item "Stone" tem o material "STONE"
-    And o item "Dirt" tem o material "DIRT"
+  Scenario: the block list uses the game block
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Blocos minerados" with the statistics
+    Then the item "Stone" has the material "STONE"
+    And the item "Dirt" has the material "DIRT"
 
-  Scenario: a lista de itens usa o próprio item
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Itens usados" com as estatísticas
-    Then o item "Bread" tem o material "BREAD"
-    And o item "Bucket" tem o material "BUCKET"
+  Scenario: the item list uses the item itself
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Itens usados" with the statistics
+    Then the item "Bread" has the material "BREAD"
+    And the item "Bucket" has the material "BUCKET"
 
-  # Bloco e item cujo nome não bate com nenhum material do jogo (mob/versão
-  # nova, nome traduzido à mão no banco) precisa de ícone neutro: BARRIER é
-  # visível e o plugin já degrada desconhecido para ele.
+  # A block or item whose name matches no game material (new mob/version,
+  # name translated by hand in the database) needs a neutral icon: BARRIER is
+  # visible and the plugin already degrades unknown to it.
 
-  Scenario: material impossível não derruba a lista
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Mobs mortos" com uma lista de 1 mob
-    Then o menu aberto é "profile_mobs"
-    And o item "Coisa Inexistente" tem o material "BARRIER"
+  Scenario: an impossible material does not bring down the list
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Mobs mortos" with a list of 1 mob
+    Then the open menu is "profile_mobs"
+    And the item "Coisa Inexistente" has the material "BARRIER"
 
   # ----------------------------------------------------------------- PVP
 
-  # "Morrer" e "matar jogador" são coisas diferentes: Mortes já existia e conta
-  # as SUAS mortes. O PVP conta quantos JOGADORES você derrubou.
+  # "Morrer" and "matar jogador" are different things: Mortes already existed and counts
+  # YOUR deaths. PVP counts how many PLAYERS you took down.
 
-  # Limite do jogo, e por isso não há tela de detalhe aqui: o Paper grava
-  # `player_kills` como TOTAL, mas não registra QUEM foi morto. Mobs, blocos e
-  # itens têm granularidade (`killed` por tipo); PVP não tem. Inventar uma lista
-  # exigiria o plugin contar daqui pra frente — e aí o número histórico ficaria
-  # de fora.
+  # A game limitation, and that is why there is no detail screen here: Paper stores
+  # `player_kills` as a TOTAL, but does not record WHO was killed. Mobs, blocks, and
+  # items have granularity (`killed` per type); PVP does not. Inventing a list
+  # would require the plugin to count from now on — and then the historical number would be
+  # left out.
 
-  Scenario: o perfil tem a categoria de jogadores mortos
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    Then o menu aberto tem o item "Jogadores mortos"
+  Scenario: the profile has the players killed category
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    Then the open menu has the item "Jogadores mortos"
 
-  Scenario: sem PVP a categoria mostra zero, não um buraco
-    When o jogador "Bia" abre o menu "profile" com estatística zerada
-    Then o lore do item "Jogadores mortos" menciona "0"
+  Scenario: with no PVP the category shows zero, not a hole
+    When the player "Bia" opens the menu "profile" with zeroed statistics
+    Then the lore of the item "Jogadores mortos" mentions "0"
 
-  Scenario: o PVP não se confunde com as próprias mortes
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    Then o lore do item "Jogadores mortos" menciona "7"
-    And o lore do item "Mortes" menciona "2"
+  Scenario: PVP is not confused with one's own deaths
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    Then the lore of the item "Jogadores mortos" mentions "7"
+    And the lore of the item "Mortes" mentions "2"
 
-  Scenario: a categoria de PVP não promete uma lista que o jogo não tem
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    Then o lore do item "Jogadores mortos" não menciona "lista"
+  Scenario: the PVP category does not promise a list the game does not have
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    Then the lore of the item "Jogadores mortos" does not mention "lista"
 
-  Scenario: clicar em PVP não abre tela vazia
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Jogadores mortos" com as estatísticas
-    Then a resposta é ok
-    And o menu aberto não é "profile_pvp"
+  Scenario: clicking PVP does not open an empty screen
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Jogadores mortos" with the statistics
+    Then the response is ok
+    And the open menu is not "profile_pvp"
 
-  # ---------------------------------------------------------------- navegação
+  # ----------------------------------------------------------------- navigation
 
-  Scenario: o detalhamento volta para o perfil, não para a home
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Mobs mortos" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Voltar"
-    Then o menu aberto é "profile"
+  Scenario: the detail returns to the profile, not the home
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Mobs mortos" with the statistics
+    And the player "TaldoJovis" clicks the item "Voltar"
+    Then the open menu is "profile"
 
-  Scenario: o detalhamento tem botão de fechar
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Mobs mortos" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Fechar"
-    Then a resposta fecha o menu
+  Scenario: the detail has a close button
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Mobs mortos" with the statistics
+    And the player "TaldoJovis" clicks the item "Fechar"
+    Then the response closes the menu
 
-  Scenario: clicar numa linha do ranking não diz "Slot vazio"
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Mobs mortos" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Enderman"
-    Then a resposta é ok
-    And a mensagem não menciona "vazio"
+  Scenario: clicking a ranking row does not say "Slot vazio"
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Mobs mortos" with the statistics
+    And the player "TaldoJovis" clicks the item "Enderman"
+    Then the response is ok
+    And the message does not mention "vazio"

@@ -25,13 +25,13 @@ import (
 func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 	/* -------------------------------------------------------------- givens */
 
-	sc.Step(`^o último aviso de "([^"]*)" foi há "(\d+)" minutos?$`,
+	sc.Step(`^the last notice of "([^"]*)" was "(\d+)" minutes? ago$`,
 		func(player string, minutes int) error {
 			w.notifSince[player] = time.Now().Add(-time.Duration(minutes) * time.Minute)
 			return nil
 		})
 
-	sc.Step(`^um convite da guilda "([^"]*)" para "([^"]*)"$`,
+	sc.Step(`^a guild invite from "([^"]*)" to "([^"]*)"$`,
 		func(guildName, player string) error {
 			g, err := w.guildNamed(guildName)
 			if err != nil {
@@ -43,14 +43,14 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 	// Both opening the NDSCoin screen and the plugin's online poll record the
 	// day's baseline. This Given opens with zero stats so a later target shows
 	// the whole progress since that instant.
-	sc.Step(`^as missões de "([^"]*)" começam a contar agora$`, func(player string) error {
+	sc.Step(`^the missions of "([^"]*)" start counting now$`, func(player string) error {
 		return w.openWithStats("ndscoin", player, stats{})
 	})
 
 	// The plugin's first poll of the day carries the mission portrait and
 	// records the baseline at login/midnight, even if the player has not opened
 	// the NDSCoin screen yet.
-	sc.Step(`^o feed de "([^"]*)" carrega o retrato zerado$`, func(player string) error {
+	sc.Step(`^the feed of "([^"]*)" carries the zeroed portrait$`, func(player string) error {
 		w.notifStats[player] = stats{}
 		return nil
 	})
@@ -59,7 +59,7 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 	// the NEXT feed request carry numbers that reach one mission's target
 	// without claiming it — exactly the instant the completion notice exists
 	// for.
-	sc.Step(`^o feed de "([^"]*)" carrega a missão (\d+) cumprida$`,
+	sc.Step(`^the feed of "([^"]*)" carries mission (\d+) completed$`,
 		func(player string, n int) error {
 			mission, ok := missionAt(n)
 			if !ok {
@@ -87,7 +87,7 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The weekly board uses the same portrait; this lines up the one metric a
 	// weekly mission measures so the next poll reaches its (larger) target.
-	sc.Step(`^o feed de "([^"]*)" carrega a missão semanal (\d+) cumprida$`,
+	sc.Step(`^the feed of "([^"]*)" carries weekly mission (\d+) completed$`,
 		func(player string, n int) error {
 			mission, ok := weeklyMissionAt(n)
 			if !ok {
@@ -118,34 +118,34 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 	// The admin flow a real admin performs: the door on `ndsa`, the screen, the
 	// prompt in the anvil/chat, the typed line. The assertion then reads the
 	// RESULT the plugin would draw, never the database.
-	sc.Step(`^o admin "([^"]*)" manda o aviso "([^"]*)" para todos$`,
+	sc.Step(`^the admin "([^"]*)" sends the notice "([^"]*)" to everyone$`,
 		func(admin, text string) error {
 			return w.sendNotice(admin, "Avisar todos", text)
 		})
 
 	// The single-player notice carries the target in the prompt line: the anvil
 	// has no second field, so "Bia: prêmio" is the wire the plugin would send.
-	sc.Step(`^o admin "([^"]*)" manda o aviso "([^"]*)" para "([^"]*)"$`,
+	sc.Step(`^the admin "([^"]*)" sends the notice "([^"]*)" to "([^"]*)"$`,
 		func(admin, text, target string) error {
 			return w.sendNotice(admin, "Avisar jogador", target+": "+text)
 		})
 
 	/* ---------------------------------------------------------- assertions */
 
-	sc.Step(`^o feed de notificações de "([^"]*)" tem "(\d+)" eventos?$`,
+	sc.Step(`^the notification feed of "([^"]*)" has "(\d+)" events?$`,
 		func(player string, want int) error {
 			events, err := w.notificationEvents(player)
 			if err != nil {
 				return err
 			}
 			if len(events) != want {
-				return fmt.Errorf("feed de %q tem %d eventos, esperado %d: %+v",
+				return fmt.Errorf("feed of %q has %d events, expected %d: %+v",
 					player, len(events), want, events)
 			}
 			return nil
 		})
 
-	sc.Step(`^o feed de notificações de "([^"]*)" tem um evento do tipo "([^"]*)"$`,
+	sc.Step(`^the notification feed of "([^"]*)" has an event of type "([^"]*)"$`,
 		func(player, kind string) error {
 			events, err := w.notificationEvents(player)
 			if err != nil {
@@ -156,13 +156,13 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 					return nil
 				}
 			}
-			return fmt.Errorf("feed de %q não tem evento %q: %+v", player, kind, events)
+			return fmt.Errorf("feed of %q has no event %q: %+v", player, kind, events)
 		})
 
 	// The count of completed missions varies with the day's rotation: walking
 	// the target of a 2 km mission also completes a 250 m one. The notice that
 	// matters is the specific mission's own stable id.
-	sc.Step(`^o feed de notificações de "([^"]*)" tem um evento da missão "(\d+)"$`,
+	sc.Step(`^the notification feed of "([^"]*)" has an event for mission "(\d+)"$`,
 		func(player string, n int) error {
 			mission, ok := missionAt(n)
 			if !ok {
@@ -181,10 +181,10 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 					return nil
 				}
 			}
-			return fmt.Errorf("feed de %q não tem o evento %q: %+v", player, wantID, events)
+			return fmt.Errorf("feed of %q has no event %q: %+v", player, wantID, events)
 		})
 
-	sc.Step(`^o feed de notificações de "([^"]*)" não tem um evento do tipo "([^"]*)"$`,
+	sc.Step(`^the notification feed of "([^"]*)" does not have an event of type "([^"]*)"$`,
 		func(player, kind string) error {
 			events, err := w.notificationEvents(player)
 			if err != nil {
@@ -192,14 +192,14 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 			}
 			for _, event := range events {
 				if event.Kind == kind {
-					return fmt.Errorf("feed de %q tem evento %q, esperado ausente: %+v",
+					return fmt.Errorf("feed of %q has event %q, expected absent: %+v",
 						player, kind, event)
 				}
 			}
 			return nil
 		})
 
-	sc.Step(`^o feed de notificações de "([^"]*)" tem o aviso "([^"]*)"$`,
+	sc.Step(`^the notification feed of "([^"]*)" has the notice "([^"]*)"$`,
 		func(player, text string) error {
 			events, err := w.notificationEvents(player)
 			if err != nil {
@@ -213,10 +213,10 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 					return nil
 				}
 			}
-			return fmt.Errorf("feed de %q não tem o aviso %q: %+v", player, text, events)
+			return fmt.Errorf("feed of %q has no notice %q: %+v", player, text, events)
 		})
 
-	sc.Step(`^o feed de notificações de "([^"]*)" não tem o aviso "([^"]*)"$`,
+	sc.Step(`^the notification feed of "([^"]*)" does not have the notice "([^"]*)"$`,
 		func(player, text string) error {
 			events, err := w.notificationEvents(player)
 			if err != nil {
@@ -225,7 +225,7 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 			for _, event := range events {
 				if event.Kind == "notice" &&
 					(strings.Contains(event.Detail, text) || strings.Contains(event.Title, text)) {
-					return fmt.Errorf("feed de %q tem o aviso %q, esperado ausente", player, text)
+					return fmt.Errorf("feed of %q has the notice %q, expected absent", player, text)
 				}
 			}
 			return nil
@@ -233,7 +233,7 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 
 	// Guild chat is a feed event like the others, but the plugin
 	// draws it in CHAT: the title brings the tag and the author, the detail brings the line.
-	sc.Step(`^o feed de notificações de "([^"]*)" tem a mensagem da guilda "([^"]*)" de "([^"]*)"$`,
+	sc.Step(`^the notification feed of "([^"]*)" has the guild message "([^"]*)" from "([^"]*)"$`,
 		func(player, text, author string) error {
 			events, err := w.notificationEvents(player)
 			if err != nil {
@@ -246,11 +246,11 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 					return nil
 				}
 			}
-			return fmt.Errorf("feed de %q não tem a mensagem %q de %q: %+v",
+			return fmt.Errorf("feed of %q has no message %q from %q: %+v",
 				player, text, author, events)
 		})
 
-	sc.Step(`^o lore do evento de guilda menciona "([^"]*)"$`, func(needle string) error {
+	sc.Step(`^the guild event lore mentions "([^"]*)"$`, func(needle string) error {
 		events, err := w.notificationEvents("Alex")
 		if err != nil {
 			return err
@@ -260,7 +260,7 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 				return nil
 			}
 		}
-		return fmt.Errorf("evento de guilda não menciona %q: %+v", needle, events)
+		return fmt.Errorf("guild event does not mention %q: %+v", needle, events)
 	})
 }
 
@@ -271,11 +271,11 @@ func (w *world) sendNotice(admin, button, text string) error {
 		return err
 	}
 	if w.status != http.StatusOK {
-		return fmt.Errorf("abrir admin_notices: status %d (%s)", w.status, w.body)
+		return fmt.Errorf("open admin_notices: status %d (%s)", w.status, w.body)
 	}
 	item, ok := w.itemNamed(button)
 	if !ok {
-		return fmt.Errorf("admin_notices não tem o botão %q", button)
+		return fmt.Errorf("admin_notices has no button %q", button)
 	}
 	if err := w.click(w.render.Screen, admin, nil, item.Key); err != nil {
 		return err
@@ -285,14 +285,14 @@ func (w *world) sendNotice(admin, button, text string) error {
 	if strings.HasPrefix(w.render.Screen, "notice_pick") {
 		typed, ok := w.itemNamed("Digitar nome")
 		if !ok {
-			return fmt.Errorf("notice_pick não tem o botão %q", "Digitar nome")
+			return fmt.Errorf("notice_pick has no button %q", "Digitar nome")
 		}
 		if err := w.click(w.render.Screen, admin, nil, typed.Key); err != nil {
 			return err
 		}
 	}
 	if w.result.Prompt == nil {
-		return fmt.Errorf("click em %q não pediu texto: %s", button, w.body)
+		return fmt.Errorf("click on %q did not ask for text: %s", button, w.body)
 	}
 	return w.answer(w.render.Screen, admin, w.result.Prompt.ID, text)
 }

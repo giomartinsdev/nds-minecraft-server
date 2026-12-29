@@ -100,7 +100,7 @@ public final class StoreApiCheck {
         fresh.loadOwners();
         ok(ID.equals(fresh.ownerOf(kind)), "assign persistiu pela API");
 
-        // limpeza
+        // cleanup
         store.release(kind);
         store.deleteProgress(ID);
         store.flush();

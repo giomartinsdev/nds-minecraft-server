@@ -27,7 +27,7 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 	// The dev database was born with Pix on the home and the NDSCoin door in the
 	// left column. This step returns the database to that state so the
 	// migration scenario proves the seed moves both rows.
-	sc.Step(`^um banco com o Pix na home e a porta da NDSCoin na coluna da esquerda$`, func() error {
+	sc.Step(`^a database with Pix on the home and the NDSCoin door in the left column$`, func() error {
 		if _, err := pool.Exec(ctx(), `
 			INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
 			VALUES ('nds', 22, 'main.pix', 'GOLD_NUGGET', '&a&lPix', '[]'::jsonb, 1,
@@ -48,7 +48,7 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 	// Opening Pix is a click on the door inside NDSCoin, not a GET: it is the
 	// click that carries the online roster (the same portrait the plugin sends on
 	// `nds`).
-	sc.Step(`^o jogador "([^"]*)" abre o pix$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" opens pix$`, func(player string) error {
 		w.hearts = portraitOfAlex().payload()
 		return w.clickHearts("ndscoin", player, "ndscoin.pix", nil)
 	})
@@ -57,7 +57,7 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 	// (`nds` is the hearts screen), but the click on the Pix door leaves NDSCoin —
 	// which does not draw hearts and therefore travels without a portrait. The API must
 	// remember the last roster THAT player sent.
-	sc.Step(`^o jogador "([^"]*)" abre o pix pelo menu sem retrato na porta$`,
+	sc.Step(`^the player "([^"]*)" opens pix through the menu without a portrait on the door$`,
 		func(player string) error {
 			w.hearts = portraitOfAlex().payload()
 			if err := w.clickHearts("nds", player, "main.ndscoin", nil); err != nil {
@@ -67,21 +67,21 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 			return w.clickHearts("ndscoin", player, "ndscoin.pix", nil)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre o pix sem ninguém online$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" opens pix with nobody online$`, func(player string) error {
 		alone := portraitOfAlex()
 		alone.roster = []ui.HeartOwner{{UUID: uuidOf(player), Name: player}}
 		w.hearts = alone.payload()
 		return w.clickHearts("ndscoin", player, "ndscoin.pix", nil)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" abre o pix com (\d+) jogadores online$`,
+	sc.Step(`^the player "([^"]*)" opens pix with (\d+) players online$`,
 		func(player string, n int) error {
 			return w.openHearts("pix", player, portraitWithPlayers(n))
 		})
 
 	// Choosing a row from the list opens the amount prompt. The click carries the
 	// portrait, as the plugin sends on every Pix screen.
-	sc.Step(`^o jogador "([^"]*)" escolhe "([^"]*)" no pix$`, func(player, name string) error {
+	sc.Step(`^the player "([^"]*)" chooses "([^"]*)" in pix$`, func(player, name string) error {
 		it, ok := w.itemNamed(name)
 		if !ok {
 			return fmt.Errorf("menu %q has no item %q", w.render.Screen, name)
@@ -91,13 +91,13 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The raw key exists for the case the render does not draw: the player
 	// themselves (the list excludes them) or a screen left open.
-	sc.Step(`^o jogador "([^"]*)" clica na chave "([^"]*)" no pix$`, func(player, key string) error {
+	sc.Step(`^the player "([^"]*)" clicks the key "([^"]*)" in pix$`, func(player, key string) error {
 		return w.clickHearts(w.render.Screen, player, key, nil)
 	})
 
 	// List navigation: the "Próxima página" item carries the derived pager key,
 	// and the click needs the portrait so the next page has a roster.
-	sc.Step(`^o jogador "([^"]*)" clica no item "([^"]*)" no pix$`, func(player, name string) error {
+	sc.Step(`^the player "([^"]*)" clicks the item "([^"]*)" in pix$`, func(player, name string) error {
 		it, ok := w.itemNamed(name)
 		if !ok {
 			return fmt.Errorf("menu %q has no item %q", w.render.Screen, name)
@@ -105,7 +105,7 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 		return w.clickHearts(w.render.Screen, player, it.Key, nil)
 	})
 
-	sc.Step(`^o pix pede o valor para "([^"]*)"$`, func(name string) error {
+	sc.Step(`^pix asks for the amount for "([^"]*)"$`, func(name string) error {
 		if w.result.Prompt == nil {
 			return fmt.Errorf("result without prompt: %s", w.body)
 		}
@@ -119,7 +119,7 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 	// The repeated answer uses the SAME prompt id: that is what a network
 	// retry does. The first answer must have succeeded; the second proves that
 	// the id alone prevents the second debit.
-	sc.Step(`^o jogador "([^"]*)" responde o texto "([^"]*)" duas vezes$`,
+	sc.Step(`^the player "([^"]*)" answers the text "([^"]*)" twice$`,
 		func(player, text string) error {
 			if w.result.Prompt == nil {
 				return fmt.Errorf("no prompt was asked before the answer")
@@ -136,11 +136,11 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The screen portrait is from the instant it opened. The destination is already in
 	// the prompt by UUID; losing the player from the roster cannot lose the money.
-	sc.Step(`^o jogador "([^"]*)" sai do servidor$`, func(string) error {
+	sc.Step(`^the player "([^"]*)" leaves the server$`, func(string) error {
 		return nil
 	})
 
-	sc.Step(`^a carteira de "([^"]*)" no banco tem (\d+) coins$`,
+	sc.Step(`^the wallet of "([^"]*)" in the database has (\d+) coins$`,
 		func(player string, want int) error {
 			var got int64
 			err := pool.QueryRow(ctx(),
@@ -154,7 +154,7 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o banco registrou (\d+) pix$`, func(want int) error {
+	sc.Step(`^the database recorded (\d+) pix$`, func(want int) error {
 		var got int
 		if err := pool.QueryRow(ctx(), `SELECT count(*) FROM pix_transfers`).Scan(&got); err != nil {
 			return fmt.Errorf("count pix transfers: %w", err)
@@ -171,30 +171,30 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 	// runs ZERO times (without error) when they left — a direct `tellraw` would print
 	// "No player was found" to the console. Broadcast would tell the whole server
 	// the Pix amount.
-	sc.Step(`^o chat recebe um aviso privado para "([^"]*)"$`, func(name string) error {
+	sc.Step(`^the chat receives a private notice for "([^"]*)"$`, func(name string) error {
 		command := w.result.Command
 		prefix := "!execute as @a[name=" + name + "] run tellraw @s "
 		if !strings.HasPrefix(command, prefix) {
-			return fmt.Errorf("aviso %q, esperado um %q privado", command, prefix)
+			return fmt.Errorf("notice %q, expected a private %q", command, prefix)
 		}
 		if strings.Contains(command, "@a ") {
-			return fmt.Errorf("aviso %q parece um broadcast, não uma mensagem privada", command)
+			return fmt.Errorf("notice %q looks like a broadcast, not a private message", command)
 		}
 		return nil
 	})
 
-	sc.Step(`^o aviso menciona "([^"]*)"$`, func(text string) error {
+	sc.Step(`^the notice mentions "([^"]*)"$`, func(text string) error {
 		if !strings.Contains(w.result.Command, text) {
-			return fmt.Errorf("aviso %q não menciona %q", w.result.Command, text)
+			return fmt.Errorf("notice %q does not mention %q", w.result.Command, text)
 		}
 		return nil
 	})
 
 	// The repeated answer was already paid: notifying again would make the recipient see
 	// the same Pix twice.
-	sc.Step(`^o chat não recebe aviso para "([^"]*)"$`, func(string) error {
+	sc.Step(`^the chat does not receive a notice for "([^"]*)"$`, func(string) error {
 		if w.result.Command != "" {
-			return fmt.Errorf("resposta repetida avisou de novo: %q", w.result.Command)
+			return fmt.Errorf("repeated answer notified again: %q", w.result.Command)
 		}
 		return nil
 	})

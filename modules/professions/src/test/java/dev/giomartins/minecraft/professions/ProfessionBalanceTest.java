@@ -170,7 +170,7 @@ class ProfessionBalanceTest {
     @Test
     @DisplayName("the axe pays BOTH trades, because it is a weapon and a tool")
     void axePaysBothTrades() {
-        // The owner's call: a machado is a weapon (Ferreiro) AND a tool
+        // The owner's call: an axe is a weapon (Ferreiro) AND a tool
         // (Ferramenteiro). Crafting one pays both rows; upgrading one at the
         // smithing table pays both netherite rows. No other item overlaps.
         assertEquals(List.of(

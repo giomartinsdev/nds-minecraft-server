@@ -1,68 +1,68 @@
-Feature: Lista de enquetes
-  A votação virou ENQUETE: cada enquete é uma linha da tabela `polls`, criada
-  por qualquer jogador, com as opções que o dono definir. Cadastrar uma nova é
-  um INSERT (ou um clique no botão "Criar enquete"), nunca um deploy do jar.
+Feature: Poll list
+  Voting became a POLL: each poll is a row in the `polls` table, created
+  by any player, with the options the owner defines. Registering a new one is
+  an INSERT (or a click on the "Criar enquete" button), never a jar deploy.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  Scenario: o menu principal tem os itens combinados
-    When o jogador "Alex" abre o menu "nds"
-    Then a resposta é 200
-    And o menu aberto tem o item "Perfil"
-    And o menu aberto tem o item "Placar"
-    And o menu aberto tem o item "Loja"
-    And o menu aberto tem o item "Coins"
-    # O admin saiu da home: o módulo tem porta própria (/ndsa) e o jogador
-    # não vê mais coisa de admin no menu.
-    And o menu aberto não tem o item "Painel do admin"
-    And o menu aberto não tem o item "Minha loja"
-    And o menu aberto tem o item "VoiceMobile"
-    And o menu aberto tem o item "Baú Virtual"
-    And o menu aberto não tem o item "Profissões"
-    And o menu aberto não tem o item "Guildas"
-    And o menu aberto não tem o item "Enquetes"
+  Scenario: the main menu has the agreed items
+    When the player "Alex" opens the menu "nds"
+    Then the response is 200
+    And the open menu has the item "Perfil"
+    And the open menu has the item "Placar"
+    And the open menu has the item "Loja"
+    And the open menu has the item "Coins"
+    # Admin left the home: the module has its own door (/ndsa) and the player
+    # no longer sees admin stuff in the menu.
+    And the open menu does not have the item "Painel do admin"
+    And the open menu does not have the item "Minha loja"
+    And the open menu has the item "VoiceMobile"
+    And the open menu has the item "Baú Virtual"
+    And the open menu does not have the item "Profissões"
+    And the open menu does not have the item "Guildas"
+    And the open menu does not have the item "Enquetes"
 
-  Scenario: a lista de enquetes abre pela tela própria
-    When o jogador "Alex" abre o menu "polls"
-    Then a resposta é 200
-    And o menu aberto é "polls"
+  Scenario: the poll list opens through its own screen
+    When the player "Alex" opens the menu "polls"
+    Then the response is 200
+    And the open menu is "polls"
 
-  Scenario: a lista mostra a enquete semeada
-    When o jogador "Alex" abre o menu "polls"
-    Then a resposta é 200
-    And o menu aberto tem o item "Melhor mob do servidor"
+  Scenario: the list shows the seeded poll
+    When the player "Alex" opens the menu "polls"
+    Then the response is 200
+    And the open menu has the item "Melhor mob do servidor"
 
-  Scenario: clicar numa enquete abre a tela daquela enquete
-    When o jogador "Alex" abre o menu "polls"
-    And o jogador "Alex" clica no item "Melhor mob do servidor"
-    Then a resposta é ok
-    And o menu aberto é "poll:mayor"
-    And o menu aberto tem o título "&e&lEnquete &8› &e&lEnquetes"
+  Scenario: clicking a poll opens that poll's screen
+    When the player "Alex" opens the menu "polls"
+    And the player "Alex" clicks the item "Melhor mob do servidor"
+    Then the response is ok
+    And the open menu is "poll:mayor"
+    And the open menu has the title "&e&lEnquete &8› &e&lEnquetes"
 
-  Scenario: a lista mostra o prazo quando há data de fim
-    Given a enquete "mayor" termina em 2 horas
-    When o jogador "Alex" abre o menu "polls"
-    Then o lore do item "Melhor mob do servidor" menciona "Encerra em"
+  Scenario: the list shows the deadline when there is an end date
+    Given the poll "mayor" ends in 2 hours
+    When the player "Alex" opens the menu "polls"
+    Then the lore of the item "Melhor mob do servidor" mentions "Encerra em"
 
-  Scenario: sem data de fim a lista não inventa prazo
-    When o jogador "Alex" abre o menu "polls"
-    Then o lore do item "Melhor mob do servidor" menciona "Sem prazo"
+  Scenario: without an end date the list does not invent a deadline
+    When the player "Alex" opens the menu "polls"
+    Then the lore of the item "Melhor mob do servidor" mentions "Sem prazo"
 
-  Scenario: a lista diz quantas opções a enquete tem
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And a enquete "mayor" tem a opção "Esqueleto"
-    When o jogador "Alex" abre o menu "polls"
-    Then o lore do item "Melhor mob do servidor" menciona "2"
+  Scenario: the list says how many options the poll has
+    Given the poll "mayor" has the option "Zumbi"
+    And the poll "mayor" has the option "Esqueleto"
+    When the player "Alex" opens the menu "polls"
+    Then the lore of the item "Melhor mob do servidor" mentions "2"
 
-  Scenario: uma enquete nova cadastrada no banco aparece na lista
-    Given uma enquete "syndic" chamada "Melhor bloco do servidor"
-    When o jogador "Alex" abre o menu "polls"
-    Then o menu aberto tem o item "Melhor bloco do servidor"
+  Scenario: a new poll registered in the database appears in the list
+    Given a poll "syndic" called "Melhor bloco do servidor"
+    When the player "Alex" opens the menu "polls"
+    Then the open menu has the item "Melhor bloco do servidor"
 
-  Scenario: Profissões abre a tela de verdade, não um aviso
-    # A tela não tem mais porta no /nds: o aldeão da cabana é a entrada. A
-    # tela em si continua respondendo pelo id direto.
-    When o jogador "Alex" abre o menu "professions"
-    Then a resposta é 200
-    And o menu aberto é "professions"
+  Scenario: "Profissões" opens the real screen, not a warning
+    # The screen no longer has a door in /nds: the villager in the cabin is the entrance. The
+    # screen itself still responds by direct id.
+    When the player "Alex" opens the menu "professions"
+    Then the response is 200
+    And the open menu is "professions"

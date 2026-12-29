@@ -31,7 +31,7 @@ func registerAnnounceSteps(sc *godog.ScenarioContext, w *world) {
 	// A sale in the PAST. `created_at` is what the inbox derives its window
 	// from, so backdating it is the only honest way to test a player who never
 	// opened the inbox and has old news.
-	sc.Step(`^a venda de "([^"]*)" para "([^"]*)" aconteceu há "(\d+)" dias$`,
+	sc.Step(`^the sale from "([^"]*)" to "([^"]*)" happened "(\d+)" days ago$`,
 		func(seller, buyer string, days int) error {
 			_, err := pool.Exec(ctx(), `
 				INSERT INTO sales (id, listing_id, seller_uuid, seller_name,
@@ -47,39 +47,39 @@ func registerAnnounceSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o plugin busca os anúncios pendentes$`, func() error {
+	sc.Step(`^the plugin fetches the pending announcements$`, func() error {
 		return w.getAnnouncements(true)
 	})
 
-	sc.Step(`^o plugin busca os anúncios pendentes sem a chave$`, func() error {
+	sc.Step(`^the plugin fetches the pending announcements without the key$`, func() error {
 		return w.getAnnouncements(false)
 	})
 
-	sc.Step(`^o plugin marca a enquete "([^"]*)" como anunciada$`, func(slug string) error {
+	sc.Step(`^the plugin marks the poll "([^"]*)" as announced$`, func(slug string) error {
 		return w.markAnnounced(slug)
 	})
 
 	/* ---------------------------------------------------------- assertions */
 
-	sc.Step(`^a fila de anúncios está vazia$`, func() error {
+	sc.Step(`^the announcement queue is empty$`, func() error {
 		if n := len(w.announcements.Items); n != 0 {
 			return fmt.Errorf("%d announcements, expected none: %+v", n, w.announcements.Items)
 		}
 		return nil
 	})
 
-	sc.Step(`^a fila de anúncios tem (\d+) linha$`, func(want int) error {
+	sc.Step(`^the announcement queue has (\d+) line$`, func(want int) error {
 		if got := len(w.announcements.Items); got != want {
 			return fmt.Errorf("%d announcements, expected %d: %+v", got, want, w.announcements.Items)
 		}
 		return nil
 	})
 
-	sc.Step(`^a linha do anúncio menciona "([^"]*)"$`, func(needle string) error {
+	sc.Step(`^the announcement line mentions "([^"]*)"$`, func(needle string) error {
 		return w.announcementsMention(needle, true)
 	})
 
-	sc.Step(`^a linha do anúncio não menciona "([^"]*)"$`, func(needle string) error {
+	sc.Step(`^the announcement line does not mention "([^"]*)"$`, func(needle string) error {
 		return w.announcementsMention(needle, false)
 	})
 }

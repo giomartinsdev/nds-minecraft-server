@@ -159,17 +159,17 @@ func (v voiceState) query() string {
 func registerVoiceSteps(sc *godog.ScenarioContext, w *world) {
 	// --- opening the screens ------------------------------------------------
 
-	sc.Step(`^o jogador "([^"]*)" abre a tela de voz sem sessão ativa$`,
+	sc.Step(`^the player "([^"]*)" opens the voice screen without an active session$`,
 		func(player string) error {
 			return w.openVoice("voice", player, audioOK())
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre a tela de voz com sessão ativa$`,
+	sc.Step(`^the player "([^"]*)" opens the voice screen with an active session$`,
 		func(player string) error {
 			return w.openVoice("voice", player, withSession())
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre a tela de voz com sessão ativa em um grupo$`,
+	sc.Step(`^the player "([^"]*)" opens the voice screen with an active session in a group$`,
 		func(player string) error {
 			v := withSession()
 			v.group = groupCafe
@@ -179,7 +179,7 @@ func registerVoiceSteps(sc *godog.ScenarioContext, w *world) {
 	// The DVC did not assign a friendly id to this group (absent or changed
 	// plugin): the API must refuse instead of returning a command that cannot
 	// join.
-	sc.Step(`^o jogador "([^"]*)" abre a tela de voz com sessão ativa sem ID do DVC para o grupo "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" opens the voice screen with an active session without a DVC ID for the group "([^"]*)"$`,
 		func(player, id string) error {
 			v := withSession()
 			for i := range v.groups {
@@ -190,7 +190,7 @@ func registerVoiceSteps(sc *godog.ScenarioContext, w *world) {
 			return w.openVoice("voice", player, v)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre a tela de voz com sessão ativa e sem grupos$`,
+	sc.Step(`^the player "([^"]*)" opens the voice screen with an active session and no groups$`,
 		func(player string) error {
 			v := withSession()
 			v.groups = nil
@@ -199,14 +199,14 @@ func registerVoiceSteps(sc *godog.ScenarioContext, w *world) {
 
 	// Without the voice plugin there is neither group nor session to show: the
 	// screen says so instead of offering buttons that will fail.
-	sc.Step(`^o jogador "([^"]*)" abre a tela de voz com a voz indisponível$`,
+	sc.Step(`^the player "([^"]*)" opens the voice screen with voice unavailable$`,
 		func(player string) error {
 			return w.openVoice("voice", player, voiceState{})
 		})
 
 	// The DVC is the Discord bridge. Without it Simple Voice Chat works, but a
 	// player with no mod has no audio at all — and `/dvc` does not exist.
-	sc.Step(`^o jogador "([^"]*)" abre a tela de voz sem a ponte do Discord$`,
+	sc.Step(`^the player "([^"]*)" opens the voice screen without the Discord bridge$`,
 		func(player string) error {
 			v := audioOK()
 			v.dvc = false
@@ -215,7 +215,7 @@ func registerVoiceSteps(sc *godog.ScenarioContext, w *world) {
 
 	// A group that closed between the list click and the open: 404, not a blank
 	// screen with a button that does nothing.
-	sc.Step(`^o jogador "([^"]*)" abre a tela do grupo "([^"]*)" sem esse grupo$`,
+	sc.Step(`^the player "([^"]*)" opens the group screen "([^"]*)" without that group$`,
 		func(player, id string) error {
 			return w.openVoice("voice_group:"+id, player, withSession())
 		})
@@ -224,7 +224,7 @@ func registerVoiceSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The mod is in the client AND it handshook: the player has audio without
 	// any Discord bridge, so there is nothing to "start".
-	sc.Step(`^o jogador "([^"]*)" abre a tela de voz com o mod conectado$`,
+	sc.Step(`^the player "([^"]*)" opens the voice screen with the mod connected$`,
 		func(player string) error {
 			v := audioOK()
 			v.mod = true
@@ -235,7 +235,7 @@ func registerVoiceSteps(sc *godog.ScenarioContext, w *world) {
 	// Installed but not connected: the mod is there and the handshake has not
 	// happened (UDP blocked, client muted the connection). The screen says so
 	// instead of telling the player to start a Discord session.
-	sc.Step(`^o jogador "([^"]*)" abre a tela de voz com o mod instalado mas desconectado$`,
+	sc.Step(`^the player "([^"]*)" opens the voice screen with the mod installed but disconnected$`,
 		func(player string) error {
 			v := audioOK()
 			v.mod = true
@@ -243,7 +243,7 @@ func registerVoiceSteps(sc *godog.ScenarioContext, w *world) {
 			return w.openVoice("voice", player, v)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre a tela de voz sem o mod no cliente$`,
+	sc.Step(`^the player "([^"]*)" opens the voice screen without the mod in the client$`,
 		func(player string) error {
 			v := audioOK()
 			v.mod = false
@@ -255,7 +255,7 @@ func registerVoiceSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The limit belongs to the DVC (number of bots in the config), so the screen
 	// can promise no slot and show no "2 of 3".
-	sc.Step(`^nenhum item do menu fala de limite de sessões$`, func() error {
+	sc.Step(`^no menu item talks about a session limit$`, func() error {
 		fraction := regexp.MustCompile(`\d+\s*(/|de)\s*\d+`)
 		for _, it := range w.render.Items {
 			texts := append([]string{it.Name}, it.Lore...)
@@ -271,7 +271,7 @@ func registerVoiceSteps(sc *godog.ScenarioContext, w *world) {
 
 	// Who is in the group are HEADS: the player recognizes the person by the face,
 	// not by a text list.
-	sc.Step(`^o menu de voz mostra o membro "([^"]*)"$`, func(name string) error {
+	sc.Step(`^the voice menu shows the member "([^"]*)"$`, func(name string) error {
 		if _, ok := w.headOf(name); ok {
 			return nil
 		}
@@ -287,7 +287,7 @@ func registerVoiceSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The plugin runs ONE command as the player. It is the proxy: the API decides
 	// which one, the plugin only dispatches.
-	sc.Step(`^a resposta executa o comando "([^"]*)"$`, func(want string) error {
+	sc.Step(`^the response runs the command "([^"]*)"$`, func(want string) error {
 		if w.result.Command != want {
 			return fmt.Errorf("command %q, expected %q", w.result.Command, want)
 		}
@@ -296,21 +296,21 @@ func registerVoiceSteps(sc *godog.ScenarioContext, w *world) {
 
 	// A screen that only INFORMS must not dispatch anything: a command with an
 	// empty string is the plugin's "nothing to run".
-	sc.Step(`^a resposta não executa nenhum comando$`, func() error {
+	sc.Step(`^the response runs no command$`, func() error {
 		if w.result.Command != "" {
 			return fmt.Errorf("command %q, expected none", w.result.Command)
 		}
 		return nil
 	})
 
-	sc.Step(`^a resposta junta o jogador ao grupo "([^"]*)"$`, func(id string) error {
+	sc.Step(`^the response joins the player to the group "([^"]*)"$`, func(id string) error {
 		if !strings.Contains(w.result.Command, id) {
 			return fmt.Errorf("command %q does not mention the group %q", w.result.Command, id)
 		}
 		return nil
 	})
 
-	sc.Step(`^a resposta junta o jogador ao grupo "([^"]*)" com a senha "([^"]*)"$`,
+	sc.Step(`^the response joins the player to the group "([^"]*)" with the password "([^"]*)"$`,
 		func(id, password string) error {
 			if !strings.Contains(w.result.Command, id) {
 				return fmt.Errorf("command %q does not mention the group %q", w.result.Command, id)
@@ -321,14 +321,14 @@ func registerVoiceSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^a resposta não junta o jogador a nenhum grupo$`, func() error {
+	sc.Step(`^the response does not join the player to any group$`, func() error {
 		if strings.Contains(strings.ToLower(w.result.Command), "join") {
 			return fmt.Errorf("command %q joins the player, expected none", w.result.Command)
 		}
 		return nil
 	})
 
-	sc.Step(`^a pergunta menciona "([^"]*)"$`, func(needle string) error {
+	sc.Step(`^the prompt mentions "([^"]*)"$`, func(needle string) error {
 		if w.result.Prompt == nil {
 			return fmt.Errorf("result without prompt: %s", w.body)
 		}
@@ -338,7 +338,7 @@ func registerVoiceSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o jogador "([^"]*)" responde a senha "([^"]*)"$`, func(player, password string) error {
+	sc.Step(`^the player "([^"]*)" answers the password "([^"]*)"$`, func(player, password string) error {
 		if w.result.Prompt == nil {
 			return fmt.Errorf("nothing was asked before the password answer")
 		}
@@ -348,7 +348,7 @@ func registerVoiceSteps(sc *godog.ScenarioContext, w *world) {
 	// Joining requires a session: without one the player has no audio, and
 	// entering the group would only leave them mute in a channel where everybody
 	// talks.
-	sc.Step(`^o jogador "([^"]*)" tenta juntar-se ao grupo sem sessão de voz$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" tries to join the group without a voice session$`, func(player string) error {
 		it, ok := w.itemNamed("Juntar-se")
 		if !ok {
 			return fmt.Errorf("menu %q has no item %q", w.render.Screen, "Juntar-se")

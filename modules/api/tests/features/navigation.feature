@@ -1,118 +1,118 @@
-Feature: Fechar e voltar em todas as telas
+Feature: Close and back on every screen
 
-  Um menu sem saída prende o jogador. Antes disto os botões eram inconsistentes:
-  a lista de enquetes não tinha "Fechar", o perfil não tinha "Voltar". A regra
-  agora é uma só:
+  A menu with no exit traps the player. Before this the buttons were inconsistent:
+  the polls list had no "Fechar", the profile had no "Voltar". The rule
+  is now a single one:
 
-    - "Fechar" existe em todas as telas menos a home, e fecha o menu.
-    - "Voltar" existe em todas as telas menos a home, e sobe UM nível.
+    - "Fechar" exists on every screen except the home, and closes the menu.
+    - "Voltar" exists on every screen except the home, and goes up ONE level.
 
-  Por que "um nível" e não "para a home": nas telas de topo (enquetes, perfil)
-  subir um nível É a home. Nas telas profundas (uma enquete, o detalhamento, o
-  painel de enquetes do admin) ir direto para a home apagaria o caminho natural —
-  quem está dentro de uma enquete quer voltar à lista de enquetes, não
-  recomeçar. De qualquer tela se chega à home clicando em "Voltar" repetidamente.
-  A central do admin é raiz como a home: dela se desce, para ela se volta.
+  Why "one level" and not "to the home": on the top screens (polls, profile)
+  going up one level IS the home. On the deep screens (a poll, the detail view,
+  the admin polls panel) going straight to the home would erase the natural path —
+  someone inside a poll wants to go back to the polls list, not
+  start over. From any screen you reach the home by clicking "Voltar" repeatedly.
+  The admin central is a root like the home: from it you go down, to it you go back.
 
-  A home não tem "Voltar" porque não existe para onde voltar: um botão que
-  recarrega a mesma tela parece defeito.
+  The home has no "Voltar" because there is nowhere to go back to: a button that
+  reloads the same screen looks like a defect.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  # ------------------------------------------------------------------- a home
+  # ------------------------------------------------------------------- the home
 
-  Scenario: a home não tem "Fechar" nem "Voltar"
-    When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto não tem o item "Fechar"
-    And o menu aberto não tem o item "Voltar"
+  Scenario: the home has neither "Fechar" nor "Voltar"
+    When the player "Alex" opens the menu "nds"
+    Then the open menu does not have the item "Fechar"
+    And the open menu does not have the item "Voltar"
 
-  # ------------------------------------------------------------- telas de topo
+  # ------------------------------------------------------------- top screens
 
-  Scenario: a lista de enquetes tem "Voltar" e "Fechar"
-    When o jogador "Alex" abre o menu "polls"
-    Then o menu aberto tem o item "Voltar"
-    And o menu aberto tem o item "Fechar"
+  Scenario: the polls list has "Voltar" and "Fechar"
+    When the player "Alex" opens the menu "polls"
+    Then the open menu has the item "Voltar"
+    And the open menu has the item "Fechar"
 
-  Scenario: voltar da lista de enquetes vai para a home
-    When o jogador "Alex" abre o menu "polls"
-    And o jogador "Alex" clica no item "Voltar"
-    Then o menu aberto é "nds"
+  Scenario: going back from the polls list goes to the home
+    When the player "Alex" opens the menu "polls"
+    And the player "Alex" clicks the item "Voltar"
+    Then the open menu is "nds"
 
-  Scenario: fechar na lista de enquetes fecha o menu
-    When o jogador "Alex" abre o menu "polls"
-    And o jogador "Alex" clica no item "Fechar"
-    Then a resposta fecha o menu
+  Scenario: closing on the polls list closes the menu
+    When the player "Alex" opens the menu "polls"
+    And the player "Alex" clicks the item "Fechar"
+    Then the response closes the menu
 
-  Scenario: na tela de Pets do NPC, Voltar fecha o menu
-    When o jogador "Alex" abre o menu "pets"
-    And o jogador "Alex" clica no item "Voltar"
-    Then a resposta fecha o menu
+  Scenario: on the NPC's Pets screen, Voltar closes the menu
+    When the player "Alex" opens the menu "pets"
+    And the player "Alex" clicks the item "Voltar"
+    Then the response closes the menu
 
-  Scenario: no álbum de Pets aberto pelo /nds, Voltar vai para a home
-    When o jogador "Alex" abre o menu "pets:@nds"
-    And o jogador "Alex" clica no item "Voltar"
-    Then o menu aberto é "nds"
+  Scenario: in the Pets album opened from /nds, Voltar goes to the home
+    When the player "Alex" opens the menu "pets:@nds"
+    And the player "Alex" clicks the item "Voltar"
+    Then the open menu is "nds"
 
-  Scenario: o perfil tem "Voltar" e "Fechar"
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    Then o menu aberto tem o item "Voltar"
-    And o menu aberto tem o item "Fechar"
+  Scenario: the profile has "Voltar" and "Fechar"
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    Then the open menu has the item "Voltar"
+    And the open menu has the item "Fechar"
 
-  Scenario: voltar do perfil vai para a home
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Voltar"
-    Then o menu aberto é "nds"
+  Scenario: going back from the profile goes to the home
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Voltar"
+    Then the open menu is "nds"
 
-  Scenario: fechar no perfil fecha o menu
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Fechar"
-    Then a resposta fecha o menu
+  Scenario: closing on the profile closes the menu
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Fechar"
+    Then the response closes the menu
 
-  # ---------------------------------------------------------- telas profundas
+  # ---------------------------------------------------------- deep screens
 
-  Scenario: uma enquete aberta tem "Voltar" e "Fechar"
-    When o jogador "Alex" abre o menu "poll:mayor"
-    Then o menu aberto tem o item "Voltar"
-    And o menu aberto tem o item "Fechar"
+  Scenario: an open poll has "Voltar" and "Fechar"
+    When the player "Alex" opens the menu "poll:mayor"
+    Then the open menu has the item "Voltar"
+    And the open menu has the item "Fechar"
 
-  Scenario: voltar de uma enquete vai para a lista, nao para a home
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica no item "Voltar"
-    Then o menu aberto é "polls"
+  Scenario: going back from a poll goes to the list, not to the home
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the item "Voltar"
+    Then the open menu is "polls"
 
-  Scenario: fechar dentro de uma enquete fecha o menu
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica no item "Fechar"
-    Then a resposta fecha o menu
+  Scenario: closing inside a poll closes the menu
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the item "Fechar"
+    Then the response closes the menu
 
-  Scenario: o detalhamento tem "Voltar" e "Fechar"
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Mobs mortos" com as estatísticas
-    Then o menu aberto tem o item "Voltar"
-    And o menu aberto tem o item "Fechar"
+  Scenario: the detail view has "Voltar" and "Fechar"
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Mobs mortos" with the statistics
+    Then the open menu has the item "Voltar"
+    And the open menu has the item "Fechar"
 
-  Scenario: voltar do detalhamento vai para o perfil, nao para a home
-    When o jogador "TaldoJovis" abre o menu "profile" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Mobs mortos" com as estatísticas
-    And o jogador "TaldoJovis" clica no item "Voltar"
-    Then o menu aberto é "profile"
+  Scenario: going back from the detail view goes to the profile, not to the home
+    When the player "TaldoJovis" opens the menu "profile" with the statistics
+    And the player "TaldoJovis" clicks the item "Mobs mortos" with the statistics
+    And the player "TaldoJovis" clicks the item "Voltar"
+    Then the open menu is "profile"
 
-  # ------------------------------------------------------------ central admin
+  # ------------------------------------------------------------ admin central
 
-  Scenario: a central do admin tem "Fechar" e o painel de enquetes tem "Voltar"
-    When o jogador "PedroDkk" abre o menu "admin"
-    Then o menu aberto tem o item "Fechar"
-    And o menu aberto não tem o item "Voltar"
-    When o jogador "PedroDkk" abre o menu "admin_polls"
-    Then o menu aberto tem o item "Voltar"
-    And o menu aberto tem o item "Fechar"
+  Scenario: the admin central has "Fechar" and the polls panel has "Voltar"
+    When the player "PedroDkk" opens the menu "admin"
+    Then the open menu has the item "Fechar"
+    And the open menu does not have the item "Voltar"
+    When the player "PedroDkk" opens the menu "admin_polls"
+    Then the open menu has the item "Voltar"
+    And the open menu has the item "Fechar"
 
-  Scenario: voltar do painel de enquetes vai para a central
-    When o jogador "PedroDkk" abre o menu "admin_polls"
-    And o jogador "PedroDkk" clica no item "Voltar"
-    Then o menu aberto é "admin"
+  Scenario: going back from the polls panel goes to the central
+    When the player "PedroDkk" opens the menu "admin_polls"
+    And the player "PedroDkk" clicks the item "Voltar"
+    Then the open menu is "admin"
 
-  Scenario: o painel de enquetes do admin tem o botao de criar
-    When o jogador "PedroDkk" abre o menu "admin_polls"
-    Then o menu aberto tem o item "Nova enquete"
+  Scenario: the admin polls panel has the create button
+    When the player "PedroDkk" opens the menu "admin_polls"
+    Then the open menu has the item "Nova enquete"

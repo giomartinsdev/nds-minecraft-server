@@ -1,67 +1,66 @@
-#language: pt
-Funcionalidade: O item do menu mostra o que ele REALMENTE é
+Feature: The menu item shows what it REALLY is
 
-  Um livro encantado, uma poção com efeito e um item renomeado não são
-  "material + quantidade": o que os distingue vive no NBT, dentro do payload que
-  o plugin serializou. Quando o menu desenha só o material, o jogador olha uma
-  prateleira com dois livros idênticos — um Afiação V, outro Inquebrável III — e
-  não tem como escolher.
+  An enchanted book, a potion with an effect and a renamed item are not
+  "material + quantity": what distinguishes them lives in NBT, inside the payload that
+  the plugin serialized. When the menu draws only the material, the player looks at a
+  shelf with two identical books — one Afiação V, another Inquebrável III — and
+  has no way to choose.
 
-  ## A regra
+  ## The rule
 
-  O render de um slot que representa um ITEM DE JOGADOR carrega `item_data`: os
-  mesmos bytes opacos que o anúncio guarda. O plugin decodifica esse payload e
-  desenha o ItemStack de verdade, então o tooltip do cliente (encantamento,
-  efeito de poção, durabilidade, nome) aparece ao passar o mouse — igual ao
-  inventário.
+  The render of a slot that represents a PLAYER ITEM carries `item_data`: the
+  same opaque bytes that the listing stores. The plugin decodes that payload and
+  draws the real ItemStack, so the client tooltip (enchantment,
+  potion effect, durability, name) appears on mouseover — just like the
+  inventory.
 
-  O `material` continua no render: é o que a API usa para decidir ícone e o que
-  um plugin antigo desenha quando não entende o payload. Nenhum campo novo é
-  obrigatório, e um slot de controle (botão, vidro) simplesmente não manda
+  `material` remains in the render: it is what the API uses to decide the icon and what
+  an old plugin draws when it does not understand the payload. No new field is
+  required, and a control slot (button, glass) simply does not send
   `item_data`.
 
   Background:
-    Dado um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  # ------------------------------------------------------- prateleira
+  # ------------------------------------------------------- shelf
 
-  Cenário: o item na prateleira leva o payload do que o jogador depositou
-    Dado o jogador "Alex" tem 1 unidades de "enchanted_book" na mochila
-    Quando o jogador "Alex" põe o item da mão na prateleira
-    Então a resposta é ok
-    E o item de prateleira traz o payload do item depositado
+  Scenario: the item on the shelf carries the payload of what the player deposited
+    Given the player "Alex" has 1 units of "enchanted_book" in the backpack
+    When the player "Alex" puts the item in hand on the shelf
+    Then the response is ok
+    And the shelf item carries the deposited item payload
 
-  Cenário: o anúncio publicado repete o payload da prateleira
-    Dado o jogador "Alex" tem 1 unidades de "potion" na mochila
-    Quando o jogador "Alex" põe o item da mão na prateleira
-    E o jogador "Alex" define o preço do slot "0" da prateleira em "10"
-    E o jogador "Alex" anuncia o último item da prateleira
-    Então o anúncio de "Alex" traz o payload do item depositado
+  Scenario: the published listing repeats the shelf payload
+    Given the player "Alex" has 1 units of "potion" in the backpack
+    When the player "Alex" puts the item in hand on the shelf
+    And the player "Alex" sets the price of slot "0" of the shelf to "10"
+    And the player "Alex" announces the last item of the shelf
+    Then the listing of "Alex" carries the deposited item payload
 
-  # ------------------------------------------------------------ baú
+  # ------------------------------------------------------------ chest
 
-  Cenário: o baú desenha o item guardado com o payload
-    Dado o jogador "Alex" tem 1 unidades de "splash_potion" na mochila
-    Quando o jogador "Alex" deposita as "1" unidades de "splash_potion" no baú
-    Então o item do baú de "Alex" traz o payload guardado
+  Scenario: the chest draws the stored item with the payload
+    Given the player "Alex" has 1 units of "splash_potion" in the backpack
+    When the player "Alex" deposits the "1" units of "splash_potion" in the chest
+    Then the chest item of "Alex" carries the stored payload
 
-  # -------------------------------------------------------- loja do vendedor
+  # -------------------------------------------------------- seller's shop
 
-  Cenário: a loja mostra o anúncio como o item é, não como o material
-    Dado o jogador "Alex" tem 1 unidades de "enchanted_book" na mochila
-    Quando o jogador "Alex" anuncia o item da mão por "50"
-    E o jogador "Bea" abre a loja de "Alex"
-    Então o anúncio desenhado para "Bea" traz o payload do item depositado
+  Scenario: the shop shows the listing as the item is, not as the material
+    Given the player "Alex" has 1 units of "enchanted_book" in the backpack
+    When the player "Alex" announces the held item for "50"
+    And the player "Bea" opens the shop of "Alex"
+    Then the listing drawn for "Bea" carries the deposited item payload
 
-  # --------------------------------------------------------- controles
+  # --------------------------------------------------------- controls
 
-  Cenário: um botão do menu não carrega payload nenhum
-    Quando o jogador "Alex" abre o menu "shop"
-    Então o item "Voltar" não traz payload
+  Scenario: a menu button carries no payload at all
+    When the player "Alex" opens the menu "shop"
+    Then the item "Voltar" carries no payload
 
-  Cenário: a compra continua entregando o payload do anúncio
-    Dado o jogador "Alex" tem 1 unidades de "potion" na mochila
-    Quando o jogador "Alex" anuncia o item da mão por "50"
-    E o jogador "Bea" tem 100 NDSCoins
-    E o jogador "Bea" compra 1 unidades de "potion" de "Alex"
-    Então a resposta entrega o item "potion" com 1 unidades
+  Scenario: the purchase still delivers the listing payload
+    Given the player "Alex" has 1 units of "potion" in the backpack
+    When the player "Alex" announces the held item for "50"
+    And the player "Bea" has 100 NDSCoins
+    And the player "Bea" buys 1 units of "potion" from "Alex"
+    Then the response delivers the item "potion" with 1 units
