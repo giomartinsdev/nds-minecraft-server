@@ -51,21 +51,21 @@ const suite = selected.length
   : scenarios;
 
 if (suite.length === 0) {
-  console.error(`cenário desconhecido: ${selected.join(", ")}`);
-  console.error(`disponíveis: ${scenarios.map((s) => s.name).join(", ")}`);
+  console.error(`unknown scenario: ${selected.join(", ")}`);
+  console.error(`available: ${scenarios.map((s) => s.name).join(", ")}`);
   process.exit(2);
 }
 
 /**
- * Fecha a fase de configuração apesar do pacote do CraftEngine.
+ * Closes the configuration phase despite CraftEngine's pack.
  *
- * <p>O plugin de resource pack do mineflayer responde `ACCEPTED` e
- * `SUCCESSFULLY_LOADED` no mesmo tick. Neste servidor (CraftEngine + Via) o
- * `finish_configuration` só chega quando o "loaded" vem depois do "accepted";
- * no mesmo tick o login fica parado em `configuration` até o timeout. Recusar
- * o pacote derruba a conexão com `multiplayer.requiredTexturePrompt.disconnect`
- * mesmo com `require-resource-pack=false`. O pacote é só cosmético, então
- * respondemos "aceito" e, meio segundo depois, "carregado", sem baixar nada.
+ * <p>mineflayer's resource pack plugin answers `ACCEPTED` and
+ * `SUCCESSFULLY_LOADED` on the same tick. On this server (CraftEngine + Via)
+ * `finish_configuration` only arrives when "loaded" comes after "accepted";
+ * on the same tick login stays in `configuration` until timeout. Rejecting
+ * the pack drops the connection with `multiplayer.requiredTexturePrompt.disconnect`
+ * even with `require-resource-pack=false`. The pack is cosmetic only, so
+ * we answer "accepted" and, half a second later, "loaded", without downloading anything.
  */
 function acceptResourcePack(bot) {
   bot._client.removeAllListeners("add_resource_pack");
@@ -96,7 +96,7 @@ function connect() {
 
     const timer = setTimeout(() => {
       bot.end();
-      reject(new Error(`login em ${HOST}:${PORT} demorou mais de 90s`));
+      reject(new Error(`login at ${HOST}:${PORT} took longer than 90s`));
     }, 90_000);
 
     bot.once("spawn", () => {
@@ -111,29 +111,29 @@ function connect() {
 
     bot.on("kicked", (reason) => {
       clearTimeout(timer);
-      reject(new Error(`kickado: ${plain(typeof reason === "string" ? reason : JSON.stringify(reason))}`));
+      reject(new Error(`kicked: ${plain(typeof reason === "string" ? reason : JSON.stringify(reason))}`));
     });
 
     bot.on("error", (error) => {
       clearTimeout(timer);
-      reject(new Error(`erro de conexão: ${error.message}`));
+      reject(new Error(`connection error: ${error.message}`));
     });
 
     bot.on("end", (reason) => {
       clearTimeout(timer);
-      reject(new Error(`conexão encerrada: ${reason ?? "sem motivo"}`));
+      reject(new Error(`connection closed: ${reason ?? "no reason"}`));
     });
   });
 }
 
 /**
- * Apaga as plataformas de pedra que `resetArena` espalha pelo céu.
+ * Clears the stone platforms that `resetArena` scatters across the sky.
  *
- * <p>Elas vivem em chunks NÃO carregados (x=200..1700, z≈200), então `/fill`
- * sem `forceload` responde "not loaded" e não faz nada — foi assim que as
- * plataformas sobreviveram ao fim do suite e apareceram para quem entrou no
- * servidor. Por arena é 4 chunks, abaixo do limite do Paper; uma range só
- * grande é recusada e falha em silêncio.
+ * <p>They live in NOT loaded chunks (x=200..1700, z≈200), so `/fill`
+ * without `forceload` answers "not loaded" and does nothing — that is how the
+ * platforms survived to the end of the suite and showed up for anyone who joined the
+ * server. Each arena is 4 chunks, below Paper's limit; a single huge range
+ * is rejected and fails silently.
  */
 async function clearArenas(agent) {
   for (let i = 0; i <= 25; i++) {
@@ -157,16 +157,16 @@ async function clearArenas(agent) {
     );
     await agent.command(`forceload remove ${corner}`, { settle: 150 });
   }
-  console.log("  · arenas limpas");
+  console.log("  · arenas cleared");
 }
 
 /**
- * Dá `grim.exempt` ao bot. O Grim roda simulação e dá setback em qualquer
- * cliente fake: o bot voa/teleporta em creative e, sem a isenção, é devolvido
- * para o chão no meio de um cenário — o clique na bancada chega fora de alcance
- * e a janela nunca abre. A permissão é por UUID porque o LuckPerms recusa nomes
- * com hífen (`nds-agent` não é username válido do Minecraft); o bot é OP, então
- * pode se autoconceder. Se o plugin não existir, o comando só não faz nada.
+ * Grants `grim.exempt` to the bot. Grim runs simulation and sets back any
+ * fake client: the bot flies/teleports in creative and, without the exemption, is sent
+ * back to the ground halfway through a scenario — the click on the workbench arrives out of reach
+ * and the window never opens. The permission is by UUID because LuckPerms rejects names
+ * with a hyphen (`nds-agent` is not a valid Minecraft username); the bot is OP, so
+ * it can grant it to itself. If the plugin does not exist, the command just does nothing.
  */
 async function exemptFromGrim(agent) {
   const uuid = agent.bot.player?.uuid ?? agent.bot.entity?.uuid;
@@ -177,10 +177,10 @@ async function exemptFromGrim(agent) {
 }
 
 async function main() {
-  console.log(`agente ${USER} → ${HOST}:${PORT} (cliente ${VERSION})`);
+  console.log(`agent ${USER} → ${HOST}:${PORT} (client ${VERSION})`);
   const bot = await connect();
   console.log(
-    `conectado: ${bot.game.version?.minecraftVersion ?? "?"} | mundo ${bot.game.dimension} | vida ${bot.health}`,
+    `connected: ${bot.game.version?.minecraftVersion ?? "?"} | world ${bot.game.dimension} | health ${bot.health}`,
   );
 
   const agent = new Agent(bot);
@@ -199,7 +199,7 @@ async function main() {
       const detail = await Promise.race([
         scenario.run(agent),
         sleep(limit).then(() => {
-          throw new Error(`o cenário passou de ${limit / 1000}s`);
+          throw new Error(`scenario exceeded ${limit / 1000}s`);
         }),
       ]);
       const ms = Date.now() - started;
@@ -212,7 +212,7 @@ async function main() {
       console.log(`  ✘ ${error.message}`);
       // A dead bot cannot run the next scenario; a failed assertion can.
       if (agent.closed || !bot.entity) {
-        console.log(`  ⚠ conexão caiu (${agent.closed ?? "sem entidade"}); parando o suite`);
+        console.log(`  ⚠ connection dropped (${agent.closed ?? "no entity"}); stopping the suite`);
         break;
       }
       // Leave the world in a known state for the next scenario.
@@ -226,7 +226,7 @@ async function main() {
   }
 
   const passed = results.filter((result) => result.ok).length;
-  console.log(`\n${passed}/${results.length} cenários passaram`);
+  console.log(`\n${passed}/${results.length} scenarios passed`);
   for (const result of results.filter((r) => !r.ok)) {
     console.log(`  ✘ ${result.name}: ${result.detail}`);
   }
@@ -243,7 +243,7 @@ async function main() {
     try {
       await clearArenas(agent);
     } catch (error) {
-      console.log(`  ⚠ limpeza das arenas falhou: ${error.message}`);
+      console.log(`  ⚠ arena cleanup failed: ${error.message}`);
     }
   }
   bot.quit();
@@ -251,6 +251,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(`falhou: ${error.message}`);
+  console.error(`failed: ${error.message}`);
   process.exit(1);
 });

@@ -37,11 +37,11 @@ data:
       cost: 2
       cooldown-seconds: 12
 
-    # ## Mural de avisos (changelog)
+    # ## Notice board (changelog)
     #
-    # Ligado no dev para exercitar o TextDisplay e o polling da rota
-    # `/v1/changelog` sem esperar a janela de produção. Mesma posição/rotação
-    # planejada para produção.
+    # Enabled in dev to exercise the TextDisplay and the polling of the
+    # `/v1/changelog` route without waiting for the production window. Same position/rotation
+    # planned for production.
     changelog:
       board:
         enabled: true

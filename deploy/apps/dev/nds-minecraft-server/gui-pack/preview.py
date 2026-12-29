@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Mock do /nds como o cliente Java desenha: arte + ícones + título.
+"""Mock of `/nds` as the Java client draws it: art + icons + title.
 
-Não é teste e não vai para o pack: é a forma de OLHAR o menu sem abrir o jogo.
-Compõe a janela de 176x222 com os ícones do seed do `nds` e escreve o título e
-o rótulo "Inventory" com a fonte ASCII da 1.21.4, nas mesmas posições que o
-cliente usa (o rótulo é desenhado PELO JOGO em cima da arte — o mock reproduz
-isso para conferir se ele fica legível na faixa clara).
+Not a test and not shipped in the pack: it is a way to LOOK at the menu without
+opening the game. Composes the 176x222 window with the icons from the `nds`
+seed and writes the title and the "Inventory" label using the 1.21.4 ASCII
+font, at the same positions the client uses (the label is drawn BY THE GAME
+over the art — the mock reproduces that to check it stays readable on the light
+strip).
 
-Requer Pillow e rede (baixa texturas/fonte da 1.21.4 para /tmp). Uso:
+Requires Pillow and network access (downloads 1.21.4 textures/font to /tmp). Use:
 
     /usr/bin/python3 gui-pack/preview.py
 
-Saída: `/tmp/nds-v2-preview.png`, ampliado 3x. Mexeu no `make_gui.py`? Rode os
-dois. Mexeu no seed (`modules/api/internal/postgres/seed.sql`)? Atualize
-`ITEMS` aqui, senão o mock mostra o layout antigo.
+Output: `/tmp/nds-v2-preview.png`, scaled 3x. Changed `make_gui.py`? Run both.
+Changed the seed (`modules/api/internal/postgres/seed.sql`)? Update `ITEMS`
+here, or the mock shows the old layout.
 """
 
 import os
@@ -32,9 +33,9 @@ SCALE = 3
 
 os.makedirs(CACHE, exist_ok=True)
 
-# Seed do nds: slot -> material. O baú é entidade (não tem textura de item),
-# então usa a face do atlas; a cabeça usa a face do Steve.
-# Seed do nds (grade 3x3): slot -> nome do PNG em `textures/item/icons/`.
+# nds seed: slot -> material. The chest is an entity (no item texture),
+# so it uses the atlas face; the head uses Steve's face.
+# nds seed (3x3 grid): slot -> PNG name in `textures/item/icons/`.
 ITEMS = {
     1: "perfil",
     4: "ranking",
@@ -81,7 +82,7 @@ def icon(material):
     return image.resize((16, 16), Image.NEAREST)
 
 
-# Fonte ASCII do vanilla: 16x16 células de 8x8, Latin-1 (0x00..0xFF).
+# Vanilla ASCII font: 16x16 cells of 8x8, Latin-1 (0x00..0xFF).
 FONT = fetch("textures/font/ascii.png", "ascii.png").convert("RGBA")
 assert FONT.size == (128, 128), FONT.size
 
@@ -116,7 +117,7 @@ def main():
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     canvas.alpha_composite(art.crop((0, 0, W, H)), (0, 0))
 
-    # O título "NASCER DO SOL" já vem desenhado na arte da home.
+    # The "NASCER DO SOL" title is already drawn into the home art.
     text(canvas, 8, 128, "Inventory", (64, 64, 64))
 
     for slot, material in ITEMS.items():

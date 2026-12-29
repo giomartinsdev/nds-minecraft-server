@@ -1,48 +1,48 @@
 #!/bin/bash
-# minecraft-secret.sh — cria/atualiza o role `minecraft`, o database `minecraft`
-# no Postgres do cluster, e os DOIS Secrets que o par minecraft-api + plugin lê:
+# minecraft-secret.sh — creates/updates the `minecraft` role, the `minecraft` database
+# in the cluster Postgres, and the TWO Secrets that the minecraft-api + plugin pair reads:
 #
 #   prd/nds-minecraft-api  DATABASE_URL, API_KEY
 #
-# O Paper de produção roda fora do cluster (painel EnxadaHost); a API_KEY
-# precisa ser copiada para o plugin no painel quando este script rotacionar.
+# The production Paper runs outside the cluster (EnxadaHost panel); the API_KEY
+# must be copied to the plugin in the panel when this script rotates it.
 #
-# O `/craude` lê duas chaves OPCIONAIS no Secret da API, que este script NÃO
-# gera (são externas):
+# `/craude` reads two OPTIONAL keys in the API Secret, which this script does NOT
+# generate (they are external):
 #
-#   AI_KEY       chave do gateway OpenAI-compatible (9router)
-#   PANEL_TOKEN  token read-only do painel da Enxada
+#   AI_KEY       OpenAI-compatible gateway key (9router)
+#   PANEL_TOKEN  read-only token for the Enxada panel
 #
-# ATENÇÃO: rodar este script recria o Secret inteiro, então reponha as duas
-# depois. Sem elas a API sobe normal e `/v1/craude/ask` fica desligado.
+# WARNING: running this script recreates the entire Secret, so restore the two
+# afterwards. Without them the API comes up normally and `/v1/craude/ask` stays off.
 #
-# ## Por que um script, e não um Secret derivado
+# ## Why a script, and not a derived Secret
 #
-# O `sync-app-secrets.sh` deriva Secrets do env de um container Docker homônimo.
-# O `minecraft-api` nasceu direto no k8s, então não há container de origem: as
-# chaves nascem aqui e é aqui que se vê quais existem e para quê.
+# `sync-app-secrets.sh` derives Secrets from the env of a homonymous Docker container.
+# `minecraft-api` was born directly in k8s, so there is no source container: the
+# keys are born here and here is where you see which ones exist and what for.
 #
-# ## O database nasce junto com o Secret
+# ## The database is born together with the Secret
 #
-# `DATABASE_URL` apontando para um database que não existe dá um pod que sobe,
-# tenta migrar e falha com erro de conexão — que parece rede, não banco
-# ausente. Criar role + database no mesmo passo remove essa ordem errada.
+# `DATABASE_URL` pointing to a database that does not exist gives a pod that comes up,
+# tries to migrate and fails with a connection error — which looks like a network
+# problem, not a missing database. Creating role + database in the same step removes that wrong order.
 #
-# ## A API_KEY e o plugin
+# ## API_KEY and the plugin
 #
-# A mesma chave vai nos dois lados: `API_KEY` no Secret da API e no config do
-# plugin no painel. Ela é REGERADA a cada execução, como no
-# `bytebase-secret.sh`: rodar de novo invalida a chave antiga. Depois de rodar,
-# a API precisa reler:
+# The same key goes on both sides: `API_KEY` in the API Secret and in the plugin
+# config in the panel. It is REGENERATED on every run, like in
+# `bytebase-secret.sh`: running again invalidates the old key. After running,
+# the API needs to reread it:
 #
 #   sudo k3s kubectl -n prd rollout restart deploy/nds-minecraft-api
 #
-# ## Como rodar
+# ## How to run
 #
 #   sudo install -m 700 minecraft-secret.sh /usr/local/sbin/minecraft-secret.sh
 #   sudo minecraft-secret.sh
 #
-# Idempotente.
+# Idempotent.
 set -euo pipefail
 
 K="sudo k3s kubectl"
@@ -60,9 +60,9 @@ PG_PW=$($K -n "$PG_NS" get secret "$PG_SECRET" -o jsonpath='{.data.POSTGRES_PASS
 API_KEY=$(openssl rand -hex 32)
 DB_PW=$(openssl rand -hex 24)
 
-# `CREATE DATABASE` não roda dentro de bloco `DO` (não é transacional no
-# Postgres), então a checagem e o `CREATE` são comandos separados.
-EXISTE=$($K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" \
+# `CREATE DATABASE` does not run inside a `DO` block (it is not transactional in
+# Postgres), so the check and the `CREATE` are separate commands.
+EXISTS=$($K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" \
   psql -U "$PG_USER" -d domain -tAc "SELECT 1 FROM pg_database WHERE datname = '$DB'")
 $K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" \
   psql -U "$PG_USER" -d domain -v ON_ERROR_STOP=1 \
@@ -73,18 +73,18 @@ $K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" \
             ALTER ROLE $ROLE PASSWORD '$DB_PW';
           END IF;
         END \$\$;"
-[ -n "$EXISTE" ] || $K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" \
+[ -n "$EXISTS" ] || $K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" \
   psql -U "$PG_USER" -d domain -v ON_ERROR_STOP=1 \
     -c "CREATE DATABASE $DB OWNER $ROLE"
 
-# O banco é do serviço: ele aplica o próprio DDL no boot. O role só precisa
-# poder criar tabela no database dele — não precisa superusuário.
+# The database belongs to the service: it applies its own DDL at boot. The role only needs
+# to be able to create tables in its database — it does not need a superuser.
 $K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" \
   psql -U "$PG_USER" -d domain -v ON_ERROR_STOP=1 \
     -c "GRANT ALL ON DATABASE $DB TO $ROLE"
 
-# Preserva as chaves externas já existentes (AI_KEY, PANEL_TOKEN, REDIS_URL,
-# CRAUDE_API_KEY) para não desligar o /craude nem a integração com o gio-redis.
+# Preserves the existing external keys (AI_KEY, PANEL_TOKEN, REDIS_URL,
+# CRAUDE_API_KEY) so /craude and the gio-redis integration are not disabled.
 EXTRA_ARGS=()
 HAS_REDIS=0
 for key in AI_KEY PANEL_TOKEN REDIS_URL CRAUDE_API_KEY; do
@@ -110,15 +110,15 @@ $K -n "$NS" create secret generic "$API_NAME" \
 
 cat <<EOF
 
-Secret aplicado em $NS:
+Secret applied in $NS:
   $API_NAME    DATABASE_URL, API_KEY
 
-Database + role \`$DB\` prontos em $PG_NS.
+Database + role \`$DB\` ready in $PG_NS.
 
-Para a API reler a chave nova:
+To make the API reread the new key:
 
   sudo k3s kubectl -n $NS rollout restart deploy/$API_NAME
 
-O Paper de produção roda no painel EnxadaHost; copie o novo API_KEY de
-`$NS/$API_NAME` para o config do plugin no painel, sem imprimir o valor.
+The production Paper runs on the EnxadaHost panel; copy the new API_KEY from
+`$NS/$API_NAME` to the plugin config in the panel, without printing the value.
 EOF

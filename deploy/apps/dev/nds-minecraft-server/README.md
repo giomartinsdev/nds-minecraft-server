@@ -12,7 +12,7 @@ image:
 
 ```bash
 kubectl -n dev exec deploy/nds-minecraft-server -c minecraft -- bash -c \
-  'rcon-cli --password "$(grep ^rcon.password= /data/server.properties | cut -d= -f2)" <comando>'
+  'rcon-cli --password "$(grep ^rcon.password= /data/server.properties | cut -d= -f2)" <command>'
 ```
 
 ## Chunky: radius 8000 pre-generation
@@ -112,7 +112,7 @@ Two details that bit us:
 - **PeyajWhitelist starts disabled** (`enabled: false` in
   `plugins/PeyajWhitelist/config.yml`), with the 82 names from `whitelist.json`
   already imported. Enabling it without reviewing the list is a guaranteed kick
-  for anyone joining via Bedrock (XUID/gamertag): `/pwhitelist add <nome>` and
+  for anyone joining via Bedrock (XUID/gamertag): `/pwhitelist add <name>` and
   then `/pwhitelist on`.
 
 The backup's jars are **not** in git (it's 500 MB of third-party artifact):
@@ -140,7 +140,7 @@ resource pack (CraftEngine + `gui-pack`), not mods.
 ## CustomTrades: NPCs, and only with item prices
 
 The `customtrades-1.3.0.jar` (Modrinth `pnYsliWy`) is in `addons.txt`. It creates
-merchant NPCs (`/ct create <Nome> <villager|wandering_trader|...>`, then
+merchant NPCs (`/ct create <Name> <villager|wandering_trader|...>`, then
 `/ct edit` while looking at the NPC) and does **not** touch vanilla villagers —
 those are the `nds_balance` datapack.
 
@@ -277,7 +277,7 @@ file is `heartofthesea_closed`) and `BELL` (the bell is a block, not an item).
 `bedrock-ui-pack/` solves both sides, with two different mechanisms:
 
 - **pack** — `build_bedrock_ui_pack.py` takes the SAME PNGs from `gui-pack/`
-  (the art is a single source), flattens them into `textures/items/<nome>.png`,
+  (the art is a single source), flattens them into `textures/items/<name>.png`,
   writes `item_texture.json` and builds `dist/nds-ui.mcpack`. The `bedrock-ui-pack`
   initContainer copies it to `plugins/Geyser-Spigot/packs/` on every boot.
 - **mapping** — `dist/nds-ui.json` goes to `custom_mappings/`. It's what teaches
@@ -296,7 +296,7 @@ file is `heartofthesea_closed`) and `BELL` (the bell is a block, not an item).
 # if a real item has no mapping, or if the mapping points outside the atlas)
 python3 bedrock-ui-pack/build_bedrock_ui_pack.py --out bedrock-ui-pack/dist
 python3 bedrock-ui-pack/check_bedrock_ui_pack.py bedrock-ui-pack/dist/nds-ui.mcpack
-# -> ok: 38 texturas, ... nomes referenciados no código, 38 na prancha
+# -> ok: 38 textures, ... names referenced in code, 38 on the sheet
 ```
 
 **Bump `PACK_VERSION` on every content change**: the Bedrock client caches the

@@ -1,10 +1,10 @@
-# Validação dos manifestos GitOps.
+# Validation of GitOps manifests.
 #
-# Escopo estreito: o que vai para `deploy/` renderiza no kustomize e é YAML de
-# Kubernetes válido. Um manifesto quebrado mergeado em `main` não "falha o
-# deploy" de forma visível — o ArgoCD fica em `OutOfSync`/`SyncFailed` em
-# silêncio e o cluster continua na versão anterior. Este check é o que torna
-# isso um erro de CI em vez de um mistério semanas depois.
+# Narrow scope: what goes to `deploy/` renders in kustomize and is valid
+# Kubernetes YAML. A broken manifest merged into `main` does not "fail the
+# deploy" visibly — ArgoCD sits in `OutOfSync`/`SyncFailed` in silence and the
+# cluster stays on the previous version. This check is what turns that into a CI
+# error instead of a mystery weeks later.
 name: gitops-validate
 
 on:
@@ -28,22 +28,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # kubectl embute o kustomize, então não há binário extra para instalar e a
-      # versão do validador acompanha a do cliente.
+      # kubectl embeds kustomize, so there is no extra binary to install and the
+      # validator version follows the client's.
       - name: Install kubectl
         uses: azure/setup-kubectl@v4
         with:
           version: v1.36.5
 
-      # kubeconform e não `kubectl apply --dry-run=client`: o kubectl busca o
-      # OpenAPI no API server mesmo em dry-run client, então sem kubeconfig ele
-      # falha com "dial tcp [::1]:8080: connection refused". kubeconform valida
-      # contra schemas baixados, sem cluster.
+      # kubeconform and not `kubectl apply --dry-run=client`: kubectl fetches
+      # OpenAPI from the API server even in client dry-run, so without kubeconfig
+      # it fails with "dial tcp [::1]:8080: connection refused". kubeconform
+      # validates against downloaded schemas, with no cluster.
       - name: Install kubeconform
         run: |
           set -euo pipefail
-          # Binário solto e não `go install`: a imagem do runner não tem Go, e o
-          # `setup-go` do workflow da API já é usado lá. O runner é arm64.
+          # Standalone binary and not `go install`: the runner image has no Go,
+          # and the API workflow's `setup-go` is already used there. The runner
+          # is arm64.
           version=v0.8.0
           curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${version}/kubeconform-linux-arm64.tar.gz" \
             | tar -xz -C "$RUNNER_TEMP" kubeconform
@@ -57,14 +58,14 @@ jobs:
           mkdir -p "$out"
           failed=0
 
-          # Uma Application por diretório de serviço: é o contrato do
-          # `appset.yaml` (glob `deploy/apps/*/*`), então todo diretório
-          # precisa ter um `kustomization.yaml` que renderiza.
+          # One Application per service directory: that is the `appset.yaml`
+          # contract (glob `deploy/apps/*/*`), so every directory needs a
+          # `kustomization.yaml` that renders.
           for dir in deploy/apps/*/*/; do
             [ -f "$dir/kustomization.yaml" ] || continue
             name=$(echo "$dir" | cut -d/ -f3-4 | tr '/' '-')
             if ! kubectl kustomize "$dir" > "$out/$name.yaml"; then
-              echo "::error::kustomize falhou em $dir"
+              echo "::error::kustomize failed in $dir"
               failed=1
             fi
           done
@@ -81,8 +82,8 @@ jobs:
       - name: kubeconform
         run: |
           set -euo pipefail
-          # `-ignore-missing-schemas` porque as Applications do ArgoCD são CRDs
-          # e não têm schema no catálogo público.
+          # `-ignore-missing-schemas` because ArgoCD Applications are CRDs
+          # and have no schema in the public catalog.
           kubeconform -strict -summary -ignore-missing-schemas \
             -output text \
             "$RUNNER_TEMP"/rendered/*.yaml deploy/bootstrap/applications/*.yaml
@@ -90,13 +91,13 @@ jobs:
       - name: Every bootstrap Application names an existing directory
         run: |
           set -euo pipefail
-          # A Application aponta `path:` para um diretório deste repo. Um typo
-          # aqui deixa a Application em `ComparisonError` para sempre.
+          # The Application points `path:` to a directory in this repo. A typo
+          # here leaves the Application in `ComparisonError` forever.
           failed=0
           for f in deploy/bootstrap/applications/*.yaml; do
-            # `path:` do bloco `source:`; o caminho é o único campo que pode
-            # apontar para um diretório inexistente.
+            # `path:` from the `source:` block; the path is the only field that
+            # can point to a nonexistent directory.
             path=$(awk '/^[[:space:]]+path:[[:space:]]/{print $2; exit}' "$f")
-            [ -d "$path" ] || { echo "::error::$f aponta para '$path', que não existe"; failed=1; }
+            [ -d "$path" ] || { echo "::error::$f points to '$path', which does not exist"; failed=1; }
           done
           exit "$failed"

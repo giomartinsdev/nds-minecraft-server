@@ -1,37 +1,37 @@
 #!/usr/bin/env bash
-# nds-hotdeploy — troca o jar de UM plugin sem derrubar o servidor.
+# nds-hotdeploy — swaps the jar of ONE plugin without taking the server down.
 #
-# ## O que ele faz
+# ## What it does
 #
-#   build  → confere o jar → guarda o jar atual → sobe o novo → sha256 igual →
-#   `/plugman reload <Plugin>` → espera o "ready" no log → smoke check.
-#   Qualquer passo que falhe antes do reload aborta sem tocar no servidor.
-#   Falha DEPOIS do reload (exceção no enable) volta o jar anterior e recarrega.
+#   build  → checks the jar → saves the current jar → uploads the new one → sha256 matches →
+#   `/plugman reload <Plugin>` → waits for "ready" in the log → smoke check.
+#   Any step that fails before the reload aborts without touching the server.
+#   Failure AFTER the reload (exception on enable) restores the previous jar and reloads.
 #
-# ## O que ele NÃO faz
+# ## What it does NOT do
 #
-#   Paper, Geyser, Floodgate, ViaVersion e o próprio mundos não são plugins
-#   recarregáveis de verdade: para esses, restart de ~2 min (ou o proxy). Ver
+#   Paper, Geyser, Floodgate, ViaVersion and the worlds themselves are not truly
+#   reloadable plugins: for those, a ~2 min restart (or the proxy). See
 #   `docs/minecraft/minecraft-hot-reload.md`.
 #
-# ## Dois alvos
+# ## Two targets
 #
-#   --dev     servidor do cluster (`applications-dev/minecraft-nds-dev`), via
-#             `kubectl`, portas 25566/26600. É o lugar de testar.
-#   --panel   produção (EnxadaHost `f0431aea`), via API do painel. Exige
-#             `PANEL_TOKEN` no ambiente (lido de arquivo, nunca ecoado) e o
-#             aceite explícito `--sim-eu-sei`.
+#   --dev     cluster server (`applications-dev/minecraft-nds-dev`), via
+#             `kubectl`, ports 25566/26600. This is the place to test.
+#   --panel   production (EnxadaHost `f0431aea`), via the panel API. Requires
+#             `PANEL_TOKEN` in the environment (read from a file, never echoed) and the
+#             explicit acknowledgment `--sim-eu-sei`.
 #
-# ## Por que "hot" é uma exceção consciente
+# ## Why "hot" is a deliberate exception
 #
-#   A regra do repo é jar só com servidor offline. Ela existe para upload
-#   truncado e jar não verificado. Aqui o risco é coberto: o jar é buildado
-#   localmente, o sha256 é conferido DENTRO do servidor, e existe cópia do jar
-#   anterior antes de qualquer escrita. O que a regra protegia (subir lixo e só
-#   descobrir no boot) não acontece neste fluxo — e o reload falha em ~1 s, não
-#   em um boot de 2 min.
+#   The repo rule is jar only with the server offline. It exists for truncated
+#   uploads and unverified jars. Here the risk is covered: the jar is built
+#   locally, the sha256 is checked INSIDE the server, and there is a copy of the previous
+#   jar before any write. What the rule protected against (uploading junk and only
+#   finding out at boot) does not happen in this flow — and the reload fails in ~1 s, not
+#   in a 2 min boot.
 #
-# Uso:
+# Usage:
 #   tools/ndshot/nds-hotdeploy.sh --dev   nascerdosol
 #   tools/ndshot/nds-hotdeploy.sh --dev   ndshearts --loop 20
 #   tools/ndshot/nds-hotdeploy.sh --panel ndsprofessions --sim-eu-sei
@@ -40,16 +40,16 @@
 #       --jar ~/Downloads/NascerDoSol.jar
 #   tools/ndshot/nds-hotdeploy.sh --list
 #
-#   `--upload-only` (só com `--panel`): faz backup, envia, confere `cmp` e para.
-#   É para o jar que precisa entrar ANTES de um restart — por exemplo o
-#   PlugManX, que não consegue recarregar a si mesmo. Não dispara reload
-#   nenhum; o jar é lido no próximo boot.
+#   `--upload-only` (only with `--panel`): backs up, uploads, checks `cmp` and stops.
+#   It is for the jar that must get in BEFORE a restart — for example
+#   PlugManX, which cannot reload itself. It does not trigger any
+#   reload; the jar is read on the next boot.
 #
-#   `--jar <arquivo>`: usa um jar já pronto (o asset do release do CI) em vez
-#   de rodar o Maven. Se existir `<arquivo>.sha256` ao lado, ele é conferido
-#   antes de qualquer escrita no painel.
+#   `--jar <file>`: uses an already built jar (the CI release asset) instead
+#   of running Maven. If a `<file>.sha256` exists next to it, it is checked
+#   before any write to the panel.
 #
-#   Sem kubeconfig local, use o mesmo switch do minecraft-restore.sh:
+#   Without a local kubeconfig, use the same switch as minecraft-restore.sh:
 #   KUBECTL="ssh ubuntu@<host> sudo -n k3s kubectl" ... --dev <plugin>
 set -euo pipefail
 
@@ -57,7 +57,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LOG_DIR="${NDS_HOTDEPLOY_LOG_DIR:-$ROOT/.nds-hotdeploy}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 
-# plugin → módulo, jar final, nome do plugin no Bukkit, linha de sucesso no log
+# plugin → module, final jar, Bukkit plugin name, success line in the log
 plugin_module() {
   case "$1" in
     nascerdosol)    echo "plugin" ;;
@@ -100,11 +100,11 @@ plugin_ready_line() {
   esac
 }
 
-die() { echo "erro: $*" >&2; exit 1; }
+die() { echo "error: $*" >&2; exit 1; }
 note() { echo "  $*"; }
 
 usage() {
-  sed -n '2,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,53p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 TARGET="" PLUGIN="" LOOPS=0 CONFIRM=0 UPLOAD_ONLY=0 JAR_OVERRIDE=""
@@ -118,14 +118,14 @@ while [ $# -gt 0 ]; do
     --loop) shift; LOOPS="${1:-0}" ;;
     --list) TARGET=list ;;
     -h|--help) usage; exit 0 ;;
-    -*) die "opção desconhecida: $1" ;;
+    -*) die "unknown option: $1" ;;
     *) PLUGIN="$1" ;;
   esac
   shift
 done
 
 if [ "$UPLOAD_ONLY" = 1 ] && [ "$TARGET" != panel ]; then
-  die "--upload-only só vale com --panel"
+  die "--upload-only is only valid with --panel"
 fi
 
 if [ "$TARGET" = list ]; then
@@ -133,25 +133,25 @@ if [ "$TARGET" = list ]; then
   exit 0
 fi
 [ -n "$TARGET" ] || { usage; exit 1; }
-[ -n "$PLUGIN" ] || die "informe o plugin (--list)"
-MODULE="$(plugin_module "$PLUGIN")" || die "plugin desconhecido: $PLUGIN"
+[ -n "$PLUGIN" ] || die "specify the plugin (--list)"
+MODULE="$(plugin_module "$PLUGIN")" || die "unknown plugin: $PLUGIN"
 JAR="$(plugin_jar "$PLUGIN")"
 BUKKIT_NAME="$(plugin_bukkit_name "$PLUGIN")"
 READY="$(plugin_ready_line "$PLUGIN")"
 mkdir -p "$LOG_DIR"
 
-# ------------------------------------------------------- acesso ao cluster
+# ------------------------------------------------------- cluster access
 #
-# `kubectl` por padrão; no dev remoto o binário é `sudo k3s kubectl` e o host
-# não tem kubeconfig de usuário:
+# `kubectl` by default; on remote dev the binary is `sudo k3s kubectl` and the host
+# has no user kubeconfig:
 #
 #   KUBECTL="ssh ubuntu@<host> sudo -n k3s kubectl" tools/ndshot/nds-hotdeploy.sh --dev ...
 #
-# Array + `printf %q` porque o ssh não passa argv: ele JUNTA os argumentos com
-# espaço e o shell remoto re-separa. Um `sh -c '...'` sem quoting chegaria
-# destruído (o redirecionamento rodaria no host, não no pod). O wrapper `kube`
-# abaixo é o mesmo de `deploy/bootstrap/minecraft-restore.sh`, que existe
-# exatamente por causa desse acidente.
+# Array + `printf %q` because ssh does not pass argv: it JOINS the arguments with
+# spaces and the remote shell re-splits them. A `sh -c '...'` without quoting would arrive
+# mangled (the redirection would run on the host, not in the pod). The `kube` wrapper
+# below is the same one from `deploy/bootstrap/minecraft-restore.sh`, which exists
+# exactly because of that accident.
 read -r -a KUBECTL <<< "${KUBECTL:-kubectl}"
 kube() {
   if [ "${KUBECTL[0]:-}" != "ssh" ]; then
@@ -175,36 +175,36 @@ kube() {
 
 # ------------------------------------------------------------------ build
 if [ -n "$JAR_OVERRIDE" ]; then
-  echo "== jar fornecido =="
-  [ -f "$JAR_OVERRIDE" ] || die "jar não encontrado: $JAR_OVERRIDE"
+  echo "== provided jar =="
+  [ -f "$JAR_OVERRIDE" ] || die "jar not found: $JAR_OVERRIDE"
   LOCAL_JAR="$(cd "$(dirname "$JAR_OVERRIDE")" && pwd)/$(basename "$JAR_OVERRIDE")"
-  [ "$(basename "$LOCAL_JAR")" = "$JAR" ] || die "o arquivo precisa se chamar $JAR"
+  [ "$(basename "$LOCAL_JAR")" = "$JAR" ] || die "the file must be named $JAR"
 else
   echo "== build $MODULE =="
   (cd "$ROOT/modules/$MODULE" && mvn -B -ntp -q package -DskipTests)
   LOCAL_JAR="$ROOT/modules/$MODULE/target/$JAR"
-  [ -f "$LOCAL_JAR" ] || die "build não gerou $LOCAL_JAR"
+  [ -f "$LOCAL_JAR" ] || die "build did not produce $LOCAL_JAR"
 fi
 SHA_LOCAL="$(shasum -a 256 "$LOCAL_JAR" | awk '{print $1}')"
 if [ -f "$LOCAL_JAR.sha256" ]; then
   WANT="$(awk '{print $1}' "$LOCAL_JAR.sha256")"
-  [ "$SHA_LOCAL" = "$WANT" ] || die "sha256 do jar não confere com $LOCAL_JAR.sha256"
-  note "sha256 confere com o .sha256 publicado"
+  [ "$SHA_LOCAL" = "$WANT" ] || die "jar sha256 does not match $LOCAL_JAR.sha256"
+  note "sha256 matches the published .sha256"
 fi
 note "$JAR  $SHA_LOCAL  ($(wc -c < "$LOCAL_JAR" | tr -d ' ') bytes)"
 
 if [ "$TARGET" = dev ]; then
   NS=applications-dev
   DEPLOY=minecraft-nds-dev
-  # O pod tem initContainers; sem `-c` o kubectl imprime "Defaulted container"
-  # e escolhe o primeiro — que por sorte é o jogo. Explícito é o certo.
+  # The pod has initContainers; without `-c` kubectl prints "Defaulted container"
+  # and picks the first one — which luckily is the game. Explicit is right.
   CONT=minecraft
   remote() { kube -n "$NS" exec -c "$CONT" "deploy/$DEPLOY" -- "$@"; }
   backup() { remote cp -p "/data/plugins/$JAR" "/data/plugins/$JAR.bak-$STAMP"; }
-  # Troca atômica: `cat > arquivo` truncaria o jar que a JVM ainda tem aberto.
-  # Escrever num temporário e `mv -f` mantém o inode antigo vivo até o classloader
-  # velho morrer, que é o que o reload espera. `tee` em vez de `sh -c 'cat >'`
-  # porque não há redirecionamento para o argv atravessar o ssh.
+  # Atomic swap: `cat > file` would truncate the jar the JVM still has open.
+  # Writing to a temporary file and `mv -f` keeps the old inode alive until the old
+  # classloader dies, which is what the reload waits for. `tee` instead of `sh -c 'cat >'`
+  # because there is no redirection for argv to cross ssh.
   upload() {
     kube -n "$NS" exec -i -c "$CONT" "deploy/$DEPLOY" -- tee "/data/plugins/$JAR.new-$STAMP" < "$LOCAL_JAR" >/dev/null
     remote mv -f "/data/plugins/$JAR.new-$STAMP" "/data/plugins/$JAR"
@@ -214,56 +214,56 @@ if [ "$TARGET" = dev ]; then
     remote mv -f "/data/plugins/$JAR.restore-$STAMP" "/data/plugins/$JAR"
   }
   remote_sha() { remote sha256sum "/data/plugins/$JAR" | awk '{print $1}'; }
-  # O rcon-cli lê a senha do server.properties DENTRO do pod; ela nunca chega aqui.
+  # rcon-cli reads the password from server.properties INSIDE the pod; it never reaches here.
   console() {
-    remote sh -c 'pw=$(sed -n "s/^rcon.password=//p" /data/server.properties 2>/dev/null); [ -n "$pw" ] || { echo "rcon.password vazio em /data/server.properties" >&2; exit 3; }; exec rcon-cli --host 127.0.0.1 --port 25575 --password "$pw" "$1"' sh "$1"
+    remote sh -c 'pw=$(sed -n "s/^rcon.password=//p" /data/server.properties 2>/dev/null); [ -n "$pw" ] || { echo "rcon.password empty in /data/server.properties" >&2; exit 3; }; exec rcon-cli --host 127.0.0.1 --port 25575 --password "$pw" "$1"' sh "$1"
   }
   log_snapshot() { remote cat /data/logs/latest.log > "$LOG_DIR/latest.log"; }
 else
   B="${PANEL_BASE:-https://painel.enxadahost.com/api/client/servers/f0431aea}"
   TOKEN_FILE="${PANEL_TOKEN_FILE:-/tmp/.ptlc_key}"
   [ -n "${PANEL_TOKEN:-}" ] || PANEL_TOKEN="$(cat "$TOKEN_FILE" 2>/dev/null || true)"
-  [ -n "$PANEL_TOKEN" ] || die "defina PANEL_TOKEN ou PANEL_TOKEN_FILE"
-  [ "$CONFIRM" = 1 ] || die "produção exige --sim-eu-sei (e ordem do dono na conversa)"
+  [ -n "$PANEL_TOKEN" ] || die "set PANEL_TOKEN or PANEL_TOKEN_FILE"
+  [ "$CONFIRM" = 1 ] || die "production requires --sim-eu-sei (and the owner's order in the conversation)"
   pane() { curl -sSf -H "Authorization: Bearer $PANEL_TOKEN" -H "User-Agent: Mozilla/5.0" "$@"; }
   state=$(pane "$B/resources" | jq -r '.attributes.current_state')
-  [ "$state" = running ] || die "servidor do painel não está running (estado: $state)"
-  note "painel online: $state (hot reload não exige parar)"
+  [ "$state" = running ] || die "panel server is not running (state: $state)"
+  note "panel online: $state (hot reload does not require stopping)"
 
-  # `files/write` é corpo CRU: octet-stream + --data-binary, nunca JSON.
-  write_raw() { # $1 = caminho remoto, $2 = arquivo local
+  # `files/write` is a RAW body: octet-stream + --data-binary, never JSON.
+  write_raw() { # $1 = remote path, $2 = local file
     pane -X POST "$B/files/write?file=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$1")" \
       -H "Content-Type: application/octet-stream" --data-binary @"$2" >/dev/null
   }
-  # Pterodactyl: root + from/to relativos; o doc do repo usa `to` absoluto.
-  rename_remote() { # $1 = de, $2 = para (ambos absolutos)
+  # Pterodactyl: root + relative from/to; the repo doc uses absolute `to`.
+  rename_remote() { # $1 = from, $2 = to (both absolute)
     pane -X PUT "$B/files/rename" -H "Content-Type: application/json" \
       --data "{\"root\":\"/\",\"files\":[{\"from\":$1,\"to\":$2}]}" >/dev/null
   }
-  fetch() { # $1 = caminho remoto, $2 = destino local
+  fetch() { # $1 = remote path, $2 = local destination
     url=$(pane "$B/files/download?file=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$1")" | jq -r '.attributes.url')
     [ -n "$url" ] && [ "$url" != null ] || return 1
     curl -sSf -L "$url" -o "$2"
   }
-  backup() { fetch "/plugins/$JAR" "$LOG_DIR/$JAR.bak-$STAMP"; [ -s "$LOG_DIR/$JAR.bak-$STAMP" ] || die "backup do jar atual veio vazio"; note "backup local: $LOG_DIR/$JAR.bak-$STAMP"; }
+  backup() { fetch "/plugins/$JAR" "$LOG_DIR/$JAR.bak-$STAMP"; [ -s "$LOG_DIR/$JAR.bak-$STAMP" ] || die "backup of the current jar came back empty"; note "local backup: $LOG_DIR/$JAR.bak-$STAMP"; }
   upload() {
     write_raw "/plugins/$JAR.new" "$LOCAL_JAR"
     fetch "/plugins/$JAR.new" "$LOG_DIR/$JAR.new"
-    cmp -s "$LOCAL_JAR" "$LOG_DIR/$JAR.new" || die "jar no painel difere do local; nada foi trocado"
-    # troca em dois renames: o atual vira backup, o .new vira o oficial
+    cmp -s "$LOCAL_JAR" "$LOG_DIR/$JAR.new" || die "jar in the panel differs from local; nothing was swapped"
+    # swap in two renames: the current one becomes backup, the .new becomes official
     rename_remote "\"/plugins/$JAR\"" "\"/plugins/$JAR.bak-$STAMP\""
     rename_remote "\"/plugins/$JAR.new\"" "\"/plugins/$JAR\""
-    note "jar trocado no painel (cmp byte a byte ok)"
+    note "jar swapped in the panel (byte-for-byte cmp ok)"
   }
   restore() {
     write_raw "/plugins/$JAR.rollback" "$LOG_DIR/$JAR.bak-$STAMP"
     fetch "/plugins/$JAR.rollback" "$LOG_DIR/$JAR.rollback"
-    cmp -s "$LOG_DIR/$JAR.bak-$STAMP" "$LOG_DIR/$JAR.rollback" || die "rollback no painel não confere"
+    cmp -s "$LOG_DIR/$JAR.bak-$STAMP" "$LOG_DIR/$JAR.rollback" || die "rollback in the panel does not match"
     rename_remote "\"/plugins/$JAR\"" "\"/plugins/$JAR.failed-$STAMP\""
     rename_remote "\"/plugins/$JAR.rollback\"" "\"/plugins/$JAR\""
-    note "jar anterior restaurado no painel"
+    note "previous jar restored in the panel"
   }
-  remote_sha() { :; } # o cmp do upload já provou o byte; download é o verificador
+  remote_sha() { :; } # the upload cmp already proved the bytes; download is the verifier
   console() {
     pane -X POST "$B/command" -H "Content-Type: application/json" \
       --data "{\"command\":\"$1\"}" >/dev/null
@@ -273,19 +273,19 @@ fi
 
 # --------------------------------------------------------------- deploy
 backup
-note "jar atual guardado ($JAR.bak-$STAMP)"
+note "current jar saved ($JAR.bak-$STAMP)"
 
 upload
 if [ "$TARGET" = dev ]; then
   SHA_REMOTE="$(remote_sha)"
-  [ "$SHA_LOCAL" = "$SHA_REMOTE" ] || { restore; die "sha256 remoto != local; jar anterior restaurado"; }
-  note "sha256 confere no servidor"
+  [ "$SHA_LOCAL" = "$SHA_REMOTE" ] || { restore; die "remote sha256 != local; previous jar restored"; }
+  note "sha256 matches on the server"
 fi
 
 if [ "$UPLOAD_ONLY" = 1 ]; then
-  note "jar enviado e conferido (cmp); entra no próximo boot, sem reload"
-  echo "ok: $BUKKIT_NAME no painel é o jar $SHA_LOCAL"
-  note "backup do jar anterior: $LOG_DIR/$JAR.bak-$STAMP"
+  note "jar uploaded and verified (cmp); takes effect on the next boot, without reload"
+  echo "ok: $BUKKIT_NAME in the panel is jar $SHA_LOCAL"
+  note "previous jar backup: $LOG_DIR/$JAR.bak-$STAMP"
   exit 0
 fi
 
@@ -294,16 +294,16 @@ reload_once() { console "plugman reload $BUKKIT_NAME"; }
 log_lines() { [ -f "$LOG_DIR/latest.log" ] && wc -l < "$LOG_DIR/latest.log" | tr -d ' ' || echo 0; }
 log_since() { awk -v n="$1" 'NR>n' "$LOG_DIR/latest.log" 2>/dev/null || true; }
 
-# Falha DESTE plugin, não do servidor. O log é compartilhado: qualquer outro
-# plugin pode lançar exceção no mesmo intervalo — um pacote de placa do
-# CraftEngine (Bedrock) já derrubou um deploy saudável. O stack trace do nosso
-# plugin sempre traz o pacote Java; o resto é ruído de terceiro.
+# Failure of THIS plugin, not the server. The log is shared: any other
+# plugin can throw an exception in the same window — a CraftEngine (Bedrock)
+# board packet has already brought down a healthy deploy. Our plugin's stack trace
+# always contains the Java package; the rest is third-party noise.
 plugin_failures() {
   grep -iE "Could not load|UnknownDependency|Error occurred while enabling|\[$BUKKIT_NAME\][^:]*:.*(Exception|Error)|dev\.giomartins\.minecraft|OutOfMemory" <<<"$1" || true
 }
 
-# Só as linhas DEPOIS do comando provam que o reload funcionou: o arquivo já
-# tem um "ready" do boot, e grepar o log inteiro daria falso positivo.
+# Only the lines AFTER the command prove the reload worked: the file already
+# has a "ready" from boot, and grepping the whole log would give a false positive.
 echo "== reload $BUKKIT_NAME =="
 log_snapshot
 BEFORE="$(log_lines)"
@@ -325,19 +325,19 @@ if ! wait_reload; then
   echo "$SINCE" | grep -iE "exception|error|could not load" | tail -20 || true
   restore
   console "plugman reload $BUKKIT_NAME"
-  die "$READY não apareceu; jar anterior restaurado e recarregado — confira o log"
+  die "$READY did not appear; previous jar restored and reloaded — check the log"
 fi
 FAILS="$(plugin_failures "$SINCE")"
 if [ -n "$FAILS" ]; then
   echo "$FAILS" | tail -20
   restore
   console "plugman reload $BUKKIT_NAME"
-  die "exceção de $BUKKIT_NAME depois do reload; jar anterior restaurado"
+  die "exception from $BUKKIT_NAME after reload; previous jar restored"
 fi
-note "reload ok: \"$READY\" aparece depois do comando"
+note "reload ok: \"$READY\" appears after the command"
 
 if [ "$LOOPS" -gt 0 ]; then
-  echo "== $LOOPS reloads extras (estado estático / vazamento) =="
+  echo "== $LOOPS extra reloads (static state / leak) =="
   log_snapshot
   BEFORE="$(log_lines)"
   i=1
@@ -354,12 +354,12 @@ if [ "$LOOPS" -gt 0 ]; then
   FAILS="$(plugin_failures "$SINCE")"
   if [ -n "$FAILS" ]; then
     echo "$FAILS" | tail -20
-    die "exceção depois de $LOOPS reloads — pare e investigue (ver doc)"
+    die "exception after $LOOPS reloads — stop and investigate (see doc)"
   fi
-  note "$LOOPS reloads sem exceção no log"
+  note "$LOOPS reloads with no exception in the log"
 fi
 
-echo "ok: $BUKKIT_NAME em $TARGET é o jar $SHA_LOCAL"
+echo "ok: $BUKKIT_NAME on $TARGET is jar $SHA_LOCAL"
 if [ "$TARGET" = panel ]; then
-  note "backup do jar anterior: $LOG_DIR/$JAR.bak-$STAMP"
+  note "previous jar backup: $LOG_DIR/$JAR.bak-$STAMP"
 fi

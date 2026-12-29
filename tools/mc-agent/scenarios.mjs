@@ -62,7 +62,7 @@ async function setProfession(agent, id, level) {
   );
   assert(
     line.includes(`nível ${level}`),
-    `definir ${id} ${level} respondeu "${line}"`,
+    `setting ${id} ${level} answered "${line}"`,
   );
 }
 
@@ -75,7 +75,7 @@ async function effects(agent) {
   return effectsIn(lines);
 }
 
-/** The carisma (XP inside the level) from the plugin's `ver` snapshot. */
+/** The charisma (XP inside the level) from the plugin's `ver` snapshot. */
 async function carisma(agent) {
   return carismaOf(agent, agent.bot.username);
 }
@@ -88,7 +88,7 @@ async function carismaOf(agent, name) {
   );
   const match = lines.join(" ").match(/\((\d+)\/(\d+) XP\)/);
   if (!match) {
-    throw new Error(`sem carisma na resposta: ${lines.join(" | ")}`);
+    throw new Error(`no charisma progress in the response: ${lines.join(" | ")}`);
   }
   return Number(match[1]);
 }
@@ -118,9 +118,9 @@ async function resetArena(agent, o) {
     { x: o.x + 16, y: o.y + 12, z: o.z + 16 }, "air");
   await agent.fill({ x: o.x - 1, y: o.y - 1, z: o.z - 1 },
     { x: o.x + 9, y: o.y - 1, z: o.z + 9 }, "stone");
-  // Num mundo recém-gerado o cliente pode aplicar o `fill` depois do ack do
-  // chat; teleportar antes disso faz o bot cair 26 blocos (mundo novo, TPS
-  // baixo) e o cenário morre esperando uma janela que nunca abre.
+  // On a freshly generated world the client may apply the `fill` after the chat
+  // ack; teleporting before that makes the bot fall 26 blocks (new world, low TPS)
+  // and the scenario dies waiting for a window that never opens.
   for (let i = 0; i < 20; i++) {
     if (agent.blockAt({ x: o.x + 3, y: o.y - 1, z: o.z + 3 })?.name === "stone") break;
     await sleep(100);
@@ -175,7 +175,7 @@ async function expectGain(agent, expected, action, label) {
   await action();
   await sleep(900);
   const after = await carismaNow(agent);
-  equal(after - before, expected, `${label} pagou ${after - before} (esperava ${expected})`);
+  equal(after - before, expected, `${label} paid ${after - before} (expected ${expected})`);
 }
 
 /** Summons a mob at a position, optionally with NBT. */
@@ -212,7 +212,7 @@ async function awaitEntity(agent, type, timeout = 6000) {
     }
     await sleep(100);
   }
-  throw new Error(`o servidor não spawnou ${type} perto do bot`);
+  throw new Error(`the server did not spawn ${type} near the bot`);
 }
 
 /** Looks at the middle of the entity's hitbox (feet+1 is above a chicken). */
@@ -293,7 +293,7 @@ async function secondBot(name = process.env.MC_SECOND_USER ?? "nds-decoy") {
       break;
     }
   }
-  throw new Error(`o segundo bot não entrou: ${last || "sem resposta"}`);
+  throw new Error(`the second bot did not join: ${last || "no response"}`);
 }
 
 /** Swings until the entity dies. The mob is summoned NoAI, so it cannot flee. */
@@ -304,7 +304,7 @@ async function meleeKill(agent, entity) {
     await sleep(650);
   }
   if (entity.isValid !== false) {
-    throw new Error(`${entity.name} não morreu`);
+    throw new Error(`${entity.name} did not die`);
   }
 }
 
@@ -318,7 +318,7 @@ async function bowKill(agent, entity) {
     await sleep(1200);
   }
   if (entity.isValid !== false) {
-    throw new Error(`${entity.name} não caiu com flecha`);
+    throw new Error(`${entity.name} did not die from an arrow`);
   }
 }
 
@@ -326,7 +326,7 @@ async function bowKill(agent, entity) {
 function itemId(agent, name) {
   const item = agent.bot.registry.itemsByName[name];
   if (!item) {
-    throw new Error(`item desconhecido: ${name}`);
+    throw new Error(`unknown item: ${name}`);
   }
   return item.id;
 }
@@ -337,7 +337,7 @@ async function placeTable(agent, o, block = "crafting_table") {
   await agent.setblock(pos, block);
   await sleep(350);
   const table = agent.blockAt(pos);
-  assert(table && table.name === block, `não coloquei ${block} em ${pos.x},${pos.y},${pos.z}`);
+  assert(table && table.name === block, `could not place ${block} at ${pos.x},${pos.y},${pos.z}`);
   return table;
 }
 
@@ -371,7 +371,7 @@ async function craftManual(agent, table, name, grid) {
       await sleep(300);
     }
     const block = agent.blockAt(table.position);
-    assert(block && block.name === table.name, "a bancada sumiu do cliente");
+    assert(block && block.name === table.name, "the table vanished from the client");
 
     bot.activateBlock(block);
     const opened = await Promise.race([
@@ -391,7 +391,7 @@ async function craftManual(agent, table, name, grid) {
       for (const [item, slot] of grid) {
         const from = window.slots.findIndex((entry, index) =>
           index >= 10 && entry && entry.name === item);
-        assert(from >= 0, `sem ${item} no inventário para ${name}`);
+        assert(from >= 0, `no ${item} in the inventory for ${name}`);
         await bot.clickWindow(from, 0, 0);
         await sleep(180);
         await bot.clickWindow(slot, 1, 0);
@@ -419,7 +419,7 @@ async function craftManual(agent, table, name, grid) {
     await bot.clickWindow(0, 0, 0);
     await sleep(200);
     const dest = window.slots.findIndex((entry, slot) => slot >= 10 && !entry);
-    assert(dest >= 0, "inventário cheio para o resultado do craft");
+    assert(dest >= 0, "inventory full for the craft result");
     await bot.clickWindow(dest, 0, 0);
     await sleep(250);
     await bot.closeWindow(window).catch(() => {});
@@ -428,7 +428,7 @@ async function craftManual(agent, table, name, grid) {
       return;
     }
   }
-  throw new Error(`o craft de ${name} não produziu o item (6 tentativas)`);
+  throw new Error(`crafting ${name} did not produce the item (6 attempts)`);
 }
 
 /**
@@ -471,7 +471,7 @@ async function shiftInto(agent, window, name) {
     await agent.bot.clickWindow(src, 0, 1);
     await sleep(500);
   }
-  throw new Error(`não consegui shift-clickar ${name} para a janela`);
+  throw new Error(`could not shift-click ${name} into the window`);
 }
 
 /** Item name → amount, for tests that must read what the world gave back. */
@@ -484,7 +484,7 @@ function inventoryCounts(agent) {
 }
 
 /**
- * The Pescador's band, mirrored from Activities.fishActivity: fish pay 2,
+ * The Fisherman's band, mirrored from Activities.fishActivity: fish pay 2,
  * junk 1 and everything else is treasure at 3. The scenario reads the CAUGHT
  * item and asserts the delta matches, so the 2/3/1 reading is measured, not
  * assumed.
@@ -497,9 +497,9 @@ const JUNK = new Set([
 const FISH = new Set(["cod", "salmon", "tropical_fish", "pufferfish"]);
 
 function fishBand(name) {
-  if (FISH.has(name)) return { activity: "peixe", xp: 2 };
-  if (JUNK.has(name)) return { activity: "lixo", xp: 1 };
-  return { activity: "tesouro", xp: 3 };
+  if (FISH.has(name)) return { activity: "fish", xp: 2 };
+  if (JUNK.has(name)) return { activity: "junk", xp: 1 };
+  return { activity: "treasure", xp: 3 };
 }
 
 /** Closes the open container without leaving clicks in flight. */
@@ -510,7 +510,7 @@ async function closeWindow(agent) {
   }
 }
 
-/* --------------------------------------------------------------- corações */
+/* ---------------------------------------------------------------- hearts */
 
 /**
  * The 30 kinds of the NDSHearts catalogue, in config order.
@@ -529,7 +529,7 @@ const HEART_KINDS = [
 
 /** The catalogue's total: iron 3 + necromancer 2 + 28 × 1 = 33 hearts. */
 const HEART_TOTAL_HP = 33 * 2;
-/** Coração de Slime's `health_boost` passive adds 4 HP on top of its heart. */
+/** Slime Heart's `health_boost` passive adds 4 HP on top of its heart. */
 const HEALTH_BOOST_HP = 4;
 
 /** Flattens the NBT/JSON component a packet or an item name carries. */
@@ -575,20 +575,20 @@ async function attributeMax(agent, name = agent.me) {
     `minecraft:attribute ${name} minecraft:max_health get`, { settle: 500 });
   const text = plain(lines.join(" "));
   const match = text.match(/is ([\d.]+)/);
-  assert(match, `não li o max_health de ${name}: ${text || "(sem resposta)"}`);
+  assert(match, `could not read max_health for ${name}: ${text || "(no response)"}`);
   return Number(match[1]);
 }
 
 async function heartsGive(agent, name, kind) {
   const lines = await agent.command(`ndsa coracoes dar ${name} ${kind}`, { settle: 260 });
   const text = plain(lines.join(" "));
-  assert(text.includes("entregue"), `dar ${kind} a ${name} falhou: ${text}`);
+  assert(text.includes("entregue"), `giving ${kind} to ${name} failed: ${text}`);
 }
 
 async function heartsTakeAll(agent, name = agent.me) {
   const lines = await agent.command(`ndsa coracoes tirar ${name} tudo`, { settle: 420 });
   const text = plain(lines.join(" "));
-  assert(text.includes("Removidos"), `tirar todos os corações de ${name} falhou: ${text}`);
+  assert(text.includes("Removidos"), `removing all hearts from ${name} failed: ${text}`);
 }
 
 function countItems(bot, name) {
@@ -613,7 +613,7 @@ async function waitWindow(agent, timeout = 5_000) {
     if (agent.bot.currentWindow) return agent.bot.currentWindow;
     await sleep(100);
   }
-  throw new Error("a tela não abriu (currentWindow nulo)");
+  throw new Error("the screen did not open (currentWindow null)");
 }
 
 /**
@@ -642,8 +642,8 @@ async function fillHeartRecipe(bot, tableBlock) {
     await sleep(1_200);
   }
   const window = bot.currentWindow;
-  assert(window, `a bancada não abriu (bloco ${tableBlock?.name} em ${tableBlock?.position}, `
-    + `bot em ${bot.entity.position}, mão ${bot.heldItem?.name ?? "vazia"})`);
+  assert(window, `the table did not open (block ${tableBlock?.name} at ${tableBlock?.position}, `
+    + `bot at ${bot.entity.position}, hand ${bot.heldItem?.name ?? "empty"})`);
   const click = async (slot, button = 0) => {
     await bot.clickWindow(slot, button, 0);
     await sleep(180);
@@ -651,7 +651,7 @@ async function fillHeartRecipe(bot, tableBlock) {
   const place = async (name, gridSlot) => {
     const from = window.slots.findIndex((item, slot) =>
       slot >= 10 && item && item.name === name);
-    assert(from >= 0, `sem ${name} no inventário para a receita do coração`);
+    assert(from >= 0, `no ${name} in the inventory for the heart recipe`);
     await click(from, 0);
     await click(gridSlot, 1);
     if (window.selectedItem) {
@@ -668,11 +668,11 @@ async function fillHeartRecipe(bot, tableBlock) {
 /** Takes the finished voucher out of the result slot and closes the table. */
 async function takeCraftResult(bot, window) {
   const result = window.slots[0];
-  assert(result, "a bancada não produziu o vale do coração");
+  assert(result, "the table did not produce the heart voucher");
   await bot.clickWindow(0, 0, 0);
   await sleep(200);
   const dest = window.slots.findIndex((item, slot) => slot >= 10 && !item);
-  assert(dest >= 0, "não achei slot livre para o vale");
+  assert(dest >= 0, "could not find a free slot for the voucher");
   await bot.clickWindow(dest, 0, 0);
   await sleep(250);
   await bot.closeWindow(window).catch(() => {});
@@ -686,20 +686,20 @@ async function catalog(agent) {
   for (const id of ids) {
     await setProfession(agent, id, 1);
     let active = await effects(agent);
-    equal(active.length, 0, `${id} nível 1 não deveria ter efeito`);
+    equal(active.length, 0, `${id} level 1 should have no effect`);
 
     for (const [level, expected] of TRAIL[id]) {
       const line = await agent.ask(
         `ndsa profissao nivel ${agent.bot.username} ${level}`,
         /agora é/,
       );
-      assert(line.includes(String(level)), `nivel ${level} respondeu "${line}"`);
+      assert(line.includes(String(level)), `level ${level} answered "${line}"`);
       active = await effects(agent);
       const want = TRAIL[id].filter(([at]) => at <= level).map(([, effect]) => effect);
       equal(
         JSON.stringify(active),
         JSON.stringify(want),
-        `${id} nível ${level} desbloqueou [${active.join(",")}] em vez de [${want.join(",")}]`,
+        `${id} level ${level} unlocked [${active.join(",")}] instead of [${want.join(",")}]`,
       );
     }
   }
@@ -712,9 +712,9 @@ async function catalog(agent) {
   );
   assert(
     afterReset.some((line) => line.includes("não tem profissão")),
-    `depois do reset: ${afterReset.join(" | ")}`,
+    `after reset: ${afterReset.join(" | ")}`,
   );
-  return `${ids.length} profissões × 2 níveis conferidos`;
+  return `${ids.length} professions × 2 levels checked`;
 }
 
 /**
@@ -739,7 +739,7 @@ async function xpRates(agent) {
     `ndsa profissao xp reset`,
     /voltaram ao padrão/,
   );
-  assert(reset.includes("padrão"), `xp reset respondeu "${reset}"`);
+  assert(reset.includes("padrão"), `xp reset answered "${reset}"`);
 
   const plain = await agent.command(
     `ndsa profissao xp minerador`,
@@ -747,11 +747,11 @@ async function xpRates(agent) {
   );
   assert(
     plain.some((line) => line.includes("ferro_ouro") && line.includes("+4 XP")),
-    `a tabela não mostrou ferro_ouro +4: ${plain.join(" | ")}`,
+    `the table did not show ferro_ouro +4: ${plain.join(" | ")}`,
   );
   assert(
     plain.some((line) => line.includes("pedra") && line.includes("+2 XP")),
-    `a tabela não mostrou pedra +2: ${plain.join(" | ")}`,
+    `the table did not show pedra +2: ${plain.join(" | ")}`,
   );
 
   // The override, then a real block: 40 instead of 4.
@@ -759,7 +759,7 @@ async function xpRates(agent) {
     `ndsa profissao xp minerador ferro_ouro 40`,
     /agora paga/,
   );
-  assert(changed.includes("+40 XP"), `o ajuste respondeu "${changed}"`);
+  assert(changed.includes("+40 XP"), `the override answered "${changed}"`);
 
   const ore = { x: o.x + 3, y: o.y, z: o.z + 6 };
   await agent.setblock(ore, "iron_ore");
@@ -770,14 +770,14 @@ async function xpRates(agent) {
   await agent.dig(ore);
   await sleep(700);
   const after = await carisma(agent);
-  equal(after - before, 40, `um minério de ferro pagou ${after - before} com a taxa 40`);
+  equal(after - before, 40, `an iron ore paid ${after - before} at rate 40`);
 
   // Back to the table's default, and the same block pays 4 again.
   const back = await agent.ask(
     `ndsa profissao xp minerador ferro_ouro reset`,
     /voltou ao padrão/,
   );
-  assert(back.includes("+4 XP"), `o reset respondeu "${back}"`);
+  assert(back.includes("+4 XP"), `the reset answered "${back}"`);
 
   const again = { x: o.x + 4, y: o.y, z: o.z + 6 };
   await agent.setblock(again, "iron_ore");
@@ -789,17 +789,17 @@ async function xpRates(agent) {
   await sleep(700);
   const afterDefault = await carisma(agent);
   equal(afterDefault - beforeDefault, 4,
-    `o minério pagou ${afterDefault - beforeDefault} depois do reset (esperava 4)`);
+    `the ore paid ${afterDefault - beforeDefault} after reset (expected 4)`);
 
   // And the global reset finds everything already at the default.
   const all = await agent.ask(`ndsa profissao xp reset`, /voltaram ao padrão/);
-  assert(all.includes("0 ajustes"), `o reset global respondeu "${all}"`);
+  assert(all.includes("0 ajustes"), `the global reset answered "${all}"`);
 
-  return "tabela padrão, override 40 num bloco real, reset e padrão de novo";
+  return "default table, override 40 on a real block, reset and default again";
 }
 
 /**
- * Veio Mine: a connected iron vein in one swing, with a diamond pickaxe and
+ * Vein Mine: a connected iron vein in one swing, with a diamond pickaxe and
  * sneak. 50% per swing; each attempt digs one ore of the vein, so eight attempts
  * fail with probability 0.5^8 ≈ 0.4%.
  */
@@ -843,15 +843,15 @@ async function minerVein(agent) {
     }
     if (left.length === 0) {
       agent.bot.setControlState("sneak", false);
-      return `veio de 8 blocos abriu em ${attempts} golpe(s)`;
+      return `8-block vein opened in ${attempts} swing(s)`;
     }
   }
   agent.bot.setControlState("sneak", false);
-  throw new Error(`o veio não abriu em ${attempts} golpe(s)`);
+  throw new Error(`the vein did not open in ${attempts} swing(s)`);
 }
 
 /**
- * Derrubada: the whole trunk with one axe swing while sneaking. 50% per swing;
+ * Tree Fell: the whole trunk with one axe swing while sneaking. 50% per swing;
  * the tree is rebuilt each attempt, so six attempts fail with probability 1.6%.
  */
 async function treeFell(agent) {
@@ -885,12 +885,12 @@ async function treeFell(agent) {
     }
     if (left.length === 0) {
       agent.bot.setControlState("sneak", false);
-      return `7 blocos de tronco caíram no golpe ${attempt}`;
+      return `7 trunk blocks fell on swing ${attempt}`;
     }
     await agent.command("minecraft:kill @e[type=item,distance=..40]", { settle: 200 });
   }
   agent.bot.setControlState("sneak", false);
-  throw new Error("o tronco não caiu em 6 golpes");
+  throw new Error("the trunk did not fall in 6 swings");
 }
 
 /**
@@ -912,7 +912,7 @@ async function xpGather(agent) {
   const log = { x: o.x + 4, y: o.y, z: o.z + 5 };
   await agent.setblock(log, "oak_log");
   await sleep(300);
-  await expectGain(agent, 2, () => agent.dig(log), "lenhador: tronco");
+  await expectGain(agent, 2, () => agent.dig(log), "woodcutter: log");
 
   await agent.clear();
   await agent.give("diamond_pickaxe");
@@ -922,7 +922,7 @@ async function xpGather(agent) {
   const stone = { x: o.x + 4, y: o.y, z: o.z + 5 };
   await agent.setblock(stone, "stone");
   await sleep(300);
-  await expectGain(agent, 2, () => agent.dig(stone), "minerador: pedra");
+  await expectGain(agent, 2, () => agent.dig(stone), "miner: stone");
 
   await agent.clear();
   await setProfession(agent, "agricultor", 1);
@@ -930,7 +930,7 @@ async function xpGather(agent) {
   const wheat = { x: o.x + 4, y: o.y, z: o.z + 5 };
   await agent.setblock(wheat, "wheat[age=7]");
   await sleep(300);
-  await expectGain(agent, 2, () => agent.dig(wheat), "agricultor: trigo maduro");
+  await expectGain(agent, 2, () => agent.dig(wheat), "farmer: ripe wheat");
 
   await agent.clear();
   await setProfession(agent, "florista", 1);
@@ -938,9 +938,9 @@ async function xpGather(agent) {
   const flower = { x: o.x + 4, y: o.y, z: o.z + 5 };
   await agent.setblock(flower, "dandelion");
   await sleep(300);
-  await expectGain(agent, 5, () => agent.dig(flower), "florista: flor");
+  await expectGain(agent, 5, () => agent.dig(flower), "florist: flower");
 
-  return "lenhador 2, minerador 2, agricultor 2, florista 5";
+  return "woodcutter 2, miner 2, farmer 2, florist 5";
 }
 
 /**
@@ -961,7 +961,7 @@ async function xpMobs(agent) {
   await survival(agent);
   await summon(agent, "chicken", { x: o.x + 5, y: o.y, z: o.z + 3.5 }, "{NoAI:1b}");
   const chicken = await awaitEntity(agent, "chicken");
-  await expectGain(agent, 5, () => meleeKill(agent, chicken), "acougueiro: galinha");
+  await expectGain(agent, 5, () => meleeKill(agent, chicken), "butcher: chicken");
 
   await agent.clear();
   await agent.give("iron_sword");
@@ -971,7 +971,7 @@ async function xpMobs(agent) {
   await summon(agent, "zombie", { x: o.x + 5, y: o.y, z: o.z + 3.5 },
     "{NoAI:1b,Health:20.0f}");
   const zombie = await awaitEntity(agent, "zombie");
-  await expectGain(agent, 5, () => meleeKill(agent, zombie), "cacador: zumbi");
+  await expectGain(agent, 5, () => meleeKill(agent, zombie), "hunter: zombie");
 
   await agent.clear();
   await agent.give("bow");
@@ -983,9 +983,9 @@ async function xpMobs(agent) {
     "{NoAI:1b,Health:1.0f}");
   const target = await awaitEntity(agent, "zombie");
   await expectGain(agent, 5, () => bowKill(agent, target),
-    "flecheiro: zumbi com flecha");
+    "archer: zombie with arrow");
 
-  return "açougueiro 5, caçador 5, flecheiro 5";
+  return "butcher 5, hunter 5, archer 5";
 }
 
 /**
@@ -1024,10 +1024,10 @@ async function xpCraft(agent) {
       () => craftManual(agent, table, test.craft, test.grid),
       `${test.prof}: ${test.craft}`);
   }
-  return "armeiro 10, ferreiro 20, ferramenteiro 20, cozinheiro 2";
+  return "armorer 10, blacksmith 20, toolsmith 20, cook 2";
 }
 
-/** Cozinheiro, furnace path: bake one beef and take it out. */
+/** Cook, furnace path: bake one beef and take it out. */
 async function xpFurnace(agent) {
   const o = arena(10);
   await resetArena(agent, o);
@@ -1051,16 +1051,16 @@ async function xpFurnace(agent) {
   while (Date.now() < deadline && !furnace.outputItem()) {
     await sleep(500);
   }
-  assert(furnace.outputItem(), "o forno não produziu o bife");
+  assert(furnace.outputItem(), "the furnace did not produce the beef");
   await furnace.takeOutput();
   await closeWindow(agent);
   await sleep(900);
   const after = await carismaNow(agent);
-  equal(after - before, 5, `cozinheiro: forno pagou ${after - before} (esperava 5)`);
-  return "cozinheiro 5 no forno";
+  equal(after - before, 5, `cook: furnace paid ${after - before} (expected 5)`);
+  return "cook 5 in the furnace";
 }
 
-/** Pastor: shear a sheep with real shears. */
+/** Shepherd: shear a sheep with real shears. */
 async function xpShear(agent) {
   const o = arena(11);
   await resetArena(agent, o);
@@ -1082,15 +1082,15 @@ async function xpShear(agent) {
       interactEntity(agent, sheep);
       await sleep(700);
     }
-  }, "pastor: tosa");
-  return "pastor 2 (lã)";
+  }, "shepherd: shearing");
+  return "shepherd 2 (wool)";
 }
 
 /** One cast with a hard ceiling, so a bobber on land cannot hang the suite. */
 async function fishOnce(agent, timeout) {
   let timer;
   const ceiling = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error("a pesca não fisgou")), timeout);
+    timer = setTimeout(() => reject(new Error("fishing did not hook")), timeout);
   });
   try {
     await Promise.race([agent.bot.fish(), ceiling]);
@@ -1100,7 +1100,7 @@ async function fishOnce(agent, timeout) {
 }
 
 /**
- * Pescador: a real catch in a real pool. The scenario reads WHICH item came out
+ * Fisherman: a real catch in a real pool. The scenario reads WHICH item came out
  * and asserts the 2/3/1 band that item belongs to, so the reading the owner
  * asked to confirm is exercised end to end.
  */
@@ -1136,16 +1136,16 @@ async function xpFishing(agent) {
       }
     }
   }
-  assert(caught, "nada foi pescado em 3 tentativas");
+  assert(caught, "nothing was caught in 3 attempts");
   const band = fishBand(caught);
   const afterXp = await carismaNow(agent);
   equal(afterXp - beforeXp, band.xp,
-    `pescador: ${caught} (${band.activity}) pagou ${afterXp - beforeXp} (esperava ${band.xp})`);
-  return `pescador ${band.xp} (${caught}/${band.activity})`;
+    `fisherman: ${caught} (${band.activity}) paid ${afterXp - beforeXp} (expected ${band.xp})`);
+  return `fisherman ${band.xp} (${caught}/${band.activity})`;
 }
 
 /**
- * Alquimista: a real brew. Nether wart + water bottles + blaze powder, then the
+ * Alchemist: a real brew. Nether wart + water bottles + blaze powder, then the
  * 20 s brew timer. The assertion is the fungal band (5), not the stand's UI.
  */
 async function xpBrew(agent) {
@@ -1165,7 +1165,7 @@ async function xpBrew(agent) {
 
   const before = await carismaNow(agent);
   const stand = await agent.bot.openBlock(agent.blockAt(pos));
-  assert(stand.type.includes("brewing"), `janela inesperada: ${stand.type}`);
+  assert(stand.type.includes("brewing"), `unexpected window: ${stand.type}`);
   // slots: 0 ingredient, 1..3 bottles, 4 fuel. Shift-click puts each in place.
   await shiftInto(agent, stand, "potion");
   await shiftInto(agent, stand, "nether_wart");
@@ -1182,7 +1182,7 @@ async function xpBrew(agent) {
     }
   }
   await closeWindow(agent);
-  equal(after - before, 5, `alquimista: fungo pagou ${after - before} (esperava 5)`);
+  equal(after - before, 5, `alchemist: nether wart paid ${after - before} (expected 5)`);
 
   // WHO gets paid? The old rule credited the CLOSEST player within 4 blocks, so
   // a bystander closer to the stand farmed the brewer's potion. The fix pays
@@ -1214,16 +1214,16 @@ async function xpBrew(agent) {
     await closeWindow(agent);
     const helperAfter = await carismaOf(agent, helper.username);
     assert(brewerAfter - brewerBefore === owed,
-      `o alquimista dono do stand devia pagar ${owed} e pagou ${brewerAfter - brewerBefore}`);
+      `the alchemist who owns the stand should have paid ${owed} and paid ${brewerAfter - brewerBefore}`);
     equal(helperAfter - helperBefore, 0,
-      `o jogador só encostado no stand pagou ${helperAfter - helperBefore} (esperava 0)`);
+      `the player merely next to the stand paid ${helperAfter - helperBefore} (expected 0)`);
   } finally {
     helper.quit();
   }
-  return "alquimista 5 (fungo) e o dono do stand leva a cana (50), não o vizinho";
+  return "alchemist 5 (nether wart) and the stand owner gets the sugar (50), not the bystander";
 }
 
-/** Encantador, table path: one real enchantment. */
+/** Enchanter, table path: one real enchantment. */
 async function xpEnchant(agent) {
   const o = arena(14);
   await resetArena(agent, o);
@@ -1246,18 +1246,18 @@ async function xpEnchant(agent) {
   for (let i = 0; i < 60 && table.enchantments[0].level < 0; i++) {
     await sleep(100);
   }
-  assert(table.enchantments[0].level >= 0, "a mesa não ofereceu encantamento");
+  assert(table.enchantments[0].level >= 0, "the table did not offer an enchantment");
   await table.enchant(0);
   await sleep(500);
   await table.takeTargetItem().catch(() => {});
   await closeWindow(agent);
   await sleep(900);
   const after = await carismaNow(agent);
-  equal(after - before, 10, `encantador: mesa pagou ${after - before} (esperava 10)`);
-  return "encantador 10 (mesa)";
+  equal(after - before, 10, `enchanter: table paid ${after - before} (expected 10)`);
+  return "enchanter 10 (table)";
 }
 
-/** Encantador, anvil path: fuse two swords and take the result. */
+/** Enchanter, anvil path: fuse two swords and take the result. */
 async function xpAnvil(agent) {
   const o = arena(15);
   await resetArena(agent, o);
@@ -1269,13 +1269,13 @@ async function xpAnvil(agent) {
   // Two DAMAGED swords, each enchanted in the hand that holds it. The damage is
   // what guarantees a result: two pristine swords with no enchant are a no-op
   // for the anvil, and a client-side `/enchant` that lands on the wrong hand
-  // would leave exactly that — the intermittent "slot 2 vazio" this test used
+  // would leave exactly that — the intermittent "slot 2 empty" this test used
   // to hit. Repairing is still a real anvil operation, and the plugin pays for
   // the result being taken, whichever operation produced it.
   await agent.give("diamond_sword[damage=500]", 2);
   await sleep(300);
   const swords = agent.bot.inventory.items().filter((item) => item.name === "diamond_sword");
-  assert(swords.length >= 2, "faltam as duas espadas");
+  assert(swords.length >= 2, "the two swords are missing");
   for (const sword of swords.slice(0, 2)) {
     await agent.bot.equip(sword, "hand");
     await agent.command(`minecraft:enchant ${agent.me} minecraft:sharpness 1`, { settle: 400 });
@@ -1308,18 +1308,18 @@ async function xpAnvil(agent) {
       break;
     }
     assert(attempt < 2,
-      `a bigorna não produziu resultado (slot 0 = ${anvil.slots[0]?.name}, `
+      `the anvil did not produce a result (slot 0 = ${anvil.slots[0]?.name}, `
       + `slot 1 = ${anvil.slots[1]?.name}, slot 2 = ${anvil.slots[2]?.name})`);
     await anvil.close().catch(() => {});
     await sleep(400);
     anvil = await agent.bot.openAnvil(agent.blockAt(pos));
   }
   const result = anvil.slots[2];
-  assert(result && result.name !== "air", "a bigorna não produziu resultado");
+  assert(result && result.name !== "air", "the anvil did not produce a result");
   await expectGain(agent, 20,
-    () => agent.bot.clickWindow(2, 0, 0), "encantador: bigorna");
+    () => agent.bot.clickWindow(2, 0, 0), "enchanter: anvil");
   await closeWindow(agent);
-  return "encantador 20 (bigorna)";
+  return "enchanter 20 (anvil)";
 }
 
 /**
@@ -1344,10 +1344,10 @@ async function placeBreak(agent) {
   await agent.bot.placeBlock(ref, new Vec3(0, 1, 0));
   await sleep(500);
   const placed = agent.blockAt({ x: o.x + 5, y: o.y, z: o.z + 5 });
-  assert(placed && placed.name === "stone", `o bot não colocou a pedra: ${placed && placed.name}`);
+  assert(placed && placed.name === "stone", `the bot did not place the stone: ${placed && placed.name}`);
   await agent.equipByName("diamond_pickaxe");
   await expectGain(agent, 0, () => agent.dig({ x: o.x + 5, y: o.y, z: o.z + 5 }),
-    "minerador: pedra COLOCADA pelo jogador");
+    "miner: stone PLACED by the player");
 
   // Control: a block the server set (no BlockPlaceEvent) still pays.
   const control = { x: o.x + 6, y: o.y, z: o.z + 5 };
@@ -1355,9 +1355,9 @@ async function placeBreak(agent) {
   await sleep(300);
   await agent.equipByName("diamond_pickaxe");
   await expectGain(agent, 2, () => agent.dig(control),
-    "minerador: pedra do SERVIDOR (controle)");
+    "miner: SERVER stone (control)");
 
-  return "pedra colocada paga 0; pedra do servidor paga 2";
+  return "placed stone pays 0; server stone pays 2";
 }
 
 /**
@@ -1414,16 +1414,16 @@ async function hudProgress(agent) {
     .map((match) => Number(match[1]));
   const unique = [...new Set(percents)].sort((left, right) => left - right);
   assert(seen.length > 0,
-    `nenhum action_bar capturado (pacotes: ${[...packets].join(",") || "nada"})`);
+    `no action_bar captured (packets: ${[...packets].join(",") || "none"})`);
   assert(JSON.stringify(unique) === JSON.stringify([10, 20, 30, 40, 50, 60, 70, 80, 90]),
-    `degraus mostrados: [${unique.join(",")}] (esperava 10..90)`);
+    `steps shown: [${unique.join(",")}] (expected 10..90)`);
   assert(seen.some((line) => /faltam/i.test(line)),
-    `a linha não mostra quanto falta: ${seen[0]}`);
+    `the line does not show how much is missing: ${seen[0]}`);
   await agent.ask("ndsa profissao xp minerador pedra reset", /voltou ao padrão/);
-  return `actionbar em ${unique.length} degraus (${unique[0]}%..${unique.at(-1)}%)`;
+  return `actionbar at ${unique.length} steps (${unique[0]}%..${unique.at(-1)}%)`;
 }
 
-/* --------------------------------------------------------------- corações */
+/* ---------------------------------------------------------------- hearts */
 
 /**
  * The whole catalogue in one player: 30 grants, the max-health sum and the
@@ -1443,17 +1443,17 @@ async function heartsCatalog(agent) {
   await sleep(700);
   const all = await attributeMax(agent);
   equal(all, base + HEART_TOTAL_HP + HEALTH_BOOST_HP,
-    `os ${HEART_KINDS.length} corações deviam somar ${HEART_TOTAL_HP + HEALTH_BOOST_HP} HP e somaram ${all - base}`);
+    `the ${HEART_KINDS.length} hearts should add up to ${HEART_TOTAL_HP + HEALTH_BOOST_HP} HP and added up to ${all - base}`);
 
   const infinite = Object.values(agent.bot.entity.effects)
     .filter((effect) => effect.duration === -1).length;
-  assert(infinite >= 10, `só ${infinite} passivos infinitos aplicados (esperava os 13 do catálogo)`);
+  assert(infinite >= 10, `only ${infinite} infinite passives applied (expected the catalogue's 13)`);
 
   await heartsTakeAll(agent);
   await sleep(600);
-  equal(await attributeMax(agent), base, "tirar todos os corações não devolveu a vida base");
+  equal(await attributeMax(agent), base, "removing all hearts did not restore the base health");
   await agent.clearEffects();
-  return `${HEART_KINDS.length} corações, +${HEART_TOTAL_HP + HEALTH_BOOST_HP} HP, ${infinite} passivos; limpo volta ao base`;
+  return `${HEART_KINDS.length} hearts, +${HEART_TOTAL_HP + HEALTH_BOOST_HP} HP, ${infinite} passives; cleaned returns to base`;
 }
 
 /**
@@ -1469,35 +1469,35 @@ async function heartsAcquire(agent) {
   await agent.clear();
   const base = await attributeMax(agent);
 
-  // Cabeça de creeper: 2 itens = 1 coração; usar de novo não gasta a reserva.
+  // Creeper head: 2 items = 1 heart; using it again does not spend the reserve.
   await agent.give("creeper_head", 3);
   await agent.equipByName("creeper_head");
   await agent.use();
   await sleep(700);
-  equal(countItems(agent.bot, "creeper_head"), 1, "o primeiro uso devia gastar exatamente 2 cabeças");
-  equal(await attributeMax(agent), base + 2, "as 2 cabeças de creeper não deram +2 HP");
+  equal(countItems(agent.bot, "creeper_head"), 1, "the first use should spend exactly 2 heads");
+  equal(await attributeMax(agent), base + 2, "the 2 creeper heads did not give +2 HP");
 
   await agent.use();
   await sleep(700);
   equal(countItems(agent.bot, "creeper_head"), 1,
-    "tentar conquistar o mesmo coração consumiu a cabeça reserva");
-  equal(await attributeMax(agent), base + 2, "o segundo uso duplicou o coração");
+    "trying to claim the same heart consumed the spare head");
+  equal(await attributeMax(agent), base + 2, "the second use duplicated the heart");
 
-  // Bloco de ametista: 63 não bastam, 64 bastam; o parcial não pode ser gasto.
+  // Amethyst block: 63 is not enough, 64 is; the partial stack must not be spent.
   await agent.give("amethyst_block", 63);
   await agent.equipByName("amethyst_block");
   await agent.use();
   await sleep(700);
   equal(countItems(agent.bot, "amethyst_block"), 63,
-    "o uso com 63 blocos gastou o item mesmo sem completar os 64");
-  equal(await attributeMax(agent), base + 2, "63 blocos de ametista deram o coração do Allay");
+    "using 63 blocks spent the item without completing 64");
+  equal(await attributeMax(agent), base + 2, "63 amethyst blocks gave the Allay heart");
 
   await agent.give("amethyst_block", 1);
   await agent.equipByName("amethyst_block");
   await agent.use();
   await sleep(700);
-  equal(countItems(agent.bot, "amethyst_block"), 0, "os 64 blocos não foram consumidos");
-  equal(await attributeMax(agent), base + 4, "os 64 blocos de ametista não deram o coração do Allay");
+  equal(countItems(agent.bot, "amethyst_block"), 0, "the 64 blocks were not consumed");
+  equal(await attributeMax(agent), base + 4, "the 64 amethyst blocks did not give the Allay heart");
 
   const decoy = await secondBot();
   try {
@@ -1505,22 +1505,22 @@ async function heartsAcquire(agent) {
     await agent.command(`minecraft:give ${decoy.username} creeper_head 1`, { settle: 320 });
     await sleep(500);
     const head = decoy.inventory.items().find((item) => item.name === "creeper_head");
-    assert(head, "o segundo jogador não recebeu a cabeça de creeper");
+    assert(head, "the second player did not receive the creeper head");
     await decoy.equip(head, "hand");
     await sleep(300);
     decoy.activateItem();
     await sleep(800);
     equal(countItems(decoy, "creeper_head"), 1,
-      "o segundo jogador perdeu a cabeça ao tentar um coração que já tem dono");
+      "the second player lost the head trying to claim a heart that already has an owner");
     equal(await attributeMax(agent, decoy.username), decoyBase,
-      "o segundo jogador ganhou um coração que já pertencia ao primeiro");
+      "the second player gained a heart that already belonged to the first");
   } finally {
     decoy.quit();
   }
 
   await heartsTakeAll(agent);
   await agent.clearEffects();
-  return "creeper 2 cabeças, recusa sem gastar, allay exige 64 blocos e vizinho não toma";
+  return "creeper 2 heads, refuses without spending, allay needs 64 blocks and a neighbor cannot take it";
 }
 
 /**
@@ -1544,15 +1544,15 @@ async function heartsCraft(agent) {
   const window = await fillHeartRecipe(agent.bot, table);
   const voucher = window.slots[0];
   assert(voucher && voucher.name === "nether_star",
-    `a bancada não produziu o vale (resultado: ${voucher ? voucher.name : "vazio"})`);
+    `the table did not produce the voucher (result: ${voucher ? voucher.name : "empty"})`);
   await takeCraftResult(agent.bot, window);
-  equal(countItems(agent.bot, "nether_star"), 1, "o vale do coração não foi para o inventário");
+  equal(countItems(agent.bot, "nether_star"), 1, "the heart voucher did not go to the inventory");
 
   await agent.equipByName("nether_star");
   await agent.use();
   await sleep(800);
-  equal(countItems(agent.bot, "nether_star"), 0, "absorver o coração não consumiu o vale");
-  equal(await attributeMax(agent), base + 2, "o coração craftado não deu +2 HP");
+  equal(countItems(agent.bot, "nether_star"), 0, "absorbing the heart did not consume the voucher");
+  equal(await attributeMax(agent), base + 2, "the crafted heart did not give +2 HP");
 
   const decoy = await secondBot();
   try {
@@ -1570,14 +1570,14 @@ async function heartsCraft(agent) {
 
     const Vec3 = decoy.entity.position.constructor;
     const block = decoy.blockAt(new Vec3(tablePos.x, tablePos.y, tablePos.z));
-    assert(block && block.name === "crafting_table", "o segundo jogador não vê a bancada");
+    assert(block && block.name === "crafting_table", "the second player cannot see the table");
     const bars = watchBars(decoy);
     try {
       const decoyWindow = await fillHeartRecipe(decoy, block);
       assert(!decoyWindow.slots[0],
-        `a bancada ofereceu o vale a quem não pode ter o coração (${decoyWindow.slots[0]?.name})`);
+        `the table offered the voucher to someone who cannot have the heart (${decoyWindow.slots[0]?.name})`);
       assert(bars.seen.some((line) => /já pertence a outro/i.test(line)),
-        `a bancada não avisou que o coração tem dono: ${bars.seen.slice(-3).join(" | ")}`);
+        `the table did not warn that the heart has an owner: ${bars.seen.slice(-3).join(" | ")}`);
       if (decoy.currentWindow) {
         await decoy.closeWindow(decoy.currentWindow).catch(() => {});
         await sleep(500);
@@ -1585,15 +1585,15 @@ async function heartsCraft(agent) {
       // The ingredients must come back to the inventory: a refused result is
       // not a failed craft that eats the grid.
       equal(countItems(decoy, "golden_apple"), 4,
-        "a bancada comeu as maçãs do segundo jogador mesmo sem dar o coração");
+        "the table ate the second player's apples without giving the heart");
       equal(countItems(decoy, "gold_block"), 4,
-        "a bancada comeu os blocos de ouro do segundo jogador mesmo sem dar o coração");
+        "the table ate the second player's gold blocks without giving the heart");
       equal(countItems(decoy, "composter"), 1,
-        "a bancada comeu o composter do segundo jogador mesmo sem dar o coração");
+        "the table ate the second player's composter without giving the heart");
       equal(countItems(decoy, "nether_star"), 0,
-        "o segundo jogador conseguiu o vale de um coração que já tem dono");
+        "the second player obtained the voucher for a heart that already has an owner");
       equal(await attributeMax(agent, decoy.username), decoyBase,
-        "o segundo jogador ganhou o coração craftado do primeiro");
+        "the second player gained the first player's crafted heart");
     } finally {
       bars.stop();
     }
@@ -1603,7 +1603,7 @@ async function heartsCraft(agent) {
 
   await heartsTakeAll(agent);
   await agent.clearEffects();
-  return "crafta o vale, absorve (+2) e a bancada recusa o segundo jogador sem comer itens";
+  return "crafts the voucher, absorbs (+2), and the table refuses the second player without eating items";
 }
 
 /**
@@ -1623,25 +1623,25 @@ async function heartsCast(agent) {
     castBySwap(agent.bot);
     await sleep(1_200);
     assert(bars.seen.some((line) => /Coração do Viajante/i.test(line)),
-      `o cast não anunciou o coração: ${bars.seen.slice(-3).join(" | ")}`);
+      `the cast did not announce the heart: ${bars.seen.slice(-3).join(" | ")}`);
     const speed = agent.bot.entity.effects[0];
-    assert(speed, "o Viajante não deu Speed");
-    equal(speed.amplifier, 1, `Speed do cast veio no amplificador ${speed.amplifier}, esperava 2`);
-    assert(speed.duration > 0, "o Speed do cast nasceu com duração zero");
+    assert(speed, "the Traveler heart did not give Speed");
+    equal(speed.amplifier, 1, `cast Speed came with amplifier ${speed.amplifier}, expected 2`);
+    assert(speed.duration > 0, "the cast Speed started with zero duration");
 
     bars.seen.length = 0;
     castBySwap(agent.bot);
     await sleep(1_200);
     assert(bars.seen.some((line) => /⏳/.test(line)),
-      `o segundo cast não mostrou a recarga: ${bars.seen.slice(-3).join(" | ")}`);
+      `the second cast did not show the cooldown: ${bars.seen.slice(-3).join(" | ")}`);
     equal(agent.bot.entity.effects[0]?.amplifier, 1,
-      "o segundo cast trocou o efeito mesmo em recarga");
+      "the second cast changed the effect even during cooldown");
   } finally {
     bars.stop();
     await heartsTakeAll(agent);
     await agent.clearEffects();
   }
-  return "swap hands dispara o Viajante (Speed II) e a segunda tentativa cai na recarga";
+  return "swap hands triggers the Traveler (Speed II) and the second attempt hits the cooldown";
 }
 
 /**
@@ -1657,13 +1657,13 @@ async function heartsPassive(agent) {
   await heartsGive(agent, agent.me, "guardian");
   await sleep(600);
   const infinite = agent.bot.entity.effects[10];
-  assert(infinite, "o Guardião não aplicou Resistance");
-  equal(infinite.duration, -1, "o Resistance do passivo não é infinito");
+  assert(infinite, "the Guardian did not apply Resistance");
+  equal(infinite.duration, -1, "the passive Resistance is not infinite");
 
   await agent.command("effect give nds-agent resistance 30 2", { settle: 700 });
   await sleep(400);
   equal(agent.bot.entity.effects[10]?.amplifier, 2,
-    "a poção de Resistance II não entrou (o teste mediria outra coisa)");
+    "the Resistance II potion did not apply (the test would measure something else)");
 
   // Giving another heart re-runs applyState. It removes only infinite effects
   // of the catalogue, so the player's finite Resistance II must survive.
@@ -1671,16 +1671,16 @@ async function heartsPassive(agent) {
   await sleep(600);
   const afterReapply = agent.bot.entity.effects[10];
   equal(afterReapply?.amplifier, 2,
-    "reaplicar o estado apagou a poção de Resistance II do jogador");
+    "reapplying the state erased the player's Resistance II potion");
   assert(afterReapply.duration > 0 && afterReapply.duration < 2_000,
-    `a poção do jogador virou infinita (duração ${afterReapply.duration})`);
+    `the player's potion became infinite (duration ${afterReapply.duration})`);
 
   await heartsTakeAll(agent);
   await sleep(600);
   assert(agent.bot.entity.effects[10]?.amplifier === 2,
-    "tirar os corações apagou a poção de Resistance II do jogador");
+    "removing the hearts erased the player's Resistance II potion");
   await agent.clearEffects();
-  return "passivo infinito aplica e sai; poção finita do jogador sobrevive à reaplicação";
+  return "infinite passive applies and goes away; the player's finite potion survives reapplication";
 }
 
 /**
@@ -1704,21 +1704,21 @@ async function heartsMob(agent) {
       await sleep(800);
       const max = await attributeMax(agent);
       if (kill < 3) {
-        equal(max, base, `o coração foi entregue no golem ${kill}/3`);
+        equal(max, base, `the heart was granted on golem ${kill}/3`);
       } else {
-        equal(max, base + 6, "o terceiro golem não entregou o Coração de Ferro (+6 HP)");
+        equal(max, base + 6, "the third golem did not grant the Iron Heart (+6 HP)");
       }
     }
     assert(bars.seen.some((line) => /1\/3/.test(line)),
-      `a barra não mostrou 1/3: ${bars.seen.slice(-4).join(" | ")}`);
+      `the bar did not show 1/3: ${bars.seen.slice(-4).join(" | ")}`);
     assert(bars.seen.some((line) => /2\/3/.test(line)),
-      `a barra não mostrou 2/3: ${bars.seen.slice(-4).join(" | ")}`);
+      `the bar did not show 2/3: ${bars.seen.slice(-4).join(" | ")}`);
   } finally {
     bars.stop();
     await heartsTakeAll(agent);
     await agent.clearEffects();
   }
-  return "3 golens: 1/3, 2/3 e o terceiro paga +6 HP";
+  return "3 golems: 1/3, 2/3 and the third pays +6 HP";
 }
 
 /**
@@ -1740,7 +1740,7 @@ async function heartsPvp(agent) {
       await sleep(150);
     }
     equal(decoy.game.gameMode, "survival",
-      `a vítima ficou em ${decoy.game.gameMode} e seria invulnerável ao dano de PvP`);
+      `the victim stayed in ${decoy.game.gameMode} and would be invulnerable to PvP damage`);
     await agent.command(
       `minecraft:tp ${decoy.username} ${o.x + 5} ${o.y} ${o.z + 3}`, { settle: 700 });
     await sleep(700);
@@ -1752,15 +1752,15 @@ async function heartsPvp(agent) {
     await heartsGive(agent, decoy.username, "iron");
     await heartsGive(agent, decoy.username, "traveler");
     await heartsGive(agent, decoy.username, "guardian");
-    equal(await attributeMax(agent), agentBase + 2, "o primeiro jogador não recebeu o creeper");
+    equal(await attributeMax(agent), agentBase + 2, "the first player did not receive the creeper");
     equal(await attributeMax(agent, decoy.username), decoyBase + 10,
-      "a vítima não recebeu ferro (3) + viajante (1) + guardião (1)");
+      "the victim did not receive iron (3) + traveler (1) + guardian (1)");
     assert(decoy.entity.effects[10]?.duration === -1,
-      "a vítima não recebeu a passiva infinita do Guardião");
+      "the victim did not receive the Guardian's infinite passive");
 
     const before = await attributeMax(agent, decoy.username);
-    // Um jogador recém-teleportado fica invulnerável por alguns segundos; um
-    // teste que dispara uma vez mede o teleporte, não o PvP.
+    // A freshly teleported player is invulnerable for a few seconds; a
+    // test that fires once measures the teleport, not PvP.
     let damageLines = [];
     for (let attempt = 0; attempt < 10; attempt++) {
       damageLines = await agent.command(
@@ -1769,31 +1769,31 @@ async function heartsPvp(agent) {
       const answer = damageLines.join(" ");
       if (answer.includes("was slain")) break;
       assert(/invulner/i.test(answer),
-        `o dano de PvP não matou a vítima: ${answer || "(sem resposta)"}`);
+        `PvP damage did not kill the victim: ${answer || "(no response)"}`);
       await sleep(700);
     }
     await sleep(1_500);
     assert(damageLines.join(" ").includes("was slain"),
-      `o dano de PvP não matou a vítima: ${damageLines.join(" | ")}`);
+      `PvP damage did not kill the victim: ${damageLines.join(" | ")}`);
     equal(await attributeMax(agent), agentBase + 12,
-      "o assassino não levou todos os 6 corações da vítima");
+      "the killer did not take all 6 of the victim's hearts");
     assert((await attributeMax(agent, decoy.username)) < before,
-      "a vítima continuou com os corações depois de morrer para o assassino");
+      "the victim kept the hearts after dying to the killer");
     assert(agent.bot.entity.effects[10]?.duration === -1,
-      "o assassino levou o Guardião mas não a passiva infinita");
+      "the killer took the Guardian but not the infinite passive");
     assert(!decoy.entity.effects[10],
-      "a vítima continuou com a passiva do Guardião depois de perder o coração");
+      "the victim kept the Guardian passive after losing the heart");
 
-    // `/kill` logo depois de um PvP ainda conta como "morrendo em combate" no
-    // Paper (a mensagem diz "while fighting"), então ele testaria o roubo, não
-    // a regra do dono. Void é uma morte sem assassino de verdade.
+    // `/kill` right after PvP still counts as "dying in combat" on
+    // Paper (the message says "while fighting"), so it would test the steal, not
+    // the owner rule. Void is a genuine death without a killer.
     const kept = await attributeMax(agent);
     const voidLines = await agent.command(
       `minecraft:damage ${agent.me} 100 minecraft:out_of_world`, { settle: 1_000 });
-    // O respawn é dirigido pelo CLIENTE (o bot só responde depois do pacote de
-    // morte), então esperar um número fixo mede a latência do bot, não a regra.
-    // Um respiro antes de perguntar evita ler a resposta de um `/attribute`
-    // anterior que ainda estava no buffer do servidor.
+    // Respawn is driven by the CLIENT (the bot only answers after the death
+    // packet), so waiting a fixed number measures the bot's latency, not the rule.
+    // A breather before asking avoids reading the answer to a previous `/attribute`
+    // still in the server buffer.
     await sleep(2_000);
     let after = 0;
     for (let attempt = 0; attempt < 8; attempt++) {
@@ -1802,21 +1802,21 @@ async function heartsPvp(agent) {
       await sleep(1_000);
     }
     if (after !== kept) {
-      // Diagnóstico: separa "o coração foi roubado" de "o modificador sumiu".
+      // Diagnostic: separates "the heart was stolen" from "the modifier vanished".
       const stillOwns = await agent.command(
         `ndsa coracoes tirar ${agent.me} creeper`, { settle: 500 });
       const stolen = await agent.command(
         `ndsa coracoes tirar ${decoy.username} creeper`, { settle: 500 });
-      console.log("[pvp] morte void:", voidLines.join(" | "),
-        "| creeper no agente:", stillOwns.join(" | "),
-        "| creeper no assassino:", stolen.join(" | "));
+      console.log("[pvp] void death:", voidLines.join(" | "),
+        "| creeper on the agent:", stillOwns.join(" | "),
+        "| creeper on the killer:", stolen.join(" | "));
       await sleep(1_000);
-      console.log("[pvp] max depois de mais 1s:", await attributeMax(agent));
+      console.log("[pvp] max after 1 more second:", await attributeMax(agent));
     }
     equal(after, kept,
-      "morrer SEM assassino (mob/lava/queda/void) tirou os corações do jogador");
+      "dying WITHOUT a killer (mob/lava/fall/void) removed the player's hearts");
     assert(agent.bot.entity.effects[10]?.duration === -1,
-      "o respawn não reaplicou a passiva infinita do Guardião depois do void");
+      "respawn did not reapply the Guardian's infinite passive after void");
   } finally {
     await agent.command(`ndsa coracoes tirar ${decoy.username} tudo`, { settle: 420 })
       .catch(() => {});
@@ -1824,13 +1824,13 @@ async function heartsPvp(agent) {
     await heartsTakeAll(agent);
     await agent.clearEffects();
   }
-  return "PvP rouba os 6 corações e as passivas; morte sem assassino preserva e o respawn reaplica";
+  return "PvP steals the 6 hearts and passives; death without a killer preserves them and respawn reapplies them";
 }
 
 /**
  * The admin screen is the door staff actually use. It is rendered by the API,
  * so its slots are found by NAME, not by index: clicking the creeper must pay
- * +2 HP, right-click must take it, and "Tirar todos" must clear the collection.
+ * +2 HP, right-click must take it, and the "Remove All" button must clear the collection.
  */
 async function heartsAdminGui(agent) {
   await heartsTakeAll(agent);
@@ -1841,7 +1841,7 @@ async function heartsAdminGui(agent) {
   let window = await waitWindow(agent);
   const roster = window.slots.findIndex((item) =>
     item && item.name === "player_head" && nbtText(item.customName).includes(agent.me));
-  assert(roster >= 0, "a lista da tela de corações não mostrou o jogador");
+  assert(roster >= 0, "the hearts screen roster did not show the player");
 
   await agent.bot.clickWindow(roster, 0, 0);
   await sleep(1_000);
@@ -1851,59 +1851,59 @@ async function heartsAdminGui(agent) {
     .filter(({ item, slot }) => slot < 45 && item && /^Coração/.test(nbtText(item.customName)));
   let hearts = heartsOn(window);
   equal(hearts.length, 28,
-    `a primeira página mostrou ${hearts.length} corações, esperava os 28 que cabem na grade`);
+    `the first page showed ${hearts.length} hearts, expected the 28 that fit in the grid`);
 
   const creeper = hearts.find(({ item }) => /Creeper/i.test(nbtText(item.customName)))?.slot;
-  assert(creeper >= 0 && creeper !== undefined, "a grade não tem o Coração de Creeper");
+  assert(creeper >= 0 && creeper !== undefined, "the grid does not have the Creeper Heart");
 
   await agent.bot.clickWindow(creeper, 0, 0);
   await sleep(800);
-  equal(await attributeMax(agent), base + 2, "clicar no Creeper não deu o coração");
+  equal(await attributeMax(agent), base + 2, "clicking Creeper did not give the heart");
 
   await agent.bot.clickWindow(creeper, 1, 0);
   await sleep(800);
-  equal(await attributeMax(agent), base, "clicar com o direito não tirou o coração");
+  equal(await attributeMax(agent), base, "right-clicking did not remove the heart");
 
   await agent.bot.clickWindow(creeper, 0, 0);
   await sleep(800);
-  equal(await attributeMax(agent), base + 2, "dar o coração de novo pela tela falhou");
+  equal(await attributeMax(agent), base + 2, "granting the heart again through the screen failed");
 
-  // O catálogo tem 30 e a grade cabe 28: sem a seta, Sentinela e Necromante
-  // seriam impossíveis de dar pela tela.
+  // The catalogue has 30 and the grid holds 28: without the arrow, Sentinel and Necromancer
+  // would be impossible to grant through the screen.
   window = await waitWindow(agent);
   const next = window.slots.findIndex((item) =>
     item && /Próxima página/i.test(nbtText(item.customName)));
-  assert(next >= 0, "a primeira página não tem a seta para a segunda");
+  assert(next >= 0, "the first page does not have the arrow to the second");
   await agent.bot.clickWindow(next, 0, 0);
   await sleep(1_000);
   window = await waitWindow(agent);
   hearts = heartsOn(window);
   const pageTwo = hearts.map(({ item }) => nbtText(item.customName));
   equal(hearts.length, 2,
-    `a segunda página mostrou ${hearts.length} corações, esperava 2: ${pageTwo.join(" | ")}`);
+    `the second page showed ${hearts.length} hearts, expected 2: ${pageTwo.join(" | ")}`);
   assert(pageTwo.some((name) => /Sentinela/i.test(name))
     && pageTwo.some((name) => /Necromante/i.test(name)),
-    `a segunda página não tem Sentinela e Necromante: ${pageTwo.join(" | ")}`);
+    `the second page does not have Sentinel and Necromancer: ${pageTwo.join(" | ")}`);
 
   const necro = hearts.find(({ item }) => /Necromante/i.test(nbtText(item.customName))).slot;
   await agent.bot.clickWindow(necro, 0, 0);
   await sleep(800);
   equal(await attributeMax(agent), base + 6,
-    "dar o Coração do Necromante pela segunda página não somou +4 HP");
+    "granting the Necromancer Heart from the second page did not add +4 HP");
   await agent.bot.clickWindow(necro, 1, 0);
   await sleep(800);
-  equal(await attributeMax(agent), base + 2, "tirar o Necromante pela segunda página falhou");
+  equal(await attributeMax(agent), base + 2, "removing the Necromancer from the second page failed");
 
   window = await waitWindow(agent);
   const clear = window.slots.findIndex((item) => item && /Tirar todos/i.test(nbtText(item.customName)));
-  assert(clear >= 0, "a grade não tem o botão Tirar todos");
+  assert(clear >= 0, "the grid does not have the Remove All button");
   await agent.bot.clickWindow(clear, 0, 0);
   await sleep(900);
-  equal(await attributeMax(agent), base, "o Tirar todos não limpou a coleção");
+  equal(await attributeMax(agent), base, "the Remove All button did not clear the collection");
 
   await closeWindow(agent);
   await agent.clearEffects();
-  return "grade pagina 28+2: Creeper dá/tira, Sentinela e Necromante alcançáveis, Tirar todos limpa";
+  return "grid page 28+2: Creeper grants/removes, Sentinel and Necromancer reachable, Remove All clears";
 }
 
 
@@ -1925,7 +1925,7 @@ async function clickToOpen(agent, slot, title, timeout = 6_000) {
       return window;
     }
   }
-  throw new Error(`a tela ${title ?? ""} não abriu depois do clique no slot ${slot}`);
+  throw new Error(`the screen ${title ?? ""} did not open after clicking slot ${slot}`);
 }
 
 /** Clicks a slot and returns the chat it produced (the API answers in chat). */
@@ -1945,7 +1945,7 @@ function slotNamed(window, pattern) {
 }
 
 /**
- * Donation through the PLAYER door (`/nds` → Corações → heart → player). The
+ * Donation through the PLAYER door (`/nds` → Hearts → heart → player). The
  * API only emits the `hearts doar ...` line when the portrait still shows the
  * heart as yours, so this is the duplication check for the one path that moves
  * a heart without a death: after the gift the donor must lose the HP AND the
@@ -1966,54 +1966,54 @@ async function heartsTransfer(agent) {
     const decoyBase = await attributeMax(agent, decoy.username);
     await heartsGive(agent, agent.me, "guardian");
     equal(await attributeMax(agent), agentBase + 2,
-      "o doador não recebeu o Guardião antes da doação");
+      "the donor did not receive the Guardian before donating");
     assert(agent.bot.entity.effects[10]?.duration === -1,
-      "o Guardião não aplicou a passiva no doador");
+      "the Guardian did not apply the passive to the donor");
 
     await agent.command("nds", { settle: 1_200 });
     let window = await waitWindow(agent);
     const hearts = slotNamed(window, /Corações/);
-    assert(hearts >= 0, "o menu do jogador não tem a porta de Corações");
+    assert(hearts >= 0, "the player menu does not have the Hearts door");
     window = await clickToOpen(agent, hearts, /Corações/);
     const guardian = slotNamed(window, /Guardião/);
-    assert(guardian >= 0, "a coleção não mostrou o Guardião que o jogador tem");
+    assert(guardian >= 0, "the collection did not show the Guardian the player has");
     window = await clickToOpen(agent, guardian, /Doar/);
     const target = window.slots.findIndex((item) =>
       item && item.name === "player_head"
       && nbtText(item.customName).includes(decoy.username));
-    assert(target >= 0, `a tela de doar não listou ${decoy.username}`);
+    assert(target >= 0, `the donate screen did not list ${decoy.username}`);
     await agent.bot.clickWindow(target, 0, 0);
     await sleep(1_500);
 
     equal(await attributeMax(agent), agentBase,
-      "o doador continuou com o HP do coração doado");
+      "the donor kept the HP of the donated heart");
     equal(await attributeMax(agent, decoy.username), decoyBase + 2,
-      "o coração doado não chegou ao destino");
+      "the donated heart did not reach the target");
     assert(decoy.entity.effects[10]?.duration === -1,
-      "a passiva do Guardião não seguiu o coração doado");
+      "the Guardian passive did not follow the donated heart");
     assert(!agent.bot.entity.effects[10],
-      "o doador ficou com a passiva de um coração que já não tem");
+      "the donor kept the passive of a heart they no longer have");
 
-    // O catálogo de quem doou agora mostra o coração como BLOQUEADO. Clicar
-    // nele precisa recusar: se ainda abrisse a doação, o mesmo kind poderia
-    // sair duas vezes.
+    // The donor's catalogue now shows the heart as LOCKED. Clicking
+    // it must refuse: if it still opened the donation, the same kind could
+    // be handed out twice.
     if (agent.bot.currentWindow) {
       await closeWindow(agent);
     }
     await agent.command("nds", { settle: 1_200 });
     window = await waitWindow(agent);
     const heartsAgain = slotNamed(window, /Corações/);
-    assert(heartsAgain >= 0, "o menu não reabriu a porta de Corações");
+    assert(heartsAgain >= 0, "the menu did not reopen the Hearts door");
     window = await clickToOpen(agent, heartsAgain, /Corações/);
     const gone = slotNamed(window, /Guardião/);
-    assert(gone >= 0, "a coleção não mostrou o Guardião como item bloqueado");
+    assert(gone >= 0, "the collection did not show the Guardian as a locked item");
     const answer = await clickMessages(agent, gone);
     assert(answer.some((line) => /ainda não é seu/i.test(line)),
-      `clicar no Guardião já doado respondeu: ${answer.join(" | ") || "(sem resposta)"}`);
+      `clicking the already donated Guardian answered: ${answer.join(" | ") || "(no response)"}`);
     equal(await attributeMax(agent), agentBase,
-      "clicar no coração já doado devolveu HP ao doador");
+      "clicking the already donated heart gave HP back to the donor");
     equal(await attributeMax(agent, decoy.username), decoyBase + 2,
-      "clicar no coração já doado tirou HP de quem recebeu");
+      "clicking the already donated heart removed HP from the recipient");
   } finally {
     await closeWindow(agent).catch(() => {});
     await agent.command(`ndsa coracoes tirar ${decoy.username} tudo`, { settle: 420 })
@@ -2022,7 +2022,7 @@ async function heartsTransfer(agent) {
     await heartsTakeAll(agent);
     await agent.clearEffects();
   }
-  return "doar move HP e passiva pela tela do jogador; a coleção passa a bloquear o kind";
+  return "donating moves HP and the passive through the player screen; the collection then locks the kind";
 }
 
 /**
@@ -2059,7 +2059,7 @@ async function heartsSoul(agent) {
       "minecraft:damage @e[type=husk,limit=1,sort=nearest] 100 minecraft:out_of_world",
       { settle: 900 });
     assert(/Applied|was slain/i.test(lines.join(" ")),
-      `o husk não morreu pelo comando: ${lines.join(" | ") || "(sem resposta)"}`);
+      `the husk did not die from the command: ${lines.join(" | ") || "(no response)"}`);
     await sleep(900);
     return souls.length;
   };
@@ -2067,34 +2067,34 @@ async function heartsSoul(agent) {
     await heartsGive(agent, agent.me, "necromancer");
     await sleep(400);
     assert(await die() > 0,
-      "o dono do Necromante não colheu a alma de um mob morto a 2 blocos");
+      "the Necromancer owner did not harvest the soul of a mob killed 2 blocks away");
 
     await agent.tp(o.x + 15.5, o.y, o.z + 3.5);
     await sleep(500);
     equal(await die(), 0,
-      "a alma foi colhida por um dono a 12 blocos do mob");
+      "the soul was harvested by an owner 12 blocks from the mob");
 
     await agent.command(`ndsa coracoes tirar ${agent.me} necromancer`, { settle: 400 });
     await agent.tp(o.x + 3.5, o.y, o.z + 3.5);
     await sleep(500);
     equal(await die(), 0,
-      "sem o coração do Necromante a alma continuou nascendo");
+      "without the Necromancer heart the soul kept spawning");
   } finally {
     agent.bot.off("particle", onParticle);
     await agent.command("minecraft:kill @e[type=husk]", { settle: 250 }).catch(() => {});
     await heartsTakeAll(agent);
     await agent.clearEffects();
   }
-  return "alma nasce só para o dono a até 8 blocos; longe ou sem o coração, não";
+  return "the soul spawns only for the owner within 8 blocks; far away or without the heart, it does not";
 }
 
 /**
- * A mochila: craft de 8 couros + 1 baú e clique direito abre o baú virtual.
+ * The backpack: 8 leather + 1 chest craft it and right-click opens the virtual chest.
  *
- * <p>O teste crafta de verdade na bancada. Não dá para dar o item pronto por
- * `/give`: o que precisa ser provado é que a receita registrada em runtime
- * produz o item com PDC e `item_model`, e que o clique direito reconhece
- * aquele PDC (um baú comum não pode abrir o baú virtual).
+ * <p>The test actually crafts it on the table. The finished item cannot be granted with
+ * `/give`: what must be proven is that the recipe registered at runtime
+ * produces the item with the PDC and `item_model`, and that right-click recognizes
+ * that PDC (an ordinary chest cannot open the virtual chest).
  */
 async function backpack(agent) {
   const o = arena(25);
@@ -2109,20 +2109,20 @@ async function backpack(agent) {
   await agent.setblock(tablePos, "minecraft:crafting_table");
   await sleep(400);
   const table = agent.blockAt(tablePos);
-  equal(table?.name, "crafting_table", "a bancada não foi colocada");
+  equal(table?.name, "crafting_table", "the table was not placed");
 
   const bot = agent.bot;
   const win = await bot.openBlock(table);
   await sleep(400);
-  equal(win.type, "minecraft:crafting", `janela inesperada: ${win.type}`);
+  equal(win.type, "minecraft:crafting", `unexpected window: ${win.type}`);
 
   const slotOf = (name) => win.slots.findIndex((slot) => slot?.name === name);
   const leatherSlot = slotOf("leather");
   const chestSlot = slotOf("chest");
   assert(leatherSlot >= 0 && chestSlot >= 0,
-    `couro/baú não estão na janela (${leatherSlot}/${chestSlot})`);
+    `leather/chest are not in the window (${leatherSlot}/${chestSlot})`);
 
-  // 8 couros em volta do baú, um por slot da grade 3x3.
+  // 8 leather around the chest, one per slot of the 3x3 grid.
   await bot.clickWindow(leatherSlot, 0, 0);
   await sleep(180);
   for (const slot of [1, 2, 3, 4, 6, 7, 8, 9]) {
@@ -2135,12 +2135,12 @@ async function backpack(agent) {
   await sleep(500);
 
   const out = win.slots[0];
-  assert(out?.name === "chest", `a receita não produziu nada (slot 0: ${out?.name ?? "vazio"})`);
+  assert(out?.name === "chest", `the recipe produced nothing (slot 0: ${out?.name ?? "empty"})`);
   const components = JSON.stringify(out.components ?? out.nbt ?? {});
   assert(components.includes("nascerdosol:backpack"),
-    "o resultado da receita não tem o PDC da mochila");
+    "the recipe result does not have the backpack PDC");
   assert(components.includes("nascerdosol:icons/backpack"),
-    "o resultado da receita não tem o item_model da mochila");
+    "the recipe result does not have the backpack item_model");
 
   await bot.clickWindow(0, 0, 0);
   await sleep(200);
@@ -2152,7 +2152,7 @@ async function backpack(agent) {
   const crafted = bot.inventory.items().find((item) =>
     item.name === "chest" &&
     JSON.stringify(item.components ?? item.nbt ?? {}).includes("nascerdosol:backpack"));
-  assert(crafted, "a mochila não entrou no inventário depois do craft");
+  assert(crafted, "the backpack did not enter the inventory after crafting");
 
   await bot.equip(crafted, "hand");
   await sleep(250);
@@ -2168,13 +2168,13 @@ async function backpack(agent) {
     }
     await sleep(50);
   }
-  assert(opened, "o clique direito da mochila não abriu nenhuma janela");
+  assert(opened, "right-clicking the backpack did not open any window");
   const title = nbtText(opened.title);
-  assert(/Baú virtual/i.test(title), `abriu outra janela: "${title}"`);
-  equal(opened.slots.length, 90, `o baú virtual não tem 54 slots + inventário: ${opened.slots.length}`);
+  assert(/Baú virtual/i.test(title), `opened another window: "${title}"`);
+  equal(opened.slots.length, 90, `the virtual chest does not have 54 slots + inventory: ${opened.slots.length}`);
   await bot.closeWindow(opened);
 
-  return "8 couros + baú craftam a mochila com PDC; clique direito abre o baú virtual";
+  return "8 leather + chest craft the backpack with PDC; right-click opens the virtual chest";
 }
 
 export const scenarios = [

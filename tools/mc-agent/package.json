@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Agente que entra no servidor Minecraft e testa as habilidades das profissões de verdade.",
+  "description": "Agent that joins the Minecraft server and actually tests the profession abilities.",
   "scripts": {
     "start": "node agent.mjs",
     "catalog": "node agent.mjs catalog",

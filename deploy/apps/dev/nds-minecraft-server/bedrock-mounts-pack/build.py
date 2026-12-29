@@ -1,34 +1,36 @@
 #!/usr/bin/env python3
-"""Monta o pack Bedrock e o mapping do Geyser para as montarias.
+"""Build the Bedrock pack and the Geyser mapping for the mounts.
 
-## Por que existem DOIS artefatos
+## Why there are TWO artifacts
 
-O pack Java (CraftEngine) usa `minecraft:item_model`, que o Bedrock não
-conhece, e o Geyser **não converte** pack Java para Bedrock. No celular, então:
+The Java pack (CraftEngine) uses `minecraft:item_model`, which Bedrock does
+not recognize, and Geyser **does not convert** Java packs to Bedrock. On mobile,
+then:
 
-- `nds-mounts.mcpack` — as texturas 16x16 no atlas de itens, instalado em
+- `nds-mounts.mcpack` — the 16x16 textures in the item atlas, installed in
   `plugins/Geyser-Spigot/packs/`;
-- `nds-mounts.json` — o mapping `custom_mappings`, que ensina o Geyser a trocar
-  o item Java (material + `item_model` + CMD) pelo item Bedrock.
+- `nds-mounts.json` — the `custom_mappings` mapping that teaches Geyser to swap
+  the Java item (material + `item_model` + CMD) for the Bedrock item.
 
-Sem o mapping, a sela de ouro no celular é uma sela comum; sem o pack, o item
-some na textura faltando.
+Without the mapping, the gold saddle on mobile is a regular saddle; without the
+pack, the item shows a missing texture.
 
-## Como o Java identifica o item
+## How Java identifies the item
 
-`NDSCommon` aplica `item_model = ndscommon:<id>` e um `custom_model_data`
-estável. O mapping casa pelo MODELO, o mesmo critério da mochila do `/nds` — o
-CMD fica como segunda chave para um cliente que só entenda o vocabulário v1.
+`NDSCommon` applies `item_model = ndscommon:<id>` and a stable
+`custom_model_data`. The mapping matches by MODEL, the same criterion as the
+`/nds` backpack — the CMD remains as a second key for a client that only
+understands the v1 vocabulary.
 
-## Gerar e publicar
+## Build and publish
 
     python3 build.py
     # -> dist/nds-mounts.mcpack
     # -> dist/nds-mounts.json
 
-O initContainer `bedrock-mounts-pack` copia os dois em todo boot. **Suba
-PACK_VERSION a cada mudança de conteúdo**: o cliente Bedrock guarda por
-UUID+versão e reaproveita o cache.
+The `bedrock-mounts-pack` initContainer copies both on every boot. **Bump
+PACK_VERSION on every content change**: the Bedrock client caches by
+UUID+version and reuses the cache.
 """
 
 import json
@@ -46,7 +48,7 @@ PACK_UUID_NS = uuid.UUID("2f7a9c33-51d8-4b6e-9c04-7a1e5b3d8e21")
 PACK_NAME = "NDS Montarias"
 PACK_VERSION = [1, 0, 0]
 
-# (id no pack, material Java base, nome exibido no Bedrock).
+# (pack id, base Java material, display name in Bedrock).
 ITEMS = [
     ("gold_saddle", "minecraft:saddle", "Sela de Ouro"),
     ("diamond_saddle", "minecraft:saddle", "Sela de Diamante"),
@@ -72,7 +74,7 @@ def build():
         "format_version": 2,
         "header": {
             "name": PACK_NAME,
-            "description": "Selas e itens de doma do Nascer do Sol.",
+            "description": "Nascer do Sol saddles and taming items.",
             "uuid": str(uuid.uuid5(PACK_UUID_NS, "header")),
             "version": PACK_VERSION,
             "min_engine_version": [1, 21, 0],
@@ -93,7 +95,7 @@ def build():
     for item_id, _, _ in ITEMS:
         source = os.path.join(TEXTURES, item_id + ".png")
         if not os.path.isfile(source):
-            raise SystemExit(f"textura ausente: {source}")
+            raise SystemExit(f"missing texture: {source}")
         shutil.copyfile(source, os.path.join(items_dir, item_id + ".png"))
         texture_data[f"nds.{item_id}"] = {"textures": [f"textures/items/{item_id}"]}
 
@@ -136,9 +138,9 @@ def build():
         json.dump(mapping, handle, indent=2, ensure_ascii=False)
         handle.write("\n")
 
-    # A árvore intermediária não precisa ir para o git: o initContainer copia o
-    # `.mcpack` (que já é o zip) e o mapping. Deixar `dist/pack/` para trás
-    # sujaria o status com dezenas de arquivos que ninguém lê.
+    # The intermediate tree does not need to go to git: the initContainer copies the
+    # `.mcpack` (which is already the zip) and the mapping. Leaving `dist/pack/`
+    # behind would dirty the status with dozens of files nobody reads.
     shutil.rmtree(build_dir, ignore_errors=True)
 
     print(f"{mcpack}: {os.path.getsize(mcpack)} bytes")

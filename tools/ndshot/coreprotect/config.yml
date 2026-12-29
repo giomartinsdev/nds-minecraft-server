@@ -1,34 +1,34 @@
-# CoreProtect — auditoria de blocos do Nascer do Sol.
+# CoreProtect — block auditing for Nascer do Sol.
 #
-# Este arquivo é a única cópia versionada da config. No painel ele vive em
-# /plugins/CoreProtect/config.yml, escrito por tools/ndshot/nds-coreprotect-install.sh.
-# Editar direto no painel funciona, mas o próximo `git`/deploy sobrescreve —
-# traga a mudança para cá.
+# This file is the only versioned copy of the config. On the panel it lives at
+# /plugins/CoreProtect/config.yml, written by tools/ndshot/nds-coreprotect-install.sh.
+# Editing directly on the panel works, but the next `git`/deploy overwrites it —
+# bring the change here.
 #
-# Só estão listadas as chaves que diferem do default. O CoreProtect completa o
-# resto com os defaults e os comentários no primeiro boot (Config.addMissingOptions).
+# Only keys that differ from the default are listed. CoreProtect fills in the
+# rest with defaults and comments on first boot (Config.addMissingOptions).
 #
-# ## Por que SQLite e não DuckDB (o default do CoreProtect 25)
+# ## Why SQLite and not DuckDB (the default in CoreProtect 25)
 #
-# O painel dá 7168 MB ao container e o egg passa -Xmx7G: o heap máximo é
-# EXATAMENTE o limite do cgroup (7 GiB = 7516192768 bytes, conferido no
-# /spark health). Não sobra memória nativa para o buffer manager do DuckDB
-# (512 MB por default) sem empurrar o RSS para cima do limite. SQLite usa
-# poucos MB nativos; o custo é arquivo maior e lookup mais lento, aceitável
-# para 20–30 jogadores. Ver docs/minecraft/minecraft-auditoria.md.
+# The panel gives the container 7168 MB and the egg passes -Xmx7G: the maximum heap is
+# EXACTLY the cgroup limit (7 GiB = 7516192768 bytes, checked in
+# /spark health). There is no native memory left for DuckDB's buffer manager
+# (512 MB by default) without pushing RSS above the limit. SQLite uses
+# a few MB of native memory; the cost is a larger file and slower lookup, acceptable
+# for 20–30 players. See docs/minecraft/minecraft-auditoria.md.
 database-type: sqlite
 
-# Mensagens de /co em português ("pt" cobre Portugal e Brasil).
+# /co messages in Portuguese ("pt" covers Portugal and Brazil).
 language: pt
 
-# Sem telemetria para o autor do plugin: o log de blocos é dado de jogador.
+# No telemetry to the plugin author: the block log is player data.
 error-reporting: false
 
-# ## O que fica de fora (ruído natural, não é ação de jogador)
+# ## What is left out (natural noise, not a player action)
 #
-# Água/lava corrente, folha caindo, trepadeira, cogumelo, sculk e árvore
-# crescendo dominariam o banco. Quem quebra/coloca o bloco em si continua
-# logado (block-place / block-break).
+# Flowing water/lava, falling leaves, vines, mushrooms, sculk and growing
+# trees would dominate the database. Breaking/placing the block itself stays
+# logged (block-place / block-break).
 water-flow: false
 lava-flow: false
 liquid-tracking: false
@@ -38,6 +38,6 @@ mushroom-growth: false
 sculk-spread: false
 tree-growth: false
 
-# Hopper→hopper é ruído de fazenda. A transação do JOGADOR com o baú/hopper
-# continua em container-transactions, que é o que interessa numa investigação.
+# Hopper→hopper is farm noise. The PLAYER's transaction with the chest/hopper
+# stays in container-transactions, which is what matters in an investigation.
 hopper-transactions: false

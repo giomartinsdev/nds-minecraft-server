@@ -1,79 +1,79 @@
 #!/bin/bash
-# minecraft-restore.sh — restaura o backup de um servidor Paper no PVC do cluster.
+# minecraft-restore.sh — restores a Paper server backup to the cluster PVC.
 #
-# ## Para que existe
+# ## Why it exists
 #
-# O servidor do provedor terceiro (Pterodactyl) parou e o backup veio como um
-# `.tar.gz` do diretório de trabalho inteiro: mundo de ~4,7 GB, ~20 plugins,
-# `server.properties`, `logs/`, e o jar do Paper. Este script leva esse tar para
-# dentro do PVC `minecraft-data` sem passar por Docker, sem `scp` para o host e
-# sem montar caminho de PV à mão.
+# The third-party provider server (Pterodactyl) shut down and the backup came as a
+# `.tar.gz` of the entire working directory: ~4.7 GB world, ~20 plugins,
+# `server.properties`, `logs/`, and the Paper jar. This script moves that tar
+# into the `minecraft-data` PVC without going through Docker, without `scp` to the host and
+# without mounting a PV path by hand.
 #
-# ## Por que um pod efêmero, e não extrair no host
+# ## Why an ephemeral pod, and not extracting on the host
 #
-# O PVC é `local-path`, então o caminho do PV existe no host e daria para copiar
-# com `cp`. Mas o caminho contém o uid do PVC (muda a cada recriação), e quem
-# roda isto pode não estar no host — o backup está na máquina do operador. Um
-# pod com o PVC montado resolve os dois: o `kubectl` fala com o cluster de
-# qualquer lugar, e o pod enxerga o volume no ponto de montagem certo.
+# The PVC is `local-path`, so the PV path exists on the host and it would be possible to copy
+# with `cp`. But the path contains the PVC uid (changes on every recreation), and whoever
+# runs this may not be on the host — the backup is on the operator's machine. A
+# pod with the PVC mounted solves both: `kubectl` talks to the cluster from
+# anywhere, and the pod sees the volume at the right mount point.
 #
-# O tar é streamado pelo `kubectl exec -i`: 3 GB passam pelo mesmo túnel SSH que
-# o operador já usa. Não há cópia intermediária em lugar nenhum.
+# The tar is streamed through `kubectl exec -i`: 3 GB pass through the same SSH tunnel that
+# the operator already uses. There is no intermediate copy anywhere.
 #
-# ## Por que extrai para `.restore-tmp` antes de mover
+# ## Why it extracts to `.restore-tmp` before moving
 #
-# Uma queda de rede no meio do stream deixaria `/data` pela metade — e o boot
-# seguinte leria um mundo truncado como se fosse o mundo. Extraindo num
-# diretório à parte: (1) uma falha deixa `/data` ainda vazio e o script pode ser
-# rodado de novo; (2) o `mv` final é rename dentro do mesmo filesystem, sem
-# copiar 4,7 GB.
+# A network drop in the middle of the stream would leave `/data` half-done — and the next
+# boot would read a truncated world as if it were the world. Extracting into a separate
+# directory: (1) a failure leaves `/data` still empty and the script can be
+# run again; (2) the final `mv` is a rename within the same filesystem, without
+# copying 4.7 GB.
 #
-# ## O que NÃO é restaurado, e por quê
+# ## What is NOT restored, and why
 #
 #   server.jar, server.jar.old, versions/, libraries/, cache/
-#       O Paper é gerenciado pela imagem (`TYPE=PAPER`, `PAPER_BUILD`), que
-#       baixa e limpa as próprias bibliotecas. Um jar velho restaurado só
-#       disputaria espaço com o que o entrypoint vai instalar.
+#       Paper is managed by the image (`TYPE=PAPER`, `PAPER_BUILD`), which
+#       downloads and cleans its own libraries. An old restored jar would only
+#       compete for space with what the entrypoint is going to install.
 #   logs/, crash-reports/
-#       Diário de bordo do servidor antigo, não estado. Fica no backup original
-#       se alguém precisar.
+#       Logbook of the old server, not state. It stays in the original backup
+#       if anyone needs it.
 #   neoforge-*.jar, neoforge-*.log
-#       Resíduo de uma tentativa de rodar NeoForge que nunca vingou: o servidor
-#       que gerou o backup é Paper 26.3 (`logs/latest.log`). O instalador é
-#       centenas de MB de nada.
+#       Leftover from an attempt to run NeoForge that never worked out: the server
+#       that produced the backup is Paper 26.3 (`logs/latest.log`). The installer is
+#       hundreds of MB of nothing.
 #
-# ## O que ele conserta no caminho
+# ## What it fixes along the way
 #
-#   - `world/session.lock` (trava de sessão do processo antigo)
-#   - `server-port` para 25565 (o provedor usava 26179, o DNS dos jogadores não)
-#   - jars de plugin corrompidos, movidos para `plugins/.quarantine/`
-#   - dono dos arquivos para 1000:1000 (o uid do `minecraft` na imagem), para o
-#     boot não gastar minutos em `chown -R` de 4,7 GB
+#   - `world/session.lock` (session lock from the old process)
+#   - `server-port` to 25565 (the provider used 26179, players' DNS did not)
+#   - corrupted plugin jars, moved to `plugins/.quarantine/`
+#   - file ownership to 1000:1000 (the `minecraft` uid in the image), so
+#     boot does not spend minutes on `chown -R` of 4.7 GB
 #
-# ## Uso
+# ## Usage
 #
 #   ./minecraft-restore.sh ~/Downloads/backup.tar.gz
-#   ./minecraft-restore.sh backup.tar.gz --sha256 <sha do tar>
-#   ./minecraft-restore.sh backup.tar.gz --now     # escala para 1 no fim
-#   ./minecraft-restore.sh backup.tar.gz --sandbox # restaura no minecraft-nds-dev
+#   ./minecraft-restore.sh backup.tar.gz --sha256 <tar sha>
+#   ./minecraft-restore.sh backup.tar.gz --now     # scales to 1 at the end
+#   ./minecraft-restore.sh backup.tar.gz --sandbox # restores into minecraft-nds-dev
 #
-# `--sandbox` é o clone de produção para testar plugin: PVC `minecraft-test-data`
-# (o PVC manteve o nome antigo — tem dado dentro, renomear o PVC é recriá-lo),
-# pod `minecraft-nds-dev` e namespace `applications-dev`. Ele usa a API de DEV no
-# `/nds`, então nada do que for testado ali toca o banco dos jogadores — é o
-# mesmo backup, com um destino descartável.
+# `--sandbox` is the production clone for plugin testing: PVC `minecraft-test-data`
+# (the PVC kept the old name — it has data inside, renaming the PVC means recreating it),
+# pod `minecraft-nds-dev` and namespace `applications-dev`. It uses the DEV API for
+# `/nds`, so nothing tested there touches the players' database — it is the
+# same backup, with a disposable destination.
 #
-# `--now` é para conferir na hora. O `replicas: 1` que MANDA é o do git: com
-# `replicas: 0` no manifesto, o `selfHeal` do ArgoCD devolve para 0 em minutos,
-# e o servidor cai. Commite primeiro (ver a saída do script).
+# `--now` is for checking right away. The `replicas: 1` that COMMANDS is the git one: with
+# `replicas: 0` in the manifest, ArgoCD's `selfHeal` puts it back to 0 within minutes,
+# and the server goes down. Commit first (see the script output).
 #
-# Idempotente por segurança, não por conveniência: com `/data` já povoado ele
-# recusa, a não ser com `--force`, que apaga o volume antes. Num mundo de 4,7 GB
-# "restaurar por cima" é como se perde dado.
+# Idempotent for safety, not convenience: with `/data` already populated it
+# refuses, unless `--force`, which wipes the volume first. In a 4.7 GB world
+# "restoring on top" is how data gets lost.
 set -euo pipefail
 
-# Os nomes dependem do ALVO, então entram depois do parse das flags. Os padrões
-# são o servidor de produção (PVC `minecraft-data`, namespace `applications`).
+# The names depend on the TARGET, so they come after parsing flags. The defaults
+# are the production server (PVC `minecraft-data`, namespace `applications`).
 NS=applications
 PVC=minecraft-data
 POD=minecraft-restore
@@ -87,12 +87,12 @@ NOW=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --sha256) SHA="${2:?--sha256 precisa de um valor}"; shift 2 ;;
+    --sha256) SHA="${2:?--sha256 requires a value}"; shift 2 ;;
     --force)  FORCE=1; shift ;;
     --now)    NOW=1; shift ;;
     --sandbox) SANDBOX=1; shift ;;
-    -h|--help) sed -n '2,60p' "$0"; exit 0 ;;
-    -*) echo "opção desconhecida: $1" >&2; exit 2 ;;
+    -h|--help) sed -n '2,72p' "$0"; exit 0 ;;
+    -*) echo "unknown option: $1" >&2; exit 2 ;;
     *)  TAR="$1"; shift ;;
   esac
 done
@@ -104,52 +104,52 @@ if [ "$SANDBOX" = "1" ]; then
   DEPLOY=minecraft-nds-dev
 fi
 
-[ -n "$TAR" ] || { echo "uso: $0 <backup.tar.gz> [--sha256 <sha>] [--force] [--now] [--sandbox]" >&2; exit 2; }
-[ -f "$TAR" ] || { echo "erro: $TAR não existe" >&2; exit 1; }
+[ -n "$TAR" ] || { echo "usage: $0 <backup.tar.gz> [--sha256 <sha>] [--force] [--now] [--sandbox]" >&2; exit 2; }
+[ -f "$TAR" ] || { echo "error: $TAR does not exist" >&2; exit 1; }
 
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 
-# `kubectl` por padrão (o runbook roda da máquina do operador, com kubeconfig).
-# Na VPS o binário certo é `sudo k3s kubectl` — que é o que o resto de
-# `deploy/bootstrap/` usa, porque lá não existe kubeconfig de usuário:
+# `kubectl` by default (the runbook runs from the operator's machine, with kubeconfig).
+# On the VPS the right binary is `sudo k3s kubectl` — which is what the rest of
+# `deploy/bootstrap/` uses, because there is no user kubeconfig there:
 #
 #   KUBECTL="sudo k3s kubectl" ./minecraft-restore.sh backup.tar.gz
 #
-# Array, e não string: `"$KUBECTL"` expande para UM argv, então
-# `KUBECTL="sudo k3s kubectl"` procurava um executável com esse nome
-# ("sudo k3s kubectl: command not found") e o script morria na pré-checagem.
-# Medido na VPS. `${KUBECTL[@]}` sem quotes daria word-splitting, que aqui
-# funcionaria por acidente e quebraria num caminho com espaço.
+# Array, not string: `"$KUBECTL"` expands to ONE argv, so
+# `KUBECTL="sudo k3s kubectl"` looked for an executable with that name
+# ("sudo k3s kubectl: command not found") and the script died in the pre-check.
+# Measured on the VPS. `${KUBECTL[@]}` without quotes would word-split, which here
+# would work by accident and break on a path with spaces.
 read -r -a KUBECTL <<< "${KUBECTL:-kubectl}"
 
 # ---------------------------------------------------------------------------
-# Toda chamada ao cluster passa por `kube`, nunca por "${KUBECTL[@]}" direto.
+# Every cluster call goes through `kube`, never through "${KUBECTL[@]}" directly.
 #
-# ## O acidente que este wrapper existe para impedir
+# ## The accident this wrapper exists to prevent
 #
-# Com KUBECTL remoto (`ssh host sudo k3s kubectl`), o `ssh` não passa um argv
-# para o outro lado: ele JUNTA os argv com espaço e entrega essa string ao
-# shell remoto, que a re-separa do zero. Argumento com espaço, glob ou aspas
-# chega destruído. O caso medido em 2026-11-30:
+# With a remote KUBECTL (`ssh host sudo k3s kubectl`), `ssh` does not pass an argv
+# to the other side: it JOINS the argv with spaces and hands that string to the
+# remote shell, which re-splits it from scratch. An argument with a space, glob or quotes
+# arrives mangled. The case measured on 2026-11-30:
 #
 #   kube exec $POD -- bash -c 'shopt -s dotglob; rm -rf /data/*'
 #
-# o shell remoto recebeu `... exec pod -- bash -c shopt -s dotglob; rm -rf /data/*`
-# e rodou `rm -rf /data/*` como um comando SEPARADO, no HOST, com o glob
-# expandido contra o `/data` da VPS — não contra o `/data` do PVC. Só não
-# apagou nada porque os arquivos do host eram de outro uid (`opc`). Um dono
-# diferente e o restore teria destruído dados de produção do host.
+# the remote shell received `... exec pod -- bash -c shopt -s dotglob; rm -rf /data/*`
+# and ran `rm -rf /data/*` as a SEPARATE command, on the HOST, with the glob
+# expanded against the VPS's `/data` — not the PVC's `/data`. It only did not
+# erase anything because the host files belonged to another uid (`opc`). A different
+# owner and the restore would have destroyed host production data.
 #
-# `printf %q` põe cada argumento na forma que o shell remoto lê de volta
-# inteiro: `bash -c '...'` vira `bash -c shopt\ -s\ dotglob\;\ rm\ -rf\ /data/\*`
-# e chega como UM argv no pod.
+# `printf %q` puts each argument in the form the remote shell reads back
+# whole: `bash -c '...'` becomes `bash -c shopt\ -s\ dotglob\;\ rm\ -rf\ /data/\*`
+# and arrives as ONE argv in the pod.
 kube() {
   if [ "${KUBECTL[0]:-}" != "ssh" ]; then
     "${KUBECTL[@]}" "$@"
     return
   fi
-  # ssh [opções] <host> <comando...>: as opções vão intactas como argv local,
-  # o resto é o comando remoto, que precisa ser UMA string.
+  # ssh [options] <host> <command...>: options go intact as local argv,
+  # the rest is the remote command, which must be ONE string.
   local -a ssh_opts=()
   local i=1
   while [ "$i" -lt "${#KUBECTL[@]}" ] && [ "${KUBECTL[$i]:0:1}" = "-" ]; do
@@ -166,21 +166,21 @@ kube() {
 }
 
 
-# ---------------------------------------------------------------- pré-checagens
+# ---------------------------------------------------------------- pre-checks
 
-log "conferindo o cluster"
-kube get ns "$NS" >/dev/null || { echo "erro: ${KUBECTL[*]} não alcança o cluster" >&2; exit 1; }
+log "checking the cluster"
+kube get ns "$NS" >/dev/null || { echo "error: ${KUBECTL[*]} cannot reach the cluster" >&2; exit 1; }
 
 if kube -n "$NS" get deploy "$DEPLOY" >/dev/null 2>&1; then
   REPLICAS=$(kube -n "$NS" get deploy "$DEPLOY" -o jsonpath='{.spec.replicas}')
   if [ "${REPLICAS:-0}" != "0" ]; then
     cat >&2 <<EOF
-erro: deploy/$DEPLOY está com replicas=$REPLICAS.
+error: deploy/$DEPLOY has replicas=$REPLICAS.
 
-O jogo não pode estar rodando enquanto o volume é escrito: ele teria o mundo
-aberto, e o restore trocaria arquivos embaixo dele. Coloque 0 no manifesto
-(\`deploy/apps/applications/minecraft/deployment.yaml\`), deixe o ArgoCD reconciliar
-e rode de novo:
+The game must not be running while the volume is written: it would have the world
+open, and the restore would swap files underneath it. Set 0 in the manifest
+(\`deploy/apps/applications/minecraft/deployment.yaml\`), let ArgoCD reconcile
+and run again:
 
   kubectl -n $NS rollout status deploy/$DEPLOY
   kubectl -n $NS get pods -l app.kubernetes.io/name=$DEPLOY
@@ -188,64 +188,64 @@ EOF
     exit 1
   fi
 else
-  log "aviso: deploy/$DEPLOY não existe ainda; o PVC precisa existir"
+  log "warning: deploy/$DEPLOY does not exist yet; the PVC must exist"
 fi
 
-# O PVC existe, mas **não** precisa estar `Bound` ainda: a StorageClass do
-# cluster (`local-path`) é `WaitForFirstConsumer`, então o bind só acontece
-# quando um pod pede o volume — e o pod que pede é justamente o que este script
-# cria abaixo. Esperar por `Bound` aqui trava para sempre num PVC novo.
+# The PVC exists, but does **not** need to be `Bound` yet: the cluster StorageClass
+# (`local-path`) is `WaitForFirstConsumer`, so binding only happens
+# when a pod requests the volume — and the pod that requests it is exactly the one this script
+# creates below. Waiting for `Bound` here hangs forever on a new PVC.
 #
-# O que dá para exigir agora é que o PVC exista (o ArgoCD já aplicou o
-# manifesto). O `Bound` é esperado depois, com o pod de restore já de pé.
+# What can be required now is that the PVC exists (ArgoCD already applied the
+# manifest). `Bound` is expected later, with the restore pod already up.
 kube -n "$NS" get pvc "$PVC" >/dev/null 2>&1 \
-  || { echo "erro: PVC $PVC não existe. Aplique o manifesto primeiro (ArgoCD ou kubectl apply -k)." >&2; exit 1; }
-log "PVC $PVC existe"
+  || { echo "error: PVC $PVC does not exist. Apply the manifest first (ArgoCD or kubectl apply -k)." >&2; exit 1; }
+log "PVC $PVC exists"
 
-log "conferindo que não há pod usando o volume"
+log "checking that no pod is using the volume"
 kube -n "$NS" delete pod "$POD" --ignore-not-found --wait=true >/dev/null 2>&1 || true
 
 if [ -n "$SHA" ]; then
-  log "conferindo o sha256 do arquivo local"
+  log "checking the local file sha256"
   ACTUAL=$(shasum -a 256 "$TAR" 2>/dev/null | awk '{print $1}' || sha256sum "$TAR" | awk '{print $1}')
-  [ "$ACTUAL" = "$SHA" ] || { echo "erro: sha256 não bate (esperado $SHA, medido $ACTUAL)" >&2; exit 1; }
+  [ "$ACTUAL" = "$SHA" ] || { echo "error: sha256 mismatch (expected $SHA, measured $ACTUAL)" >&2; exit 1; }
   log "sha256 ok"
 fi
 
-log "tamanho do backup: $(du -h "$TAR" | awk '{print $1}')"
+log "backup size: $(du -h "$TAR" | awk '{print $1}')"
 
-# Lista UMA vez, em arquivo, e todo o resto lê esse arquivo. Duas razões:
+# Lists ONCE, to a file, and everything else reads that file. Two reasons:
 #
-#   - `tar -tzf | grep -q` sob `pipefail` devolve o status do `tar`, que morre
-#     com SIGPIPE (141) assim que o `grep -q` acha o padrão e fecha o cano. O
-#     pipeline "falha" com o arquivo presente: medido na VPS, o script recusou
-#     um backup bom com "não contém world/level.dat". O `head -30` logo acima
-#     tinha o mesmo defeito, só não aparecia porque a lista era curta.
-#   - Um tar de 2,8 GB é lido uma vez em vez de duas.
-LISTA=$(mktemp)
-trap 'rm -f "$LISTA"' EXIT
-tar -tzf "$TAR" >"$LISTA" 2>/dev/null || {
-  echo "erro: não consegui listar $TAR (arquivo truncado ou não é tar.gz)" >&2; exit 1; }
+#   - `tar -tzf | grep -q` under `pipefail` returns the status of `tar`, which dies
+#     with SIGPIPE (141) as soon as `grep -q` finds the pattern and closes the pipe. The
+#     pipeline "fails" with the file present: measured on the VPS, the script rejected
+#     a good backup with "does not contain world/level.dat". The `head -30` right above
+#     had the same defect, it just did not show because the list was short.
+#   - A 2.8 GB tar is read once instead of twice.
+LIST=$(mktemp)
+trap 'rm -f "$LIST"' EXIT
+tar -tzf "$TAR" >"$LIST" 2>/dev/null || {
+  echo "error: could not list $TAR (truncated file or not a tar.gz)" >&2; exit 1; }
 
-log "entradas no topo do tar:"
-awk -F/ '{print $1}' "$LISTA" | sort -u | sed 's/^/    /' | head -30
+log "top-level entries in tar:"
+awk -F/ '{print $1}' "$LIST" | sort -u | sed 's/^/    /' | head -30
 
-# Pré-checagem do CONTEÚDO, antes de tocar no volume. `world/level.dat` é o
-# arquivo que a checagem pós-extração exige; saber agora evita apagar um volume
-# bom com --force para descobrir depois que o tar era outra coisa.
+# CONTENT pre-check, before touching the volume. `world/level.dat` is the
+# file the post-extraction check requires; knowing now avoids wiping a good
+# volume with --force only to discover later that the tar was something else.
 #
-# `(\./)?` porque tar feito com `tar -czf x.tar.gz -C dir .` prefixa tudo com
-# `./`, e o do provedor não. Rejeitar o primeiro caso recusaria um backup
-# perfeitamente bom.
-if ! grep -qE '^(\./)?world/level\.dat$' "$LISTA"; then
-  echo "erro: $TAR não contém world/level.dat — não parece ser o diretório de um servidor Minecraft" >&2
+# `(\./)?` because a tar made with `tar -czf x.tar.gz -C dir .` prefixes everything with
+# `./`, and the provider's did not. Rejecting the first case would reject a
+# perfectly good backup.
+if ! grep -qE '^(\./)?world/level\.dat$' "$LIST"; then
+  echo "error: $TAR does not contain world/level.dat — does not look like a Minecraft server directory" >&2
   exit 1
 fi
-log "backup contém world/level.dat"
+log "backup contains world/level.dat"
 
-# ------------------------------------------------------------------ pod de restore
+# ------------------------------------------------------------------ restore pod
 
-log "criando pod $POD com o PVC montado"
+log "creating pod $POD with the PVC mounted"
 kube -n "$NS" apply -f - >/dev/null <<EOF
 apiVersion: v1
 kind: Pod
@@ -255,18 +255,18 @@ metadata:
     app.kubernetes.io/name: minecraft-restore
 spec:
   restartPolicy: Never
-  # O backup veio de um servidor que rodava como pterodactyl (uid 988). O que
-  # importa não é esse uid: é poder escrever como root e depois entregar o
-  # volume para o uid 1000 do jogo.
+  # The backup came from a server running as pterodactyl (uid 988). What
+  # matters is not that uid: it is being able to write as root and then hand the
+  # volume to the game's uid 1000.
   securityContext:
     runAsUser: 0
     runAsGroup: 0
   containers:
     - name: restore
       image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
-      # "sleep infinity" em vez do entrypoint: nada aqui deve baixar Paper,
-      # gerar mundo ou abrir console. O único papel do pod é dar acesso ao PVC
-      # com tar, gzip, unzip e bash — que a imagem já tem.
+      # "sleep infinity" instead of the entrypoint: nothing here should download Paper,
+      # generate a world or open a console. The pod's only role is to give access to the PVC
+      # with tar, gzip, unzip and bash — which the image already has.
       command: ["/bin/bash", "-c", "trap 'exit 0' TERM; sleep infinity & wait"]
       volumeMounts:
         - name: data
@@ -281,52 +281,52 @@ cleanup() { kube -n "$NS" delete pod "$POD" --ignore-not-found --wait=false >/de
 trap cleanup EXIT
 
 kube -n "$NS" wait --for=condition=Ready "pod/$POD" --timeout=180s >/dev/null
-log "pod pronto"
+log "pod ready"
 
-# Agora sim: o pod é o primeiro consumidor, então o bind acontece por causa dele.
+# Now yes: the pod is the first consumer, so the bind happens because of it.
 PHASE=$(kube -n "$NS" get pvc "$PVC" -o jsonpath='{.status.phase}' 2>/dev/null || true)
-[ "$PHASE" = "Bound" ] || log "aviso: PVC $PVC está em '$PHASE' (esperado Bound; o pod já está montando o volume)"
+[ "$PHASE" = "Bound" ] || log "warning: PVC $PVC is in '$PHASE' (expected Bound; the pod is already mounting the volume)"
 
-# O volume é `local-path`: um pod só de cada vez. Se já veio de um restore
-# anterior, o conteúdo é o de antes — e restaurar por cima é como se perde dado.
-CONTAGEM=$(kube -n "$NS" exec "$POD" -- bash -c 'ls -A /data 2>/dev/null | wc -l')
-log "conteúdo atual de /data: $CONTAGEM entrada(s)"
-if [ "$CONTAGEM" != "0" ]; then
+# The volume is `local-path`: one pod at a time. If it already came from a previous
+# restore, the content is from before — and restoring on top is how data gets lost.
+COUNT=$(kube -n "$NS" exec "$POD" -- bash -c 'ls -A /data 2>/dev/null | wc -l')
+log "current /data contents: $COUNT entry(ies)"
+if [ "$COUNT" != "0" ]; then
   if [ "$FORCE" != "1" ]; then
     cat >&2 <<EOF
 
-erro: /data não está vazio ($CONTAGEM entrada(s)).
+error: /data is not empty ($COUNT entry(ies)).
 
-Duas situações, e a diferença importa:
+Two situations, and the difference matters:
 
-  - é resto de uma tentativa ANTERIOR deste script que falhou no meio:
-    rode de novo com --force. O script só apaga depois de confirmar que o
-    backup é legível, e reextrai do zero — não fica meio-mundo.
+  - it is leftover from a PREVIOUS attempt of this script that failed midway:
+    run again with --force. The script only wipes after confirming the
+    backup is readable, and re-extracts from scratch — it does not leave half a world.
 
-  - é um mundo que já está RODANDO e você quer trocá-lo pelo backup:
-    pare o servidor (replicas: 0 no manifesto) e só então rode com --force.
-    Um mundo de 4,7 GB trocado por engano não volta.
+  - it is a world that is already RUNNING and you want to replace it with the backup:
+    stop the server (replicas: 0 in the manifest) and only then run with --force.
+    A 4.7 GB world replaced by mistake does not come back.
 
   $0 "$TAR" --force
 
 EOF
     exit 1
   fi
-  log "--force: apagando o conteúdo de /data"
+  log "--force: wiping /data contents"
   kube -n "$NS" exec "$POD" -- bash -c 'shopt -s dotglob; rm -rf /data/*'
 fi
 
-# ------------------------------------------------------------------ extração
+# ------------------------------------------------------------------ extraction
 
-log "extraindo para /data/.restore-tmp (stream, sem cópia intermediária)"
+log "extracting to /data/.restore-tmp (stream, no intermediate copy)"
 kube -n "$NS" exec "$POD" -- mkdir -p /data/.restore-tmp
 
-# `--exclude` com caminho relativo ao root do tar: os padrões casam tanto
-# `foo` quanto `foo/bar`. Ver o cabeçalho para o porquê de cada um.
+# `--exclude` with a path relative to the tar root: patterns match both
+# `foo` and `foo/bar`. See the header for the why of each one.
 #
-# `gzip -dc` do lado de FORA e `tar -x` do lado de DENTRO: o pod só precisa de
-# `tar`. Descomprimir no operador economiza CPU do nó e deixa o stream no
-# formato que o `tar` do pod lê direto.
+# `gzip -dc` on the OUTSIDE and `tar -x` on the INSIDE: the pod only needs
+# `tar`. Decompressing on the operator saves node CPU and leaves the stream in the
+# format the pod's `tar` reads directly.
 gzip -dc "$TAR" | kube -n "$NS" exec -i "$POD" -- tar -x \
   -C /data/.restore-tmp \
   --exclude='server.jar' \
@@ -340,109 +340,109 @@ gzip -dc "$TAR" | kube -n "$NS" exec -i "$POD" -- tar -x \
   --exclude='._*' \
   --exclude='world/session.lock'
 
-log "extração concluída; conferindo"
+log "extraction finished; verifying"
 kube -n "$NS" exec "$POD" -- bash -c '
   set -e
-  echo "    mundo: $(du -sh /data/.restore-tmp/world 2>/dev/null | cut -f1)"
+  echo "    world: $(du -sh /data/.restore-tmp/world 2>/dev/null | cut -f1)"
   echo "    plugins: $(ls -1 /data/.restore-tmp/plugins/*.jar 2>/dev/null | wc -l) jar(s)"
-  test -f /data/.restore-tmp/world/level.dat || { echo "erro: world/level.dat ausente — backup não é de um servidor Minecraft?" >&2; exit 1; }
+  test -f /data/.restore-tmp/world/level.dat || { echo "error: world/level.dat missing — backup is not from a Minecraft server?" >&2; exit 1; }
 '
 
-# ------------------------------------------------------------------ consertos
+# ------------------------------------------------------------------ fixes
 
-log "consertando o que o provedor deixou do jeito dele"
+log "fixing what the provider left in their own way"
 
 kube -n "$NS" exec "$POD" -- bash -c '
 set -euo pipefail
 cd /data/.restore-tmp
 
-# 1. Trava de sessão do processo antigo. Fica no tar porque o backup foi feito
-#    com o servidor parado (ou copiado a quente); o Paper se recusa a abrir um
-#    mundo com lock de outro processo vivo.
+# 1. Session lock from the old process. It stays in the tar because the backup was made
+#    with the server stopped (or copied hot); Paper refuses to open a
+#    world with a lock from another live process.
 rm -f world/session.lock
 
-# 2. Porta. O provedor usava 26179; os jogadores batem em mc.giomartins.dev:25565
-#    e o `hostPort` do pod é 25565. O env SERVER_PORT faz isso no boot, mas
-#    deixar o arquivo coerente evita um "por que o server.properties diz outra
-#    coisa" meses depois.
+# 2. Port. The provider used 26179; players hit mc.giomartins.dev:25565
+#    and the pod has `hostPort` 25565. The SERVER_PORT env does this at boot, but
+#    keeping the file consistent avoids a "why does server.properties say another
+#    thing" months later.
 if [ -f server.properties ]; then
   sed -i "s/^server-port=.*/server-port=25565/" server.properties
   grep -q "^server-port=25565" server.properties || echo "server-port=25565" >> server.properties
 fi
 
-# 3. Jars de plugin corrompidos. O backup trouxe dois com "zip END header not
-#    found" no log do próprio servidor: o Paper loga ERROR e segue, o plugin some
-#    do /plugins e ninguém liga o sintoma à causa. Quarentena em vez de apagar:
-#    o arquivo fica ali se alguém quiser baixar de novo a versão certa.
+# 3. Corrupted plugin jars. The backup brought two with "zip END header not
+#    found" in the server log itself: Paper logs ERROR and continues, the plugin disappears
+#    from /plugins and nobody connects the symptom to the cause. Quarantine instead of deleting:
+#    the file stays there if someone wants to download the right version again.
 #
-#    O teste é `unzip -l`, NÃO `unzip -t`. `-t` descomprime e valida CRC, e
-#    jar assinado (packetevents, 5,7 MB) faz ele gritar "invalid zip file with
-#    overlapped components (possible zip bomb)" — falso positivo que mandou um
-#    jar sadio do backup para a quarentena, e o SIR perde a dependência. `-l`
-#    só lê o índice e já reprova zip truncado, que é o caso que importa.
+#    The test is `unzip -l`, NOT `unzip -t`. `-t` decompresses and validates CRC, and
+#    a signed jar (packetevents, 5.7 MB) makes it scream "invalid zip file with
+#    overlapped components (possible zip bomb)" — a false positive that sent a healthy
+#    jar from the backup to quarantine, and SIR loses the dependency. `-l`
+#    only reads the index and already rejects a truncated zip, which is the case that matters.
 mkdir -p plugins/.quarantine
 for j in plugins/*.jar; do
   [ -e "$j" ] || continue
   if ! unzip -l "$j" >/dev/null 2>&1; then
-    echo "    corrompido (quarentena): $(basename "$j")"
+    echo "    corrupted (quarantined): $(basename "$j")"
     mv "$j" plugins/.quarantine/
   fi
 done
 
-# 4. Dono. O entrypoint do itzg faz `chown -R` só quando o uid de /data não é o
-#    esperado — e 4,7 GB de chown atrasa o primeiro boot em minutos. Entregar
-#    pronto é barato agora.
+# 4. Ownership. The itzg entrypoint runs `chown -R` only when the uid of /data is not the
+#    expected one — and 4.7 GB of chown delays the first boot by minutes. Delivering it
+#    ready is cheap now.
 chown -R 1000:1000 /data/.restore-tmp
 '
 
-log "movendo para /data"
+log "moving to /data"
 kube -n "$NS" exec "$POD" -- bash -c '
 set -euo pipefail
 shopt -s dotglob
 mv /data/.restore-tmp/* /data/
 rmdir /data/.restore-tmp
 chown 1000:1000 /data
-echo "    /data final: $(ls -A /data | wc -l) entrada(s), $(du -sh /data | cut -f1)"
+echo "    final /data: $(ls -A /data | wc -l) entry(ies), $(du -sh /data | cut -f1)"
 '
 
-# ------------------------------------------------------------------ fim
+# ------------------------------------------------------------------ end
 
 if [ "$NOW" = "1" ]; then
-  log "--now: escalando deploy/$DEPLOY para 1 (o ArgoCD vai reverter se o git disser 0)"
+  log "--now: scaling deploy/$DEPLOY to 1 (ArgoCD will revert if git says 0)"
   kube -n "$NS" scale deploy "$DEPLOY" --replicas=1
 fi
 
 cat <<EOF
 
-Restore concluído.
+Restore complete.
 
-Próximos passos, nesta ordem:
+Next steps, in this order:
 
-  1. Commitar o que liga o servidor — com \`replicas: 1\` no manifesto, é o
-     ArgoCD que sobe o pod (não o \`--now\` acima, que o selfHeal reverte):
+  1. Commit what turns the server on — with \`replicas: 1\` in the manifest, it is
+     ArgoCD that brings up the pod (not \`--now\` above, which selfHeal reverts):
 
        deploy/apps/$NS/$DEPLOY/deployment.yaml:  replicas: 1
 
-  2. Acompanhar o primeiro boot (baixa o Paper 248, aplica env no
-     server.properties, sobe os ~20 plugins):
+  2. Follow the first boot (downloads Paper 248, applies env to
+     server.properties, brings up the ~20 plugins):
 
        kubectl -n $NS logs -f deploy/$DEPLOY -c minecraft
 
-     O que precisa aparecer: "Done (XX.XXXs)! For help, type help" e o
-     NascerDoSol listado por \`/plugins\`.
+     What must appear: "Done (XX.XXXs)! For help, type help" and
+     NascerDoSol listed by \`/plugins\`.
 
-  3. Conferir o plugin de menus, do console do jogo:
+  3. Check the menu plugin from the game console:
 
        kubectl -n $NS exec deploy/$DEPLOY -c minecraft -- rcon-cli "ndsa teste"
 
-     Ele loga slot a slot do menu servido pela minecraft-api. Se a API estiver
-     de pé e a chave bater, o menu aparece; se não, a mensagem de erro diz qual
-     dos dois lados falhou.
+     It logs each slot of the menu served by minecraft-api. If the API is
+     up and the key matches, the menu appears; if not, the error message says which
+     side failed.
 
-  4. Testar de FORA (o hostPort fura o firewall do host — ver armadilha 32 do
-     k8s/README.md; do host os dois modelos parecem iguais):
+  4. Test from OUTSIDE (hostPort pierces the host firewall — see trap 32 in
+     k8s/README.md; from the host both models look the same):
 
        nc -vz mc.giomartins.dev 25565
 
-O backup original continua em $TAR. Nada foi apagado dele.
+The original backup remains at $TAR. Nothing was deleted from it.
 EOF
