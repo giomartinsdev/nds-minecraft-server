@@ -27,8 +27,8 @@ func TestContractsForAlwaysOffersOnlyDeliveries(t *testing.T) {
 				t.Fatalf("%s: contract %q appears twice", Day(now), contract.ID)
 			}
 			seen[contract.ID] = true
-			if contract.Reward < 15 || contract.Reward > 60 {
-				t.Fatalf("%s: contract %q pays %d, outside 15..60",
+			if contract.Reward < 30 || contract.Reward > 120 {
+				t.Fatalf("%s: contract %q pays %d, outside 30..120",
 					Day(now), contract.ID, contract.Reward)
 			}
 		}
@@ -46,8 +46,8 @@ func TestContractsForAlwaysOffersOnlyDeliveries(t *testing.T) {
 		if contract.Quantity <= 0 || contract.ItemMaterial == "" || contract.ItemName == "" {
 			t.Fatalf("pool contract %q is incomplete", contract.ID)
 		}
-		if contract.Reward < 15 || contract.Reward > 60 {
-			t.Fatalf("pool contract %q pays %d, outside 15..60",
+		if contract.Reward < 30 || contract.Reward > 120 {
+			t.Fatalf("pool contract %q pays %d, outside 30..120",
 				contract.ID, contract.Reward)
 		}
 		if seenIDs[contract.ID] {

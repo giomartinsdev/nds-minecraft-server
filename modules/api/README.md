@@ -481,9 +481,10 @@ a new seller never needs a new screen.
   on the live feed poll (`POST /v1/notifications`), gated by the
   `mission_claims` primary key; the `ndscoin_claim` click stays as an idempotent
   fallback. The rotation has **no PvP**: killing players was replaced by fishing
-  (`Pool` in `internal/domain/ndscoin/model.go`), and rewards were cut to ~40%.
-  The cut is dated (`rewardCutover`), so a day that already started keeps its
-  frozen table — a nerf never reaches backwards into a day in progress.
+  (`Pool` in `internal/domain/ndscoin/model.go`); after the original cut to
+  ~40% the live rewards were doubled again on 2026-12-29. The cut is dated
+  (`rewardCutover`), so a day that already started keeps its frozen table — a
+  nerf never reaches backwards into a day in progress.
 - **Weekly missions** — four harder, better-paying missions (one per metric at
   most) drawn by a hash of the Monday week start in Brazil. They use their own
   baselines and claims (`mission_week_baselines`, `mission_week_claims`), count
