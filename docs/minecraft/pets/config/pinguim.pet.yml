@@ -1,0 +1,38 @@
+# Config SUGERIDA — Pinguim como MONTARIA AQUÁTICA (anfíbia).
+# model: penguin precisa bater com o nome do modelo importado (penguin.bbmodel).
+# Sela: SADDLE; monta com a mão vazia; tira a sela com tesoura.
+# Na água funda, o corpo vira um nautilus montável (Paper 1.21.11+ / 26.x).
+isEnabled: true
+species: pinguim
+model: penguin
+name: Pinguim
+icon: SADDLE
+body: HORSE
+scale: 1.0
+health: 20
+locomotion: AMPHIBIOUS
+follow:
+  distance: 5.0
+  idleDistance: 20.0
+  leashDistance: 12.0
+  teleportDistance: 40.0
+  roamRadius: 5.0
+  speed: 1.0
+  stay: true
+wildSpawn:
+  enabled: false
+# Montaria anfíbia ágil: bom avanço na terra e mergulho rápido (14 blocos/s).
+riding:
+  speed: 0.22
+  jump: 0.45
+  seatHeight: 10
+  animation: walk
+  idleAnimation: idle
+  swimSpeed: 14.0
+# O pinguim não tem animação "swim"; usa "slide" para nadar/mergulhar.
+swimming:
+  animation: slide
+  idleAnimation: idle
+  speed: 2.0
+# Sem lista behaviors: usa os padrões de AMPHIBIOUS
+# (stay, defend_owner, follow_owner, wander, idle_look).

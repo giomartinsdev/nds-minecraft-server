@@ -1,0 +1,44 @@
+# Config SUGERIDA — Beija-flor com o módulo Lua próprio de Néctar Curativo.
+# Coloque beija_flor_nectar.lua em plugins/FreeMinecraftModels/pet_behaviors/.
+# model: hummingbird precisa bater com o nome do modelo importado (hummingbird.bbmodel).
+isEnabled: true
+species: beija_flor
+model: hummingbird
+name: Beija-flor
+icon: GLOW_BERRIES
+body: ALLAY
+scale: 1.0
+health: 20
+locomotion: FLYING
+follow:
+  distance: 5.0
+  idleDistance: 20.0
+  leashDistance: 12.0
+  teleportDistance: 40.0
+  roamRadius: 5.0
+  speed: 1.0
+  stay: true
+float:
+  hoverHeight: 1.6
+  hoverVariance: 0.5
+wildSpawn:
+  enabled: false
+behaviors:
+  - stay:
+      speed: 0.04
+      bob_ticks: 20
+      bob_radius: 0.8
+  - follow_owner:
+      speed: 0.3
+      leash_urgency: 1.6
+      trail_back: 1.5
+      stuck_ticks: 60
+  - hover:
+      speed: 0.03
+      bob_ticks: 20
+      correct_above: 1.5
+  - beija_flor_nectar:
+      interval_seconds: 8
+      duration_ticks: 60
+      amplifier: 0
+      range: 16

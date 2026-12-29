@@ -1,0 +1,55 @@
+# Config SUGERIDA para o catálogo; produção não foi alterada.
+# Corvo (crow) — model from Fowl Play by aqariio (MIT License)
+# Source: https://github.com/aqariio/Fowl-Play (blockbench/crow/crow.bbmodel)
+# Animations adapted for FreeMinecraftModels: idle = wing flap, walk = glide.
+# Habilidade única: defende o dono e bica quem o atacar + mobs hostis próximos (defend_owner + sting reais do FMM).
+isEnabled: true
+species: corvo
+model: corvo
+name: Corvo
+icon: COAL
+body: ALLAY
+scale: 1.0
+health: 20
+locomotion: FLYING
+hiddenBones:
+  - left_wing
+  - right_wing
+follow:
+  distance: 5.0
+  idleDistance: 20.0
+  leashDistance: 12.0
+  teleportDistance: 40.0
+  roamRadius: 5.0
+  speed: 1.1
+  stay: true
+float:
+  hoverHeight: 1.6
+  hoverVariance: 0.5
+wildSpawn:
+  enabled: false
+behaviors:
+  - stay:
+      speed: 0.04
+      bob_ticks: 20
+      bob_radius: 0.8
+  - follow_owner:
+      speed: 0.3
+      leash_urgency: 1.6
+      trail_back: 1.5
+      stuck_ticks: 60
+  - hover:
+      speed: 0.03
+      bob_ticks: 20
+      correct_above: 1.5
+  - defend_owner:
+      speed: 0.3
+  - sting:
+      wild: false
+      pets: true
+      effect: SLOWNESS
+      duration_ticks: 60
+      amplifier: 0
+      damage: 4
+      cooldown_seconds: 2
+      reach: 1.2
