@@ -80,33 +80,34 @@ type Mission struct {
 // atomic — no player sees half a day of each.
 const rewardCutover = "2026-12-11"
 
-// Pool is the live table: the PvP missions were replaced by fishing and every
-// reward was cut to roughly 40% of the pre-nerf value. Adding a mission is
-// enough to put it in circulation; the day decides when.
+// Pool is the live table: the PvP missions were replaced by fishing, and on
+// 2026-12-29 every reward was doubled to inject coins into the economy after
+// the Nether and pets drained the players. Adding a mission is enough to put it
+// in circulation; the day decides when.
 var Pool = []Mission{
-	{ID: "matar_5", Title: "Matar 5 mobs", Material: "STONE_SWORD", Metric: MetricMobs, Target: 5, Reward: 2},
-	{ID: "matar_10", Title: "Matar 10 mobs", Material: "IRON_SWORD", Metric: MetricMobs, Target: 10, Reward: 3},
-	{ID: "matar_25", Title: "Matar 25 mobs", Material: "DIAMOND_SWORD", Metric: MetricMobs, Target: 25, Reward: 6},
-	{ID: "matar_50", Title: "Matar 50 mobs", Material: "NETHERITE_SWORD", Metric: MetricMobs, Target: 50, Reward: 10},
-	{ID: "matar_75", Title: "Matar 75 mobs", Material: "NETHERITE_SWORD", Metric: MetricMobs, Target: 75, Reward: 14},
-	{ID: "minerar_10", Title: "Minerar 10 blocos", Material: "WOODEN_PICKAXE", Metric: MetricBlocks, Target: 10, Reward: 2},
-	{ID: "minerar_20", Title: "Minerar 20 blocos", Material: "STONE_PICKAXE", Metric: MetricBlocks, Target: 20, Reward: 3},
-	{ID: "minerar_50", Title: "Minerar 50 blocos", Material: "IRON_PICKAXE", Metric: MetricBlocks, Target: 50, Reward: 6},
-	{ID: "minerar_100", Title: "Minerar 100 blocos", Material: "DIAMOND_PICKAXE", Metric: MetricBlocks, Target: 100, Reward: 10},
-	{ID: "minerar_150", Title: "Minerar 150 blocos", Material: "NETHERITE_PICKAXE", Metric: MetricBlocks, Target: 150, Reward: 14},
-	{ID: "andar_250", Title: "Andar 250 metros", Material: "LEATHER_BOOTS", Metric: MetricDistance, Target: 25_000, Reward: 2},
-	{ID: "andar_500", Title: "Andar 500 metros", Material: "CHAINMAIL_BOOTS", Metric: MetricDistance, Target: 50_000, Reward: 3},
-	{ID: "andar_1000", Title: "Andar 1 km", Material: "IRON_BOOTS", Metric: MetricDistance, Target: 100_000, Reward: 6},
-	{ID: "andar_2000", Title: "Andar 2 km", Material: "DIAMOND_BOOTS", Metric: MetricDistance, Target: 200_000, Reward: 9},
-	{ID: "jogar_5", Title: "Jogar 5 minutos", Material: "CLOCK", Metric: MetricPlay, Target: 300, Reward: 1},
-	{ID: "jogar_15", Title: "Jogar 15 minutos", Material: "CLOCK", Metric: MetricPlay, Target: 900, Reward: 2},
-	{ID: "jogar_30", Title: "Jogar 30 minutos", Material: "CLOCK", Metric: MetricPlay, Target: 1_800, Reward: 4},
-	{ID: "jogar_60", Title: "Jogar 1 hora", Material: "CLOCK", Metric: MetricPlay, Target: 3_600, Reward: 7},
-	{ID: "pescar_5", Title: "Pescar 5 peixes", Material: "FISHING_ROD", Metric: MetricFish, Target: 5, Reward: 2},
-	{ID: "pescar_10", Title: "Pescar 10 peixes", Material: "COD", Metric: MetricFish, Target: 10, Reward: 3},
-	{ID: "pescar_25", Title: "Pescar 25 peixes", Material: "SALMON", Metric: MetricFish, Target: 25, Reward: 6},
-	{ID: "pescar_50", Title: "Pescar 50 peixes", Material: "TROPICAL_FISH", Metric: MetricFish, Target: 50, Reward: 10},
-	{ID: "pescar_75", Title: "Pescar 75 peixes", Material: "PUFFERFISH", Metric: MetricFish, Target: 75, Reward: 14},
+	{ID: "matar_5", Title: "Matar 5 mobs", Material: "STONE_SWORD", Metric: MetricMobs, Target: 5, Reward: 4},
+	{ID: "matar_10", Title: "Matar 10 mobs", Material: "IRON_SWORD", Metric: MetricMobs, Target: 10, Reward: 6},
+	{ID: "matar_25", Title: "Matar 25 mobs", Material: "DIAMOND_SWORD", Metric: MetricMobs, Target: 25, Reward: 12},
+	{ID: "matar_50", Title: "Matar 50 mobs", Material: "NETHERITE_SWORD", Metric: MetricMobs, Target: 50, Reward: 20},
+	{ID: "matar_75", Title: "Matar 75 mobs", Material: "NETHERITE_SWORD", Metric: MetricMobs, Target: 75, Reward: 28},
+	{ID: "minerar_10", Title: "Minerar 10 blocos", Material: "WOODEN_PICKAXE", Metric: MetricBlocks, Target: 10, Reward: 4},
+	{ID: "minerar_20", Title: "Minerar 20 blocos", Material: "STONE_PICKAXE", Metric: MetricBlocks, Target: 20, Reward: 6},
+	{ID: "minerar_50", Title: "Minerar 50 blocos", Material: "IRON_PICKAXE", Metric: MetricBlocks, Target: 50, Reward: 12},
+	{ID: "minerar_100", Title: "Minerar 100 blocos", Material: "DIAMOND_PICKAXE", Metric: MetricBlocks, Target: 100, Reward: 20},
+	{ID: "minerar_150", Title: "Minerar 150 blocos", Material: "NETHERITE_PICKAXE", Metric: MetricBlocks, Target: 150, Reward: 28},
+	{ID: "andar_250", Title: "Andar 250 metros", Material: "LEATHER_BOOTS", Metric: MetricDistance, Target: 25_000, Reward: 4},
+	{ID: "andar_500", Title: "Andar 500 metros", Material: "CHAINMAIL_BOOTS", Metric: MetricDistance, Target: 50_000, Reward: 6},
+	{ID: "andar_1000", Title: "Andar 1 km", Material: "IRON_BOOTS", Metric: MetricDistance, Target: 100_000, Reward: 12},
+	{ID: "andar_2000", Title: "Andar 2 km", Material: "DIAMOND_BOOTS", Metric: MetricDistance, Target: 200_000, Reward: 18},
+	{ID: "jogar_5", Title: "Jogar 5 minutos", Material: "CLOCK", Metric: MetricPlay, Target: 300, Reward: 2},
+	{ID: "jogar_15", Title: "Jogar 15 minutos", Material: "CLOCK", Metric: MetricPlay, Target: 900, Reward: 4},
+	{ID: "jogar_30", Title: "Jogar 30 minutos", Material: "CLOCK", Metric: MetricPlay, Target: 1_800, Reward: 8},
+	{ID: "jogar_60", Title: "Jogar 1 hora", Material: "CLOCK", Metric: MetricPlay, Target: 3_600, Reward: 14},
+	{ID: "pescar_5", Title: "Pescar 5 peixes", Material: "FISHING_ROD", Metric: MetricFish, Target: 5, Reward: 4},
+	{ID: "pescar_10", Title: "Pescar 10 peixes", Material: "COD", Metric: MetricFish, Target: 10, Reward: 6},
+	{ID: "pescar_25", Title: "Pescar 25 peixes", Material: "SALMON", Metric: MetricFish, Target: 25, Reward: 12},
+	{ID: "pescar_50", Title: "Pescar 50 peixes", Material: "TROPICAL_FISH", Metric: MetricFish, Target: 50, Reward: 20},
+	{ID: "pescar_75", Title: "Pescar 75 peixes", Material: "PUFFERFISH", Metric: MetricFish, Target: 75, Reward: 28},
 }
 
 // legacyPool is the table that was live before rewardCutover, frozen on
@@ -147,19 +148,20 @@ const WeeklyMissions = 4
 
 // WeeklyPool is the weekly rotation: the same five metrics as the daily
 // board, with targets several times larger and rewards that pay for a week of
-// effort instead of an afternoon. The week decides which four run, one per
-// metric at most, so a weekly board never turns into four mining chores.
+// effort instead of an afternoon. Rewards were doubled on 2026-12-29 together
+// with the daily board. The week decides which four run, one per metric at
+// most, so a weekly board never turns into four mining chores.
 var WeeklyPool = []Mission{
-	{ID: "w_matar_300", Title: "Matar 300 mobs", Material: "DIAMOND_SWORD", Metric: MetricMobs, Target: 300, Reward: 70},
-	{ID: "w_matar_500", Title: "Matar 500 mobs", Material: "NETHERITE_SWORD", Metric: MetricMobs, Target: 500, Reward: 110},
-	{ID: "w_minerar_500", Title: "Minerar 500 blocos", Material: "DIAMOND_PICKAXE", Metric: MetricBlocks, Target: 500, Reward: 70},
-	{ID: "w_minerar_800", Title: "Minerar 800 blocos", Material: "NETHERITE_PICKAXE", Metric: MetricBlocks, Target: 800, Reward: 110},
-	{ID: "w_andar_10km", Title: "Andar 10 km", Material: "DIAMOND_BOOTS", Metric: MetricDistance, Target: 1_000_000, Reward: 65},
-	{ID: "w_andar_20km", Title: "Andar 20 km", Material: "DIAMOND_BOOTS", Metric: MetricDistance, Target: 2_000_000, Reward: 100},
-	{ID: "w_jogar_4h", Title: "Jogar 4 horas", Material: "CLOCK", Metric: MetricPlay, Target: 14_400, Reward: 55},
-	{ID: "w_jogar_8h", Title: "Jogar 8 horas", Material: "CLOCK", Metric: MetricPlay, Target: 28_800, Reward: 90},
-	{ID: "w_pescar_150", Title: "Pescar 150 peixes", Material: "FISHING_ROD", Metric: MetricFish, Target: 150, Reward: 65},
-	{ID: "w_pescar_250", Title: "Pescar 250 peixes", Material: "PUFFERFISH", Metric: MetricFish, Target: 250, Reward: 105},
+	{ID: "w_matar_300", Title: "Matar 300 mobs", Material: "DIAMOND_SWORD", Metric: MetricMobs, Target: 300, Reward: 140},
+	{ID: "w_matar_500", Title: "Matar 500 mobs", Material: "NETHERITE_SWORD", Metric: MetricMobs, Target: 500, Reward: 220},
+	{ID: "w_minerar_500", Title: "Minerar 500 blocos", Material: "DIAMOND_PICKAXE", Metric: MetricBlocks, Target: 500, Reward: 140},
+	{ID: "w_minerar_800", Title: "Minerar 800 blocos", Material: "NETHERITE_PICKAXE", Metric: MetricBlocks, Target: 800, Reward: 220},
+	{ID: "w_andar_10km", Title: "Andar 10 km", Material: "DIAMOND_BOOTS", Metric: MetricDistance, Target: 1_000_000, Reward: 130},
+	{ID: "w_andar_20km", Title: "Andar 20 km", Material: "DIAMOND_BOOTS", Metric: MetricDistance, Target: 2_000_000, Reward: 200},
+	{ID: "w_jogar_4h", Title: "Jogar 4 horas", Material: "CLOCK", Metric: MetricPlay, Target: 14_400, Reward: 110},
+	{ID: "w_jogar_8h", Title: "Jogar 8 horas", Material: "CLOCK", Metric: MetricPlay, Target: 28_800, Reward: 180},
+	{ID: "w_pescar_150", Title: "Pescar 150 peixes", Material: "FISHING_ROD", Metric: MetricFish, Target: 150, Reward: 130},
+	{ID: "w_pescar_250", Title: "Pescar 250 peixes", Material: "PUFFERFISH", Metric: MetricFish, Target: 250, Reward: 210},
 }
 
 // MissionsFor returns the day's five missions, in display order.

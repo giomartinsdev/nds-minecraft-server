@@ -219,7 +219,7 @@ CREATE TABLE IF NOT EXISTS contract_accepts (
     contract_id   TEXT NOT NULL,
     contract_name TEXT NOT NULL,
     contract_kind TEXT NOT NULL CHECK (contract_kind IN ('stat', 'delivery')),
-    reward        BIGINT NOT NULL CHECK (reward BETWEEN 15 AND 60),
+    reward        BIGINT NOT NULL CHECK (reward BETWEEN 15 AND 120),
     claimed_at    TIMESTAMPTZ,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (player_uuid, claim_date, contract_id)
@@ -241,6 +241,25 @@ BEGIN
         ALTER TABLE contract_accepts
             ADD CONSTRAINT contract_accepts_pkey
             PRIMARY KEY (player_uuid, claim_date, contract_id);
+    END IF;
+END $$;
+
+-- The reward ceiling follows the pool: contracts were doubled on 2026-12-29
+-- (now 30..120). The floor stays 15 so every historical acceptance satisfies
+-- the constraint without rewriting data.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+          FROM pg_constraint
+         WHERE conrelid = 'contract_accepts'::regclass
+           AND conname = 'contract_accepts_reward_check'
+           AND pg_get_constraintdef(oid) NOT LIKE '%120%'
+    ) THEN
+        ALTER TABLE contract_accepts DROP CONSTRAINT contract_accepts_reward_check;
+        ALTER TABLE contract_accepts
+            ADD CONSTRAINT contract_accepts_reward_check
+            CHECK (reward BETWEEN 15 AND 120);
     END IF;
 END $$;
 
