@@ -5,7 +5,7 @@ import java.util.UUID;
 import java.util.logging.Logger;
 
 /**
- * Self-check do que quebra em silêncio. Sem framework, sem servidor, sem rede.
+ * Self-check of what breaks silently. No framework, no server, no network.
  *
  * <pre>
  *   mvn -q test-compile
@@ -14,10 +14,10 @@ import java.util.logging.Logger;
  *       dev.giomartins.minecraft.ndshearts.StoreCheck
  * </pre>
  *
- * <p>O que ele cobre é a conversão de credencial: é o único lugar onde um
- * caractere errado produz um pod que sobe, loga "coleção NÃO persiste" e segue
- * feliz — falha que nenhum health check pega. Também cobre o roubo parcial em
- * memória (HE1): o cache é o mesmo tipo que roda no servidor.
+ * <p>What it covers is credential conversion: it is the only place where a
+ * wrong character produces a pod that boots, logs "collection DOES NOT persist" and carries on
+ * happily — a failure no health check catches. It also covers partial theft in
+ * memory (HE1): the cache is the same type that runs on the server.
  */
 public final class StoreCheck {
 
@@ -32,7 +32,7 @@ public final class StoreCheck {
 
         String[] c = Store.credentials("postgres://minecraft_api:se:nh@a:5432/b");
         ok(c != null && c[0].equals("minecraft_api"), "usuário separado");
-        // Senha com ':' precisa sobreviver: só o PRIMEIRO ':' separa.
+        // A password with ':' must survive: only the FIRST ':' separates.
         ok(c != null && c[1].equals("se:nh"), "senha com ':' inteira");
         ok(Store.credentials("jdbc:postgresql://h/db") == null, "jdbc não tem credencial embutida");
         ok(Store.credentials("postgres://host/db") == null, "url sem '@' não tem credencial");
@@ -45,11 +45,11 @@ public final class StoreCheck {
         System.out.println("StoreCheck OK");
     }
 
-    /** PvP não rouba: `grant` nunca toma um coração de quem já é dono. */
+    /** PvP does not steal: `grant` never takes a heart from whoever already owns it. */
     private static void grantNeverTakesFromAnotherOwner() {
         Store store = new Store(Logger.getLogger("StoreCheck"));
         if (store.configured()) {
-            // Ambiente com banco/API real: não é o alvo deste check offline.
+            // Environment with a real database/API: not the target of this offline check.
             return;
         }
         UUID first = UUID.randomUUID();
@@ -60,7 +60,7 @@ public final class StoreCheck {
         ok(store.ownedBy(second).isEmpty(), "o segundo não recebeu nada");
     }
 
-    /** HE4/HE5: `release` devolve o dono anterior (ou null se já estava livre). */
+    /** HE4/HE5: `release` returns the previous owner (or null if already free). */
     private static void releaseReturnsThePreviousOwner() {
         Store store = new Store(Logger.getLogger("StoreCheck"));
         if (store.configured()) {
@@ -73,7 +73,7 @@ public final class StoreCheck {
         ok(store.ownerOf("x") == null, "coração voltou ao pool");
     }
 
-    /** A regra do mercado: depois de MAX_TRADES trocas, só abrir mão. */
+    /** The market rule: after MAX_TRADES trades, only letting go is possible. */
     private static void tradeStopsAtTheLimit() {
         Store store = new Store(Logger.getLogger("StoreCheck"));
         if (store.configured()) {
@@ -99,13 +99,13 @@ public final class StoreCheck {
         ok(store.transfers("y") == Store.MAX_TRADES, "release NÃO zera o contador");
         ok(store.grant("y", first), "o coração volta ao pool conquistável");
         ok(store.transfers("y") == Store.MAX_TRADES, "quem conquista de novo herda o limite");
-        // O ciclo que a tabela separada impede: bater o limite, abrir mão,
-        // recraftar e tentar trocar outra vez.
+        // The cycle the separate table prevents: hitting the limit, letting go,
+        // recrafting and trying to trade again.
         ok(store.trade("y", first, second) == Store.Trade.RETIRED,
                 "coração aposentado continua aposentado depois do pool");
     }
 
-    /** Só o dono troca: um pedido de outra pessoa não move a posse. */
+    /** Only the owner trades: a request from someone else does not move ownership. */
     private static void tradeRefusesAStranger() {
         Store store = new Store(Logger.getLogger("StoreCheck"));
         if (store.configured()) {

@@ -13,15 +13,15 @@ import java.util.Map;
 import org.bukkit.plugin.Plugin;
 
 /**
- * A leitura das configurações que moram no Postgres, pela API.
+ * Reads the settings that live in Postgres, through the API.
  *
- * <p>O plugin NUNCA fala com o Postgres: o servidor pode estar fora do cluster
- * (é o caso de produção) e o banco não é público. A API é a ponte, com a mesma
- * {@code X-Api-Key} do menu.
+ * <p>The plugin NEVER talks to Postgres: the server may be outside the cluster
+ * (which is the production case) and the database is not public. The API is the bridge, with the same
+ * {@code X-Api-Key} as the menu.
  *
- * <p>A chamada é síncrona de propósito, mas SEMPRE roda numa thread assíncrona
- * do agendador. {@code HttpClient.send} numa thread do tick pararia o servidor
- * por até {@code timeout-seconds} quando a API estivesse fora.
+ * <p>The call is synchronous on purpose, but ALWAYS runs on an asynchronous scheduler
+ * thread. {@code HttpClient.send} on a tick thread would stop the server
+ * for up to {@code timeout-seconds} when the API was down.
  */
 public final class SettingsClient {
 
@@ -45,7 +45,7 @@ public final class SettingsClient {
                 .build();
     }
 
-    /** {@code false} quando o operador esqueceu de configurar a API. */
+    /** {@code false} when the operator forgot to configure the API. */
     public boolean configured() {
         return !baseUrl.isBlank()
                 && !apiKey.isBlank()
@@ -53,9 +53,9 @@ public final class SettingsClient {
     }
 
     /**
-     * Busca as linhas {@code ndscommon.*}. Devolve um mapa vazio quando a API
-     * não está configurada; lança quando ela está e falhou, para o chamador
-     * distinguir "não uso API" de "API caiu".
+     * Fetches the {@code ndscommon.*} rows. Returns an empty map when the API
+     * is not configured; throws when it is configured and failed, so the caller
+     * can tell "not using API" from "API is down".
      */
     public Map<String, String> fetch() throws Exception {
         if (!configured()) {

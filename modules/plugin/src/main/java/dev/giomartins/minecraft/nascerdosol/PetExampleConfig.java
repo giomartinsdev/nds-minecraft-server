@@ -6,18 +6,18 @@ import java.util.Map;
 import org.bukkit.configuration.file.FileConfiguration;
 
 /**
- * Um pet de exemplo (espécie do FreeMinecraftModels) exibido ao lado de um NPC.
+ * An example pet (FreeMinecraftModels species) displayed next to an NPC.
  *
- * <p>É só vitrine: o plugin não dá posse nem cria PetRecord. O FMM cria o
- * modelo como prop estático, que persiste sozinho no chunk e é restaurado ao
- * carregar; a espécie e a posição identificam o prop para não duplicar no
+ * <p>It is only a showcase: the plugin grants no ownership and creates no PetRecord. FMM creates the
+ * model as a static prop, which persists by itself in the chunk and is restored on
+ * load; the species and position identify the prop so it is not duplicated on
  * reload.
  *
- * @param species id da espécie no catálogo do FMM (ex.: capivara)
- * @param world mundo do exemplar
- * @param x coordenada X
- * @param y coordenada Y
- * @param z coordenada Z
+ * @param species species id in the FMM catalog (e.g. capivara)
+ * @param world world of the example
+ * @param x X coordinate
+ * @param y Y coordinate
+ * @param z Z coordinate
  */
 record PetExampleConfig(String species, String world, double x, double y, double z) {
 
@@ -54,7 +54,7 @@ record PetExampleConfig(String species, String world, double x, double y, double
             try {
                 return Double.parseDouble(String.valueOf(value).trim());
             } catch (NumberFormatException ignored) {
-                // cai no default, como um config ausente
+                // falls back to the default, like a missing config
             }
         }
         return fallback;

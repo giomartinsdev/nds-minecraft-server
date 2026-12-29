@@ -8,30 +8,31 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 
 /**
- * Reduz o golem de ferro que NASCE DE VILA, sem tocar no golem construído pelo
- * jogador.
+ * Reduces the iron golem that SPAWNS IN A VILLAGE, without touching the golem
+ * built by the player.
  *
- * <p>## Por que um listener, e não config
+ * <p>## Why a listener and not config
  *
- * O Purpur expõe {@code mobs.villager.spawn-iron-golem.radius/limit}; o Paper não.
- * O {@code purpur.yml} que veio no backup é inerte aqui (o servidor roda Paper
- * 26.3) e não adianta editá-lo. A alternativa portátil é reagir ao evento que o
- * próprio Paper dispara: {@link CreatureSpawnEvent} com
+ * Purpur exposes {@code mobs.villager.spawn-iron-golem.radius/limit}; Paper does
+ * not. The {@code purpur.yml} that came in the backup is inert here (the server
+ * runs Paper 26.3), and editing it does no good. The portable alternative is to
+ * react to the event Paper itself fires: {@link CreatureSpawnEvent} with
  * {@link CreatureSpawnEvent.SpawnReason#VILLAGE_DEFENSE}.
  *
- * <p>## O que NÃO é nerfado
+ * <p>## What is NOT nerfed
  *
- * - {@code BUILD_IRONGOLEM} (abóbora + 4 blocos de ferro) continua 100%.
- * - Golem de spawn egg, comando, spawner e {@code isPlayerCreated()} idem.
- * - Golem que já existe não é removido: o efeito é na TAXA e no TETO por área,
- *   que é o que uma farm de ferro explora.
+ * - {@code BUILD_IRONGOLEM} (pumpkin + 4 iron blocks) remains 100%.
+ * - Golem from a spawn egg, command, spawner and {@code isPlayerCreated()} as well.
+ * - An existing golem is not removed: the effect is on the RATE and the CAP per
+ *   area, which is what an iron farm exploits.
  *
- * <p>## As duas alavancas
+ * <p>## The two levers
  *
- * {@code balance.iron-golem-spawn-chance} é a fração que passa (0..1). Sozinha
- * ela atrasa a produção, mas a vila tenta de novo; {@code
- * balance.iron-golem-limit} fecha o cerco: se já há N golems de vila no raio
- * configurado, a tentativa é cancelada. As duas juntas reduzem sem zerar.
+ * {@code balance.iron-golem-spawn-chance} is the fraction that passes (0..1). On
+ * its own it slows production, but the village tries again;
+ * {@code balance.iron-golem-limit} closes the gate: if there are already N
+ * village golems within the configured radius, the attempt is cancelled. Both
+ * together reduce without zeroing out.
  */
 final class GolemSpawnControl implements Listener {
 
@@ -64,10 +65,10 @@ final class GolemSpawnControl implements Listener {
     }
 
     /**
-     * A regra pura, sem Bukkit: chance primeiro (barato), teto depois.
+     * The pure rule, without Bukkit: chance first (cheap), cap second.
      *
-     * <p>{@code sample} é {@code [0,1)}. Com {@code chance == 1} tudo passa; com
-     * {@code chance == 0} nada passa.
+     * <p>{@code sample} is {@code [0,1)}. With {@code chance == 1} everything
+     * passes; with {@code chance == 0} nothing passes.
      */
     static boolean allow(double chance, int limit, int existing, double sample) {
         if (chance <= 0.0) {

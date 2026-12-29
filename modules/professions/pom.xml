@@ -1,26 +1,26 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  NDSProfessions — o sistema de profissões do Nascer do Sol.
+  NDSProfessions — the Nascer do Sol profession system.
 
-  ## Por que um jar separado do NascerDoSol
+  ## Why a jar separate from NascerDoSol
 
-  O NascerDoSol é um RENDERIZADOR: pede o menu à API, desenha os slots e devolve
-  o clique. Profissão é SIMULAÇÃO: escuta eventos do mundo, soma XP, sobe nível,
-  guarda progresso. Misturar as duas coisas num jar só faria um bug de bônus
-  morar no mesmo arquivo que abre o baú.
+  NascerDoSol is a RENDERER: it asks the API for the menu, draws the slots and returns
+  the click. Profession is SIMULATION: it listens to world events, adds XP, levels up,
+  stores progress. Mixing the two in one jar would put a bonus bug
+  in the same file that opens the chest.
 
-  ## Por que este plugin não fala HTTP
+  ## Why this plugin does not speak HTTP
 
-  Ele não desenha menu nenhum: quem desenha é o NascerDoSol, e quem guarda o
-  menu é a API. Este jar só possui o mundo (XP, nível) e responde a comandos.
-  A ponte é o ServicesManager do Bukkit — o NascerDoSol lê o retrato daqui e
-  manda no corpo do pedido, exatamente como já faz com as estatísticas.
+  It draws no menu: NascerDoSol draws it, and the API stores the
+  menu. This jar only owns the world (XP, level) and answers commands.
+  The bridge is Bukkit's ServicesManager — NascerDoSol reads the portrait from here and
+  sends it in the request body, exactly as it already does with statistics.
 
-  ## Por que `paper-api` e `sqlite-jdbc` são `provided`
+  ## Why `paper-api` and `sqlite-jdbc` are `provided`
 
-  O servidor já carrega os dois. Empacotar criaria duas cópias da mesma classe
-  na JVM. O `sqlite-jdbc` só é usado pelo comando de importação do banco do
-  plugin antigo (`AdventureProfessions`), e o Paper já o entrega em
+  The server already loads both. Bundling would create two copies of the same class
+  in the JVM. `sqlite-jdbc` is only used by the old plugin's database import command
+  (`AdventureProfessions`), and Paper already delivers it in
   `/data/libraries`.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
@@ -55,7 +55,7 @@
       <version>${paper.version}</version>
       <scope>provided</scope>
     </dependency>
-    <!-- Só o `/prof importar` toca nisto, e o Paper já traz o jar. -->
+    <!-- Only `/prof importar` touches this, and Paper already brings the jar. -->
     <dependency>
       <groupId>org.xerial</groupId>
       <artifactId>sqlite-jdbc</artifactId>
@@ -63,11 +63,11 @@
       <scope>provided</scope>
     </dependency>
     <!--
-      Os testes cobrem as TABELAS do plugin (que material paga qual trade, o
-      preço de cada faixa, a curva de nível). São funções puras de um `Material`
-      ou de um int: provar `IRON_SWORD` é arma com um servidor Paper no ar seria
-      testar o servidor, não este plugin. O `paper-api` já é `provided` acima, e
-      o Maven o entrega no classpath de teste.
+      The tests cover the plugin's TABLES (which material pays which trade, the
+      price of each band, the level curve). They are pure functions of a `Material`
+      or an int: proving `IRON_SWORD` is a weapon with a Paper server running would be
+      testing the server, not this plugin. `paper-api` is already `provided` above, and
+      Maven delivers it on the test classpath.
     -->
     <dependency>
       <groupId>org.junit.jupiter</groupId>
@@ -91,7 +91,7 @@
         <artifactId>maven-compiler-plugin</artifactId>
         <version>3.14.0</version>
       </plugin>
-      <!-- Os testes são parte do build: um jar com a tabela quebrada não sobe. -->
+      <!-- The tests are part of the build: a jar with a broken table does not ship. -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>

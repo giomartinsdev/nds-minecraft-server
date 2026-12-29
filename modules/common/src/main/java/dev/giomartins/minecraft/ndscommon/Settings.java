@@ -4,26 +4,25 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * A tabela de jogo do NDSCommon, resolvida numa foto imutável.
+ * The NDSCommon game table, resolved into an immutable snapshot.
  *
- * <p>## Por que o plugin não lê {@code config.yml} a cada clique
+ * <p>## Why the plugin does not read {@code config.yml} on every click
  *
- * <p>A fonte de verdade é o Postgres, entregue pela API em
- * {@code GET /v1/ndscommon/config}. O plugin troca a foto inteira quando o
- * painel grava; um clique nunca paga uma leitura de YAML/HTTP. O
- * {@code config.yml} local é só o fallback de boot (API fora do ar) e as
- * credenciais.
+ * <p>The source of truth is Postgres, delivered by the API at
+ * {@code GET /v1/ndscommon/config}. The plugin swaps the whole snapshot when the
+ * panel writes; a click never pays for a YAML/HTTP read. The local
+ * {@code config.yml} is only the boot fallback (API down) and the credentials.
  *
- * <p>## Por que a validação mora aqui também
+ * <p>## Why validation lives here too
  *
- * <p>O painel valida antes de gravar, mas o plugin não pode confiar nem no
- * banco: uma linha editada à mão pode virar {@code 999999} e transformar a
- * doma num clique. Toda leitura passa por {@link #clamp}, e o valor fora da
- * faixa cai no default — a mesma regra do servidor.
+ * <p>The panel validates before writing, but the plugin cannot trust even the
+ * database: a hand-edited row could become {@code 999999} and turn taming into
+ * one click. Every read goes through {@link #clamp}, and an out-of-range value
+ * falls back to the default — the same rule as the server.
  */
 public final class Settings {
 
-    /** Prefixo das linhas em {@code server_settings}. */
+    /** Prefix of the rows in {@code server_settings}. */
     public static final String PREFIX = "ndscommon.";
 
     private static final Map<String, String> DEFAULTS = defaultMap();
@@ -40,14 +39,14 @@ public final class Settings {
     }
 
     /**
-     * Aplica um mapa de overrides (chaves COM ou SEM o prefixo
-     * {@code ndscommon.}) sobre os defaults.
+     * Applies an overrides map (keys WITH or WITHOUT the
+     * {@code ndscommon.} prefix) on top of the defaults.
      */
     public static Settings fromOverrides(Map<String, String> overrides) {
         return defaults().merged(overrides);
     }
 
-    /** Aplica overrides sobre ESTA foto, devolvendo uma nova. */
+    /** Applies overrides on top of THIS snapshot, returning a new one. */
     public Settings merged(Map<String, String> overrides) {
         Map<String, String> next = new LinkedHashMap<>(values);
         if (overrides != null) {
@@ -73,7 +72,7 @@ public final class Settings {
         return trimmed.startsWith(PREFIX) ? trimmed.substring(PREFIX.length()) : trimmed;
     }
 
-    /** Converte, valida e canoniza; {@code null} quando o valor não serve. */
+    /** Converts, validates and canonicalizes; {@code null} when the value is unusable. */
     private static String clean(String key, String raw) {
         double value;
         try {
@@ -88,7 +87,7 @@ public final class Settings {
         if (bound != null) {
             value = Math.max(bound[0], Math.min(bound[1], value));
         }
-        // "900.0" e "900" viram a mesma linha; o painel não mostra ruído.
+        // "900.0" and "900" become the same row; the panel shows no noise.
         if (value == Math.rint(value)) {
             return Long.toString((long) value);
         }
@@ -117,7 +116,7 @@ public final class Settings {
         return integer("taming.cooldown-ms");
     }
 
-    /** A chance em PORCENTAGEM (2.0 = duas em cem). */
+    /** The chance in PERCENTAGE (2.0 = two in a hundred). */
     public double chance(MountType type, boolean golden) {
         String suffix = golden ? "golden" : "base";
         return number("taming." + type.id() + "." + suffix);
@@ -139,13 +138,13 @@ public final class Settings {
         return number("movement." + key);
     }
 
-    /* ---------------------------------------------------------- fôlego */
+    /* ---------------------------------------------------------- stamina */
 
     public double stamina(String key) {
         return number("stamina." + key);
     }
 
-    /* --------------------------------------------------------- passivas */
+    /* --------------------------------------------------------- passives */
 
     public double passive(String key) {
         return number("passives." + key);
@@ -187,7 +186,7 @@ public final class Settings {
         map.put("movement.turtle-water", "0.38");
         map.put("movement.turtle-land", "0.12");
         map.put("movement.phantom-flight", "0.42");
-        // fôlego
+        // stamina
         map.put("stamina.bee-max", "120.0");
         map.put("stamina.phantom-max", "160.0");
         map.put("stamina.gold-multiplier", "1.4");
@@ -197,7 +196,7 @@ public final class Settings {
         map.put("stamina.drain-ascend", "0.45");
         map.put("stamina.regen-ground", "2.0");
         map.put("stamina.regen-threshold", "0.40");
-        // passivas
+        // passives
         map.put("passives.horse.atropelo-damage-gold", "2.0");
         map.put("passives.horse.atropelo-damage-diamond", "4.0");
         map.put("passives.horse.atropelo-radius-gold", "1.4");

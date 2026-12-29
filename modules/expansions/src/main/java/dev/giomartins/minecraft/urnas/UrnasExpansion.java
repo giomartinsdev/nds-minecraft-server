@@ -7,24 +7,24 @@ import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.OfflinePlayer;
 
 /**
- * Quanto falta para as urnas abrirem: {@code %urnas_countdown%} devolve o tempo
- * até a próxima 21h por extenso, tipo {@code 3 horas e 47 minutos}.
+ * How long until the urns open: {@code %urnas_countdown%} returns the time
+ * until the next 21h in words, like {@code 3 horas e 47 minutos}.
  *
- * <p>Nasceu porque o TAB não faz conta. Ele tem {@code %time%} e
- * {@code %server_time_HH:mm%}, que mostram a hora atual formatada, mas nenhum
- * placeholder consegue subtrair uma hora alvo de "agora" — placeholder que
- * devolve texto é o único jeito de o scoreboard mostrar um relógio regressivo.
+ * <p>It was born because TAB does not do math. It has {@code %time%} and
+ * {@code %server_time_HH:mm%}, which show the formatted current time, but no
+ * placeholder can subtract a target hour from "now" — a placeholder that
+ * returns text is the only way for the scoreboard to show a countdown clock.
  *
- * <p>Fuso: o do servidor ({@link ZoneId#systemDefault()}), que é o mesmo que o
- * {@code %time%} do TAB desenha ao lado. Fixar {@code America/Sao_Paulo} aqui
- * faria o countdown e a linha de hora discordarem caso o host mude de fuso.
+ * <p>Timezone: the server's ({@link ZoneId#systemDefault()}), which is the same one the
+ * TAB {@code %time%} draws next to it. Pinning {@code America/Sao_Paulo} here
+ * would make the countdown and the time line disagree if the host changes timezone.
  *
- * <p>Alvo: a próxima 21h. Depois das 21h o alvo vira a de amanhã, então a linha
- * sempre aponta para a próxima abertura em vez de zerar e ficar parada.
+ * <p>Target: the next 21h. After 21h the target becomes tomorrow's, so the line
+ * always points to the next opening instead of zeroing and stopping.
  */
 public final class UrnasExpansion extends PlaceholderExpansion {
 
-    /** Hora em que as urnas abrem. */
+    /** Hour when the urns open. */
     private static final int ABERTURA_HORA = 21;
 
     @Override
@@ -43,11 +43,11 @@ public final class UrnasExpansion extends PlaceholderExpansion {
     }
 
     /*
-     * Sem persist(): expansão vinda da pasta `expansions/` já é registrada pelo
-     * próprio PlaceholderAPI, não por um plugin. `persist() = true` a torna
-     * impossível de descarregar, e com isso `/papi reload` nunca aceita um jar
-     * novo — "Identifier is already in use". O default (false) é o que permite
-     * atualizar a expansão sem restart.
+     * No persist(): an expansion coming from the `expansions/` folder is already
+     * registered by PlaceholderAPI itself, not by a plugin. `persist() = true` makes it
+     * impossible to unload, and then `/papi reload` never accepts a new
+     * jar — "Identifier is already in use". The default (false) is what allows
+     * updating the expansion without a restart.
      */
 
     @Override
@@ -59,12 +59,12 @@ public final class UrnasExpansion extends PlaceholderExpansion {
     }
 
     /**
-     * Tempo até a próxima {@value #ABERTURA_HORA}h, a partir de {@code agora},
-     * por extenso. Separado de {@link #onRequest} para ser verificável sem
-     * servidor: {@code UrnasCheck} passa uma hora fixa.
+     * Time until the next {@value #ABERTURA_HORA}h, starting from {@code now},
+     * in words. Separated from {@link #onRequest} so it is verifiable without a
+     * server: {@code UrnasCheck} passes a fixed time.
      *
-     * <p>Extenso e não {@code HH:mm} porque é o que o jogador lê de relance no
-     * sidebar: "3 horas e 47 minutos" não precisa ser convertido de cabeça.
+     * <p>Words and not {@code HH:mm} because that is what the player reads at a glance on the
+     * sidebar: "3 horas e 47 minutos" needs no mental conversion.
      */
     static String restante(ZonedDateTime agora) {
         ZonedDateTime alvo = agora.withHour(ABERTURA_HORA).withMinute(0).withSecond(0).withNano(0);
@@ -75,7 +75,7 @@ public final class UrnasExpansion extends PlaceholderExpansion {
         long horas = falta.toHours();
         long minutos = falta.toMinutesPart();
         if (horas == 0 && minutos == 0) {
-            // Último minuto: "0 minutos" leria como se já tivesse aberto.
+            // Last minute: "0 minutos" would read as if it were already open.
             return "menos de 1 minuto";
         }
         if (horas == 0) {

@@ -8,37 +8,37 @@ import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 
 /**
- * O mapa jogador → tag que o TAB lê em {@code %ndsguilds_tag%}.
+ * The player → tag map that TAB reads in {@code %ndsguilds_tag%}.
  *
- * <p>## Por que um cache e não uma consulta por placeholder
+ * <p>## Why a cache and not a query per placeholder
  *
- * <p>O TAB redesenha o scoreboard de cada jogador uma vez por segundo. Uma
- * requisição à API por placeholder seria uma requisição por jogador por segundo
- * para ler um dado que muda quando alguém abre o menu e escolhe outra tag — algo
- * que acontece algumas vezes por dia. O cache busca o mapa inteiro de tempos em
- * tempos e responde da memória.
+ * <p>TAB redraws each player's scoreboard once per second. One API request per
+ * placeholder would be one request per player per second to read data that
+ * changes when someone opens the menu and chooses another tag — something that
+ * happens a few times a day. The cache fetches the whole map from time to time
+ * and answers from memory.
  *
- * <p>## Só a tag escolhida é pública
+ * <p>## Only the chosen tag is public
  *
- * <p>O endpoint devolve exclusivamente o que o jogador decidiu mostrar. Guilda,
- * cargo, lista de membros e convites nunca passam por aqui: a tag é a única
- * parte da associação que o jogador aceitou tornar visível.
+ * <p>The endpoint returns exclusively what the player decided to show. Guild,
+ * role, member list and invites never go through here: the tag is the only part
+ * of the association the player agreed to make visible.
  */
 final class GuildTagCache {
 
     /**
-     * Cadência: 60 s. A tag muda quando o jogador escolhe outra no menu; um
-     * minuto de atraso é imperceptível para um enfeite de TAB, e a rota é barata.
+     * Cadence: 60 s. The tag changes when the player chooses another one in the
+     * menu; a minute of delay is imperceptible for a TAB decoration, and the route is cheap.
      */
     private static final long POLL_TICKS = 20L * 60;
 
     private final Plugin plugin;
     private final ApiClient api;
-    /** Última resposta boa. Uma falha não apaga as tags já conhecidas. */
+    /** Last good response. A failure does not erase the tags already known. */
     private volatile Map<String, String> tags = Map.of();
     /**
-     * A lista de tags das guildas ativas, o "catálogo" que o `/guild` completa.
-     * Vem na MESMA resposta do mapa: um poll só para o TAB e para o chat.
+     * The list of tags of active guilds, the "catalog" that {@code /guild} completes.
+     * It comes in the SAME response as the map: one poll for TAB and for chat.
      */
     private volatile List<String> guildTags = List.of();
     private boolean busy;
@@ -48,21 +48,21 @@ final class GuildTagCache {
         this.api = api;
     }
 
-    /** Busca agora e depois a cada minuto. */
+    /** Fetches now and then every minute. */
     void start() {
         poll();
         Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::poll,
                 POLL_TICKS, POLL_TICKS);
     }
 
-    /** A tag que o jogador escolheu mostrar, ou string vazia. */
+    /** The tag the player chose to show, or an empty string. */
     String tagOf(UUID player) {
         return tagFor(tags, player);
     }
 
     /**
-     * A leitura pura: ausência de tag vira string vazia, nunca {@code null} —
-     * um placeholder que devolve {@code null} aparece cru no TAB.
+     * The pure read: absence of a tag becomes an empty string, never {@code null} —
+     * a placeholder that returns {@code null} appears raw in TAB.
      */
     static String tagFor(Map<String, String> tags, UUID player) {
         if (player == null || tags == null) {
@@ -73,16 +73,16 @@ final class GuildTagCache {
     }
 
     /**
-     * As tags que o {@code /guild <tag>} oferece para o que já foi digitado.
+     * The tags that {@code /guild <tag>} offers for what was already typed.
      *
-     * <p>Vazio é uma resposta legítima (e a que impede o Bukkit de sugerir
-     * nomes de jogadores online): o comando só aceita tag de guilda.
+     * <p>Empty is a legitimate answer (and the one that stops Bukkit from suggesting
+     * online player names): the command only accepts a guild tag.
      */
     List<String> completions(String typed) {
         return complete(guildTags, typed);
     }
 
-    /** A filtragem pura, testável sem servidor. */
+    /** The pure filtering, testable without a server. */
     static List<String> complete(List<String> tags, String typed) {
         if (tags == null || tags.isEmpty()) {
             return List.of();
@@ -93,8 +93,8 @@ final class GuildTagCache {
             if (tag == null || tag.isBlank()) {
                 continue;
             }
-            // `regionMatches(true, ...)` compara sem diferenciar maiúsculas: a
-            // tag é sempre maiúscula, mas quem digita começa em minúscula.
+            // `regionMatches(true, ...)` compares case-insensitively: the
+            // tag is always uppercase, but whoever types starts in lowercase.
             if (tag.regionMatches(true, 0, prefix, 0, prefix.length())) {
                 out.add(tag);
             }
@@ -110,14 +110,14 @@ final class GuildTagCache {
         api.guildTags().whenComplete((answer, error) -> {
             try {
                 if (error != null || answer == null || answer.tags() == null) {
-                    // Uma API fora do ar não apaga o que já se sabia: o próximo
-                    // tick tenta de novo e o TAB continua desenhando a tag.
+                    // An API that is down does not erase what was already known: the next
+                    // tick tries again and TAB keeps drawing the tag.
                     return;
                 }
                 tags = Map.copyOf(answer.tags());
-                // A lista pode vir ausente de uma API antiga: aí o autocompletar
-                // fica vazio em vez de derrubar o comando, e o mapa do TAB
-                // continua valendo.
+                // The list may be missing from an old API: then autocomplete
+                // stays empty instead of breaking the command, and the TAB map
+                // keeps applying.
                 guildTags = answer.guildTags() == null
                         ? List.of()
                         : List.copyOf(answer.guildTags());

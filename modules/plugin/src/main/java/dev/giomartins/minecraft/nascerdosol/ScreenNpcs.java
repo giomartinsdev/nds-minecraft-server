@@ -18,12 +18,12 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
 /**
- * Aldeões que abrem telas do menu pelo mundo.
+ * Villagers that open menu screens in the world.
  *
- * <p>Cada NPC é só uma PORTA: clique direito abre a tela configurada pela API.
- * A identidade vem do PDC (uma tag por NPC), nunca do nome: um aldeão renomeado
- * por jogador não abre a tela, e um reload encontra o mesmo aldeão pelo marcador
- * em vez de nascer um segundo. IA e comércio ficam desligados; dano é cancelado.
+ * <p>Each NPC is only a DOOR: right-click opens the screen configured by the API.
+ * Identity comes from PDC (one tag per NPC), never from the name: a villager renamed
+ * by a player does not open the screen, and a reload finds the same villager by the marker
+ * instead of spawning a second one. AI and trading are disabled; damage is cancelled.
  */
 final class ScreenNpcs implements Listener {
 
@@ -121,8 +121,8 @@ final class ScreenNpcs implements Listener {
             return;
         }
         Location target = new Location(world, example.x(), example.y(), example.z());
-        // O chunk primeiro: se o FMM já restaurou o pet persistido, a busca o
-        // encontra em vez de criar um segundo exemplar.
+        // Chunk first: if FMM already restored the persistent pet, the search
+        // finds it instead of creating a second example.
         world.getChunkAt(target).load();
         session.pets().ensureExample(example.species(), target);
     }

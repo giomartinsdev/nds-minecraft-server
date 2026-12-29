@@ -18,27 +18,27 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * O espelho HTTP do que o NDSHearts possui.
+ * The HTTP mirror of what NDSHearts owns.
  *
- * <p>## Por que existe, se o plugin já fala JDBC
+ * <p>## Why it exists, if the plugin already speaks JDBC
  *
- * O plugin continua dono da regra: posse, progresso e recarga são decididos
- * aqui, não na API. Mas o servidor de jogo pode rodar fora do cluster
- * (EnxadaHost) e não resolve `postgres-dev.persistence-dev.svc.cluster.local`.
- * A API pública é a ponte; as tabelas continuam sendo um banco só, e a regra de
- * "um dono por coração" continua numa chave primária.
+ * The plugin still owns the rule: ownership, progress and cooldown are decided
+ * here, not in the API. But the game server may run outside the cluster
+ * (EnxadaHost) and does not resolve `postgres-dev.persistence-dev.svc.cluster.local`.
+ * The public API is the bridge; the tables remain a single database, and the rule of
+ * "one owner per heart" remains in a primary key.
  *
- * <p>## Por que toda escrita é idempotente
+ * <p>## Why every write is idempotent
  *
- * O {@link Store} tem um escritor único e pode repetir uma operação depois de um
- * timeout. `put` é upsert e o delete guardado nomeia o dono no WHERE. Repetir
- * qualquer um não duplica um coração nem tira de quem não é dono.
+ * {@link Store} has a single writer and may repeat an operation after a
+ * timeout. `put` is an upsert and the guarded delete names the owner in the WHERE. Repeating
+ * either does not duplicate a heart or take it from someone who is not the owner.
  *
- * <p>## O que uma falha faz
+ * <p>## What a failure does
  *
- * Nada além de log. A memória do {@link Store} continua sendo a verdade da
- * sessão e o jogo não para porque a API está fora — o mesmo contrato que o
- * Postgres direto já tinha.
+ * Nothing beyond logging. {@link Store}'s memory remains the truth of the
+ * session and the game does not stop because the API is down — the same contract that
+ * direct Postgres already had.
  */
 final class HttpBackend {
 
@@ -64,23 +64,23 @@ final class HttpBackend {
         return !baseUrl.isBlank() && !apiKey.isBlank();
     }
 
-    /** O schema é da API (embutido no binário dela e aplicado no boot dela). */
+    /** The schema belongs to the API (embedded in its binary and applied at its boot). */
     void migrate() {
-        // Nada a criar deste lado.
+        // Nothing to create on this side.
     }
 
-    // ------------------------------------------------------------------ leitura
+    // ------------------------------------------------------------------ read
 
-    /** Uma linha de `nds_hearts_owners`: o dono e quantas trocas a posse já teve. */
+    /** One row of `nds_hearts_owners`: the owner and how many trades the ownership has had. */
     record OwnerRow(UUID owner, int transfers) {}
 
     /**
-     * O retrato da posse que o jar carrega no boot.
+     * The ownership portrait the jar loads at boot.
      *
-     * <p>{@code transfers} é o contador PERMANENTE de cada coração, inclusive os
-     * que estão no pool. É separado de {@code owners} porque um coração
-     * devolvido ao mundo não tem dono, mas continua aposentado — e quem craftar
-     * de novo não pode começar do zero.
+     * <p>{@code transfers} is the PERMANENT counter of each heart, including those
+     * in the pool. It is separate from {@code owners} because a heart returned to the world has no
+     * owner, but remains retired — and whoever crafts it again cannot start from
+     * zero.
      */
     record Snapshot(Map<String, OwnerRow> owners, Map<String, Integer> transfers) {}
 
@@ -115,9 +115,9 @@ final class HttpBackend {
     }
 
     /**
-     * O contador permanente de cada coração. Uma API antiga não manda a lista;
-     * nesse caso volta vazio e o jar só conhece o contador dos corações que
-     * estão com dono (o que ainda é o caso de todo coração aposentado hoje).
+     * The permanent counter of each heart. An old API does not send the list;
+     * in that case it returns empty and the jar only knows the counter of hearts that
+     * have an owner (which is still the case for every retired heart today).
      */
     private Map<String, Integer> parseTransfers(JsonObject body) {
         Map<String, Integer> out = new LinkedHashMap<>();
@@ -189,13 +189,13 @@ final class HttpBackend {
         return out;
     }
 
-    // ------------------------------------------------------------------ escrita
+    // ------------------------------------------------------------------ write
 
     void writeOwner(String kind, UUID owner, int transfers) {
         JsonObject body = new JsonObject();
         body.addProperty("owner", owner.toString());
-        // O contador viaja junto: sem ele a API não consegue desenhar "Trocas:
-        // n/5" nem recusar a sexta troca antes de emitir o comando.
+        // The counter travels along: without it the API cannot draw "Trocas:
+        // n/5" or refuse the sixth trade before issuing the command.
         body.addProperty("transfers", transfers);
         put("/v1/nds-hearts/owners/" + encode(kind), body);
     }
@@ -237,10 +237,6 @@ final class HttpBackend {
 
     private void put(String path, JsonObject body) {
         send("PUT", path, body);
-    }
-
-    private void post(String path, JsonObject body) {
-        send("POST", path, body);
     }
 
     private void delete(String path) {

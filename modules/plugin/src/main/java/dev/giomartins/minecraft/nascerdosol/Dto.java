@@ -596,7 +596,7 @@ public final class Dto {
      */
     public record ApiError(@SerializedName("error") String error) {}
 
-    /* -------------------------------------------------------- notificações */
+    /* -------------------------------------------------------- notifications */
 
     /**
      * One player in the live-feed batch: who, from WHEN the API should look,

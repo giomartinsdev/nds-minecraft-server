@@ -1,35 +1,35 @@
 # syntax=docker/dockerfile:1
 #
-# NDSHearts: uma imagem que NÃO RODA O JOGO. Carrega o jar até o nó e entrega ao
-# initContainer do pod `minecraft-test`, que copia para o volume.
+# NDSHearts: an image that does NOT RUN THE GAME. It carries the jar to the node and delivers it to
+# the `minecraft-test` pod's initContainer, which copies it to the volume.
 #
-# ## Por que imagem, e não asset de release
+# ## Why an image, and not a release asset
 #
-# O mesmo motivo do `NascerDoSol`: o repositório é privado, `releases/download`
-# devolve 404 sem token, e servir o jar exigiria um PAT de longa duração dentro
-# do cluster. O registry interno é o caminho que o resto do repo já usa — o
-# mesmo `build-push-cluster`, o mesmo `bump-digest.sh`, o mesmo
-# `registry-credentials` que o pod já declara.
+# The same reason as `NascerDoSol`: the repository is private, `releases/download`
+# returns 404 without a token, and serving the jar would require a long-lived PAT inside
+# the cluster. The internal registry is the path the rest of the repo already uses — the
+# same `build-push-cluster`, the same `bump-digest.sh`, the same
+# `registry-credentials` that the pod already declares.
 #
-# ## Por que `busybox` e não `scratch`
+# ## Why `busybox` and not `scratch`
 #
-# O initContainer precisa de `cp` e `chown`. `scratch` obrigaria uma segunda
-# imagem só para o shell. O busybox é ~4 MB e já é a base das outras duas
-# imagens de plugin deste repo.
+# The initContainer needs `cp` and `chown`. `scratch` would force a second
+# image just for the shell. Busybox is ~4 MB and is already the base of the other two
+# plugin images in this repo.
 FROM maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS build
 WORKDIR /src
 
-# `pom.xml` primeiro: o cache de dependências sobrevive a mudanças de Java.
+# `pom.xml` first: the dependency cache survives Java changes.
 COPY pom.xml ./
 RUN mvn -B -ntp -q dependency:go-offline
 
 COPY src ./src
 RUN mvn -B -ntp package
 
-# As mesmas checagens do CI, agora dentro do build. Um jar sem `plugin.yml` sobe,
-# o Paper ignora o arquivo e o `/hearts` some — sintoma que não aponta para o
-# build. E `paper-api` empacotado daria duas cópias da API na JVM: o primeiro
-# plugin que depender de outra versão morre com `NoSuchMethodError`.
+# The same CI checks, now inside the build. A jar without `plugin.yml` deploys,
+# Paper ignores the file and `/hearts` disappears — a symptom that does not point to the
+# build. And bundled `paper-api` would give two copies of the API in the JVM: the first
+# plugin that depends on another version dies with `NoSuchMethodError`.
 RUN set -eu; \
     jar=target/NDSHearts.jar; \
     test -f "$jar"; \
@@ -40,12 +40,12 @@ RUN set -eu; \
     fi
 
 FROM busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
-# Nome fixo, e não o do artefato do Maven: é o caminho que o initContainer do
-# Deployment lê, e ele não pode mudar se o `<finalName>` do pom mudar.
+# Fixed name, and not the Maven artifact's: it is the path the Deployment's
+# initContainer reads, and it must not change if the pom's `<finalName>` changes.
 COPY --from=build /src/target/NDSHearts.jar /NDSHearts.jar
-# O catálogo também vai na imagem, separado do jar. O `saveDefaultConfig()` só
-# escreve quando o arquivo NÃO existe: um config velho no PVC nunca seria
-# substituído e o servidor continuaria lendo o catálogo antigo (sintoma visto
-# em teste: todos os corações "mate 1x Pig"). O initContainer copia este arquivo
-# por cima a cada boot, como o NascerDoSol faz com o config dele.
+# The catalog also goes in the image, separate from the jar. `saveDefaultConfig()` only
+# writes when the file does NOT exist: an old config on the PVC would never be
+# replaced and the server would keep reading the old catalog (symptom seen
+# in testing: every heart "kill 1x Pig"). The initContainer copies this file
+# over it on every boot, as NascerDoSol does with its config.
 COPY --from=build /src/target/classes/config.yml /config.yml

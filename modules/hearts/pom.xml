@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  NDSHearts — corações como item usável, com coleção equipável.
+  NDSHearts — hearts as a usable item, with an equippable collection.
 
-  ## Mesmo esqueleto do `apps/minecraft-plugin` e do `minecraft-professions`
+  ## Same skeleton as `apps/minecraft-plugin` and `minecraft-professions`
 
-  `paper-api` `provided` (o servidor já carrega a API; empacotar daria duas
-  cópias na JVM e o clássico `NoSuchMethodError` no primeiro símbolo que
-  divergir) e o driver do Postgres vindo por `libraries:` do `plugin.yml`, que
-  é o mecanismo nativo do Paper para uma lib que NÃO pode ser empacotada.
+  `paper-api` `provided` (the server already loads the API; bundling would create two
+  copies in the JVM and the classic `NoSuchMethodError` on the first symbol that
+  diverges) and the Postgres driver coming through `libraries:` in `plugin.yml`, which
+  is Paper's native mechanism for a lib that CANNOT be bundled.
 
-  Java 25 e `api-version: '26.3'` porque é o build que roda no servidor
+  Java 25 and `api-version: '26.3'` because that is the build that runs on the server
   (`paper-api 26.3.build.248-stable`).
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
@@ -48,9 +48,9 @@
       <scope>provided</scope>
     </dependency>
     <!--
-      API do PlaceholderAPI para expor `%ndshearts_count%` ao TAB. `provided`:
-      quem entrega as classes é o jar do PlaceholderAPI já instalado; empacotar
-      criaria uma segunda cópia na JVM.
+      PlaceholderAPI API to expose `%ndshearts_count%` to TAB. `provided`:
+      the already installed PlaceholderAPI jar delivers the classes; bundling
+      would create a second copy in the JVM.
     -->
     <dependency>
       <groupId>me.clip</groupId>
@@ -59,11 +59,11 @@
       <scope>provided</scope>
     </dependency>
     <!--
-      `provided` e o `libraries:` do plugin.yml apontam para a MESMA coisa, e os
-      dois são necessários: o `libraries:` faz o Paper baixar e carregar o driver
-      no servidor; o `provided` só põe o jar no classpath de compilação e no
-      self-check (`StoreDbCheck`). Sem ele o check de banco não roda fora do
-      servidor, que é justamente onde um erro de SQL é barato de achar.
+      `provided` and `libraries:` in plugin.yml point to the SAME thing, and
+      both are necessary: `libraries:` makes Paper download and load the driver
+      on the server; `provided` only puts the jar on the compile classpath and in the
+      self-check (`StoreDbCheck`). Without it the database check does not run outside the
+      server, which is exactly where an SQL error is cheap to find.
     -->
     <dependency>
       <groupId>org.postgresql</groupId>

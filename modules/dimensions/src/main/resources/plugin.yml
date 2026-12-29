@@ -6,9 +6,9 @@ description: Ingressos temporários para Nether e The End pelo Guardião das Dim
 author: gio
 website: https://github.com/giomartinsdev/nds-minecraft-server
 
-# Geyser/Floodgate não são dependência de código: a GUI é um baú comum, que o
-# Geyser traduz para o celular. O softdepend só garante a ordem de boot quando
-# presentes.
+# Geyser/Floodgate are not a code dependency: the GUI is a plain chest, which
+# Geyser translates for mobile. The softdepend only ensures boot order when
+# present.
 softdepend: [floodgate, Geyser-Spigot]
 
 commands:

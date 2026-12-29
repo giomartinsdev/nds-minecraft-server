@@ -12,21 +12,21 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
 /**
- * NDSCommon — doma, selas e montarias.
+ * NDSCommon — taming, saddles and mounts.
  *
- * <p>## O que ele NÃO é
+ * <p>## What it is NOT
  *
- * <p>Não é um segundo menu. A central do admin continua sendo o {@code /ndsa}
- * da API: este plugin só registra UMA linha nela (ver o módulo Go
- * {@code ndscommon}) e lê os valores no endpoint {@code /v1/ndscommon/config}.
- * O painel grava no Postgres; o plugin aplica no próximo segundo, sem deploy e
- * sem restart.
+ * <p>It is not a second menu. The admin hub remains the API's {@code /ndsa}:
+ * this plugin only registers ONE row in it (see the Go module
+ * {@code ndscommon}) and reads the values from the {@code /v1/ndscommon/config} endpoint.
+ * The panel writes to Postgres; the plugin applies it on the next second, without deploy and
+ * without restart.
  *
- * <p>## A ordem das fontes
+ * <p>## The order of sources
  *
- * <p>1. defaults do código; 2. {@code config.yml} local (fallback quando a API
- * não está configurada ou caiu); 3. {@code server_settings} do Postgres, que
- * vence sempre. O {@code /ndscommon recarregar} refaz os três passos na hora.
+ * <p>1. code defaults; 2. local {@code config.yml} (fallback when the API
+ * is not configured or is down); 3. Postgres {@code server_settings}, which
+ * always wins. {@code /ndscommon recarregar} reruns the three steps immediately.
  */
 public final class NdsCommonPlugin extends JavaPlugin {
 
@@ -121,8 +121,8 @@ public final class NdsCommonPlugin extends JavaPlugin {
     }
 
     /**
-     * Relê o config local e busca o Postgres. O retorno vem na thread principal,
-     * pronto para mandar mensagem ao jogador/console.
+     * Re-reads the local config and fetches Postgres. The return comes on the main thread,
+     * ready to send a message to the player/console.
      */
     public void refreshSettings(Consumer<String> answer) {
         reloadConfig();
@@ -204,8 +204,8 @@ public final class NdsCommonPlugin extends JavaPlugin {
     }
 
     /**
-     * Lê o {@code config.yml} como um mapa plano. Se o arquivo não tiver as
-     * chaves de jogo, os defaults de {@link Settings} continuam valendo.
+     * Reads {@code config.yml} as a flat map. If the file does not have the game
+     * keys, the {@link Settings} defaults keep applying.
      */
     private Settings readLocalSettings() {
         Map<String, String> flat = new HashMap<>();

@@ -5,35 +5,35 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * As passivas que o plugin sabe executar.
+ * The passives the plugin knows how to run.
  *
- * <p>## Duas famílias
+ * <p>## Two families
  *
- * Uma passiva é uma POÇÃO infinita (visão noturna, resistência, pula alto...) ou
- * uma HABILIDADE deste jar (escalar parede, atirar sem flecha, não sentir
- * fome...). O YAML escreve as duas na mesma lista `passive:`; o parser separa
- * pelo id.
+ * A passive is either an infinite POTION (night vision, resistance, high jump...) or
+ * an ABILITY of this jar (climb walls, shoot without an arrow, feel no
+ * hunger...). The YAML writes both in the same `passive:` list; the parser separates
+ * them by id.
  *
- * <p>## Regra do catálogo
+ * <p>## Catalog rule
  *
- * Cada passiva aparece em UM coração só. Se dois corações davam a mesma coisa,
- * um deles não tinha motivo para existir — e o jogador sentia isso ao coletar os
- * dois. `slow_falling` é do gelo, `night_vision` do warden, `resistance` do
- * guardião: o resto é comportamento próprio do mob.
+ * Each passive appears on ONE heart only. If two hearts gave the same thing,
+ * one of them had no reason to exist — and the player felt that when collecting
+ * both. `slow_falling` belongs to ice, `night_vision` to warden, `resistance` to
+ * guardian: the rest is the mob's own behavior.
  *
- * <p>## Por que um mapa de texto aqui
+ * <p>## Why a text map here
  *
- * A coleção mostra o que cada coração FAZ. Se a descrição morasse no `lore` do
- * YAML, ela envelheceria em silêncio quando o efeito mudasse. Aqui o texto é a
- * mesma fonte que o código usa para reconhecer o id.
+ * The collection shows what each heart DOES. If the description lived in the YAML
+ * `lore`, it would age silently when the effect changed. Here the text is the
+ * same source the code uses to recognize the id.
  */
 final class Abilities {
 
-    /** Habilidades de verdade (eventos/tarefas), com uma linha de descrição. */
+    /** Real abilities (events/tasks), with one description line. */
     static final Map<String, String> CUSTOM;
-    /** Poções que podem ser passivas. */
+    /** Potions that can be passive. */
     static final Set<String> POTIONS;
-    /** Texto das poções, na mesma ordem em que aparecem na GUI. */
+    /** Potion text, in the same order they appear in the GUI. */
     static final Map<String, String> POTION_TEXT;
 
     static {
@@ -86,17 +86,17 @@ final class Abilities {
     private Abilities() {
     }
 
-    /** Um id que o plugin reconhece (poção ou habilidade). */
+    /** An id the plugin recognizes (potion or ability). */
     static boolean known(String id) {
         return POTIONS.contains(id) || CUSTOM.containsKey(id);
     }
 
-    /** É habilidade de código (não poção)? */
+    /** Is it a code ability (not a potion)? */
     static boolean custom(String id) {
         return CUSTOM.containsKey(id);
     }
 
-    /** A linha da GUI para um id de passiva. */
+    /** The GUI line for a passive id. */
     static String describe(String id) {
         String custom = CUSTOM.get(id);
         if (custom != null) {

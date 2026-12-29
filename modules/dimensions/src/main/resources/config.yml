@@ -1,30 +1,30 @@
-# NDSDimensions — ingressos temporários para Nether e The End.
+# NDSDimensions — temporary passes for the Nether and The End.
 #
-# ## O que mora aqui e o que mora na API
+# ## What lives here and what lives in the API
 #
-# A API é dona das regras e do estado: preço, duração, textos, spawns e a
-# sessão comprada (o débito da carteira acontece na MESMA transação que abre a
-# sessão). O plugin só executa: NPC, GUI, portal, contagem, placar, teleporte.
+# The API owns the rules and state: price, duration, texts, spawns and the
+# purchased session (the wallet debit happens in the SAME transaction that opens the
+# session). The plugin only executes: NPC, GUI, portal, countdown, scoreboard, teleport.
 #
-# Este arquivo é a credencial da API + o fallback local. Se a API estiver
-# configurada, `GET /v1/nds-dimensions/config` entrega a configuração resolvida e
-# ela vence os valores abaixo. Sem API (ou no primeiro boot antes do primeiro
-# sync) valem estes defaults. Preço e duração também podem ser editados em jogo
-# por `/ndsa -> Dimensões`; o plugin relê a API a cada `sync-seconds`.
+# This file is the API credential + the local fallback. If the API is
+# configured, `GET /v1/nds-dimensions/config` delivers the resolved configuration and
+# it wins over the values below. Without the API (or on the first boot before the first
+# sync) these defaults apply. Price and duration can also be edited in game
+# via `/ndsa -> Dimensões`; the plugin rereads the API every `sync-seconds`.
 #
-# A localização do NPC fica aqui e pode ser trocada em jogo por `/ndsdim setnpc`
-# (persistida no arquivo npc.yml do plugin). O spawn de cada dimensão é definido
-# por `/ndsdim setspawn <main|nether|end>` e persiste na API.
+# The NPC position lives here and can be changed in game by `/ndsdim setnpc`
+# (persisted in the plugin's npc.yml file). Each dimension's spawn is defined
+# by `/ndsdim setspawn <main|nether|end>` and persists in the API.
 api-url: "https://minecraft-api.giomartins.dev"
 api-key: "troque-me"
 timeout-seconds: 5
-# A cada quantos segundos o plugin relê a config resolvida da API. O painel
-# `/ndsa -> Dimensões` grava em server_settings; o próximo sync aplica preço,
-# duração, textos e spawns sem deploy, sem restart e sem `/ndsdim reload`.
+# Every how many seconds the plugin rereads the resolved config from the API. The panel
+# `/ndsa -> Dimensões` writes to server_settings; the next sync applies price,
+# duration, texts and spawns without deploy, restart or `/ndsdim reload`.
 sync-seconds: 10
 
-# Guardião das Dimensões: aldeão imortal, parado, sem IA, em -2.5 / 64 / 343,
-# olhando para o norte (yaw 180).
+# Guardião das Dimensões: immortal villager, stationary, no AI, at -2.5 / 64 / 343,
+# facing north (yaw 180).
 npc:
   world: "world"
   x: -2.5
@@ -34,21 +34,21 @@ npc:
   pitch: 0.0
   name: "&6&lGuardião das Dimensões"
 
-# Preços em NDSCoins. Produção: 9999.
+# Prices in NDSCoins. Production: 9999.
 prices:
   nether: 9999
   end: 9999
 
-# Duração de cada ingresso, em segundos. 1800 = 30 minutos.
+# Duration of each pass, in seconds. 1800 = 30 minutes.
 durations:
   nether-seconds: 1800
   end-seconds: 1800
 
-# Título da GUI aberta ao clicar direito no Guardião.
+# Title of the GUI opened on right-clicking the Guardião.
 gui:
   title: "&8Guardião das Dimensões"
 
-# Mensagens (códigos &). Placeholders: %player%, %dimension%, %price%,
+# Messages (& codes). Placeholders: %player%, %dimension%, %price%,
 # %duration%, %time%.
 messages:
   no_access: "&cO acesso ao %dimension% é exclusivo pelo Guardião das Dimensões no spawn."
@@ -78,11 +78,11 @@ messages:
   gui_status_active: "&aAcesso ativo: %time% restantes"
   gui_status_none: "&7Sem acesso ativo"
 
-# Pontos de teleporte. O spawn do Nether/End é o centro da área usada para
-# escolher um ponto aleatório seguro (sem lava, fogo, void ou sufocamento).
-# No Nether o destino é sorteado em um raio de 5000 blocos ao redor do centro
-# para dois ingressos não caírem no mesmo lugar. Morrer no Nether/The End apaga
-# todos os itens e o XP do jogador (não gera baú de morte).
+# Teleport points. The Nether/End spawn is the center of the area used to
+# choose a random safe point (no lava, fire, void or suffocation).
+# In the Nether the destination is rolled within a 5000-block radius around the center
+# so two passes do not land in the same place. Dying in the Nether/The End wipes
+# all of the player's items and XP (no death chest is generated).
 spawns:
   main:
     world: "world"

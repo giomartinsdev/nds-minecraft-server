@@ -276,9 +276,9 @@ public final class ApiClient {
 
     /** The tag each player chose to show, for {@code %ndsguilds_tag%}. */
     CompletableFuture<Dto.GuildTags> guildTags() {
-        // `colors=1` pede a tag com o código de cor (`&cLOB`). É um pedido
-        // explícito para que um plugin antigo, que não traduz o código, continue
-        // recebendo a tag crua em vez de desenhar "&c" no TAB.
+        // `colors=1` asks for the tag with the color code (`&cLOB`). It is an explicit
+        // request so that an old plugin, which does not translate the code, keeps
+        // receiving the raw tag instead of drawing "&c" in TAB.
         return send(request(baseUrl + "/v1/guilds/tags?colors=1").GET().build(), Dto.GuildTags.class);
     }
 

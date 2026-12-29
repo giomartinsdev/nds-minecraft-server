@@ -95,7 +95,7 @@ final class Portal {
     /** The header item, or null when the seed did not give the screen one. */
     static Dto.Item header(Dto.Render render) {
         if (render == null || render.items() == null || isHome(render.screen())) {
-            // A home não tem header: o slot 4 é o card do Placar.
+            // The home has no header: slot 4 is the Placar card.
             return null;
         }
         for (Dto.Item item : render.items()) {
@@ -251,8 +251,8 @@ final class Portal {
         map.put("EMERALD", "textures/items/emerald");
         map.put("CHEST", "textures/blocks/chest_front");
         map.put("ENDER_CHEST", "textures/blocks/ender_chest_front");
-        // `heart_of_the_sea` não existe no Bedrock; o arquivo é
-        // `heartofthesea_closed` (conferido no item_texture.json vanilla).
+        // `heart_of_the_sea` does not exist on Bedrock; the file is
+        // `heartofthesea_closed` (confirmed in vanilla item_texture.json).
         map.put("HEART_OF_THE_SEA", "textures/items/heartofthesea_closed");
         map.put("COMMAND_BLOCK", "textures/blocks/command_block");
         map.put("PAPER", "textures/items/paper");
@@ -261,7 +261,7 @@ final class Portal {
         map.put("DIAMOND", "textures/items/diamond");
         map.put("GOLD_INGOT", "textures/items/gold_ingot");
         map.put("IRON_PICKAXE", "textures/items/iron_pickaxe");
-        // Não existe `textures/items/bell` no Bedrock: o sino é um bloco.
+        // There is no `textures/items/bell` on Bedrock: the bell is a block.
         map.put("BELL", "textures/blocks/bell_side");
         map.put("BLACK_BANNER", "textures/items/banner_pattern");
         return Map.copyOf(map);

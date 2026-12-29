@@ -1,29 +1,29 @@
-# Configuração do NDSProfessions.
+# NDSProfessions configuration.
 #
-# As TAXAS de XP não moram aqui: cada profissão tem uma tabela de atividades com
-# valores próprios (tronco 2, carvão 3, ferro 4, diamante 5...) e o dono do
-# servidor ajusta qualquer linha ao vivo, sem recompilar:
+# XP RATES do not live here: each profession has an activity table with
+# its own values (log 2, coal 3, iron 4, diamond 5...) and the server
+# owner adjusts any row live, without recompiling:
 #
-#   /ndsa profissao xp <profissão>                         lista as atividades
-#   /ndsa profissao xp <profissão> <atividade> <valor>     muda uma taxa
-#   /ndsa profissao xp <profissão> <atividade> reset       volta ao padrão
-#   /ndsa profissao xp reset                               volta tudo ao padrão
+#   /ndsa profissao xp <profession>                         lists the activities
+#   /ndsa profissao xp <profession> <activity> <value>      changes a rate
+#   /ndsa profissao xp <profession> <activity> reset        returns it to default
+#   /ndsa profissao xp reset                                returns everything to default
 #
-# Os ajustes ficam no professions.db do plugin (tabela `settings`), não neste
-# arquivo: um valor editado à mão seria sobrescrito pelo comando na próxima vez.
+# Adjustments live in the plugin's professions.db (`settings` table), not in this
+# file: a hand-edited value would be overwritten by the command next time.
 
-# De quanto em quanto tempo (em segundos) as linhas alteradas vão para o disco.
-# Não é "intervalo de salvamento" no sentido de risco: sair do jogo e desligar o
-# servidor sempre gravam. É só o teto de perda num crash.
+# How often (in seconds) changed rows are written to disk.
+# It is not a "save interval" in the risk sense: quitting the game and shutting down the
+# server always save. It is only the loss ceiling on a crash.
 save-seconds: 300
 
-# A linha de progresso acima da hotbar. Aparece quando o jogador cruza cada
-# `step` por cento do carisma que falta para o próximo nível (o padrão são os
-# 10%, 20%, ... 90%). `enabled: false` desliga sem tirar nenhum XP.
+# The progress line above the hotbar. It appears when the player crosses each
+# `step` percent of the charisma missing to the next level (the default is
+# 10%, 20%, ... 90%). `enabled: false` disables it without taking away any XP.
 progress:
   enabled: true
   step: 10
-  # %profession% %level% %xp% %required% %missing% %percent% são substituídos.
+  # %profession% %level% %xp% %required% %missing% %percent% are replaced.
   message: "§b✦ §f%profession% §8• §7Nível §f%level% §8• §f%xp%§8/§f%required% §8• §7faltam §f%missing% §8(§e%percent%%§8)"
 
 messages:

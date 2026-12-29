@@ -5,17 +5,17 @@ import java.util.UUID;
 import java.util.logging.Logger;
 
 /**
- * Self-check do {@link Store} contra a API pública do NDS.
+ * Self-check of {@link Store} against the public NDS API.
  *
- * <p>É o gêmeo do {@link StoreDbCheck} para o modo HTTP: o mesmo roteiro de
- * posse, roubo, progresso e recarga, mas passando pelo {@code /v1/nds-hearts/*}
- * em vez do Postgres direto. Existe porque o servidor restaurado (Blaze) usa
- * exatamente este caminho, e o que pode dar errado nele é o que não aparece no
- * JDBC: nome de campo, URL, header de chave, encoding do kind.
+ * <p>It is the twin of {@link StoreDbCheck} for HTTP mode: the same script of
+ * ownership, stealing, progress and cooldown, but going through {@code /v1/nds-hearts/*}
+ * instead of direct Postgres. It exists because the restored server (Blaze) uses
+ * exactly this path, and what can go wrong on it is what does not show up in
+ * JDBC: field name, URL, key header, kind encoding.
  *
- * <p>Para provar que gravou de verdade, ele abre uma SEGUNDA instância do
- * {@link Store} depois do flush. Reusar a mesma instância leria a memória e um
- * PUT que nunca chegou passaria no check.
+ * <p>To prove it really wrote, it opens a SECOND {@link Store} instance after
+ * the flush. Reusing the same instance would read memory and a
+ * PUT that never arrived would pass the check.
  *
  * <pre>
  *   NDS_HEARTS_API_URL='https://minecraft-api-dev.giomartins.dev' \
@@ -24,12 +24,12 @@ import java.util.logging.Logger;
  *       dev.giomartins.minecraft.ndshearts.StoreApiCheck
  * </pre>
  *
- * <p>Ele APAGA a posse e o progresso que cria. A recarga usa um uuid fixo e é
- * upsert, então rodar duas vezes não acumula linha.
+ * <p>It DELETES the ownership and progress it creates. The cooldown uses a fixed uuid and is
+ * an upsert, so running twice does not accumulate a row.
  */
 public final class StoreApiCheck {
 
-    /** Fixo de propósito: a recarga não tem rota de delete e não pode acumular. */
+    /** Fixed on purpose: cooldown has no delete route and cannot accumulate. */
     private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-0000000000aa");
     private static final UUID OTHER = UUID.fromString("00000000-0000-0000-0000-0000000000bb");
 
@@ -47,7 +47,7 @@ public final class StoreApiCheck {
         store.migrate();
         store.loadOwners();
 
-        // 1. estado inicial limpo (de uma execução anterior, inclusive)
+        // 1. clean initial state (from a previous run, too)
         store.release(kind);
         store.deleteProgress(ID);
         store.setCooldown(ID, ability, 0);
@@ -57,7 +57,7 @@ public final class StoreApiCheck {
         fresh.loadOwners();
         ok(fresh.ownerOf(kind) == null, "coração de teste começa sem dono");
 
-        // 2. posse persiste e é única
+        // 2. ownership persists and is unique
         ok(store.grant(kind, ID), "primeiro jogador ganha o coração livre");
         ok(!store.grant(kind, OTHER), "segundo jogador NÃO pode tomar sem PvP");
         store.flush();
@@ -66,7 +66,7 @@ public final class StoreApiCheck {
         fresh.loadOwners();
         ok(ID.equals(fresh.ownerOf(kind)), "posse persistiu pela API");
 
-        // 3. PvP não rouba: `grant` para outro jogador não tira a posse
+        // 3. PvP does not steal: `grant` to another player does not take ownership
         ok(!store.grant(kind, OTHER), "grant não toma de quem já tem");
         store.flush();
 
@@ -75,7 +75,7 @@ public final class StoreApiCheck {
         ok(ID.equals(fresh.ownerOf(kind)), "a posse continuou com o dono");
         ok(fresh.ownedBy(OTHER).isEmpty(), "o outro jogador não recebeu nada");
 
-        // 4. progresso persiste
+        // 4. progress persists
         ok(store.addProgress(ID, kind, 3) == 3, "progresso soma");
         store.flush();
 
@@ -84,7 +84,7 @@ public final class StoreApiCheck {
         fresh.flush();
         ok(fresh.progress(ID, kind) == 3, "progresso persistiu pela API");
 
-        // 5. recarga persiste (é o que impede relog de virar exploit)
+        // 5. cooldown persists (it is what prevents relog from becoming an exploit)
         store.setCooldown(ID, ability, 123456789L);
         store.flush();
 
@@ -93,7 +93,7 @@ public final class StoreApiCheck {
         fresh.flush();
         ok(fresh.cooldownReady(ID, ability) == 123456789L, "recarga persistiu pela API");
 
-        // 6. admin transfere e o estado final é consistente
+        // 6. admin transfers and the final state is consistent
         store.assign(kind, ID);
         store.flush();
         fresh = new Store(log);
