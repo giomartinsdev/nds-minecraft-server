@@ -45,13 +45,6 @@ func (h *Handlers) requireChestSim(w http.ResponseWriter) bool {
 	return true
 }
 
-type chestSimCoords struct {
-	World string `json:"world"`
-	X     int    `json:"x"`
-	Y     int    `json:"y"`
-	Z     int    `json:"z"`
-}
-
 func (h *Handlers) ChestSimEnsure(w http.ResponseWriter, r *http.Request) {
 	if !h.requireChestSim(w) {
 		return

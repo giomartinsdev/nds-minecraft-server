@@ -45,9 +45,9 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	// Um banco antigo pode ter a porta de Pets no slot 41 apontando ainda para
-	// o álbum com loja (`pets`, sem o sufixo @nds). O seed reescreve a ação
-	// para o gerenciamento no /nds.
+	// An old database may still have the Pets door in slot 41 pointing to
+	// the album with shop (`pets`, without the @nds suffix). The seed rewrites the action
+	// to management in /nds.
 	sc.Step(`^um banco antigo com a porta de Pets no slot 41$`, func() error {
 		ctx := context.Background()
 		if _, err := pool.Exec(ctx,
@@ -63,9 +63,9 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	// A home ANTIGA: nove portas alternando colunas vazias (20,22,24,26 em cima;
-	// 36,38,40,42,44 embaixo). O seed novo tem de mover as oito que ficam e
-	// apagar a "Minha loja".
+	// The OLD home: nine doors alternating empty columns (20,22,24,26 on top;
+	// 36,38,40,42,44 below). The new seed must move the eight that remain and
+	// delete "Minha loja".
 	sc.Step(`^um banco antigo com a home espalhada e o atalho "([^"]*)"$`, func(shopLabel string) error {
 		ctx := context.Background()
 		if _, err := pool.Exec(ctx,
@@ -151,11 +151,11 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	// As telas `notifications` e `admin_notices` nascem DEPOIS do preenchimento
-	// genérico de vidro: num banco novo nunca há vidro embaixo delas, mas num
-	// banco semeado por uma geração anterior há — o vidro ocupou os slots ainda
-	// livres e o `ON CONFLICT DO NOTHING` das linhas fixas as descartou. Este
-	// passo planta exatamente isso: a grade inteira de vidro, sem linha real.
+	// The `notifications` and `admin_notices` screens are born AFTER the generic
+	// glass fill: in a new database there is never glass underneath them, but in a
+	// database seeded by an earlier generation there is — the glass occupied the still
+	// free slots and the `ON CONFLICT DO NOTHING` on the fixed rows discarded them. This
+	// step plants exactly that: the whole glass grid, with no real row.
 	sc.Step(`^um banco antigo só com o vidro das notificações$`, func() error {
 		ctx := context.Background()
 		for _, screen := range []string{"notifications", "admin_notices"} {

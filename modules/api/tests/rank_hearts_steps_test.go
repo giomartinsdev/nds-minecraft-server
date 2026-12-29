@@ -10,11 +10,11 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
 
-// O Placar de corações é o único eixo que NÃO lê o cache `player_stats`: a posse
-// mora em `nds_hearts_owners`, a tabela que o plugin espelha a cada mudança.
-// Estes passos preparam a posse no banco e o retrato que o plugin manda no
-// clique — a divisão que o renderer faz entre "verdade do banco" e "o que só o
-// mundo sabe".
+// The hearts scoreboard is the only axis that does NOT read the `player_stats` cache: possession
+// lives in `nds_hearts_owners`, the table the plugin mirrors on every change.
+// These steps prepare the possession in the database and the portrait the plugin sends on the
+// click — the split the renderer makes between "database truth" and "what only the
+// world knows".
 func registerRankHeartsSteps(sc *godog.ScenarioContext, w *world) {
 	ctx := func() context.Context { return context.Background() }
 
@@ -58,8 +58,8 @@ func registerRankHeartsSteps(sc *godog.ScenarioContext, w *world) {
 		return seedHeartOwnership(ctx(), player, "")
 	})
 
-	// O retrato diz o que o banco não guarda: Bia online com um coração ativo,
-	// dois selados e o bônus que eles somam.
+	// The portrait says what the database does not store: Bia online with one active heart,
+	// two sealed and the bonus they add up to.
 	sc.Step(`^o jogador "([^"]*)" abre o menu "rank_hearts" com o retrato$`,
 		func(player string) error {
 			p := portraitOfAlex()

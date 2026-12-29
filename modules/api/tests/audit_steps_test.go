@@ -264,7 +264,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 			return err
 		})
 
-	/* -------------------------------------------------------------- eventos */
+	/* --------------------------------------------------------------- events */
 
 	sc.Step(`^o diário de eventos registra "([^"]*)" de "([^"]*)"$`,
 		func(name, player string) error {
@@ -282,7 +282,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	/* ------------------------------------------------------------ imutável */
+	/* ------------------------------------------------------------ immutable */
 
 	sc.Step(`^o banco tenta alterar o diário$`, func() error {
 		_, err := pool.Exec(ctx(), `

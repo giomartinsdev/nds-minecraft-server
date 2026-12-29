@@ -20,7 +20,7 @@ import (
 // draw is the only truth that matters.
 
 func registerIconSteps(sc *godog.ScenarioContext, w *world) {
-	/* ------------------------------------------------------------- a mão */
+	/* -------------------------------------------------------------- the hand */
 
 	// The admin holds an item: the same payload the plugin serializes from the
 	// main hand and rides EVERY click. No patterns = a plain item.
@@ -43,7 +43,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	/* ------------------------------------------------------------ o clique */
+	/* --------------------------------------------------------------- the click */
 
 	// The step is self-sufficient: it opens the editor first, so a scenario can
 	// chain several clicks without an "abre o menu" between them. The catalog
@@ -69,7 +69,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 		return w.click("admin_icons", player, nil, "icon."+id)
 	})
 
-	/* ---------------------------------------------------------- as provas */
+	/* -------------------------------------------------------- the assertions */
 
 	sc.Step(`^o ícone "([^"]*)" usa o material "([^"]*)"$`, func(id, material string) error {
 		it, ok := w.itemByKey("icon." + id)
@@ -268,7 +268,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	/* -------------------------------------------------- a rota /v1/icons */
+	/* --------------------------------------------------- the /v1/icons route */
 
 	// The route the NATIVE CHEST reads: it draws its own "Voltar" in Java, so
 	// the overrides must travel outside a menu render too.

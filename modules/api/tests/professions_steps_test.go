@@ -145,10 +145,6 @@ func minerador12(name string) professionState {
 	}
 }
 
-func minerador30(name string) professionState {
-	return mineradorAt(name, 30)
-}
-
 func mineradorAt(name string, level int) professionState {
 	return professionState{
 		uuid: uuidOf(name), name: name,
@@ -256,8 +252,8 @@ func registerProfessionsSteps(sc *godog.ScenarioContext, w *world) {
 				w.professionsSelf, catalogOf(), nil)
 		})
 
-	// A trilha de OUTRO jogador pelo nome: o ranking já traz nível e carisma,
-	// então a tela é a mesma — a diferença é de quem são os números.
+	// ANOTHER player's trail by name: the ranking already carries level and charisma,
+	// so the screen is the same — the difference is whose numbers they are.
 	sc.Step(`^o jogador "([^"]*)" abre a trilha do jogador "([^"]*)"$`,
 		func(player, name string) error {
 			self := w.professionsSelf
@@ -321,11 +317,11 @@ func registerProfessionsSteps(sc *godog.ScenarioContext, w *world) {
 			return w.clickProfessions(w.render.Screen, it.Key, player, w.professionsSelf, catalogOf())
 		})
 
-	// --- o eixo de XP do Placar ---------------------------------------------
+	// --- the Placar XP axis ------------------------------------------------
 	//
-	// O botão mora no Placar e o ranking viaja no corpo do CLIQUE, exatamente
-	// como a antiga porta de profissões: se as linhas só viajassem no GET, a
-	// lista chegaria vazia no clique que a abre.
+	// The button lives in Placar and the ranking travels in the CLICK body, exactly
+	// like the old professions door: if the rows only traveled in the GET, the
+	// list would arrive empty on the click that opens it.
 	sc.Step(`^o jogador "([^"]*)" clica no item "([^"]*)" com o ranking de profissões$`,
 		func(player, name string) error {
 			it, ok := w.itemNamed(name)

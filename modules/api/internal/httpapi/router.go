@@ -120,7 +120,7 @@ type Handlers struct {
 	// chest keeps drawing the same data through the menu renderer.
 	Inbox InboxSource
 	// Guilds serves the tag map behind `%ndsguilds_tag%`. The rest of the
-	// guildas feature is a screen in `/nds`; only the TAB line needs a route.
+	// guilds feature is a screen in `/nds`; only the TAB line needs a route.
 	// Nil disables the route.
 	Guilds GuildTagsSource
 	// Notifications serves the live feed the plugin drains every few seconds.
@@ -212,12 +212,12 @@ func NewRouter(h *Handlers) http.Handler {
 		// the whole server, not the player holding the chest open.
 		router.Get("/v1/announcements", h.Announcements)
 		router.Post("/v1/announcements/{id}", h.MarkAnnounced)
-		// A tag que o TAB desenha: o único dado de guilda que não cabe numa
-		// tela do `/nds`. Guilda, cargo, membros e chat nunca passam por aqui.
+		// The tag the TAB draws: the only guild data that does not fit on a
+		// `/nds` screen. Guild, role, members and chat never come through here.
 		if h.Guilds != nil {
 			router.Get("/v1/guilds/tags", h.GuildTags)
-			// O chat direto do `/guild <tag> <mensagem>`: uma linha, sem abrir
-			// baú. A mensagem entra na MESMA tabela que o feed lê.
+			// The direct `/guild <tag> <message>` chat: one line, without opening
+			// a chest. The message enters the SAME table the feed reads.
 			router.Post("/v1/guilds/say", h.GuildSay)
 		}
 		router.Get("/v1/storage", h.GetStorage)
@@ -242,26 +242,26 @@ func NewRouter(h *Handlers) http.Handler {
 		if h.Inbox != nil {
 			router.Get("/v1/inbox", h.InboxSnapshot)
 		}
-		// O feed ao vivo: o plugin manda o elenco ONLINE num lote e recebe o
-		// que aconteceu desde o último aviso de cada um. É leitura pura; o
-		// cursor mora na memória de quem avisa.
+		// The live feed: the plugin sends the ONLINE roster in a batch and receives
+		// what happened since each player's last notice. It is pure read; the
+		// cursor lives in the notifier's memory.
 		if h.Notifications != nil {
 			router.Post("/v1/notifications", h.NotificationsFeed)
 		}
-		// O mural do changelog: o plugin lê só a entrada mais recente, que é
-		// o que o TextDisplay no mundo desenha. Publicar continua sendo só
-		// pelo painel do admin (sem rota de escrita).
+		// The changelog board: the plugin reads only the most recent entry, which
+		// is what the TextDisplay in the world draws. Publishing remains only
+		// through the admin panel (no write route).
 		if h.Changelog != nil {
 			router.Get("/v1/changelog", h.ChangelogLatest)
 		}
-		// A config de jogo das montarias: o plugin lê o mapa inteiro a cada
-		// sync. Editar no `/ndsa` grava em `server_settings`; esta rota é a
-		// única ponte entre o banco e o servidor de jogo.
+		// The mounts game config: the plugin reads the whole map on each sync.
+		// Editing in `/ndsa` writes to `server_settings`; this route is the only
+		// bridge between the database and the game server.
 		if h.Mounts != nil {
 			router.Get("/v1/ndscommon/config", h.NDSCommonConfig)
 		}
-		// NDSDimensions: ingressos pagos para Nether/The End. A API decide
-		// preço/duração e debita a carteira na mesma transação da sessão.
+		// NDSDimensions: paid passes for Nether/The End. The API decides
+		// price/duration and debits the wallet in the same transaction as the session.
 		if h.Dimensions != nil {
 			router.Get("/v1/nds-dimensions/config", h.DimensionsConfig)
 			router.Post("/v1/nds-dimensions/purchase", h.DimensionsPurchase)
@@ -286,9 +286,9 @@ func NewRouter(h *Handlers) http.Handler {
 			router.Post("/v1/chestsim/migrate", h.ChestSimMigrate)
 			router.Get("/v1/chestsim/stats", h.ChestSimStats)
 		}
-		// `/craude`: pergunta respondida somente a partir das fontes reais do
-		// servidor (configs e datapacks lidos do painel), com ferramentas
-		// read-only. A chave de IA e o token do painel ficam só na API.
+		// `/craude`: a question answered only from the server's real sources
+		// (configs and datapacks read from the panel), with read-only tools. The AI
+		// key and the panel token stay only in the API.
 		if h.Craude != nil {
 			router.Post("/v1/craude/ask", h.CraudeAsk)
 		}
@@ -414,30 +414,17 @@ func (h *Handlers) TrimOrderFulfillment(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusBadRequest, "id da entrega do pedido é obrigatório")
 		return
 	}
-	caller, err := callerFrom(r)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+	caller, ok := callerOrBadRequest(w, r)
+	if !ok {
 		return
 	}
-	var body struct {
-		Taken int `json:"taken"`
-	}
-	if r.Body != nil {
-		if decodeErr := json.NewDecoder(r.Body).Decode(&body); decodeErr != nil {
-			body.Taken = -1
-		}
-	}
-	if body.Taken < 0 {
-		writeErr(w, http.StatusBadRequest, "taken inválido")
+	taken, ok := decodeTrimTaken(w, r)
+	if !ok {
 		return
 	}
-	outcome, err := h.Bus.Send(r.Context(),
-		shop.TrimOrderFulfillmentCommand{FulfillmentID: id, Taken: body.Taken, CallerUUID: caller})
-	if err != nil {
-		h.mapError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, outcome.Result)
+	h.sendCommand(w, r, shop.TrimOrderFulfillmentCommand{
+		FulfillmentID: id, Taken: taken, CallerUUID: caller,
+	})
 }
 
 // RestoreOrderClaim puts a claimed order delivery back into the pending list
@@ -448,22 +435,16 @@ func (h *Handlers) RestoreOrderClaim(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "id do resgate é obrigatório")
 		return
 	}
-	caller, err := callerFrom(r)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+	caller, ok := callerOrBadRequest(w, r)
+	if !ok {
 		return
 	}
-	outcome, err := h.Bus.Send(r.Context(),
-		shop.RestoreOrderClaimCommand{ClaimID: id, CallerUUID: caller})
-	if err != nil {
-		h.mapError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, outcome.Result)
+	h.sendCommand(w, r, shop.RestoreOrderClaimCommand{ClaimID: id, CallerUUID: caller})
 }
 
 // RestoreStorage is the compensation path for a chest withdrawal whose delivery
-// failed.//
+// failed.
+//
 // Same shape and same reasoning as RestoreListing, without money and without a
 // listing: the player took the item out of the chest, the plugin found no room in
 // the inventory, and the item must return to the chest instead of being
@@ -475,18 +456,11 @@ func (h *Handlers) RestoreStorage(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "id do item é obrigatório")
 		return
 	}
-	caller, err := callerFrom(r)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+	caller, ok := callerOrBadRequest(w, r)
+	if !ok {
 		return
 	}
-	outcome, err := h.Bus.Send(r.Context(),
-		storage.RestoreCommand{StorageID: id, CallerUUID: caller})
-	if err != nil {
-		h.mapError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, outcome.Result)
+	h.sendCommand(w, r, storage.RestoreCommand{StorageID: id, CallerUUID: caller})
 }
 
 // GetStorage returns the native chest contents and current version.
@@ -570,7 +544,7 @@ func (h *Handlers) SyncStorage(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, err.Error())
 		return
 	case err != nil:
-		// Se for erro de validação (ex: slot duplicado, fora da faixa), 400
+		// If it is a validation error (e.g. duplicate slot, out of range), 400
 		if strings.Contains(err.Error(), "slot") || strings.Contains(err.Error(), "quantidade") || strings.Contains(err.Error(), "vazia") {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
@@ -597,32 +571,15 @@ func (h *Handlers) TrimStorage(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "id do item é obrigatório")
 		return
 	}
-	caller, err := callerFrom(r)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+	caller, ok := callerOrBadRequest(w, r)
+	if !ok {
 		return
 	}
-	var body struct {
-		Taken int `json:"taken"`
-	}
-	if r.Body != nil {
-		// An unreadable body is a client bug, not a server error: answering 400
-		// keeps the failure where it happened.
-		if decodeErr := json.NewDecoder(r.Body).Decode(&body); decodeErr != nil {
-			body.Taken = -1
-		}
-	}
-	if body.Taken < 0 {
-		writeErr(w, http.StatusBadRequest, "taken inválido")
+	taken, ok := decodeTrimTaken(w, r)
+	if !ok {
 		return
 	}
-	outcome, err := h.Bus.Send(r.Context(),
-		storage.TrimCommand{StorageID: id, Taken: body.Taken, CallerUUID: caller})
-	if err != nil {
-		h.mapError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, outcome.Result)
+	h.sendCommand(w, r, storage.TrimCommand{StorageID: id, Taken: taken, CallerUUID: caller})
 }
 
 // TrimShelf is the same correction for a bench deposit.
@@ -632,30 +589,15 @@ func (h *Handlers) TrimShelf(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "id do item é obrigatório")
 		return
 	}
-	caller, err := callerFrom(r)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+	caller, ok := callerOrBadRequest(w, r)
+	if !ok {
 		return
 	}
-	var body struct {
-		Taken int `json:"taken"`
-	}
-	if r.Body != nil {
-		if decodeErr := json.NewDecoder(r.Body).Decode(&body); decodeErr != nil {
-			body.Taken = -1
-		}
-	}
-	if body.Taken < 0 {
-		writeErr(w, http.StatusBadRequest, "taken inválido")
+	taken, ok := decodeTrimTaken(w, r)
+	if !ok {
 		return
 	}
-	outcome, err := h.Bus.Send(r.Context(),
-		shelf.TrimCommand{ShelfID: id, Taken: body.Taken, CallerUUID: caller})
-	if err != nil {
-		h.mapError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, outcome.Result)
+	h.sendCommand(w, r, shelf.TrimCommand{ShelfID: id, Taken: taken, CallerUUID: caller})
 }
 
 // RestoreShelf is the compensation path for a bench withdrawal whose delivery
@@ -670,18 +612,11 @@ func (h *Handlers) RestoreShelf(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "id do item é obrigatório")
 		return
 	}
-	caller, err := callerFrom(r)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+	caller, ok := callerOrBadRequest(w, r)
+	if !ok {
 		return
 	}
-	outcome, err := h.Bus.Send(r.Context(),
-		shelf.RestoreCommand{ShelfID: id, CallerUUID: caller})
-	if err != nil {
-		h.mapError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, outcome.Result)
+	h.sendCommand(w, r, shelf.RestoreCommand{ShelfID: id, CallerUUID: caller})
 }
 
 // RestoreListing is the compensation path for a removal whose delivery failed.
@@ -696,18 +631,11 @@ func (h *Handlers) RestoreListing(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "id do anúncio é obrigatório")
 		return
 	}
-	caller, err := callerFrom(r)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+	caller, ok := callerOrBadRequest(w, r)
+	if !ok {
 		return
 	}
-	outcome, err := h.Bus.Send(r.Context(),
-		shop.RestoreCommand{ListingID: id, CallerUUID: caller})
-	if err != nil {
-		h.mapError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, outcome.Result)
+	h.sendCommand(w, r, shop.RestoreCommand{ListingID: id, CallerUUID: caller})
 }
 
 // CancelListing is the compensation path for a listing whose item never left the
@@ -736,18 +664,11 @@ func (h *Handlers) CancelListing(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "taken é obrigatório e não pode ser negativo")
 		return
 	}
-	caller, err := callerFrom(r)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+	caller, ok := callerOrBadRequest(w, r)
+	if !ok {
 		return
 	}
-	outcome, err := h.Bus.Send(r.Context(),
-		shop.CancelListingCommand{ListingID: id, Taken: *body.Taken, CallerUUID: caller})
-	if err != nil {
-		h.mapError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, outcome.Result)
+	h.sendCommand(w, r, shop.CancelListingCommand{ListingID: id, Taken: *body.Taken, CallerUUID: caller})
 }
 
 // Healthz is the liveness probe.
@@ -783,7 +704,8 @@ func (h *Handlers) Screen(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, outcome.Result)
 }
 
-// ListIcons delivers the runtime icon overrides to the PLUGIN.//
+// ListIcons delivers the runtime icon overrides to the PLUGIN.
+//
 // ## Why a route and not a menu render
 //
 // The native chest draws its own control row in Java (a real chest has no menu
@@ -1126,6 +1048,42 @@ func callerFrom(r *http.Request) (string, error) {
 		return "", errMsg("uuid do jogador inválido")
 	}
 	return caller, nil
+}
+
+func callerOrBadRequest(w http.ResponseWriter, r *http.Request) (string, bool) {
+	caller, err := callerFrom(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return "", false
+	}
+	return caller, true
+}
+
+func decodeTrimTaken(w http.ResponseWriter, r *http.Request) (int, bool) {
+	var body struct {
+		Taken int `json:"taken"`
+	}
+	if r.Body != nil {
+		// An unreadable body is a client bug, not a server error: answering 400
+		// keeps the failure where it happened.
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			body.Taken = -1
+		}
+	}
+	if body.Taken < 0 {
+		writeErr(w, http.StatusBadRequest, "taken inválido")
+		return 0, false
+	}
+	return body.Taken, true
+}
+
+func (h *Handlers) sendCommand(w http.ResponseWriter, r *http.Request, command any) {
+	outcome, err := h.Bus.Send(r.Context(), command)
+	if err != nil {
+		h.mapError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, outcome.Result)
 }
 
 // validUUID accepts both shapes Bukkit produces: hyphenated (36) and compact (32).

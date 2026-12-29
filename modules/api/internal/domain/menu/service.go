@@ -1124,10 +1124,10 @@ func ParseScreenID(id string) (base, slug string) {
 	if rest, ok := strings.CutPrefix(id, "guild:"); ok {
 		return "guild", rest
 	}
-	// Os seletores de CABEÇA e a confirmação de expulsão: o slug é o id da
-	// guilda (o da confirmação ainda carrega o alvo e a origem, separados por
-	// `|`). Entraram aqui porque este mapa é a lista explícita do que pode
-	// viajar depois dos dois-pontos.
+	// HEAD selectors and the kick confirmation: the slug is the guild id
+	// (the confirmation one also carries the target and the origin, separated
+	// by `|`). They were added here because this map is the explicit list of
+	// what may travel after the colon.
 	if rest, ok := strings.CutPrefix(id, "guild_invite_pick:"); ok {
 		return "guild_invite_pick", rest
 	}
@@ -1142,11 +1142,10 @@ func ParseScreenID(id string) (base, slug string) {
 	if rest, ok := strings.CutPrefix(id, "guild_members:"); ok {
 		return "guild_members", rest
 	}
-	// A lista de membros VISTA PELO ADMIN. Prefixo próprio porque o "Voltar"
-	// dela tem que voltar para o painel do admin, e não para a tela do jogador
-	// — o id da guilda viaja no slug nos dois casos. Vem antes de `admin_guild:`
-	// (que exige os dois-pontos depois de "guild") por clareza, não por
-	// ambiguidade.
+	// The member list AS SEEN BY THE ADMIN. It has its own prefix because its
+	// "Voltar" must return to the admin panel, not the player screen — the
+	// guild id travels in the slug in both cases. It comes before `admin_guild:`
+	// (which requires the colon after "guild") for clarity, not ambiguity.
 	if rest, ok := strings.CutPrefix(id, "admin_guild_members:"); ok {
 		return "admin_guild_members", rest
 	}
@@ -1212,7 +1211,7 @@ func ParseScreenID(id string) (base, slug string) {
 	if rest, ok := strings.CutPrefix(id, "contracts_chest:"); ok {
 		return "contracts_chest", rest
 	}
-	// O seletor de cabeça do dar/tirar XP: o slug é o verbo (give/take).
+	// The head selector for give/take XP: the slug is the verb (give/take).
 	if rest, ok := strings.CutPrefix(id, "admin_professions_pick:"); ok {
 		return "admin_professions_pick", rest
 	}

@@ -188,7 +188,7 @@ func (m *Module) renderRankMembers(ctx context.Context, req menu.Request, axis s
 	return menu.Fragment{Items: items}, nil
 }
 
-/* ----------------------------------------------------- carisma por guilda */
+/* ------------------------------------------------------ guild charisma */
 
 // professionGuildRow is one guild on the profession axis. The level total comes
 // from the plugin; the member count from the database. `chosen` is how many

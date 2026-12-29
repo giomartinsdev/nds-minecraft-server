@@ -88,7 +88,7 @@ func TestParseAcceptsOnlyNumbersInRange(t *testing.T) {
 		ok   bool
 	}{
 		{"2", "2", true},
-		{" 2,5 ", "2.5", true}, // vírgula decimal é o que o admin digita
+		{" 2,5 ", "2.5", true}, // decimal comma is what the admin types
 		{"0", "0", true},
 		{"100", "100", true},
 		{"", "", false},

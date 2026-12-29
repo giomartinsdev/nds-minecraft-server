@@ -367,19 +367,19 @@ CREATE TABLE IF NOT EXISTS shop_listings (
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Como ler `unit_price`: por unidade ('unit') ou pelo lote inteiro
--- ('wholesale'). O vendedor digita UM número nos dois modos, então o número
--- sozinho não diz qual das duas leituras vale — 100 num anúncio de 64 unidades
--- é 100 cada (6.400) ou 100 por tudo. A coluna é a resposta, escrita no
--- instante em que ele confirma.
+-- How to read `unit_price`: per unit ('unit') or for the whole lot
+-- ('wholesale'). The seller types ONE number in both modes, so the number
+-- alone does not say which of the two readings applies — 100 on a listing of 64 units
+-- is 100 each (6,400) or 100 for everything. The column is the answer, written at the
+-- instant the seller confirms.
 --
--- 'unit' como default de propósito: uma linha antiga não tem modo, e cobrar por
--- unidade é a única leitura que não vende o estoque inteiro pelo preço de uma.
+-- 'unit' as default on purpose: an old row has no mode, and charging per
+-- unit is the only reading that does not sell the whole stock for the price of one.
 ALTER TABLE shop_listings
     ADD COLUMN IF NOT EXISTS price_mode TEXT NOT NULL DEFAULT 'unit';
 
--- O CHECK entra num bloco condicional porque `ADD CONSTRAINT` não é idempotente
--- e o schema roda inteiro a cada boot.
+-- The CHECK goes in a conditional block because `ADD CONSTRAINT` is not idempotent
+-- and the schema runs in full on every boot.
 DO $$
 BEGIN
     IF NOT EXISTS (
@@ -393,10 +393,10 @@ END $$;
 
 CREATE INDEX IF NOT EXISTS shop_listings_seller ON shop_listings (seller_uuid);
 
--- A coluna entrou depois que a tabela já estava em produção: `CREATE TABLE IF
--- NOT EXISTS` não adiciona coluna em tabela existente, e um deploy sobre o banco
--- atual falharia no primeiro `INSERT ... removed_at`. Idempotente de propósito,
--- como todo o resto do schema.
+-- The column arrived after the table was already in production: `CREATE TABLE IF
+-- NOT EXISTS` does not add a column to an existing table, and a deploy over the current
+-- database would fail on the first `INSERT ... removed_at`. Idempotent on purpose,
+-- like the rest of the schema.
 ALTER TABLE shop_listings ADD COLUMN IF NOT EXISTS removed_at TIMESTAMPTZ;
 
 -- Every purchase, with the payload that was handed to the buyer.
@@ -433,75 +433,75 @@ CREATE TABLE IF NOT EXISTS sales (
 CREATE INDEX IF NOT EXISTS sales_buyer  ON sales (buyer_uuid);
 CREATE INDEX IF NOT EXISTS sales_seller ON sales (seller_uuid);
 
--- O modo de preço viaja com a venda porque o estorno DEVOLVE o item à custódia
--- num anúncio novo: sem o modo, um lote de 64 unidades comprado por 100 voltaria
--- como "100 cada" e o vendedor venderia 6.400 na próxima.
+-- The price mode travels with the sale because a refund RETURNS the item to custody
+-- in a new listing: without the mode, a lot of 64 units bought for 100 would come back
+-- as "100 each" and the seller would sell 6,400 the next time.
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS price_mode TEXT NOT NULL DEFAULT 'unit';
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS tax BIGINT NOT NULL DEFAULT 0;
 
 -- ---------------------------------------------------------------------------
--- Anúncio de CORAÇÃO: a posse viaja, o item não existe.
+-- HEART listing: possession travels, the item does not exist.
 --
--- Um coração não vira vale nem estrela do Nether: o vendedor anuncia a POSSE e
--- o comprador vira dono no instante da compra (o jar aplica a troca). Por isso
--- a linha da loja não tem `item_data` — `heart_kind` é o que ela representa.
+-- A heart does not become a voucher or a Nether star: the seller lists the POSSESSION and
+-- the buyer becomes the owner at the instant of purchase (the jar applies the transfer). That is why
+-- the shop row has no `item_data` — `heart_kind` is what it represents.
 --
--- ## O índice único é a regra de negócio
+-- ## The unique index is the business rule
 --
--- Um coração é único no mundo inteiro, então no máximo UM anúncio vivo por
--- `heart_kind`. Sem o índice, duas abas abertas criariam dois anúncios da mesma
--- posse e o segundo comprador pagaria por um coração que não existe mais.
--- `removed_at IS NULL` libera o vendedor de anunciar de novo depois de cancelar.
+-- A heart is unique in the whole world, so at most ONE live listing per
+-- `heart_kind`. Without the index, two open tabs would create two listings of the same
+-- possession and the second buyer would pay for a heart that no longer exists.
+-- `removed_at IS NULL` frees the seller to list again after canceling.
 ALTER TABLE shop_listings ADD COLUMN IF NOT EXISTS heart_kind TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS shop_listings_live_heart
     ON shop_listings (heart_kind)
     WHERE heart_kind IS NOT NULL AND removed_at IS NULL;
 
--- A venda guarda o kind: o estorno de um coração não devolve item à custódia
--- (não há item), apenas o dinheiro — e precisa saber que era um coração.
+-- The sale stores the kind: a heart refund does not return an item to custody
+-- (there is no item), only the money — and it needs to know it was a heart.
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS heart_kind TEXT;
 
--- As colunas do subsídio (`seller_profession`, `discount`, `bonus`) deixaram de
--- ser CRIADAS aqui: o preço agora é exatamente o que o comprador paga e o que o
--- vendedor recebe. Um banco antigo ainda as tem, com o default, e nada as lê —
--- `DROP COLUMN` num boot seria uma migração destrutiva para tirar três colunas
--- que não atrapalham.
+-- The subsidy columns (`seller_profession`, `discount`, `bonus`) are no longer
+-- CREATED here: the price is now exactly what the buyer pays and what the
+-- seller receives. An old database still has them, with their defaults, and nothing reads them —
+-- `DROP COLUMN` on boot would be a destructive migration to remove three columns
+-- that do not get in the way.
 
 -- ---------------------------------------------------------------------------
--- Balcão de venda: o DEPÓSITO antes de existir um anúncio.
+-- Selling bench: the DEPOSIT before a listing exists.
 --
--- ## Por que uma tabela e não o `shop_listings` direto
+-- ## Why a table instead of using `shop_listings` directly
 --
--- O anúncio precisa de preço. O jogador coloca o item no balcão primeiro e
--- decide o preço depois — e é aí que o item precisa de um lugar. Se o item
--- ficasse só na mochila, ele sumiria no primeiro crash entre "coloquei" e
--- "anunciei"; se ele entrasse direto em `shop_listings` sem preço, a tabela
--- precisaria aceitar uma linha que a loja não pode vender.
+-- A listing needs a price. The player puts the item on the bench first and
+-- decides the price afterwards — and that is where the item needs a place. If the item
+-- stayed only in the backpack, it would vanish on the first crash between "I placed it" and
+-- "I listed it"; if it went straight into `shop_listings` without a price, the table
+-- would need to accept a row the shop cannot sell.
 --
--- Então o balcão é custódia sem preço: o item saiu da mochila e está guardado,
--- visível só para o dono, à espera de um preço. `unit_price IS NULL` é a
--- diferença entre "está no balcão" e "está à venda".
+-- So the bench is custody without a price: the item left the backpack and is stored,
+-- visible only to its owner, waiting for a price. `unit_price IS NULL` is the
+-- difference between "it is on the bench" and "it is for sale".
 --
--- ## O item é um só
+-- ## The item is a single one
 --
--- `id` é a identidade do item (não `slot`), porque o balcão não tem ordem: o
--- plugin desenha em ordem de criação e o clique devolve o id. Um `slot`
--- numérico faria dois itens disputarem a posição quando um saísse.
+-- `id` is the item's identity (not `slot`), because the bench has no order: the
+-- plugin draws in creation order and the click returns the id. A numeric
+-- `slot` would make two items fight for the position when one leaves.
 CREATE TABLE IF NOT EXISTS shop_shelf (
     id          TEXT PRIMARY KEY,
     seller_uuid TEXT NOT NULL,
     seller_name TEXT NOT NULL,
     material    TEXT NOT NULL DEFAULT 'STONE',
     item_name   TEXT NOT NULL,
-    -- O mesmo payload opaco de `shop_listings`: base64 de UM item. A API nunca
-    -- interpreta; ela guarda e devolve.
+    -- The same opaque payload as `shop_listings`: base64 of ONE item. The API never
+    -- interprets it; it stores and returns it.
     item_data   TEXT NOT NULL,
     qty         INT NOT NULL CHECK (qty > 0 AND qty <= 192),
-    -- NULL = no balcão, sem preço. Preenchido = pronto para anunciar.
+    -- NULL = on the bench, no price. Set = ready to list.
     unit_price  BIGINT CHECK (unit_price IS NULL OR unit_price > 0),
-    -- Como ler `unit_price`: 'unit' (por unidade) ou 'wholesale' (pelo lote).
-    -- Mesma razão de `shop_listings.price_mode`: o número digitado é um só e a
-    -- leitura tem de estar escrita junto.
+    -- How to read `unit_price`: 'unit' (per unit) or 'wholesale' (for the lot).
+    -- Same reason as `shop_listings.price_mode`: the number typed is a single one and the
+    -- reading has to be written alongside it.
     price_mode  TEXT NOT NULL DEFAULT 'unit',
     -- Set when the row left the bench (announced, or withdrawn to the
     -- inventory). The row is NOT deleted: a withdrawal whose delivery fails in
@@ -513,8 +513,8 @@ CREATE TABLE IF NOT EXISTS shop_shelf (
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- A coluna entrou depois da tabela: `CREATE TABLE IF NOT EXISTS` não altera
--- tabela existente, e o balcão de produção já existe.
+-- The column arrived after the table: `CREATE TABLE IF NOT EXISTS` does not alter
+-- an existing table, and the production bench already exists.
 ALTER TABLE shop_shelf
     ADD COLUMN IF NOT EXISTS price_mode TEXT NOT NULL DEFAULT 'unit';
 
@@ -531,13 +531,13 @@ END $$;
 
 CREATE INDEX IF NOT EXISTS shop_shelf_seller ON shop_shelf (seller_uuid, created_at);
 
--- Posição da prateleira no baú nativo. O balcão nasceu sem slot (a ordem de
--- criação era a posição); o baú nativo precisa de uma posição estável para
--- devolver o item ao mesmo lugar depois de um sync.
+-- Shelf position in the native chest. The bench was born without a slot (creation
+-- order was the position); the native chest needs a stable position to
+-- return the item to the same place after a sync.
 --
--- Aditivo e idempotente: bancos já existentes ganham a coluna, e as linhas vivas
--- são numeradas na ordem em que foram criadas. Roda a cada boot, então só toca
--- linhas com `slot IS NULL`.
+-- Additive and idempotent: existing databases gain the column, and live rows
+-- are numbered in the order they were created. Runs on every boot, so it only touches
+-- rows with `slot IS NULL`.
 ALTER TABLE shop_shelf ADD COLUMN IF NOT EXISTS slot INT;
 
 WITH numbered AS (
@@ -549,8 +549,8 @@ UPDATE shop_shelf s
 SET slot = n.pos
 FROM numbered n
 WHERE s.id = n.id
-  -- A numeração pode colidir com um slot já ocupado quando só parte das linhas
-  -- é nova; nesse caso a linha fica sem slot e um sync a reposiciona.
+  -- Numbering can collide with a slot already occupied when only part of the rows
+  -- is new; in that case the row stays without a slot and a sync repositions it.
   AND NOT EXISTS (
       SELECT 1 FROM shop_shelf x
       WHERE x.seller_uuid = s.seller_uuid AND x.removed_at IS NULL AND x.slot = n.pos
@@ -559,8 +559,8 @@ WHERE s.id = n.id
 CREATE UNIQUE INDEX IF NOT EXISTS shop_shelf_live_slot
     ON shop_shelf (seller_uuid, slot) WHERE removed_at IS NULL AND slot IS NOT NULL;
 
--- Versão e bloqueio de concorrência da prateleira nativa, no mesmo desenho do
--- baú: um sync apresenta a versão que leu; uma versão velha é 409.
+-- Version and concurrency lock for the native shelf, in the same design as the
+-- chest: a sync submits the version it read; an old version is 409.
 CREATE TABLE IF NOT EXISTS shelf_state (
     seller_uuid TEXT PRIMARY KEY,
     version     BIGINT NOT NULL DEFAULT 1,
@@ -568,26 +568,26 @@ CREATE TABLE IF NOT EXISTS shelf_state (
 );
 
 -- ---------------------------------------------------------------------------
--- Baú virtual: 36 slots por jogador, só dele.
+-- Virtual chest: 36 slots per player, theirs alone.
 --
--- ## Por que uma linha por item e não um blob com o baú inteiro
+-- ## Why one row per item and not a blob with the whole chest
 --
--- Um blob faria o baú inteiro numa transação só — e um erro no meio apagaria
--- os outros 35 slots. Com uma linha por item, cada movimento é independente: o
--- depósito de um item não pode encostar nos outros.
+-- A blob would put the whole chest in a single transaction — and one error in the middle would erase
+-- the other 35 slots. With one row per item, each movement is independent: the
+-- deposit of one item cannot touch the others.
 --
--- ## Por que `removed_at` em vez de DELETE
+-- ## Why `removed_at` instead of DELETE
 --
--- A retirada acontece aqui e a ENTREGA acontece no plugin, que é o único que
--- sabe se a mochila tem espaço. Se a entrega falhar, a linha precisa voltar —
--- e uma linha apagada não tem como voltar. O id da retirada é a chave de
--- idempotência da restauração: repetir a chamada não devolve o item duas vezes.
+-- Withdrawal happens here and DELIVERY happens in the plugin, which is the only one that
+-- knows whether the backpack has room. If delivery fails, the row must come back —
+-- and a deleted row cannot come back. The withdrawal id is the idempotency
+-- key for restoration: repeating the call does not hand out the item twice.
 --
--- ## Por que `UNIQUE (player_uuid, slot) WHERE removed_at IS NULL`
+-- ## Why `UNIQUE (player_uuid, slot) WHERE removed_at IS NULL`
 --
--- Um slot é uma posição, não um histórico: no máximo um item VIVO por slot.
--- O índice parcial deixa as linhas removidas no histórico sem disputar o slot
--- com quem o ocupar depois.
+-- A slot is a position, not a history: at most one LIVE item per slot.
+-- The partial index lets removed rows in the history not compete for the slot
+-- with whoever occupies it later.
 CREATE TABLE IF NOT EXISTS storage_slots (
     id          TEXT PRIMARY KEY,
     player_uuid TEXT NOT NULL,
@@ -609,7 +609,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS storage_slots_live_slot
 CREATE INDEX IF NOT EXISTS storage_slots_owner
     ON storage_slots (player_uuid, removed_at);
 
--- Versão e bloqueio de concorrência por jogador para o baú nativo
+-- Version and concurrency lock per player for the native chest
 CREATE TABLE IF NOT EXISTS storage_state (
     player_uuid TEXT PRIMARY KEY,
     version     BIGINT NOT NULL DEFAULT 1,
@@ -618,26 +618,26 @@ CREATE TABLE IF NOT EXISTS storage_state (
 );
 
 -- ---------------------------------------------------------------------------
--- Ícones do sistema configuráveis em runtime.
+-- System icons configurable at runtime.
 --
--- ## O que uma linha guarda (e o que ela NÃO guarda)
+-- ## What a row stores (and what it does NOT store)
 --
--- O admin segura um item na mão e clica num slot do editor (`admin_icons`).
--- O que vale é O QUE O ITEM É: material e camadas de estandarte. O nome e a
--- lore NÃO entram — continuam vindo do seed (`Voltar`, `Confirmar`...), em
--- português e iguais para todo mundo, e o plugin continua dono de como desenha.
+-- The admin holds an item in hand and clicks a slot in the editor (`admin_icons`).
+-- What matters is WHAT THE ITEM IS: material and banner layers. The name and
+-- lore do NOT enter — they keep coming from the seed (`Voltar`, `Confirmar`...), in
+-- Portuguese and the same for everyone, and the plugin still owns how it draws.
 --
--- ## Linha ausente = padrão
+-- ## Missing row = default
 --
--- DELETE é o reset (mão vazia). Sem linha, o kernel usa os padrões de `ui.go`.
--- Nenhuma cópia do default na tabela: uma cópia mentiria depois de um UPDATE
--- no código — a mesma regra que mantém o seed apenas aditivo.
+-- DELETE is the reset (empty hand). Without a row, the kernel uses the defaults from `ui.go`.
+-- No copy of the default in the table: a copy would lie after an UPDATE
+-- in the code — the same rule that keeps the seed additive only.
 --
--- ## `icon` é o id do catálogo, não a chave do item
+-- ## `icon` is the catalog id, not the item key
 --
--- O catálogo (`internal/domain/icon`) é pequeno e fechado: `back`, `close`,
--- `digit.0`..`digit.9`, `main.profile`... A resolução (chave → id) vive no
--- kernel do menu, em um só lugar, para qualquer tela.
+-- The catalog (`internal/domain/icon`) is small and closed: `back`, `close`,
+-- `digit.0`..`digit.9`, `main.profile`... Resolution (key → id) lives in
+-- the menu kernel, in one place, for any screen.
 CREATE TABLE IF NOT EXISTS ui_icons (
     icon            TEXT PRIMARY KEY,
     material        TEXT NOT NULL,
@@ -663,9 +663,9 @@ CREATE TABLE IF NOT EXISTS player_stats (
     blocks_mined INT NOT NULL DEFAULT 0,
     updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
--- Os eixos do Placar cresceram depois da tabela existir em produção: `CREATE
--- TABLE IF NOT EXISTS` não adiciona coluna, e o primeiro `INSERT` com elas
--- falharia. Idempotente, como todo o resto do schema.
+-- The Placar axes grew after the table existed in production: `CREATE
+-- TABLE IF NOT EXISTS` does not add a column, and the first `INSERT` with them
+-- would fail. Idempotent, like the rest of the schema.
 ALTER TABLE player_stats ADD COLUMN IF NOT EXISTS items_used     INT NOT NULL DEFAULT 0;
 ALTER TABLE player_stats ADD COLUMN IF NOT EXISTS deaths         INT NOT NULL DEFAULT 0;
 ALTER TABLE player_stats ADD COLUMN IF NOT EXISTS distance_cm    BIGINT NOT NULL DEFAULT 0;
@@ -688,10 +688,10 @@ CREATE TABLE IF NOT EXISTS inbox_reads (
     seen_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Os avisos do admin: a única notícia que não deriva de outra tabela. Sem
--- target_uuid o aviso é para TODOS; com ele, para um jogador só. O par
--- (target_uuid, target_name) é resolvido uma vez, na hora do envio: o feed lê
--- pelo uuid, então um jogador que muda de nome não perde o aviso.
+-- The admin notices: the only news that is not derived from another table. Without
+-- `target_uuid` the notice is for EVERYONE; with it, for one player only. The pair
+-- (`target_uuid`, `target_name`) is resolved once, at send time: the feed reads
+-- by uuid, so a player who changes their name does not lose the notice.
 CREATE TABLE IF NOT EXISTS notices (
     id          BIGSERIAL PRIMARY KEY,
     text        TEXT NOT NULL,
@@ -705,33 +705,26 @@ CREATE TABLE IF NOT EXISTS notices (
 CREATE INDEX IF NOT EXISTS notices_target ON notices (target_uuid, created_at DESC);
 CREATE INDEX IF NOT EXISTS notices_created ON notices (created_at DESC);
 
--- Legado: preferências de notificação não existem mais no domínio (a tela mostra
--- as notificações recentes e o feed entrega todos os eventos). A tabela fica no
--- schema para não descartar dados de bancos antigos, mas nada a lê ou escreve.
-CREATE TABLE IF NOT EXISTS notification_prefs (
-    player_uuid TEXT NOT NULL,
-    kind        TEXT NOT NULL,
-    enabled     BOOLEAN NOT NULL DEFAULT true,
-    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (player_uuid, kind)
-);
+-- Legacy: notification preferences no longer exist in the domain (the screen shows
+-- recent notifications and the feed delivers all events). The table is not created
+-- for new databases; existing databases keep whatever data they had (we never drop it).
 
 -- ---------------------------------------------------------------------------
--- A loja da prefeitura saiu do servidor.
+-- The city hall shop left the server.
 --
--- As tabelas `special_shop_items`, `special_shop_overrides`, `special_shop_balance`,
--- `special_purchases`, `treasury` e `treasury_payouts` NÃO são apagadas aqui: um
--- DROP num boot é uma migração destrutiva, e o histórico de compras e subsídios
--- de quem jogou é dado, não lixo. Elas ficam órfãs e inertes — nenhum código as
--- nomeia mais —, e o dia em que alguém quiser o histórico pode lê-las.
+-- The `special_shop_items`, `special_shop_overrides`, `special_shop_balance`,
+-- `special_purchases`, `treasury` and `treasury_payouts` tables are NOT dropped here: a
+-- DROP on boot is a destructive migration, and the purchase and subsidy history of
+-- those who played is data, not trash. They become orphans and inert — no code names
+-- them anymore —, and the day someone wants the history they can read them.
 --
--- ## Por que a loja saiu
+-- ## Why the shop left
 --
--- Ela vendia item por PROFISSÃO e pagava os 20% das vendas entre jogadores com o
--- dinheiro do município. As duas coisas dependiam de um nível que não fazia nada
--- visível: o bônus abstrato virou habilidade (3×3 do minerador, árvore inteira do
--- lenhador) e o subsídio virou desnecessário quando não há mais nada para
--- comprar com ele.
+-- It sold items by PROFESSION and paid out 20% of player-to-player sales with
+-- municipal money. Both things depended on a level that did nothing
+-- visible: the abstract bonus became an ability (the miner's 3×3, the
+-- lumberjack's whole tree) and the subsidy became unnecessary when there is nothing left to
+-- buy with it.
 
 -- Module switches, flipped from the admin panel.
 --
@@ -749,23 +742,23 @@ CREATE TABLE IF NOT EXISTS module_flags (
 );
 
 -- ---------------------------------------------------------------------------
--- Configuração do servidor que o admin muda EM JOGO
+-- Server configuration the admin changes IN GAME
 --
--- `module_flags` resolve um booleano por módulo; aqui o valor é um número (ou
--- texto) que uma REGRA do servidor lê. O primeiro morador é a taxa de imposto
--- da loja (`shop.tax_percent`), que nasceu como constante de 5% no código.
+-- `module_flags` resolves a boolean per module; here the value is a number (or
+-- text) that a server RULE reads. The first resident is the shop tax
+-- rate (`shop.tax_percent`), which was born as a 5% constant in code.
 --
--- ## Chave/valor e não uma coluna por ajuste
+-- ## Key/value and not one column per setting
 --
--- Uma coluna nova exigiria um deploy e um ALTER para cada ajuste; uma linha
--- nova não. O valor é TEXT porque o significado pertence a quem lê (o shop
--- valida 0..100) — a tabela não finge saber o tipo de todo ajuste futuro.
+-- A new column would require a deploy and an ALTER for every setting; a new
+-- row does not. The value is TEXT because the meaning belongs to whoever reads it (the shop
+-- validates 0..100) — the table does not pretend to know the type of every future setting.
 --
--- ## O seed NÃO é dono destas linhas
+-- ## The seed is NOT the owner of these rows
 --
--- Como os interruptores: banco sem linha usa o padrão do código, e o seed roda
--- em todo boot sem sobrescrever o ajuste. Um deploy não desfaz o que o admin
--- mudou.
+-- Like the switches: a database with no row uses the code default, and the seed runs
+-- on every boot without overwriting the setting. A deploy does not undo what the admin
+-- changed.
 CREATE TABLE IF NOT EXISTS server_settings (
     key        TEXT PRIMARY KEY,
     value      TEXT NOT NULL,
@@ -773,63 +766,63 @@ CREATE TABLE IF NOT EXISTS server_settings (
 );
 
 -- ---------------------------------------------------------------------------
--- Diário de auditoria: o livro razão do servidor
+-- Audit journal: the server's ledger
 --
--- ## Por que um trigger e não um log escrito pela aplicação
+-- ## Why a trigger and not a log written by the application
 --
--- O `Trim` corrige um depósito com `UPDATE ... SET qty = $2`, sobrescrevendo a
--- quantidade no lugar. Um log escrito pela aplicação teria que lembrar de
--- registrar o valor ANTES em cada um dos caminhos (depositar, retirar,
--- restaurar, corrigir) — e um caminho novo que esquecesse de logar ficaria
--- invisível. O trigger vê a linha inteira antes e depois, então o "64" que o
--- `UPDATE` descartou continua existindo aqui.
+-- `Trim` fixes a deposit with `UPDATE ... SET qty = $2`, overwriting the
+-- quantity in place. A log written by the application would have to remember to
+-- record the value BEFORE in each of the paths (deposit, withdraw,
+-- restore, trim) — and a new path that forgot to log would stay
+-- invisible. The trigger sees the whole row before and after, so the "64" that the
+-- `UPDATE` discarded still exists here.
 --
--- ## O que uma linha guarda
+-- ## What a row stores
 --
--- `before` e `after` são a linha INTEIRA em JSONB, incluindo o payload opaco do
--- item. É o que permite reconstruir o item, não só contá-lo: material, nome,
--- `item_data`, quantidade e slot.
+-- `before` and `after` are the WHOLE row in JSONB, including the opaque item
+-- payload. That is what makes it possible to reconstruct the item, not just count it: material, name,
+-- `item_data`, quantity and slot.
 --
--- ## Por que nem toda tabela está aqui
+-- ## Why not every table is here
 --
--- O seed reescreve `screens` e `screen_items` a cada boot, e
--- `player_stats`/`inbox_reads` são
--- marcos de leitura. Auditá-los encheria o diário com o boot e com o perfil,
--- escondendo o que importa. Ficam aqui as tabelas de CUSTÓDIA, DINHEIRO e
--- ESTADO DE OPERAÇÃO.
+-- The seed rewrites `screens` and `screen_items` on every boot, and
+-- `player_stats`/`inbox_reads` are
+-- read watermarks. Auditing them would fill the journal with boots and profiles,
+-- hiding what matters. The tables here are the ones for CUSTODY, MONEY and
+-- OPERATIONAL STATE.
 --
--- ## Imutável
+-- ## Immutable
 --
--- UPDATE e DELETE são recusados por trigger. Escreveu, ficou. O único caminho
--- para remover linha é o TRUNCATE dos testes, que não deve existir em produção.
+-- UPDATE and DELETE are refused by a trigger. If written, it stays. The only path
+-- to remove a row is the tests' TRUNCATE, which should not exist in production.
 --
--- ## `actor_uuid` é o dono da LINHA no trigger, e o autor no event/app
+-- ## `actor_uuid` is the row's owner in the trigger, and the author in event/app
 --
--- A tabela não sabe quem estava logado: `module_flags` guarda o interruptor.
--- Ali o ator da linha é vazio e o autor real vem do evento — inventar um ator
--- na linha seria um palpite apresentado como fato.
+-- The table does not know who was logged in: `module_flags` stores the switch.
+-- There, the row actor is empty and the real author comes from the event — inventing an actor
+-- on the row would be a guess presented as fact.
 --
--- ## Uma trilha só, com três origens
+-- ## One trail, with three origins
 --
--- Houve QUATRO tabelas de auditoria: esta (o trigger), `event_journal` (o
--- evento), `storage_audit_log` (SYNC) e `ui_icons_audit` (ícone). Quatro
--- respostas para "o que aconteceu" é uma a mais do que alguém consegue
--- reconciliar: no dia em que duas discordarem, ninguém sabe qual vale.
+-- There WERE FOUR audit tables: this one (the trigger), `event_journal` (the
+-- event), `storage_audit_log` (SYNC) and `ui_icons_audit` (icon). Four
+-- answers to "what happened" is one more than anyone can
+-- reconcile: on the day two disagree, nobody knows which one wins.
 --
--- A coluna `source` separa O TIPO de página, não o livro:
+-- The `source` column separates the TYPE of page, not the ledger:
 --
---   trigger  a linha da tabela mudou — `before`/`after` completos, escritos pelo banco
---   event    o jogador FEZ algo — `payload` do evento, escrito pelo observador do bus
---   app      um fluxo que não é nem linha nem evento (SYNC do baú, troca de ícone)
+--   trigger  the table row changed — full `before`/`after`, written by the database
+--   event    the player DID something — event `payload`, written by the bus observer
+--   app      a flow that is neither a row nor an event (chest SYNC, icon swap)
 --
--- `entity` diz sobre o quê: a tabela (trigger), o nome do evento (event) ou a
--- ação (app). `op` é INSERT/UPDATE/DELETE no trigger e o tipo nas outras
--- (`EVENT`, `APP`), para um filtro nunca precisar de uma segunda convenção.
+-- `entity` says what it is about: the table (trigger), the event name (event) or the
+-- action (app). `op` is INSERT/UPDATE/DELETE in the trigger and the type in the others
+-- (`EVENT`, `APP`), so a filter never needs a second convention.
 CREATE TABLE IF NOT EXISTS audit_journal (
     id         BIGSERIAL PRIMARY KEY,
     at         TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     -- Transaction that changed the row. Every journal row of one commit shares
-    -- it, which is what lets a query answer "o que mudou junto".
+    -- it, which is what lets a query answer "what changed together".
     txid       BIGINT NOT NULL DEFAULT txid_current(),
     -- Which kind of record this is: trigger | event | app. See the header.
     source     TEXT NOT NULL DEFAULT 'trigger'
@@ -884,14 +877,14 @@ BEGIN
 END $$;
 
 -- ---------------------------------------------------------------------------
--- Absorve as trilhas antigas ANTES de derrubá-las.
+-- Absorbs the old trails BEFORE dropping them.
 --
--- ## Por que copiar e não só dropar
+-- ## Why copy and not just drop
 --
--- `storage_audit_log` e `ui_icons_audit` guardam história que não existe em
--- outro lugar (quem trocou um ícone, quando um sync conflitou). "Uma tabela" não
--- pode significar "perder o que as outras tinham". A cópia roda uma vez: no boot
--- seguinte a tabela de origem já não existe, então o bloco não tem o que copiar.
+-- `storage_audit_log` and `ui_icons_audit` hold history that exists nowhere
+-- else (who swapped an icon, when a sync conflicted). "One table" cannot
+-- mean "lose what the others had". The copy runs once: on the next
+-- boot the source table no longer exists, so the block has nothing to copy.
 -- ---------------------------------------------------------------------------
 DO $$
 BEGIN
@@ -928,15 +921,15 @@ CREATE INDEX IF NOT EXISTS audit_journal_actor  ON audit_journal (actor_uuid, at
 CREATE INDEX IF NOT EXISTS audit_journal_entity ON audit_journal (source, entity, at DESC);
 CREATE INDEX IF NOT EXISTS audit_journal_at     ON audit_journal (at DESC);
 
--- As quatro viram uma. `IF EXISTS` porque o segundo boot não as encontra.
+-- The four become one. `IF EXISTS` because the second boot does not find them.
 DROP TABLE IF EXISTS event_journal;
 DROP TABLE IF EXISTS storage_audit_log;
 DROP TABLE IF EXISTS ui_icons_audit;
 
--- As tabelas legadas de eleição (`elections`/`candidates`/`votes`) não são
--- criadas nem lidas aqui: enquetes as substituíram. Se ainda existirem, são
--- derrubadas APENAS quando todos os votos legados já estão representados em
--- `poll_votes`; caso contrário ficam intactas para conferência manual.
+-- The legacy election tables (`elections`/`candidates`/`votes`) are not
+-- created or read here: polls replaced them. If they still exist, they are
+-- dropped ONLY when all legacy votes are already represented in
+-- `poll_votes`; otherwise they stay intact for manual review.
 DO $$
 DECLARE
     missing INT := 0;
@@ -1030,8 +1023,8 @@ DROP TRIGGER IF EXISTS audit_journal ON daily_claims;
 CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON daily_claims
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
--- O bônus de entrada e as recompensas de missão são dinheiro: entram no mesmo
--- diário das carteiras e vendas, com o jogador como ator.
+-- The welcome bonus and the mission rewards are money: they enter the same
+-- journal as wallets and sales, with the player as actor.
 DROP TRIGGER IF EXISTS audit_journal ON welcome_bonuses;
 CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON welcome_bonuses
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
@@ -1056,8 +1049,8 @@ DROP TRIGGER IF EXISTS audit_journal ON module_flags;
 CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON module_flags
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
--- O ajuste do admin entra no mesmo diário: "quem mudou o imposto?" é
--- exatamente o tipo de pergunta que a trilha responde.
+-- The admin adjustment enters the same journal: "who changed the tax?" is
+-- exactly the kind of question the trail answers.
 DROP TRIGGER IF EXISTS audit_journal ON server_settings;
 CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON server_settings
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
@@ -1067,70 +1060,70 @@ CREATE TRIGGER audit_journal_immutable BEFORE UPDATE OR DELETE ON audit_journal
     FOR EACH ROW EXECUTE FUNCTION journal_append_only();
 
 -- ---------------------------------------------------------------------------
--- O evento mora na MESMA trilha
+-- The event lives in the SAME trail
 --
--- Antes era `event_journal`, uma tabela própria. Agora é `audit_journal` com
--- `source = 'event'`: o livro é um só, e a página diz o que ela é.
+-- It used to be `event_journal`, a table of its own. Now it is `audit_journal` with
+-- `source = 'event'`: the ledger is one, and the page says what it is.
 --
--- ## Por que continua sendo uma linha e não só log
+-- ## Why it remains a row and not just a log
 --
--- Um evento que só existe no stdout do pod morre com o pod. Aqui ele é uma
--- linha: dá para reconstruir a linha do tempo de uma conta, contar depósitos de
--- um jogador suspeito, ou provar que a venda aconteceu antes do estorno.
+-- An event that exists only in the pod's stdout dies with the pod. Here it is a
+-- row: you can reconstruct an account's timeline, count deposits by
+-- a suspicious player, or prove the sale happened before the refund.
 --
--- ## Sem correlação com a linha do trigger
+-- ## No correlation with the trigger row
 --
--- O evento é publicado DEPOIS do commit (um assinante nunca vê uma mudança que
--- voltou atrás), então ele não compartilha o `txid` da mutação. A ligação é o
--- id do agregado no payload (`StorageID`, `SaleID`, `ListingID`), que é o que a
--- consulta usa de qualquer jeito — e agora a fonte é o mesmo `source`.
+-- The event is published AFTER the commit (a subscriber never sees a change that
+-- rolled back), so it does not share the mutation's `txid`. The link is the
+-- aggregate id in the payload (`StorageID`, `SaleID`, `ListingID`), which is what the
+-- query uses anyway — and now the source is the same `source`.
 
 -- ---------------------------------------------------------------------------
--- NDSHearts: persistência do PLUGIN, não do menu
+-- NDSHearts: persistence for the PLUGIN, not for the menu
 --
--- O plugin continua dono da regra: posse, progresso e recarga são decididos
--- pelo jar, que é o único lado que vê um mob morrer ou um jogador levar o golpe.
--- Estas tabelas são um espelho BURRO: o plugin manda "kind X agora é do uuid Y"
--- e a linha é gravada. Nenhuma tela lê daqui — o retrato da coleção continua
--- viajando no request, do mesmo jeito que antes.
+-- The plugin still owns the rule: possession, progress and cooldown are decided
+-- by the jar, the only side that sees a mob die or a player take a hit.
+-- These tables are a DUMB mirror: the plugin sends "kind X now belongs to uuid Y"
+-- and the row is written. No screen reads from here — the collection portrait keeps
+-- traveling in the request, the same way as before.
 --
--- Por que elas existem: o servidor de jogo pode rodar fora do cluster
--- (EnxadaHost) e não resolve o Postgres interno. A API pública é a ponte, e o
--- banco continua sendo um só. As constraints são as mesmas do Postgres que o
--- plugin usava direto: `kind` é chave primária (um dono no mundo inteiro) e
--- (uuid, kind) / (uuid, ability) evitam duas linhas para o mesmo par.
+-- Why they exist: the game server may run outside the cluster
+-- (EnxadaHost) and does not resolve the internal Postgres. The public API is the bridge, and the
+-- database remains one. The constraints are the same as in the Postgres the
+-- plugin used directly: `kind` is the primary key (one owner in the whole world) and
+-- (uuid, kind) / (uuid, ability) prevent two rows for the same pair.
 CREATE TABLE IF NOT EXISTS nds_hearts_owners (
   kind        text primary key,
   owner       uuid not null,
   acquired_at timestamptz not null default now()
 );
 
--- Quantas vezes a POSSE deste coração já trocou de dono.
+-- How many times this heart's POSSESSION has already changed owners.
 --
--- O contador é do coração, não do jogador: o que se limita é a vida útil dele no
--- mercado (5 trocas). Começa em 0 num coração novo; sobe 1 em cada doação/venda;
--- o jar recusa a sexta e só deixa o dono "abrir mão" (devolver ao mundo).
+-- The counter belongs to the heart, not the player: what is limited is its useful life in the
+-- market (5 trades). It starts at 0 on a new heart; rises by 1 on each donation/sale;
+-- the jar refuses the sixth and only lets the owner "give it up" (return to the world).
 --
--- Esta coluna é um espelho de compatibilidade (modo JDBC direto do jar e
--- backfill). A cópia DURÁVEL e permanente é `nds_hearts_transfers`, logo abaixo.
+-- This column is a compatibility mirror (jar direct JDBC mode and
+-- backfill). The DURABLE and permanent copy is `nds_hearts_transfers`, right below.
 ALTER TABLE nds_hearts_owners ADD COLUMN IF NOT EXISTS transfers INTEGER NOT NULL DEFAULT 0;
 
--- O contador PERMANENTE de trocas de dono.
+-- The PERMANENT owner-transfer counter.
 --
--- Fica fora de `nds_hearts_owners` porque a posse pode voltar ao pool (abrir mão,
--- morte, selo vencido) e o contador NÃO pode voltar com ela. Sem separar os dois,
--- um coração craftável teria a volta mais óbvia do mundo: deixe os ingredientes
--- prontos, bata o limite, abra mão e recraft — trocando para sempre.
+-- It lives outside `nds_hearts_owners` because possession can return to the pool (give up,
+-- death, expired seal) and the counter must NOT return with it. Without separating the two,
+-- a craftable heart would have the most obvious comeback in the world: get the ingredients
+-- ready, hit the limit, give it up and recraft — swapping forever.
 --
--- Quem volta ao pool continua aposentado. Só some da tabela por decisão de
--- staff (`DELETE` manual); a API nunca zera no release, na morte nem no selo.
+-- Whoever returns to the pool stays retired. It only leaves the table by staff
+-- decision (manual `DELETE`); the API never resets it on release, death or seal.
 CREATE TABLE IF NOT EXISTS nds_hearts_transfers (
   kind      text primary key,
   transfers integer not null default 0
 );
 
--- Backfill dos contadores que já moravam na linha da posse. O GREATEST protege
--- a cópia durável de uma escrita atrasada com contador menor.
+-- Backfill of the counters that already lived on the possession row. `GREATEST` protects
+-- the durable copy from a delayed write with a smaller counter.
 INSERT INTO nds_hearts_transfers (kind, transfers)
 SELECT kind, transfers FROM nds_hearts_owners
 ON CONFLICT (kind) DO UPDATE
@@ -1151,23 +1144,23 @@ CREATE TABLE IF NOT EXISTS nds_hearts_cooldowns (
 );
 
 -- ---------------------------------------------------------------------------
--- Guildas (clãs)
+-- Guilds (clans)
 --
--- Uma guilda é um grupo com nome e tag. `guild_members` é a única fonte de
--- vínculo: nada impede a mesma pessoa de estar em duas guildas, e a lista de
--- um jogador só mostra as DELE — a multiplicidade é privada. A única parte
--- pública é a tag escolhida em `guild_tag_choices`.
+-- A guild is a group with a name and tag. `guild_members` is the only source of
+-- membership: nothing prevents the same person from being in two guilds, and one player's list
+-- only shows THEIR OWN — multiplicity is private. The only public
+-- part is the tag chosen in `guild_tag_choices`.
 --
--- Inativar é um booleano, nunca um DELETE: membros, convites e chat continuam
--- no banco para o painel do admin auditar, e reativar devolve a guilda às
--- listas exatamente como estava.
+-- Deactivating is a boolean, never a `DELETE`: members, invites and chat remain
+-- in the database for the admin panel to audit, and reactivating restores the guild to
+-- the lists exactly as it was.
 CREATE TABLE IF NOT EXISTS guilds (
     id         TEXT PRIMARY KEY,
     name       TEXT NOT NULL,
     tag        TEXT NOT NULL,
-    -- A COR da tag é da GUILDA, não do jogador: quem pinta é o dono (ou um
-    -- co-líder), e todo membro que mostra a tag vê a mesma cor. É um NOME da
-    -- paleta ("red"), nunca um código do Minecraft. Vazio = padrão (branco).
+    -- The tag COLOR belongs to the GUILD, not the player: the owner (or a
+    -- co-leader) paints it, and every member who shows the tag sees the same color. It is a NAME from the
+    -- palette ("red"), never a Minecraft code. Empty = default (white).
     color      TEXT NOT NULL DEFAULT '',
     owner_uuid TEXT NOT NULL,
     owner_name TEXT NOT NULL,
@@ -1176,13 +1169,13 @@ CREATE TABLE IF NOT EXISTS guilds (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- A tag é pública e única, mas a comparação é sem caixa: "LOB" e "lob" seriam
--- a mesma guilda aos olhos de quem lê o chat. O serviço ainda exige MAIÚSCULAS;
--- este índice é a segunda barreira contra uma escrita direta no banco.
+-- The tag is public and unique, but comparison is case-insensitive: "LOB" and "lob" would be
+-- the same guild in the eyes of anyone reading chat. The service still requires UPPERCASE;
+-- this index is the second barrier against a direct database write.
 CREATE UNIQUE INDEX IF NOT EXISTS guilds_tag_unique ON guilds (upper(tag));
 
--- Migração para bancos criados antes da cor por guilda (a cor era do jogador,
--- em `guild_tag_choices.color`, que continua no banco como histórico).
+-- Migration for databases created before per-guild color (color used to belong to the player,
+-- in `guild_tag_choices.color`, which remains in the database as history).
 ALTER TABLE guilds ADD COLUMN IF NOT EXISTS color TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS guild_members (
@@ -1195,18 +1188,18 @@ CREATE TABLE IF NOT EXISTS guild_members (
     PRIMARY KEY (guild_id, player_uuid)
 );
 
--- Migração para bancos criados antes do co-líder: o CHECK antigo só aceitava
--- 'owner' e 'member', e sem trocar a constraint o UPDATE para 'co_leader'
--- falharia num banco já semeado. DROP IF EXISTS + ADD é idempotente.
+-- Migration for databases created before the co-leader: the old CHECK only accepted
+-- 'owner' and 'member', and without replacing the constraint the UPDATE to 'co_leader'
+-- would fail on an already seeded database. DROP IF EXISTS + ADD is idempotent.
 ALTER TABLE guild_members DROP CONSTRAINT IF EXISTS guild_members_role_check;
 ALTER TABLE guild_members ADD CONSTRAINT guild_members_role_check
     CHECK (role IN ('owner', 'co_leader', 'member'));
 
 CREATE INDEX IF NOT EXISTS guild_members_player ON guild_members (player_uuid);
 
--- O convite guarda o NOME digitado: a API não tem diretório de jogadores, e o
--- UUID só é conhecido quando quem aceita clica — o próprio pedido traz a
--- identidade. `invitee` é o nome em minúsculas, a chave do confronto.
+-- The invite stores the NAME typed: the API has no player directory, and the
+-- UUID is only known when the invitee clicks — the request itself carries the
+-- identity. `invitee` is the lowercase name, the comparison key.
 CREATE TABLE IF NOT EXISTS guild_invites (
     guild_id    TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
     invitee     TEXT NOT NULL,
@@ -1237,21 +1230,21 @@ CREATE TABLE IF NOT EXISTS guild_tags (
 CREATE TABLE IF NOT EXISTS guild_tag_choices (
     player_uuid TEXT PRIMARY KEY,
     tag         TEXT NOT NULL DEFAULT '',
-    -- A COR da tag é um NOME da paleta ("red"), nunca um código do Minecraft:
-    -- o banco não fala a formatação do jogo. Vazio = padrão (branco).
+    -- The tag COLOR is a palette NAME ("red"), never a Minecraft code:
+    -- the database does not speak the game's formatting. Empty = default (white).
     color       TEXT NOT NULL DEFAULT ''
 );
 
--- Migração para bancos criados antes das cores de tag.
+-- Migration for databases created before tag colors.
 ALTER TABLE guild_tag_choices ADD COLUMN IF NOT EXISTS color TEXT NOT NULL DEFAULT '';
 
--- Backfill da cor por guilda: a cor que o jogador escolhia era guardada por TAG,
--- então a guilda herda a cor MAIS USADA pelos membros que mostram a tag dela.
--- (Não há coluna `active` em guild_members: sair da guilda é apagar a linha.)
--- Roda em todo boot e é idempotente: só toca guilda com `color = ''`, e a
--- que o dono já pintou nunca é sobrescrita. Empate cai no nome da cor (ordem
--- determinística; a paleta vive no Go, não no SQL). Fica DEPOIS das duas tabelas
--- que lê: o DDL sobe na ordem do arquivo.
+-- Backfill of per-guild color: the color the player chose was stored per TAG,
+-- so the guild inherits the MOST USED color among members who show its tag.
+-- (There is no `active` column in guild_members: leaving the guild deletes the row.)
+-- Runs on every boot and is idempotent: it only touches guilds with `color = ''`, and a
+-- guild the owner already painted is never overwritten. A tie falls back to the color name (deterministic
+-- order; the palette lives in Go, not in SQL). It comes AFTER the two tables
+-- it reads: the DDL runs in file order.
 WITH guild_tag_votes AS (
     SELECT g.id AS guild_id, lower(c.color) AS color, count(*) AS total
     FROM guilds g
@@ -1269,9 +1262,9 @@ UPDATE guilds SET color = w.color
 FROM guild_tag_winners w
 WHERE w.guild_id = guilds.id AND w.place = 1 AND guilds.color = '';
 
--- O nome digitado na primeira pergunta da criação espera a tag na segunda. O
--- plugin manda só o id do prompt, então este rascunho é o estado entre as duas
--- linhas de chat — uma linha por jogador, apagada no fim.
+-- The name typed in the first creation prompt waits for the tag in the second. The
+-- plugin sends only the prompt id, so this draft is the state between the two
+-- chat lines — one row per player, deleted at the end.
 CREATE TABLE IF NOT EXISTS guild_creations (
     player_uuid TEXT PRIMARY KEY,
     name        TEXT NOT NULL,
@@ -1295,7 +1288,7 @@ CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON guild_tags
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
 -- ---------------------------------------------------------------------------
--- Ordens (pedidos de compra): Loja → Ordens.
+-- Orders (purchase requests): Shop → Orders.
 --
 -- `shop_orders` holds a requester's standing buy request and the escrow that
 -- backs it. `shop_order_fulfillments` records each provider delivery against
@@ -1310,8 +1303,8 @@ CREATE TABLE IF NOT EXISTS shop_orders (
     qty            INT NOT NULL CHECK (qty > 0 AND qty <= 192),
     remaining      INT NOT NULL CHECK (remaining >= 0),
     unit_price     BIGINT NOT NULL CHECK (unit_price > 0),
-    -- Como ler `unit_price`: 'unit' (por unidade) ou 'wholesale' (pelo lote).
-    -- Mesma razão de `shop_listings.price_mode`.
+    -- How to read `unit_price`: 'unit' (per unit) or 'wholesale' (for the lot).
+    -- Same reason as `shop_listings.price_mode`.
     price_mode     TEXT NOT NULL DEFAULT 'unit',
     escrow         BIGINT NOT NULL CHECK (escrow >= 0),
     status         TEXT NOT NULL CHECK (status IN ('open', 'done', 'cancelled')),
@@ -1320,8 +1313,8 @@ CREATE TABLE IF NOT EXISTS shop_orders (
     closed_at      TIMESTAMPTZ
 );
 
--- A coluna entrou depois da tabela: `CREATE TABLE IF NOT EXISTS` não altera
--- tabela existente. Idempotente como o resto do schema.
+-- The column arrived after the table: `CREATE TABLE IF NOT EXISTS` does not alter
+-- an existing table. Idempotent like the rest of the schema.
 ALTER TABLE shop_orders
     ADD COLUMN IF NOT EXISTS price_mode TEXT NOT NULL DEFAULT 'unit';
 
@@ -1401,9 +1394,9 @@ CREATE INDEX IF NOT EXISTS storage_slots_source_fulfillment
     ON storage_slots (source_fulfillment_id) WHERE source_fulfillment_id IS NOT NULL;
 
 -- ---------------------------------------------------------------------------
--- Pets: catálogo da loja e compras. A POSSE mora no FreeMinecraftModels (no
--- jogador); aqui ficam só o preço/disponibilidade de cada espécie e o registro
--- da compra, para o dinheiro e a entrega nunca saírem de sincronia.
+-- Pets: shop catalog and purchases. POSSESSION lives in FreeMinecraftModels (with
+-- the player); here only each species' price/availability and the purchase
+-- record stay, so money and delivery never fall out of sync.
 CREATE TABLE IF NOT EXISTS pet_species (
     id                 TEXT PRIMARY KEY,
     display_name       TEXT NOT NULL DEFAULT '',
@@ -1434,8 +1427,8 @@ CREATE INDEX IF NOT EXISTS pet_purchases_player
     ON pet_purchases (player_uuid, created_at DESC);
 
 -- ---------------------------------------------------------------------------
--- Mural de avisos (changelog): entradas publicadas pelo admin no /ndsa. O
--- mural no mundo exibe somente a mais recente.
+-- Notices board (changelog): entries published by the admin in /ndsa. The
+-- board in the world displays only the most recent one.
 CREATE TABLE IF NOT EXISTS changelog (
     id          BIGSERIAL PRIMARY KEY,
     title       TEXT NOT NULL,
@@ -1491,12 +1484,12 @@ CREATE TABLE IF NOT EXISTS csi_migrations (
 );
 
 -- ---------------------------------------------------------------------------
--- NDSDimensions: passes temporários para Nether e The End.
+-- NDSDimensions: temporary passes for the Nether and The End.
 --
--- Preço, duração, GUI, mensagens e pontos de spawn vivem em `server_settings`
--- com prefixo `ndsdimensions.`; a API resolve defaults no código. As sessões
--- e o débito ficam no Postgres: a compra é UMA transação (carteira + sessão),
--- e o índice parcial garante no máximo uma sessão ativa por jogador.
+-- Price, duration, GUI, messages and spawn points live in `server_settings`
+-- with the `ndsdimensions.` prefix; the API resolves defaults in code. Sessions
+-- and the debit stay in Postgres: the purchase is ONE transaction (wallet + session),
+-- and the partial index guarantees at most one active session per player.
 CREATE TABLE IF NOT EXISTS dimension_sessions (
     id                 UUID PRIMARY KEY,
     player_uuid        TEXT NOT NULL,

@@ -10,23 +10,23 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
 
-// O Pix é uma transferência de carteira: o dinheiro existe no Postgres, então
-// ao contrário dos corações a API não move posse no mundo — ela move as duas
-// linhas na mesma transação. O único comando que ela devolve é o aviso privado
-// ao destinatário, porque chat é coisa do plugin. O elenco de destinos continua
-// vindo do retrato de corações que a home já carrega, porque é o plugin que
-// conhece quem está online.
+// Pix is a wallet transfer: the money exists in Postgres, so
+// unlike hearts the API does not move possession in the world — it moves the two
+// rows in the same transaction. The only command it returns is the private notice
+// to the recipient, because chat belongs to the plugin. The destination roster still
+// comes from the hearts portrait the home already carries, because the plugin
+// knows who is online.
 //
-// Estes passos provam três coisas que um duplo de banco esconderia: o débito e
-// o crédito são atômicos, o valor é validado antes de qualquer escrita, e o id
-// do prompt é a chave de idempotência de uma resposta repetida.
+// These steps prove three things a database double would hide: the debit and
+// the credit are atomic, the amount is validated before any write, and the
+// prompt id is the idempotency key for a repeated answer.
 
 func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 	ctx := func() context.Context { return context.Background() }
 
-	// O banco do dev nasceu com o Pix na home e a porta da NDSCoin na coluna da
-	// esquerda. Este passo devolve o banco a esse estado para o cenário de
-	// migração provar que o seed move as duas linhas.
+	// The dev database was born with Pix on the home and the NDSCoin door in the
+	// left column. This step returns the database to that state so the
+	// migration scenario proves the seed moves both rows.
 	sc.Step(`^um banco com o Pix na home e a porta da NDSCoin na coluna da esquerda$`, func() error {
 		if _, err := pool.Exec(ctx(), `
 			INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
@@ -45,18 +45,18 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	// Abrir o Pix é um clique na porta dentro da NDSCoin, não um GET: é o
-	// clique que carrega o elenco online (o mesmo retrato que o plugin manda no
+	// Opening Pix is a click on the door inside NDSCoin, not a GET: it is the
+	// click that carries the online roster (the same portrait the plugin sends on
 	// `nds`).
 	sc.Step(`^o jogador "([^"]*)" abre o pix$`, func(player string) error {
 		w.hearts = portraitOfAlex().payload()
 		return w.clickHearts("ndscoin", player, "ndscoin.pix", nil)
 	})
 
-	// O caminho REAL de produção: o clique que abre a NDSCoin leva o retrato (a
-	// `nds` é tela de corações), mas o clique na porta do Pix sai da NDSCoin —
-	// que não desenha corações e, por isso, viaja sem retrato. A API tem que
-	// lembrar o último elenco que AQUELE jogador mandou.
+	// The REAL production path: the click that opens NDSCoin carries the portrait
+	// (`nds` is the hearts screen), but the click on the Pix door leaves NDSCoin —
+	// which does not draw hearts and therefore travels without a portrait. The API must
+	// remember the last roster THAT player sent.
 	sc.Step(`^o jogador "([^"]*)" abre o pix pelo menu sem retrato na porta$`,
 		func(player string) error {
 			w.hearts = portraitOfAlex().payload()
@@ -79,8 +79,8 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 			return w.openHearts("pix", player, portraitWithPlayers(n))
 		})
 
-	// Escolher uma linha da lista abre o prompt do valor. O clique leva o
-	// retrato, como o plugin manda em toda tela do Pix.
+	// Choosing a row from the list opens the amount prompt. The click carries the
+	// portrait, as the plugin sends on every Pix screen.
 	sc.Step(`^o jogador "([^"]*)" escolhe "([^"]*)" no pix$`, func(player, name string) error {
 		it, ok := w.itemNamed(name)
 		if !ok {
@@ -89,14 +89,14 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 		return w.clickHearts(w.render.Screen, player, it.Key, nil)
 	})
 
-	// A chave crua existe para o caso que o render não desenha: o próprio
-	// jogador (a lista o exclui) ou uma tela que ficou aberta.
+	// The raw key exists for the case the render does not draw: the player
+	// themselves (the list excludes them) or a screen left open.
 	sc.Step(`^o jogador "([^"]*)" clica na chave "([^"]*)" no pix$`, func(player, key string) error {
 		return w.clickHearts(w.render.Screen, player, key, nil)
 	})
 
-	// Navegação da lista: o item "Próxima página" carrega a chave derivada do
-	// pager, e o clique precisa do retrato para a próxima página ter elenco.
+	// List navigation: the "Próxima página" item carries the derived pager key,
+	// and the click needs the portrait so the next page has a roster.
 	sc.Step(`^o jogador "([^"]*)" clica no item "([^"]*)" no pix$`, func(player, name string) error {
 		it, ok := w.itemNamed(name)
 		if !ok {
@@ -116,9 +116,9 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	// A resposta repetida usa o MESMO prompt id: é o que uma retentativa de
-	// rede faz. A primeira resposta precisa ter dado certo; a segunda prova que
-	// o id sozinho impede o segundo débito.
+	// The repeated answer uses the SAME prompt id: that is what a network
+	// retry does. The first answer must have succeeded; the second proves that
+	// the id alone prevents the second debit.
 	sc.Step(`^o jogador "([^"]*)" responde o texto "([^"]*)" duas vezes$`,
 		func(player, text string) error {
 			if w.result.Prompt == nil {
@@ -134,8 +134,8 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 			return w.answer(screen, player, id, text)
 		})
 
-	// O retrato da tela é do instante em que ela abriu. O destino já está no
-	// prompt pelo UUID; perder o jogador do elenco não pode perder o dinheiro.
+	// The screen portrait is from the instant it opened. The destination is already in
+	// the prompt by UUID; losing the player from the roster cannot lose the money.
 	sc.Step(`^o jogador "([^"]*)" sai do servidor$`, func(string) error {
 		return nil
 	})
@@ -165,12 +165,12 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	// O aviso ao destinatário viaja como UM comando de console (`!`), porque a
-	// API não fala com o mundo: ela só sabe qual linha o plugin deve rodar.
-	// `execute as` num seletor por NOME alcança aquele jogador e mais ninguém, e
-	// roda ZERO vezes (sem erro) quando ele saiu — um `tellraw` direto imprimiria
-	// "No player was found" no console. Broadcast contaria o valor do Pix para o
-	// servidor inteiro.
+	// The notice to the recipient travels as ONE console command (`!`), because the
+	// API does not talk to the world: it only knows which line the plugin should run.
+	// `execute as` on a selector by NAME reaches that player and nobody else, and
+	// runs ZERO times (without error) when they left — a direct `tellraw` would print
+	// "No player was found" to the console. Broadcast would tell the whole server
+	// the Pix amount.
 	sc.Step(`^o chat recebe um aviso privado para "([^"]*)"$`, func(name string) error {
 		command := w.result.Command
 		prefix := "!execute as @a[name=" + name + "] run tellraw @s "
@@ -190,8 +190,8 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	// A resposta repetida já foi paga: avisar de novo faria o destinatário ver
-	// o mesmo Pix duas vezes.
+	// The repeated answer was already paid: notifying again would make the recipient see
+	// the same Pix twice.
 	sc.Step(`^o chat não recebe aviso para "([^"]*)"$`, func(string) error {
 		if w.result.Command != "" {
 			return fmt.Errorf("resposta repetida avisou de novo: %q", w.result.Command)

@@ -115,12 +115,12 @@ func (m *Module) Renderers() map[string]menu.Renderer {
 		"guild_invites": m.renderInvites,
 		"admin_guilds":  m.renderAdminGuilds,
 		"admin_guild":   m.renderAdminGuild,
-		// A MESMA lista de membros, com um prefixo diferente só para o
-		// "Voltar" saber de onde veio (painel do admin × tela do jogador).
+		// The SAME member list, with a different prefix only so "Voltar"
+		// knows where it came from (admin panel × player screen).
 		"admin_guild_members": m.renderMembers,
 		"tags":                m.renderTags,
 		"tag_colors":          m.renderTagColors,
-		// Escolher uma pessoa é uma lista de CABEÇAS, não um nome digitado.
+		// Choosing a person is a list of HEADS, not a typed name.
 		invitePickBase:   m.renderInvitePick,
 		coLeaderPickBase: m.renderCoLeaderPick,
 		kickConfirmBase:  m.renderKickConfirm,
@@ -243,8 +243,8 @@ func (m *Module) renderGuild(ctx context.Context, req menu.Request) (menu.Fragme
 	}
 	items := []ui.Item{m.guildCard(ctx, g, true)}
 
-	// Convidar é o poder do co-líder; renomear, retagar, inativar e escolher
-	// co-líder continuam sendo do dono.
+	// Inviting is the co-leader's power; renaming, re-tagging, deactivating and
+	// choosing a co-leader remain the owner's.
 	if canInvite(role) {
 		items = append(items, ui.Item{Slot: 46, Key: "guild.invite", Material: "WRITABLE_BOOK",
 			Name:   "&a&lConvidar",
@@ -1038,8 +1038,8 @@ func (m *Module) askKick(ctx context.Context, req menu.Request, action ui.Action
 	if !canKick(viewer, target.Role) {
 		return denied("&cVocê não pode expulsar esse membro."), nil, nil
 	}
-	// A confirmação é um clique com a CABEÇA do alvo, não um nome digitado. A
-	// origem viaja no slug para o "Voltar" devolver o admin ao painel dele.
+	// Confirmation is a click on the target's HEAD, not a typed name. The
+	// origin travels in the slug so "Voltar" returns the admin to their panel.
 	origin := "player"
 	if req.Base == "admin_guild_members" {
 		origin = "admin"
@@ -1211,9 +1211,9 @@ func (m *Module) sayFromText(ctx context.Context, req menu.Request, action ui.Ac
 	if err != nil {
 		return ui.Result{}, nil, err
 	}
-	// O eco vai no formato do chat da guilda: o autor vê a própria linha no
-	// chat (e não um "Mensagem enviada."), e os outros membros a recebem no
-	// chat pelo feed. Quem escreveu não volta pelo feed — o SQL o exclui.
+	// The echo uses the guild chat format: the author sees their own line in
+	// chat (not a "Mensagem enviada."), and the other members receive it in
+	// chat through the feed. Whoever wrote it does not come back via the feed — SQL excludes it.
 	return ui.Result{OK: true,
 			Message: fmt.Sprintf("&8[&b%s&8] &f%s&7: &f%s", g.Tag, req.Player.Name, body),
 			Sound:   ui.SoundVote,
@@ -1576,7 +1576,7 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 	case "guild.invite":
 		return ui.Action{Type: "guild_invite_ask"}, true
 	case invitePickBase + ".back":
-		// O "Voltar" do seletor: a guilda dona do seletor vive no slug.
+		// The selector's "Voltar": the guild that owns the selector lives in the slug.
 		return ui.Action{Type: "open", Screen: "guild:" + req.Slug}, true
 	case coLeaderPickBase + ".back":
 		return ui.Action{Type: "open", Screen: "guild:" + req.Slug}, true
@@ -1590,18 +1590,18 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 	case "guild.coleader":
 		return ui.Action{Type: "guild_coleader_ask"}, true
 	case "guild.members":
-		// A tela de membros carrega a ORIGEM no prefixo: o admin volta para o
-		// painel dele, o jogador volta para a tela da guilda. Sem isso o
-		// "Voltar" do admin cairia na tela do jogador.
+		// The members screen carries the ORIGIN in the prefix: the admin returns
+		// to their panel, the player returns to the guild screen. Without this the
+		// admin's "Voltar" would land on the player screen.
 		if req.Base == "admin_guild" {
 			return ui.Action{Type: "open", Screen: "admin_guild_members:" + req.Slug}, true
 		}
 		return ui.Action{Type: "open", Screen: "guild_members:" + req.Slug}, true
 	case "guild_members.back":
-		// O "Voltar" da lista de membros. A linha do seed abre a tela da
-		// guilda SEM o id, e uma tela de guilda sem slug é um baú vazio. O id
-		// da guilda vive no slug da TELA ATUAL (`guild_members:<id>` ou
-		// `admin_guild_members:<id>`), então a resposta é montada aqui.
+		// The member list's "Voltar". The seed row opens the guild screen WITHOUT
+		// the id, and a guild screen without a slug is an empty chest. The guild id
+		// lives in the CURRENT screen's slug (`guild_members:<id>` or
+		// `admin_guild_members:<id>`), so the answer is assembled here.
 		if req.Base == "admin_guild_members" {
 			return ui.Action{Type: "open", Screen: "admin_guild:" + req.Slug}, true
 		}

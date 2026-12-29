@@ -144,7 +144,6 @@ The purchase and the removal answers carry the key of their own compensation:
 {"ok":true,"message":"&aAnúncio removido: …",
  "item":{"material":"GUNPOWDER","name":"Gunpowder","data":"<opaque>","amount":64},
  "listing_id":"list_ecdf10b1"}
-```
 
 // list: the item leaves the hand only AFTER the row exists
 {"ok":true,"message":"&aAnúncio criado: …","open":{…},
@@ -732,7 +731,7 @@ admin flag the plugin sends).
 The other half of the pair is `k8s/apps/applications/minecraft/` (the Paper server
 with the plugin). Bringing both up from a backup — world restore, first boot, how
 to check — is the runbook
-[`docs/minecraft-restore.md`](../../docs/minecraft-restore.md).
+[`docs/minecraft/minecraft-restore.md`](../../docs/minecraft/minecraft-restore.md).
 
 Secrets (once, on the host):
 

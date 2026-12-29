@@ -188,7 +188,7 @@ func registerSingleTrailSteps(sc *godog.ScenarioContext, w *world) {
 		return fmt.Errorf("no app 'set' row for icon %q (rows: %v)", icon, summaryOf(rows))
 	})
 
-	/* ------------------------------------------------------------ imutável */
+	/* ------------------------------------------------------------ immutable */
 
 	sc.Step(`^o banco tenta apagar a linha de evento da trilha$`, func() error {
 		_, err := pool.Exec(ctx(), `

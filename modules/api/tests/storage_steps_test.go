@@ -16,7 +16,6 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shelf"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shop"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/storage"
-	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/cqrs"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
 
@@ -118,7 +117,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	/* -------------------------------------------------------- depositar */
+	/* ----------------------------------------------------------- deposit */
 
 	sc.Step(`^o jogador "([^"]*)" deposita as "([^"]*)" unidades de "([^"]*)" no baú$`,
 		func(player, amount, material string) error {
@@ -160,7 +159,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return w.depositBench(player, material, n)
 		})
 
-	/* --------------------------------------------------------- retirar */
+	/* ---------------------------------------------------------- withdraw */
 
 	sc.Step(`^o jogador "([^"]*)" retira o slot "([^"]*)" do baú$`,
 		func(player, slot string) error {
@@ -381,7 +380,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	/* ------------------------------------------------------- prateleira */
+	/* ------------------------------------------------------------- shelf */
 
 	sc.Step(`^o jogador "([^"]*)" clica no slot "([^"]*)" da prateleira$`,
 		func(player, slot string) error {
@@ -519,7 +518,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	/* ---------------------------------------------------------- navegação */
+	/* --------------------------------------------------------- navigation */
 
 	sc.Step(`^o menu aberto é a tela "([^"]*)"$`, func(base string) error {
 		gotBase, _ := splitScreen(w.render.Screen)
@@ -537,7 +536,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	/* ------------------------------------------------------------- baú nativo */
+	/* ----------------------------------------------------------- native chest */
 
 	sc.Step(`^o jogador "([^"]*)" consulta os itens do baú nativo$`, func(player string) error {
 		req, err := http.NewRequest(http.MethodGet,
@@ -638,7 +637,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		var got int
 		err := pool.QueryRow(ctx(), `SELECT version FROM storage_state WHERE player_uuid = $1`, uuidOf(player)).Scan(&got)
 		if err != nil {
-			// se não foi criado ainda, versão default é 1
+			// if it has not been created yet, the default version is 1
 			got = 1
 		}
 		if got != version {
@@ -706,9 +705,9 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	/* ------------------------------------------- telas liberadas por configuração */
+	/* ----------------------------------------- screens enabled by configuration */
 
-	/* ------------------------------------------------- prateleira nativa */
+	/* -------------------------------------------------------- native shelf */
 
 	sc.Step(`^o jogador "([^"]*)" consulta os itens da prateleira nativa$`, func(player string) error {
 		req, err := http.NewRequest(http.MethodGet,
@@ -1081,19 +1080,6 @@ func (w *world) restoreStorage(id, caller string) error {
 	}
 	w.result = result
 	return nil
-}
-
-func restoreShelf(bus *cqrs.Bus, id, caller string) (ui.Result, error) {
-	outcome, err := bus.Send(context.Background(),
-		shelf.RestoreCommand{ShelfID: id, CallerUUID: caller})
-	if err != nil {
-		return ui.Result{}, err
-	}
-	result, ok := outcome.Result.(ui.Result)
-	if !ok {
-		return ui.Result{}, fmt.Errorf("restore returned %T", outcome.Result)
-	}
-	return result, nil
 }
 
 func (w *world) syncNativeStorage(player string, version int, table *godog.Table) error {

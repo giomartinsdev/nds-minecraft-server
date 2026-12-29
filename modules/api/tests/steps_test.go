@@ -202,8 +202,8 @@ func TestNotifications(t *testing.T) { runFeature(t, "notifications.feature") }
 // plugin polls only the latest entry, and publishing never gets a write route.
 func TestChangelog(t *testing.T) { runFeature(t, "changelog.feature") }
 
-// TestDimensions covers the /ndsa dimensions screen: preço/duração em
-// server_settings, validação e o contrato público que o plugin lê.
+// TestDimensions covers the /ndsa dimensions screen: price/duration in
+// server_settings, validation and the public contract the plugin reads.
 func TestDimensions(t *testing.T) { runFeature(t, "dimensions.feature") }
 
 // TestPollAnnounce is the END of a poll: the queue the plugin broadcasts and the
@@ -425,7 +425,7 @@ func (w *world) reset() error {
 		          pix_transfers,
 		          daily_claims, wallets, poll_votes, poll_options, polls,
 		          ui_icons, module_flags, server_settings, player_stats, inbox_reads,
-		          notices, notification_prefs, changelog,
+		          notices, changelog,
 		          welcome_bonuses, mission_baselines, mission_claims, contract_accepts,
 		          mission_week_baselines, mission_week_claims,
 		          dev_bootstrap,
@@ -595,7 +595,7 @@ func composeForTests(
 	cqrs.Observe(bus, "journal", journal.NewRecorder(pool).Record)
 	cqrs.Query(bus, kernel.Render)
 	cqrs.Command(bus, kernel.Click)
-	// O chat direto do `/guild <tag> <mensagem>`, fora do menu.
+	// The direct `/guild <tag> <message>` chat, outside the menu.
 	cqrs.Command(bus, clans.Say)
 	// One module instance, used for both commands: `Restore` and `Refund` are
 	// handlers on the same object, and a second `NewModule` would work but makes
@@ -792,9 +792,9 @@ func (w *world) answer(screen, player, prompt, text string) error {
 }
 
 func (w *world) postClick(payload map[string]any) error {
-	// O elenco online viaja NO CLIQUE, como o plugin manda ao abrir uma tela que
-	// desenha cabeças. O `hearts` explícito de um clique (o `clickHearts` do
-	// Pix) tem prioridade: um retrato vazio é um caso que o teste quer provar.
+	// The online roster travels ON CLICK, as the plugin sends when opening a screen that
+	// draws heads. The explicit `hearts` of a click (Pix's `clickHearts`)
+	// takes precedence: an empty portrait is a case the test wants to prove.
 	if _, explicit := payload["hearts"]; !explicit && len(w.hearts.Roster) > 0 {
 		payload["hearts"] = w.hearts
 	}
@@ -901,7 +901,7 @@ func (w *world) now() time.Time { return time.Now() }
 func registerSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^um servidor de teste com o seed aplicado$`, func() error {
 		// reset already ran in Before; nothing to do but confirm the seed landed.
-		// A casa agora é a v2; `main` foi removida de propósito.
+		// The home is now v2; `main` was deliberately removed.
 		if _, _, err := w.screens.Screen(context.Background(), "nds"); err != nil {
 			return fmt.Errorf("seed has no nds screen: %w", err)
 		}

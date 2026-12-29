@@ -38,14 +38,6 @@ const (
 	KindOrder   = "order"
 )
 
-// EventKinds lists every kind the derived inbox query can emit. The
-// notifications catalog must know each one so every new feed event is visible
-// and can be silenced by the player; a test enforces the mirror.
-var EventKinds = []string{
-	KindSale, KindBuy, KindWelcome, KindMission, KindDaily,
-	KindPixIn, KindPixOut, KindPoll, KindOrder,
-}
-
 // capEvents is how deep the inbox reads. The list band fits 28 rows (one page),
 // so the cap IS the screen; the lore of the badge never promises an archive —
 // the wallet statement is the full history.

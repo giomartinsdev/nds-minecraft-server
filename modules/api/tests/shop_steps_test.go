@@ -446,7 +446,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		return w.refund(w.saleID)
 	})
 
-	/* ------------------------------------------- remover sem perder o item */
+	/* ----------------------------------------- remove without losing the item */
 
 	// The removal answer must carry the listing id for the same reason the
 	// purchase carries the sale id: it is the key the plugin sends back when the
@@ -572,7 +572,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	/* --------------------------------------------------------- concorrência */
+	/* ---------------------------------------------------------- concurrency */
 
 	sc.Step(`^"([^"]*)" e "([^"]*)" compram (\d+) unidade de "([^"]*)" de "([^"]*)" ao mesmo tempo$`,
 		func(buyerA string, buyerB string, qty int, material, seller string) error {
@@ -652,7 +652,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	/* ------------------------------------------------------ o mercado em grupos */
+	/* -------------------------------------------------------- the market in groups */
 
 	// Buying from a specific offer inside a group: the scenario is that the
 	// group shows SEVERAL sellers, and the click must buy from the one whose
