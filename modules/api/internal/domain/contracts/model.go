@@ -271,17 +271,6 @@ func Day(now time.Time) string {
 	return now.In(ui.Brazil).Format("2006-01-02")
 }
 
-// ContractByID finds a contract in the pool, whether or not it is today's. The
-// caller decides availability with ContractForDay.
-func ContractByID(id string) (Contract, bool) {
-	for _, contract := range Pool {
-		if contract.ID == id {
-			return contract, true
-		}
-	}
-	return Contract{}, false
-}
-
 // ContractForDay returns the contract with this id if it belongs to the day's
 // rotation. A stale click for yesterday's contract must not be accepted today.
 func ContractForDay(now time.Time, id string) (Contract, bool) {

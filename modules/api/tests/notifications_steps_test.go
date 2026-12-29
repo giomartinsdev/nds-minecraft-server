@@ -231,8 +231,8 @@ func registerNotificationSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	// O chat da guilda é um evento do feed como os outros, mas o plugin o
-	// desenha no CHAT: o título traz a tag e o autor, o detalhe traz a linha.
+	// Guild chat is a feed event like the others, but the plugin
+	// draws it in CHAT: the title brings the tag and the author, the detail brings the line.
 	sc.Step(`^o feed de notificações de "([^"]*)" tem a mensagem da guilda "([^"]*)" de "([^"]*)"$`,
 		func(player, text, author string) error {
 			events, err := w.notificationEvents(player)
@@ -280,8 +280,8 @@ func (w *world) sendNotice(admin, button, text string) error {
 	if err := w.click(w.render.Screen, admin, nil, item.Key); err != nil {
 		return err
 	}
-	// "Avisar jogador" abre o seletor de CABEÇAS; o texto "Jogador: mensagem"
-	// continua no botão "Digitar nome", que é o caminho de quem está offline.
+	// "Avisar jogador" opens the HEAD selector; the "Jogador: mensagem" text
+	// remains on the "Digitar nome" button, which is the path for whoever is offline.
 	if strings.HasPrefix(w.render.Screen, "notice_pick") {
 		typed, ok := w.itemNamed("Digitar nome")
 		if !ok {

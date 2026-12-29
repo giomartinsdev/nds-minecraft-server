@@ -249,17 +249,6 @@ func WeeklyMissionsFor(now time.Time) []Mission {
 	return picked
 }
 
-// WeeklyMissionByID finds a mission in the weekly pool. An id unknown to the
-// pool is refused like an unknown daily mission.
-func WeeklyMissionByID(id string) (Mission, bool) {
-	for _, mission := range WeeklyPool {
-		if mission.ID == id {
-			return mission, true
-		}
-	}
-	return Mission{}, false
-}
-
 // MissionByID finds a mission in the table that was live on `day`, whether or
 // not it is today's. That is what a stale click needs: a mission drawn before
 // midnight must still be measured and paid with the numbers the screen showed.

@@ -78,16 +78,6 @@ func (r *Repo) Wallet(ctx context.Context, playerUUID string) (Wallet, error) {
 	return wallet, nil
 }
 
-// TotalCoins is the money in circulation. The tests use it to prove a purchase
-// moves coins instead of creating or destroying them.
-func (r *Repo) TotalCoins(ctx context.Context) (int64, error) {
-	var total int64
-	if err := r.db.QueryRow(ctx, `SELECT COALESCE(sum(balance), 0) FROM wallets`).Scan(&total); err != nil {
-		return 0, fmt.Errorf("total coins: %w", err)
-	}
-	return total, nil
-}
-
 // Fortune is the Forbes ranking: everybody with a wallet, richest first. The
 // name is the tiebreak so two equal balances never swap places between reads.
 func (r *Repo) Fortune(ctx context.Context) ([]Wallet, error) {

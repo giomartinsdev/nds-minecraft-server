@@ -237,10 +237,10 @@ func (m *Module) transfer(ctx context.Context, req menu.Request, action ui.Actio
 			"&aPix enviado: &f%s NDSC&a para &f%s&a. Seu saldo: &f%s NDSC&a.",
 			ui.AddThousands(int(amount)), targetName,
 			ui.AddThousands(int(receipt.FromBalance))),
-		// The sender's sentence above goes only to the sender's chat. Without
-		// this command the recipient would watch the balance grow with no idea
-		// where the coins came from.
-		Command: noticeLine(targetName, amount, receipt.ToBalance, req.Player.Name)},
+			// The sender's sentence above goes only to the sender's chat. Without
+			// this command the recipient would watch the balance grow with no idea
+			// where the coins came from.
+			Command: noticeLine(targetName, amount, receipt.ToBalance, req.Player.Name)},
 		[]cqrs.Event{Transferred{
 			ID:       transferID,
 			FromUUID: req.Player.UUID,
@@ -256,7 +256,7 @@ func refusal(message string) (ui.Result, []cqrs.Event, error) {
 	return ui.Result{OK: false, Message: message}, nil, nil
 }
 
-/* ----------------------------------------------------- chat do destinatário */
+/* --------------------------------------------------------- recipient chat */
 
 // chatPart is one piece of a `tellraw` line. The JSON tags are the Minecraft
 // component keys, not ours.

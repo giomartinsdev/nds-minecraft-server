@@ -119,7 +119,7 @@ func (m *Module) Renderers() map[string]menu.Renderer {
 		"professions_trail":   m.renderTrail,
 		"professions_compare": m.renderCompare,
 		"admin_professions":   m.renderAdmin,
-		// O seletor de cabeça do dar/tirar XP.
+		// The give/take XP head selector.
 		AdminPickScreen: m.renderAdminPick,
 	}
 }
@@ -1178,16 +1178,4 @@ func hasWord(condition bool) string {
 		return "sim"
 	}
 	return "não"
-}
-
-// numberWord spells the catalog size the hub's lore prints. A spelled number in a
-// sentence reads better than a digit, and the catalog is small enough that a
-// table is honest.
-func numberWord(n int) string {
-	words := []string{"zero", "uma", "duas", "três", "quatro", "cinco", "seis", "sete",
-		"oito", "nove", "dez", "onze", "doze", "treze", "catorze", "quinze", "dezesseis"}
-	if n >= 0 && n < len(words) {
-		return words[n]
-	}
-	return fmt.Sprintf("%d", n)
 }

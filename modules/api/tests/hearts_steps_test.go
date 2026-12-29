@@ -287,8 +287,8 @@ func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
 		func(player, kind string) error {
 			portrait := portraitOfAlex()
 			if kind == "skeleton" {
-				// O retrato chega sem o coração: ele saiu da mão do jogador
-				// enquanto a coleção estava aberta.
+				// The portrait arrives without the heart: it left the player's hand
+				// while the collection was open.
 				portrait = withOwned("zombie", "blaze")
 			}
 			return w.openHearts("hearts_transfer:"+kind, player, portrait)
@@ -296,8 +296,8 @@ func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^o jogador "([^"]*)" abre a doação do coração "([^"]*)" sem a venda$`,
 		func(player, kind string) error {
-			// Jar antigo: o handshake `trade` não veio, então a tela não pode
-			// desenhar uma linha que o plugin não sabe aplicar.
+			// Old jar: the `trade` handshake did not arrive, so the screen cannot
+			// draw a line the plugin does not know how to apply.
 			portrait := portraitOfAlex()
 			portrait.trade = false
 			return w.openHearts("hearts_transfer:"+kind, player, portrait)

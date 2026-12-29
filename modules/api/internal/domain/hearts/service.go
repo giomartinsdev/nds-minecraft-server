@@ -86,12 +86,12 @@ func HiddenKeys() map[string][]string {
 	return map[string][]string{
 		"nds":  {MainKey},
 		"ndsa": {AdminKey},
-		// A central antiga continua no banco como tela de staff; se o módulo
-		// estiver desligado, a porta dela também some.
+		// The old central remains in the database as a staff screen; if the module
+		// is off, its door disappears too.
 		"admin": {AdminKey},
-		// O eixo do Placar é do módulo: com corações desligados, a porta do
-		// ranking também não tem o que mostrar — e a do placar de guildas é a
-		// MESMA coluna do lado de lá.
+		// The Placar axis belongs to the module: with hearts off, the ranking
+		// door also has nothing to show — and the guild scoreboard's is the
+		// SAME column on the other side.
 		"ranks":       {"ranks.hearts"},
 		"rank_guilds": {"rank_guilds.hearts"},
 	}
@@ -162,9 +162,10 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 		return ui.Action{Type: "command",
 			Text: "hearts ativar " + kind}, true
 	}
-	// Vender = anunciar a POSSE na loja. O coração NÃO vira item nem vale: ele
-	// continua com o dono até alguém comprar, e a compra emite a linha
-	// `hearts vender` que o jar aplica. O preço é perguntado por prompt na loja.
+	// Selling = listing the POSSESSION in the shop. The heart does NOT become an
+	// item or a voucher: it stays with the owner until someone buys it, and the
+	// purchase emits the `hearts vender` line the jar applies. The price is asked
+	// via prompt in the shop.
 	if kind, ok := strings.CutPrefix(key, sellPrefix); ok {
 		if !req.Hearts.Trade {
 			return ui.Action{Type: "message",
@@ -178,8 +179,8 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 		}
 		return ui.Action{Type: "hearts_price", Ref: kind}, true
 	}
-	// Abrir mão = devolver o coração ao mundo. É a ÚNICA saída depois que ele
-	// trocou de dono o máximo de vezes; não rende item nem NDSC.
+	// Giving up = returning the heart to the world. It is the ONLY exit after it
+	// has changed owners the maximum number of times; it yields no item and no NDSC.
 	if kind, ok := strings.CutPrefix(key, releasePrefix); ok {
 		if !req.Hearts.Release {
 			return ui.Action{Type: "message",
@@ -325,9 +326,9 @@ func (*Module) renderTransfer(_ context.Context, req menu.Request) (menu.Fragmen
 		Lore:     header,
 		Amount:   1,
 	}}
-	// O botão de venda só existe quando o jar sabe aplicar `hearts vender`
-	// (handshake `trade`). Sem ele, o clique emitiria uma linha que o plugin
-	// em execução não conhece e o jogador veria "verbo desconhecido".
+	// The sell button only exists when the jar knows how to apply `hearts vender`
+	// (handshake `trade`). Without it, the click would emit a line the running
+	// plugin does not know and the player would see "verbo desconhecido".
 	if req.Hearts.Trade && !retired {
 		items = append(items, ui.Item{
 			Slot:     transferSellSlot,
@@ -346,8 +347,8 @@ func (*Module) renderTransfer(_ context.Context, req menu.Request) (menu.Fragmen
 			Amount: 1,
 		})
 	}
-	// Abrir mão é a saída para sempre: depois do limite, é a única. O jar
-	// devolve o coração ao pool; ninguém recebe item nem NDSC.
+	// Giving up is the exit forever: after the limit, it is the only one. The jar
+	// returns the heart to the pool; nobody receives an item or NDSC.
 	if req.Hearts.Release {
 		items = append(items, ui.Item{
 			Slot:     transferReleaseSlot,
@@ -537,8 +538,8 @@ func collectionHeader(req menu.Request) ui.Item {
 		Slot:     headerSlot,
 		Key:      "hearts.info",
 		Material: "HEART_OF_THE_SEA",
-		// O coração padrão do pack: o mesmo desenho da porta `main.hearts`.
-		// O material continua sendo o fallback de quem joga sem o pack.
+		// The pack's default heart: the same drawing as the `main.hearts` door.
+		// The material remains the fallback for players without the pack.
 		Model:  "icons/coracao_central",
 		Name:   "&d&lSua coleção",
 		Lore:   lore,

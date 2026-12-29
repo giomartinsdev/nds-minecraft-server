@@ -825,10 +825,10 @@ func (m *Module) ResolveKey(ctx context.Context, key string, req menu.Request) (
 	if rest, ok := strings.CutPrefix(key, BackKey+":"); ok {
 		return ui.Action{Type: "open", Screen: "shop:" + rest}, true
 	}
-	// Vender um coração: o botão da coleção abre o preço por PROMPT, não mais
-	// por teclado. O módulo do shop é consultado antes do módulo de corações,
-	// então a chave derivada `hearts.sell.<kind>` é resolvida aqui com as
-	// mesmas barreiras que a tela já aplica (handshake, posse, limite de trocas).
+	// Selling a heart: the collection button now opens the price via PROMPT, no
+	// longer via keyboard. The shop module is consulted before the hearts module,
+	// so the derived key `hearts.sell.<kind>` is resolved here with the same
+	// guards the screen already applies (handshake, ownership, trade limit).
 	if kind, ok := strings.CutPrefix(key, "hearts.sell."); ok {
 		if !req.Hearts.Trade {
 			return ui.Action{Type: "message",

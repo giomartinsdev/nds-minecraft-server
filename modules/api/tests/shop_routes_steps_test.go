@@ -274,7 +274,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 				fmt.Sprintf(`{"taken":%d}`, taken), true)
 		})
 
-	/* ---------------------------------------------------- a URL do plugin */
+	/* ----------------------------------------------------- the plugin URL */
 
 	sc.Step(`^o jogador "([^"]*)" abre a loja de "([^"]*)" pela URL codificada$`,
 		func(viewer, seller string) error {
@@ -303,13 +303,13 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	/* ------------------------------------------------------- chest e bench */
+	/* ------------------------------------------------------- chest and bench */
 	//
-	// As rotas do baú e da prateleira são a MESMA porta de compensação dos
-	// anúncios, em tabelas diferentes. Elas precisam da mesma prova no nível do
-	// handler: a chave, o `caller` obrigatório e a checagem de dono moram aqui,
-	// não no bus — e um teste de bus passaria verde com um handler que aceitasse
-	// `caller` vazio.
+	// The chest and shelf routes are the SAME compensation door as the
+	// listings, in different tables. They need the same proof at the
+	// handler level: the key, the required `caller` and the owner check live here,
+	// not in the bus — a bus test would pass green with a handler that accepted an
+	// empty `caller`.
 
 	// The newest live chest row of a player.
 	liveChestRow := func(owner string) (string, error) {

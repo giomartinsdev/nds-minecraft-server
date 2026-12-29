@@ -51,10 +51,6 @@ type statLine struct {
 	icon  string
 }
 
-func (s stats) topMobs() []statLine   { return s.mobs }
-func (s stats) topBlocks() []statLine { return s.blocks }
-func (s stats) topItems() []statLine  { return s.items }
-
 // body is what only the CLICK carries.
 func (s stats) body() map[string]any {
 	out := map[string]any{

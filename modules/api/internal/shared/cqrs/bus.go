@@ -110,22 +110,6 @@ func (b *Bus) Send(ctx context.Context, message any) (Outcome, error) {
 	return outcome, nil
 }
 
-// Subscribe listens to one event type. The name identifies the subscriber in
-// logs, so a broken listener is attributable.
-func Subscribe[E Event](bus *Bus, name string, fn func(ctx context.Context, event E) error) {
-	key := reflect.TypeOf((*E)(nil)).Elem()
-	bus.subs[key] = append(bus.subs[key], namedSubscriber{
-		name: name,
-		fn: func(ctx context.Context, event Event) error {
-			typed, ok := event.(E)
-			if !ok {
-				return fmt.Errorf("%s: expected %s, got %T", name, key, event)
-			}
-			return fn(ctx, typed)
-		},
-	})
-}
-
 // Observe registers a listener for EVERY event. It exists for a sink that must
 // not be edited when a new event type appears (the audit journal): a per-type
 // subscription is a list to keep in sync, and the event nobody added is the one

@@ -21,7 +21,7 @@ import (
 func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 	ctx := func() context.Context { return context.Background() }
 
-	/* ---------------------------------------------- a venda pelo baú agrupada */
+	/* ----------------------------------------------- grouped sale by chest */
 
 	sc.Step(`^o jogador "([^"]*)" deposita no baú de venda:$`,
 		func(player string, table *godog.Table) error {
@@ -119,7 +119,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	/* ------------------------------------------------ o modo na tela de preço */
+	/* ------------------------------------------------ the mode on the price screen */
 
 	sc.Step(`^o jogador "([^"]*)" escolhe o modo atacado na tela de preço$`,
 		func(player string) error {
@@ -205,7 +205,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	/* -------------------------------------------------- anunciar em atacado */
+	/* ---------------------------------------------------- announce wholesale */
 
 	sc.Step(`^o jogador "([^"]*)" anuncia a prateleira no slot "([^"]*)" em atacado por "([^"]*)"$`,
 		func(player, slot, price string) error {
@@ -252,7 +252,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	/* ---------------------------------------------------- comprar o atacado */
+	/* --------------------------------------------------------- buy wholesale */
 
 	sc.Step(`^o jogador "([^"]*)" clica no anúncio de "([^"]*)" de "([^"]*)"$`,
 		func(buyer, material, seller string) error {
