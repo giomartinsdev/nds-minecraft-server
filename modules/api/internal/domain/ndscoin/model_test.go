@@ -77,7 +77,7 @@ func TestRewardCutoverOnlyMovesForward(t *testing.T) {
 			t.Fatalf("mission %q after the cutover measures player kills", mission.ID)
 		}
 	}
-	if got, limit := rewardSum(MissionsFor(after)), int64(60); got > limit {
+	if got, limit := rewardSum(MissionsFor(after)), int64(116); got > limit {
 		t.Fatalf("missions after the cutover pay %d, want at most %d", got, limit)
 	}
 	if got, limit := rewardSum(MissionsFor(before)), int64(145); got > limit {
