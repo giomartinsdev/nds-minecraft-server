@@ -1,7 +1,6 @@
-> **Note (2026-12):** this document came from `gio-random-projects` along with
-> the Minecraft stack. Paths were rewritten for this repository's layout
-> (`deploy/`, `modules/`); passages recounting old incidents may still use the
-> names from back then.
+> **Note (historical, 2026-12-08):** this document records a past release.
+> Player names were replaced with placeholders; follow current deploy rules in
+> [`minecraft-hot-reload.md`](minecraft-hot-reload.md).
 
 # Batch craft XP: the plugin paid 1, it should have paid the batch
 
@@ -11,13 +10,12 @@ existed.
 
 ## The symptom
 
-The owner (`TaldoJovis`, toolsmith) crafted **40 copper shovels** with shift-click
-and stayed at level 2: *"I made like 40 shovels and didn't level up to 3, is that
-right?"*
+A player (toolsmith) crafted **40 copper shovels** with shift-click and stayed
+at level 2: *"I made like 40 shovels and didn't level up to 3, is that right?"*
 
 It was not right. A copper shovel is `ferro` tier (20 XP) for the Toolsmith, so 40
-shovels were worth **800 XP = level 4** — he should have passed level 3 with 20 to
-spare.
+shovels were worth **800 XP = level 4** — the player should have passed level 3
+with 20 to spare.
 
 ## The proof of how much paid out
 
@@ -28,7 +26,7 @@ spare.
 | today's gain | **140 XP = 7 shovels** |
 | player stat (`world/players/stats`) | **40 `copper_shovel`** |
 
-The old 220 matches **exactly** his other tools in the current table — which proves
+The old 220 matches **exactly** the player's other tools in the current table — which proves
 no shovel had paid before today:
 
 ```
@@ -120,7 +118,7 @@ Suite: **40 tests, 0 failures, 1 skip**.
 
 | item | value |
 |---|---|
-| commit | (see `git log` — `feat(profissoes): XP de craft em lote`) |
+| commit | see `git log` for the batch-craft XP change |
 | jar | `/plugins/NDSProfessions.jar` |
 | previous backup | `/plugins/NDSProfessions.jar.bak-<stamp>` |
 | restart | **required** — the in-memory plugin only swaps on the next start |
@@ -134,7 +132,7 @@ The lost XP is restored by the plugin's own command (writes through the normal p
 without editing SQLite while the server is running):
 
 ```
-/ndsa profissao darxp TaldoJovis 660
+/ndsa profissao darxp <player> 660
 ```
 
 660 = 33 unpaid shovels × 20 XP. Expected total: 360 + 660 = **1020 XP**, that is,
