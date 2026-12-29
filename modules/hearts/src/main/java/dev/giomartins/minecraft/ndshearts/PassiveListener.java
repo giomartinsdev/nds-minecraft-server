@@ -43,32 +43,32 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
 /**
- * As passivas de CÓDIGO — as que nenhuma poção cobre.
+ * The CODE passives — the ones no potion covers.
  *
- * <p>Escalar parede, atirar sem flecha, não sentir fome, não ser perseguido:
- * são eventos e uma tarefa, não efeitos. Cada uma pergunta "quem tem a posse?"
- * na hora, então perder o coração desliga a habilidade no mesmo instante.
+ * <p>Climb walls, shoot without an arrow, feel no hunger, not be chased:
+ * they are events and a task, not effects. Each one asks "who owns it?"
+ * at the moment, so losing the heart turns off the ability at the same instant.
  *
- * <p>## A tarefa periódica
+ * <p>## The periodic task
  *
- * A cada 3 ticks, só os jogadores online, e só quem tem passiva que precisa de
- * tick (escalar, flutuar na lava, aura). Com 20 jogadores é ruído — não uma
- * segunda thread.
+ * Every 3 ticks, only online players, and only those who have a passive that needs a
+ * tick (climb, float on lava, aura). With 20 players it is noise — not a
+ * second thread.
  *
- * <p>## Onde ficam os casts
+ * <p>## Where the casts live
  *
- * Aqui não. Cast é o botão (F no PC, 3 agachadas no celular) e mora no {@link CastListener}; esta
- * classe é o que o jogador NÃO aperta.
+ * Not here. A cast is the button (F on PC, 3 sneaks on mobile) and lives in {@link CastListener}; this
+ * class is what the player does NOT press.
  */
 final class PassiveListener implements Listener {
 
     private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
     private static final int AURA_RADIUS = 8;
-    /** Até quantos lobos um único dono buffa por tick (anti-lag de pet). */
+    /** Up to how many wolves a single owner buffs per tick (pet anti-lag). */
     private static final int PACK_MAX = 8;
 
     private final NdsHeartsPlugin plugin;
-    /** uuid -> está subindo parede agora (para cancelar ao soltar o agachamento). */
+    /** uuid -> is climbing a wall now (to cancel on releasing sneak). */
     private final Set<UUID> climbing = ConcurrentHashMap.newKeySet();
 
     PassiveListener(NdsHeartsPlugin plugin) {
@@ -79,7 +79,7 @@ final class PassiveListener implements Listener {
         Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 40L, 3L);
     }
 
-    /** Esquece o estado em memória do jogador (chamado no quit). */
+    /** Forgets the player's in-memory state (called on quit). */
     void forget(Player p) {
         climbing.remove(p.getUniqueId());
     }
@@ -113,10 +113,10 @@ final class PassiveListener implements Listener {
     }
 
     /**
-     * Arpão: com pouca vida, o corpo acelera sozinho.
+     * Harpoon: with low health, the body speeds up on its own.
      *
-     * <p>Uma vez por minuto: abaixo de 4 corações, Speed II por 5s. A recarga
-     * usa a mesma tabela persistida dos casts, então relog não devolve o efeito.
+     * <p>Once per minute: below 4 hearts, Speed II for 5s. The cooldown
+     * uses the same persisted table as casts, so relog does not give the effect back.
      */
     private void secondWind(Player p) {
         AttributeInstance max = p.getAttribute(Attribute.MAX_HEALTH);
@@ -136,12 +136,12 @@ final class PassiveListener implements Listener {
     }
 
     /**
-     * Phantom: à noite, AGACHADO no ar, o corpo planeia.
+     * Phantom: at night, SNEAKING in the air, the body glides.
      *
-     * <p>É queda controlada, não voo: corta a velocidade vertical e empurra na
-     * direção do olhar. Soltar o agachamento devolve a queda normal na hora — o
-     * mesmo contrato do {@link #climb(Player)}, para o jogador nunca ficar
-     * "grudado" sem entender por quê. De dia não faz nada: o phantom queima.
+     * <p>It is controlled falling, not flight: cuts vertical speed and pushes in the
+     * direction of the gaze. Releasing sneak restores normal falling immediately — the
+     * same contract as {@link #climb(Player)}, so the player is never left
+     * "stuck" without understanding why. During the day it does nothing: the phantom burns.
      */
     private void nightGlide(Player p) {
         if (!p.isSneaking() || p.isOnGround() || p.isInWater()) {
@@ -168,7 +168,7 @@ final class PassiveListener implements Listener {
         }
     }
 
-    /** Lobo: seus lobos domados por perto correm junto com você. */
+    /** Wolf: your tamed wolves nearby run along with you. */
     private void packAura(Player owner) {
         PotionEffect aura = new PotionEffect(PotionEffectType.SPEED, 60, 0,
                 true, false, false);
@@ -185,7 +185,7 @@ final class PassiveListener implements Listener {
                 continue;
             }
             boosted++;
-            // Não rebaixa um Speed mais forte/longo (ex.: o uivo do coração).
+            // Does not lower a stronger/longer Speed (e.g. the heart's howl).
             PotionEffect current = wolf.getPotionEffect(PotionEffectType.SPEED);
             if (current != null && (current.getAmplifier() > 0 || current.getDuration() > 40)) {
                 continue;
@@ -195,18 +195,18 @@ final class PassiveListener implements Listener {
     }
 
     /**
-     * Aranha: sobe parede AGACHADO.
+     * Spider: climbs a wall while SNEAKING.
      *
-     * <p>Sem agachar, encostar na parede não faz nada — subir sem pedir estava
-     * empurrando o jogador para cima em escada, cerca e canto de casa. Segurar
-     * agachado é o pedido explícito: soltou no meio da parede, o impulso para e
-     * a gravidade retoma (a escalada é cancelada, não fica "grudada").
+     * <p>Without sneaking, touching the wall does nothing — climbing without asking was
+     * pushing the player up on stairs, fences and house corners. Holding
+     * sneak is the explicit request: released mid-wall, the impulse stops and
+     * gravity takes over (the climb is cancelled, it does not stay "stuck").
      */
     private void climb(Player p) {
         if (!p.isSneaking()) {
-            // Soltou o agachamento no meio da parede: a escalada é cancelada e o
-            // corpo volta a cair na hora. Sem isto o impulso do último tick
-            // continuava subindo meio bloco — o "fica grudado" que o dono viu.
+            // Released sneak mid-wall: the climb is cancelled and the
+            // body falls again immediately. Without this the last tick's impulse
+            // kept rising half a block — the "stuck" the owner saw.
             if (climbing.remove(p.getUniqueId())) {
                 Vector v = p.getVelocity();
                 v.setY(Math.min(v.getY(), 0));
@@ -243,12 +243,12 @@ final class PassiveListener implements Listener {
     }
 
     /**
-     * Retorno: perto da própria cama, a vida se recupera sozinha.
+     * Return: near your own bed, health recovers on its own.
      *
-     * <p>Era pra ser `saturation` aqui — só que fome é a passiva do ZUMBI, e dois
-     * corações dando a mesma coisa é o catálogo chato que o `ConfigCheck` existe
-     * para impedir. Regeneração só em casa cabe no tema ("a casa puxa você de
-     * volta") e não pisa em ninguém.
+     * <p>It was supposed to be `saturation` here — except hunger is the ZOMBIE's passive, and two
+     * hearts giving the same thing is the boring catalog that `ConfigCheck` exists
+     * to prevent. Regeneration only at home fits the theme ("home pulls you back")
+     * and does not step on anyone.
      */
     private void homeComfort(Player p) {
         Location home = p.getRespawnLocation();
@@ -264,7 +264,7 @@ final class PassiveListener implements Listener {
         }
     }
 
-    /** Strider: lava vira água quente — flutua em vez de afundar. */
+    /** Strider: lava becomes hot water — floats instead of sinking. */
     private void floatLava(Player p) {
         if (p.getLocation().getBlock().getType() != Material.LAVA) {
             return;
@@ -274,7 +274,7 @@ final class PassiveListener implements Listener {
         p.setVelocity(v);
     }
 
-    /** Allay: Velocidade para todo mundo a até 8 blocos. */
+    /** Allay: Speed for everyone within 8 blocks. */
     private void aura(Player owner) {
         PotionEffect speed = new PotionEffect(PotionEffectType.SPEED, 60, 0, true, false, false);
         double radius = (double) AURA_RADIUS * AURA_RADIUS;
@@ -290,14 +290,14 @@ final class PassiveListener implements Listener {
         }
     }
 
-    // ------------------------------------------------------------------ eventos
+    // ------------------------------------------------------------------ events
 
     /**
-     * Jardineiro: colher plantação madura replanta sozinho.
+     * Gardener: harvesting a mature crop replants itself.
      *
-     * <p>Sem isto o jogador colhe e fica com o bloco vazio; com isto o mesmo
-     * bloco volta como semente no mesmo tick. Só em {@code Ageable} maduro —
-     * plantar em bloco vazio não é "replantar".
+     * <p>Without this the player harvests and is left with an empty block; with this the same
+     * block comes back as a seed on the same tick. Only on mature {@code Ageable} —
+     * planting on an empty block is not "replanting".
      */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onHarvest(BlockBreakEvent e) {
@@ -313,7 +313,7 @@ final class PassiveListener implements Listener {
         if (!isReplantable(crop)) {
             return;
         }
-        // Um tick depois: o vanilla ainda vai processar o drop e o estado.
+        // One tick later: vanilla still has to process the drop and the state.
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (b.getType() == Material.AIR) {
                 b.setType(crop);
@@ -333,7 +333,7 @@ final class PassiveListener implements Listener {
         };
     }
 
-    /** Bibliotecário: metade a mais de experiência. */
+    /** Librarian: half again more experience. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onExp(PlayerExpChangeEvent e) {
         if (e.getAmount() > 0 && plugin.owns(e.getPlayer(), "scholar")) {
@@ -342,12 +342,12 @@ final class PassiveListener implements Listener {
     }
 
     /**
-     * Esqueleto: atirar não gasta flecha.
+     * Skeleton: shooting does not spend an arrow.
      *
-     * <p>{@code setConsumeArrow} é alias de {@code setConsumeItem} no 26.3
-     * (mesmo bytecode) — o consumo em si já era zerado. O que faltava é o caso
-     * que o dono viu: **sem nenhuma flecha** o vanilla não começa o saque, e sem
-     * saque este evento nunca dispara. Ver {@link #onDrawBow}.
+     * <p>{@code setConsumeArrow} is an alias of {@code setConsumeItem} in 26.3
+     * (same bytecode) — the consumption itself was already zeroed. What was missing is the case
+     * the owner saw: **with no arrow at all** vanilla does not start the draw, and without
+     * a draw this event never fires. See {@link #onDrawBow}.
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onShoot(EntityShootBowEvent e) {
@@ -358,13 +358,13 @@ final class PassiveListener implements Listener {
     }
 
     /**
-     * Esqueleto: o arco nunca fica sem munição.
+     * Skeleton: the bow never runs out of ammo.
      *
-     * <p>O vanilla nem começa o saque quando o inventário não tem flecha, e sem
-     * saque o {@code EntityShootBowEvent} nunca dispara — não adianta zerar o
-     * consumo de uma flecha que não existe. Então, no clique com o arco na mão,
-     * se a aljava estiver vazia, entra UMA flecha. Somada ao consumo zero, ela
-     * fica para sempre: é uma aljava de um slot, não um item por tiro.
+     * <p>Vanilla does not even start the draw when the inventory has no arrow, and without
+     * a draw {@code EntityShootBowEvent} never fires — zeroing the
+     * consumption of an arrow that does not exist does no good. So, on the click with the bow in hand,
+     * if the quiver is empty, ONE arrow enters. Added to zero consumption, it
+     * stays forever: it is a one-slot quiver, not an item per shot.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onDrawBow(PlayerInteractEvent e) {
@@ -387,10 +387,10 @@ final class PassiveListener implements Listener {
         p.getInventory().addItem(new ItemStack(Material.ARROW));
     }
 
-    /** Raposa: monstros desistem de te perseguir com frequência. */
+    /** Fox: monsters give up chasing you often. */
     @EventHandler(ignoreCancelled = true)
     public void onTarget(EntityTargetLivingEntityEvent e) {
-        // Lobo: selvagem não escolhe quem tem a matilha como presa.
+        // Wolf: wild ones do not choose someone with the pack as prey.
         if (e.getTarget() instanceof Player hunted && e.getEntity() instanceof Wolf wolf
                 && !wolf.isTamed() && plugin.owns(hunted, "pack_howl")) {
             e.setCancelled(true);
@@ -415,13 +415,13 @@ final class PassiveListener implements Listener {
     }
 
     /**
-     * Sentinela: um golpe fatal, uma vez por dia, deixa 1 coração.
+     * Sentinel: a fatal hit, once per day, leaves 1 heart.
      *
-     * <p>Roda no {@code LOWEST} — antes de qualquer outro plugin cancelar ou
-     * reduzir. Se o dano que chega mata, ele é cortado para o que falta para
-     * sobrar 1 HP. Não é "imune": o dano do golpe ainda entra pela metade da
-     * vida se a vida for maior que 2. A recarga de 24h usa a mesma tabela
-     * persistida dos casts.
+     * <p>Runs at {@code LOWEST} — before any other plugin cancels or
+     * reduces. If the incoming damage kills, it is cut to what is missing to
+     * leave 1 HP. It is not "immune": the hit's damage still enters for half
+     * health if health is greater than 2. The 24h cooldown uses the same
+     * persisted table as casts.
      */
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onLethal(EntityDamageEvent e) {
@@ -441,9 +441,9 @@ final class PassiveListener implements Listener {
         if (keep <= 0) {
             return;
         }
-        // Corta o dano no que sobra para ficar com 1 HP. `Math.max(0, ...)`
-        // porque um golpe com dano maior que a vida inteira não pode virar
-        // dano negativo.
+        // Cuts the damage to what is left to keep 1 HP. `Math.max(0, ...)`
+        // because a hit with damage greater than the whole health cannot become
+        // negative damage.
         e.setDamage(Math.max(0, p.getHealth() - keep));
         plugin.store.setCooldown(p.getUniqueId(), key, now + 86_400_000L);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_TOTEM_USE, 1f, 1f);
@@ -453,10 +453,10 @@ final class PassiveListener implements Listener {
     }
 
     /**
-     * Engenheiro: explosão não machuca.
+     * Engineer: explosions do not hurt.
      *
-     * <p>Só {@code ENTITY_EXPLOSION} e {@code BLOCK_EXPLOSION}. O estrago no chão
-     * continua acontecendo — o que o jogador não sente é o dano.
+     * <p>Only {@code ENTITY_EXPLOSION} and {@code BLOCK_EXPLOSION}. Damage to the ground
+     * still happens — what the player does not feel is the damage.
      */
     private boolean immuneToExplosion(EntityDamageEvent.DamageCause cause) {
         return cause == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION
@@ -475,10 +475,10 @@ final class PassiveListener implements Listener {
             return;
         }
 
-        // Dragão: o PRÓPRIO bafo não machuca quem tem o coração. A nuvem nasce
-        // com `setSource(p)`, então "minha nuvem" é comparar quem causou o dano
-        // com quem levou. O bafo do dragão de verdade continua doendo: lá quem
-        // causa é a entidade do dragão, não o jogador.
+        // Dragon: its OWN breath does not hurt the heart owner. The cloud is born
+        // with `setSource(p)`, so "my cloud" is comparing who caused the damage
+        // with who took it. A real dragon's breath still hurts: there who
+        // causes it is the dragon entity, not the player.
         if (cause == EntityDamageEvent.DamageCause.DRAGON_BREATH && ownsCast(p, "wing")
                 && e.getDamageSource().getCausingEntity() != null
                 && e.getDamageSource().getCausingEntity().getUniqueId().equals(p.getUniqueId())) {
@@ -514,7 +514,7 @@ final class PassiveListener implements Listener {
                     10, 0.3, 0.4, 0.3, 0.02);
             return;
         }
-        // Sem empurrão: a velocidade de ANTES do golpe volta no tick seguinte.
+        // No knockback: the velocity from BEFORE the hit returns on the next tick.
         if (plugin.owns(p, "no_knockback") && knocks(cause)) {
             Vector before = p.getVelocity().clone();
             Bukkit.getScheduler().runTask(plugin, () -> {
@@ -531,7 +531,7 @@ final class PassiveListener implements Listener {
                 || cause == EntityDamageEvent.DamageCause.PROJECTILE;
     }
 
-    /** Creeper: explode ao morrer — dano em volta, chão intacto. */
+    /** Creeper: explodes on death — damage around, ground intact. */
     @EventHandler(priority = EventPriority.NORMAL)
     public void onDeath(PlayerDeathEvent e) {
         Player p = e.getEntity();
@@ -553,16 +553,16 @@ final class PassiveListener implements Listener {
     }
 
     /**
-     * Gatilho do PC: a tecla F (trocar de mão).
+     * PC trigger: the F key (swap hands).
      *
-     * <p>Jogador de Bedrock é ignorado aqui de propósito. Ele não tem F, e o
-     * cliente dele manda este pacote em situações que não são um botão — o
-     * `/geyser offhand`, por exemplo. Deixar passar faria o cast disparar
-     * quando alguém só quisesse trocar o item de mão.
+     * <p>Bedrock players are ignored here on purpose. They do not have F, and their
+     * client sends this packet in situations that are not a button — for example
+     * `/geyser offhand`. Letting it through would make the cast fire
+     * when someone just wanted to swap the item in their hand.
      *
-     * <p>O evento só é cancelado quando um coração REALMENTE dispara: cancelar
-     * sempre tiraria do jogador a troca de mão normal. Em recarga, a troca
-     * acontece e a barra de ação só avisa quanto falta.
+     * <p>The event is only cancelled when a heart REALLY fires: cancelling
+     * always would take normal hand swapping away from the player. On cooldown, the swap
+     * happens and the action bar only says how long is left.
      */
     @EventHandler(priority = EventPriority.HIGH)
     public void onSwapHands(PlayerSwapHandItemsEvent e) {
@@ -576,15 +576,15 @@ final class PassiveListener implements Listener {
     }
 
     /**
-     * Gatilho do Bedrock: 3 agachadas.
+     * Bedrock trigger: 3 sneaks.
      *
-     * <p>Não é escolha estética — o Bedrock estável não tem controle que mande
-     * o pacote de troca de mão (o botão chega no 26.70, com lançamento previsto
-     * para 2027). Agachar é o único controle que existe em todo aparelho, então
-     * é o que sobra para quem joga no celular.
+     * <p>It is not an aesthetic choice — stable Bedrock has no control that sends
+     * the swap-hand packet (the button arrives in 26.70, scheduled for release
+     * in 2027). Sneaking is the only control that exists on every device, so
+     * that is what remains for mobile players.
      *
-     * <p>Java não entra aqui: no PC o shift é usado o tempo todo na construção,
-     * e três toques acidentais não deveriam gastar uma recarga de 45s.
+     * <p>Java does not enter here: on PC shift is used all the time in building,
+     * and three accidental taps should not spend a 45s cooldown.
      */
     @EventHandler
     public void onSneak(PlayerToggleSneakEvent e) {
@@ -600,9 +600,9 @@ final class PassiveListener implements Listener {
         }
     }
 
-    // ------------------------------------------------------------------ posse
+    // ------------------------------------------------------------------ ownership
 
-    /** O jogador tem ATIVO um coração cujo CAST é {@code cast}? */
+    /** Does the player have an ACTIVE heart whose CAST is {@code cast}? */
     private boolean ownsCast(Player p, String cast) {
         for (String kind : plugin.activeKinds(p.getUniqueId())) {
             Heart h = plugin.catalog.get(kind);

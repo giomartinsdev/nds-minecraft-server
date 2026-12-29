@@ -5,24 +5,24 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Self-check do reload do catálogo: quais receitas saem e quais ficam.
+ * Self-check of catalog reload: which recipes leave and which stay.
  *
- * <p>## Por que este check existe
+ * <p>## Why this check exists
  *
- * Reload de plugin passou a ser o caminho normal de atualização do NDSHearts
- * (o jar novo entra com {@code /plugman reload}). O {@code Catalog.load()} já
- * reconstrói o mapa de corações, mas {@code Recipes.register()} só percorre o
- * catálogo NOVO: um coração removido do {@code config.yml} continuaria com a
- * receita registrada no servidor e craftaria um item que o plugin não conhece
- * mais. O reload precisa LEMBRAR o que registrou e apagar o que sumiu.
+ * Plugin reload became NDSHearts' normal update path
+ * (the new jar enters with {@code /plugman reload}). {@code Catalog.load()} already
+ * rebuilds the heart map, but {@code Recipes.register()} only walks the NEW
+ * catalog: a heart removed from {@code config.yml} would keep its
+ * recipe registered on the server and craft an item the plugin no longer
+ * knows. Reload must REMEMBER what it registered and delete what disappeared.
  *
- * <p>## O que é testado, e o que não é
+ * <p>## What is tested, and what is not
  *
- * A diferença de conjuntos é lógica pura: dá para provar sem servidor. A
- * chamada em si ({@code Bukkit.removeRecipe}) exige o jogo de pé; ela é a mesma
- * da primeira carga, que já funciona em produção. O check cobre os casos que
- * mudam a resposta: catálogo que cresce, que encolhe, kind renomeado, reload
- * repetido e catálogo vazio.
+ * The set difference is pure logic: it can be proved without a server. The
+ * call itself ({@code Bukkit.removeRecipe}) requires the game running; it is the same
+ * as the first load, which already works in production. The check covers the cases that
+ * change the answer: catalog that grows, shrinks, renamed kind, repeated
+ * reload and empty catalog.
  *
  * <pre>
  *   mvn -q -o test-compile
@@ -34,37 +34,37 @@ import java.util.Set;
 public final class ReloadCheck {
 
     public static void main(String[] args) {
-        // 1. Nada mudou: um reload não apaga e não recria receita à toa.
+        // 1. Nothing changed: a reload does not delete and recreate recipes for nothing.
         eq(Set.of(), Recipes.staleKeys(List.of("zumbi", "blaze"), List.of("blaze", "zumbi")),
                 "mesmo catálogo -> nenhuma receita órfã");
 
-        // 2. Catálogo cresceu: só o kind novo entra; os antigos ficam.
+        // 2. Catalog grew: only the new kind enters; the old ones stay.
         eq(Set.of(), Recipes.staleKeys(List.of("zumbi"), List.of("zumbi", "blaze")),
                 "kind novo não é órfão");
 
-        // 3. Catálogo encolheu: o kind removido é apagado.
+        // 3. Catalog shrank: the removed kind is deleted.
         eq(Set.of("blaze"), Recipes.staleKeys(List.of("zumbi", "blaze"), List.of("zumbi")),
                 "kind removido vira órfão");
 
-        // 4. Kind renomeado é remoção + inclusão, não duplicata.
+        // 4. Renamed kind is removal + addition, not a duplicate.
         eq(Set.of("zumbi"), Recipes.staleKeys(List.of("zumbi"), List.of("zumbi_antigo")),
                 "renomear apaga o nome velho");
 
-        // 5. Primeira carga (conjunto anterior vazio) não apaga nada.
+        // 5. First load (empty previous set) deletes nothing.
         eq(Set.of(), Recipes.staleKeys(List.of(), List.of("zumbi")),
                 "primeira carga -> nada a apagar");
 
-        // 6. Remover todos os hearts apaga todas as receitas.
+        // 6. Removing all hearts deletes all recipes.
         eq(Set.of("zumbi", "blaze"), Recipes.staleKeys(List.of("zumbi", "blaze"), List.of()),
                 "catálogo vazio -> tudo órfão");
 
-        // 7. Sem repetição e em ordem estável (o LinkedHashSet da origem manda).
+        // 7. No repetition and in stable order (the source LinkedHashSet decides).
         Set<String> previous = new LinkedHashSet<>(List.of("zumbi", "zumbi", "blaze"));
         eq(List.of("zumbi", "blaze"),
                 List.copyOf(Recipes.staleKeys(previous, List.of())),
                 "sem duplicata, ordem do catálogo anterior");
 
-        // 8. Nada nulo explode: catálogo ausente é tratado como vazio.
+        // 8. Nothing null explodes: a missing catalog is treated as empty.
         eq(Set.of(), Recipes.staleKeys(null, null), "null -> vazio");
 
         System.out.println("ReloadCheck OK: 8 casos");

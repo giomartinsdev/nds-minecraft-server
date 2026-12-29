@@ -36,21 +36,21 @@ import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
 /**
- * O estado de uma montaria montada: atributos, sela, fôlego e passivas.
+ * The state of a ridden mount: attributes, saddle, stamina and passives.
  *
- * <p>## Por que a sessão mora na memória
+ * <p>## Why the session lives in memory
  *
- * <p>Ela é derivada: entidade + passageiro + sela + a config em vigor. Nada
- * aqui precisa sobreviver a um restart — e guardar em disco criaria uma segunda
- * verdade que o próximo boot teria que reconciliar com o mundo. O que PRECISA
- * sobreviver (dono e sela de quem não é cavalo) vive no PDC da entidade.
+ * <p>It is derived: entity + passenger + saddle + the active config. Nothing
+ * here needs to survive a restart — and storing it on disk would create a second
+ * truth that the next boot would have to reconcile with the world. What NEEDS to
+ * survive (owner and saddle of non-horse mounts) lives in the entity's PDC.
  *
- * <p>## Por que os atributos são restaurados sempre
+ * <p>## Why attributes are always restored
  *
- * <p>Velocidade e pulo são atributos do mob, não do plugin. Multiplicar sem
- * guardar a base deixaria o cavalo rápido para sempre depois de um crash. A
- * base é gravada no PDC antes do primeiro buff e removida no desmonte; um boot
- * que encontra a marca sabe que o valor atual pode estar buffado e volta para a
+ * <p>Speed and jump are mob attributes, not the plugin's. Multiplying without
+ * keeping the base would leave the horse fast forever after a crash. The
+ * base is stored in the PDC before the first buff and removed on dismount; a boot
+ * that finds the mark knows the current value may be buffed and restores it to the
  * base.
  */
 public final class Mounts {
@@ -87,11 +87,11 @@ public final class Mounts {
         return sessions.containsKey(player.getUniqueId());
     }
 
-    /* ------------------------------------------------------------ ciclo */
+    /* ------------------------------------------------------------ lifecycle */
 
     public void startTask() {
         stopTask();
-        // 1 tick: o voo precisa de correção a cada tick para não "escorregar".
+        // 1 tick: flight needs correcting every tick so it does not "slip".
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
     }
 
@@ -109,11 +109,11 @@ public final class Mounts {
         }
     }
 
-    /* --------------------------------------------------------- interação */
+    /* --------------------------------------------------------- interaction */
 
     /**
-     * O clique direito numa entidade. Devolve {@code true} quando o plugin
-     * tratou o evento (e o listener deve cancelar o vanilla).
+     * Right-click on an entity. Returns {@code true} when the plugin
+     * handled the event (and the listener should cancel vanilla).
      */
     public boolean interact(Player player, Entity entity, MountType type, ItemStack hand) {
         SaddleKind handSaddle = items.saddleOf(hand);
@@ -129,14 +129,14 @@ public final class Mounts {
                 attemptTame(player, entity, type, hand);
                 return true;
             }
-            // Outro item: deixa o vanilla (comida, reprodução) acontecer.
+            // Another item: let vanilla (food, breeding) happen.
             return false;
         }
 
         if (owner == null) {
-            // Mob tamed pelo vanilla sem dono no PDC: o dono real é o
-            // AnimalTamer. Se o jogador é o dono, grava a marca que os
-            // próximos cliques vão ler.
+            // Mob tamed by vanilla without an owner in the PDC: the real owner is the
+            // AnimalTamer. If the player is the owner, store the mark that the
+            // next clicks will read.
             if (entity instanceof Tameable tameable
                     && player.getUniqueId().equals(tameable.getOwnerUniqueId())) {
                 claim(entity, player);
@@ -161,7 +161,7 @@ public final class Mounts {
             mount(player, entity, type);
             return true;
         }
-        // Comida na mão de um mob já domado: deixa o vanilla (criar, curar).
+        // Food in hand for an already tamed mob: let vanilla (breed, heal) happen.
         return false;
     }
 
@@ -224,8 +224,8 @@ public final class Mounts {
         if (entity instanceof Phantom phantom) {
             phantom.setTarget(null);
             phantom.setAware(false);
-            // O sol é aplicado pelo nosso tick: o burn vanilla mataria o mob
-            // sem o jogador entender que é a regra da montaria.
+            // The sun is applied by our tick: vanilla burn would kill the mob
+            // without the player understanding that it is the mount rule.
             phantom.setShouldBurnInDay(false);
         }
     }
@@ -236,7 +236,7 @@ public final class Mounts {
             try {
                 return UUID.fromString(raw);
             } catch (IllegalArgumentException ignored) {
-                // PDC corrompido cai no dono vanilla abaixo.
+                // Corrupted PDC falls back to the vanilla owner below.
             }
         }
         if (entity instanceof Tameable tameable) {
@@ -300,7 +300,7 @@ public final class Mounts {
         message(player, saddleName(kind) + " &7removida.");
     }
 
-    /** A sela em uso: a do inventário do cavalo ou a marca do PDC. */
+    /** The saddle in use: the horse's inventory one or the PDC mark. */
     public SaddleKind saddleOf(Entity entity, MountType type) {
         if (type == MountType.HORSE && entity instanceof AbstractHorse horse) {
             return items.saddleOf(horse.getInventory().getSaddle());
@@ -359,7 +359,7 @@ public final class Mounts {
                 + type.ability() + " &8• &a" + type.displayName());
     }
 
-    /** Encerra a sessão de quem está montado NESTA entidade (morte, remoção). */
+    /** Ends the session of whoever is riding THIS entity (death, removal). */
     public void stopForMount(UUID mountId) {
         for (Session session : List.copyOf(sessions.values())) {
             if (session.mountId.equals(mountId)) {
@@ -368,7 +368,7 @@ public final class Mounts {
         }
     }
 
-    /** {@code true} para uma entidade que já foi domada por este plugin. */
+    /** {@code true} for an entity that has already been tamed by this plugin. */
     public boolean isTamedMount(Entity entity) {
         return MountType.of(entity) != null && isTamed(entity, MountType.of(entity));
     }
@@ -409,8 +409,8 @@ public final class Mounts {
             }
         }
         if (entity instanceof Mob mob) {
-            // Phantom domado fica `aware=false` para sempre: ele não pode
-            // atacar o dono nem quando ninguém está montado.
+            // A tamed Phantom stays `aware=false` forever: it cannot
+            // attack the owner even when nobody is riding it.
             mob.setAware(session.type == MountType.PHANTOM ? false : session.wasAware);
         }
         if (session.type.flying()) {
@@ -566,7 +566,7 @@ public final class Mounts {
             case TURTLE -> turtleShell(player, entity);
             case PHANTOM -> phantomSun(player, entity);
             case CHICKEN -> {
-                // A habilidade da galinha é o pulo duplo, tratado a cada tick.
+                // The chicken ability is the double jump, handled every tick.
             }
         }
     }
@@ -726,9 +726,9 @@ public final class Mounts {
     }
 
     /**
-     * Reaplica a velocidade base sem tocar nas marcas de restauração. A
-     * tartaruga troca entre água e terra, e uma config recarregada no meio da
-     * montaria precisa valer no próximo segundo — não só no próximo mount.
+     * Reapplies the base speed without touching the restore marks. A
+     * turtle switches between water and land, and a config reloaded mid-ride
+     * must apply on the next second — not only on the next mount.
      */
     private void applyMovement(Session session, Entity entity) {
         if (!(entity instanceof LivingEntity living)) {

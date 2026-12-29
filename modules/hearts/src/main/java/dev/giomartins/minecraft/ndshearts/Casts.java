@@ -5,33 +5,32 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * Os CASTS — o "botão" de cada coração: F no PC, 3 agachadas no celular.
+ * The CASTS — each heart's "button": F on PC, 3 sneaks on mobile.
  *
- * <p>## Por que dois controles e não um comando
+ * <p>## Why two controls and not a command
  *
- * F é o `Swap Off-Hand` do Java e funciona bem no PC. O Bedrock estável não tem
- * esse botão (o de trocar de mão chega no 26.70, lançamento previsto para
- * 2027), então o celular continua com o gesto de agachar. Um comando seria a
- * terceira porta, e a única que atrapalha no combate.
+ * F is Java's `Swap Off-Hand` and works well on PC. Stable Bedrock does not have
+ * that button (the swap-hand one arrives in 26.70, scheduled for
+ * 2027), so mobile keeps the sneak gesture. A command would be the
+ * third door, and the only one that gets in the way in combat.
  *
- * <p>## Um cast por coração, sem repetição
+ * <p>## One cast per heart, no repetition
  *
- * Cada id é um comportamento com código próprio. Se dois corações disparassem o
- * mesmo cast, um deles não teria motivo para existir. Os 22 aqui são usados uma
- * vez cada, e o {@link ConfigCheck} reprova o catálogo se um id aparecer duas
- * vezes.
+ * Each id is a behavior with its own code. If two hearts fired the
+ * same cast, one of them would have no reason to exist. The 22 here are used once
+ * each, and {@link ConfigCheck} rejects the catalog if an id appears twice.
  *
- * <p>## Recarga
+ * <p>Cooldown
  *
- * Em segundos, no YAML, por coração, persistida em {@code nds_hearts_cooldowns}.
- * O texto é a fonte única da GUI.
+ * In seconds, in YAML, per heart, persisted in {@code nds_hearts_cooldowns}.
+ * The text is the GUI's single source.
  */
 final class Casts {
 
-    /** id -> o que o jogador vê na coleção. */
+    /** id -> what the player sees in the collection. */
     static final Map<String, String> TEXT;
 
-    /** Efeitos que um cast pode declarar no YAML. */
+    /** Effects a cast can declare in YAML. */
     static final Set<String> EFFECTS = Set.of(
             "fire", "slow", "poison", "wither", "levitation", "mining_fatigue", "blindness",
             "weakness", "nausea", "hunger", "darkness", "glowing", "speed", "strength",
@@ -88,7 +87,7 @@ final class Casts {
         return EFFECTS.contains(type);
     }
 
-    /** A linha da GUI para o cast. */
+    /** The GUI line for the cast. */
     static String describe(String id) {
         return TEXT.getOrDefault(id, "Habilidade " + id);
     }

@@ -244,10 +244,6 @@ final class AbilityEngine implements Listener {
         return type.name().endsWith("_AXE");
     }
 
-    private static boolean hoe(Material type) {
-        return type.name().endsWith("_HOE");
-    }
-
     /* ---------------------------------------------------- speed attributes */
 
     /**

@@ -1,29 +1,29 @@
-# NDSCommon — a única parte que mora no arquivo é a CREDENCIAL da API.
+# NDSCommon — the only part that lives in this file is the API CREDENTIAL.
 #
-# ## O jogo mora no Postgres
+# ## The game lives in Postgres
 #
-# Chances de doma, multiplicador das selas, velocidade, fôlego e passivas são
-# linhas `ndscommon.*` de `server_settings`, editadas no `/ndsa` e entregues por
-# `GET /v1/ndscommon/config`. Mudar qualquer número NÃO exige deploy nem
-# restart: o plugin troca a foto a cada `sync-seconds`.
+# Taming chances, saddle multiplier, speed, stamina and passives are
+# rows `ndscommon.*` in `server_settings`, edited in `/ndsa` and delivered by
+# `GET /v1/ndscommon/config`. Changing any number does NOT require a deploy or
+# restart: the plugin swaps the snapshot every `sync-seconds`.
 #
-# O `config.yml` só é a fonte dos valores quando a API está desligada ou fora do
-# ar. Nesse caso os defaults do código valem; as chaves de jogo abaixo são
-# OPCIONAIS e só existem para um servidor que precise fixar um valor local.
+# `config.yml` is only the source of values when the API is off or
+# down. In that case the code defaults apply; the game keys below are
+# OPTIONAL and only exist for a server that needs to pin a local value.
 #
-# ## Por que a chave fica aqui
+# ## Why the key lives here
 #
-# O arquivo é gerado no servidor a partir do Secret do cluster, nunca commitado
-# com valor real. É a mesma `API_KEY` que o menu usa.
+# The file is generated on the server from the cluster Secret, never committed
+# with a real value. It is the same `API_KEY` the menu uses.
 
 api-url: "http://nds-minecraft-api.dev.svc.cluster.local:8099"
 api-key: "__API_KEY__"
 
-# Tempo máximo de qualquer chamada à API. A leitura roda numa thread
-# assíncrona; este número não é o tempo que o jogador espera.
+# Maximum time for any API call. Reading runs on an
+# asynchronous thread; this number is not the time the player waits.
 timeout-seconds: 5
 
-# A cada quantos segundos o plugin relê as linhas do Postgres. 10s é o
-# compromisso entre "o admin vê o efeito quase na hora" e "não martela a API".
-# Mínimo aceito: 3.
+# Every how many seconds the plugin rereads the Postgres rows. 10s is the
+# compromise between "the admin sees the effect almost immediately" and "does not hammer the API".
+# Minimum accepted: 3.
 sync-seconds: 10

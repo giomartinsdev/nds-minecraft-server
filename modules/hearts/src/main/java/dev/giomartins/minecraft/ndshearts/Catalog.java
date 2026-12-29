@@ -16,13 +16,13 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.potion.PotionEffectType;
 
 /**
- * O catálogo, na ordem do {@code config.yml}.
+ * The catalog, in {@code config.yml} order.
  *
- * <p>Ordem importa: é a ordem dos slots da GUI e a ordem em que o jogador vê os
- * corações. {@code LinkedHashMap}, nunca {@code HashMap}.
+ * <p>Order matters: it is the GUI slot order and the order in which the player sees
+ * hearts. {@code LinkedHashMap}, never {@code HashMap}.
  *
- * <p>Não há mais item: o catálogo não gera {@code ItemStack} de coração. Ele só
- * descreve POSSE e efeitos; quem materializa uma posse é o {@link Store}.
+ * <p>There is no item anymore: the catalog does not generate a heart {@code ItemStack}. It only
+ * describes OWNERSHIP and effects; whoever materializes ownership is {@link Store}.
  */
 final class Catalog {
 
@@ -31,7 +31,7 @@ final class Catalog {
     private final Plugin plugin;
 
     private Map<String, Heart> hearts = Map.of();
-    /** União dos passivos do catálogo — o que o plugin pode ter aplicado. */
+    /** Union of the catalog's passives — what the plugin may have applied. */
     private Set<PotionEffectType> passiveTypes = Set.of();
 
     Catalog(Plugin plugin) {
@@ -64,7 +64,7 @@ final class Catalog {
         return hearts.values();
     }
 
-    /** Os kinds na ordem do YAML (a ordem que a GUI e o cast usam). */
+    /** The kinds in YAML order (the order the GUI and the cast use). */
     List<String> kinds() {
         return List.copyOf(hearts.keySet());
     }
@@ -73,12 +73,12 @@ final class Catalog {
         return kind == null ? null : hearts.get(kind.toLowerCase(Locale.ROOT));
     }
 
-    /** Os passivos que este plugin aplica — usado para limpar antes de reaplicar. */
+    /** The passives this plugin applies — used to clean up before reapplying. */
     Set<PotionEffectType> passiveTypes() {
         return passiveTypes;
     }
 
-    /** Corações conquistados matando {@code type} por contador (schema antigo). */
+    /** Hearts earned by killing {@code type} by counter (old schema). */
     List<Heart> mobAcquisitions(EntityType type) {
         List<Heart> out = new ArrayList<>();
         for (Heart h : hearts.values()) {
@@ -90,7 +90,7 @@ final class Catalog {
         return out;
     }
 
-    /** Corações que podem cair ao matar {@code type} (modelo encounter). */
+    /** Hearts that can drop when killing {@code type} (encounter model). */
     List<Heart> encounterAcquisitions(EntityType type) {
         List<Heart> out = new ArrayList<>();
         for (Heart h : hearts.values()) {
@@ -102,7 +102,7 @@ final class Catalog {
         return out;
     }
 
-    /** Corações conquistados usando {@code material}. */
+    /** Hearts earned by using {@code material}. */
     List<Heart> itemAcquisitions(Material material) {
         List<Heart> out = new ArrayList<>();
         for (Heart h : hearts.values()) {

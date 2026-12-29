@@ -72,9 +72,9 @@ class ProfessionRulesTest {
         @Test
         @DisplayName("the shield and the arrows pay the Ferreiro's craft band")
         void combatCraftPaysFerreiro() {
-            // Um escudo custa 6 tábuas + 1 ferro e uma flecha custa 1 pedra +
-            // 1 pena + 1 graveto. Nenhum dos dois era classificado: craftar
-            // escudo ou flecha não pagava XP em profissão nenhuma.
+            // A shield costs 6 planks + 1 iron and an arrow costs 1 flint +
+            // 1 feather + 1 stick. Neither was classified: crafting
+            // a shield or an arrow paid no XP in any profession.
             assertTrue(Activities.craftsForFerreiro(Material.SHIELD));
             assertTrue(Activities.craftsForFerreiro(Material.ARROW));
             assertTrue(Activities.craftsForFerreiro(Material.TIPPED_ARROW));
@@ -83,8 +83,8 @@ class ProfessionRulesTest {
             assertEquals("ferro", Activities.craftTier(Material.ARROW));
             assertEquals("ferro", Activities.craftTier(Material.TIPPED_ARROW));
             assertEquals("ferro", Activities.craftTier(Material.SPECTRAL_ARROW));
-            // A arma continua na faixa do proprio material: o predicado novo
-            // nao pode achatar diamante/netherite em ferro.
+            // The weapon stays within its own material tier: the new predicate
+            // must not flatten diamond/netherite into iron.
             assertEquals("diamante", Activities.craftTier(Material.DIAMOND_SWORD));
             assertEquals("netherite", Activities.craftTier(Material.NETHERITE_SPEAR));
         }
@@ -92,10 +92,10 @@ class ProfessionRulesTest {
         @Test
         @DisplayName("the shield and the arrow are NOT weapons of the hunt")
         void combatCraftIsNotAHuntWeapon() {
-            // `isWeapon` alimenta o XP por ABATE e a habilidade WEAPON_SAVE, que
-            // devolve todos os ingredientes do craft. Uma flecha custa 3 itens:
-            // classificá-la como arma de abate seria um reembolso infinito.
-            // Por isso o craft de combate é um predicado SEPARADO.
+            // `isWeapon` feeds the KILL XP and the WEAPON_SAVE ability, which
+            // refunds all crafting ingredients. An arrow costs 3 items:
+            // classifying it as a kill weapon would be an infinite refund.
+            // That is why combat crafting is a SEPARATE predicate.
             assertFalse(Activities.isWeapon(Material.SHIELD));
             assertFalse(Activities.isWeapon(Material.ARROW));
             assertNull(Activities.gearTier(Material.SHIELD));
@@ -104,10 +104,10 @@ class ProfessionRulesTest {
         @Test
         @DisplayName("the turtle helmet pays the Armeiro instead of nothing")
         void turtleHelmetPays() {
-            // TURTLE_HELMET nao tem prefixo de material (nao e LEATHER_, IRON_,
-            // ...), entao armorTier devolvia null e o Armeiro nao pagava nada —
-            // a mesma falha silenciosa do escudo. E' a unica armadura do jogo
-            // nessa situacao.
+            // TURTLE_HELMET has no material prefix (it is not LEATHER_, IRON_,
+            // ...), so armorTier returned null and the Armeiro paid nothing —
+            // the same silent failure as the shield. It is the only armor in the game
+            // in that situation.
             assertTrue(Activities.isArmor(Material.TURTLE_HELMET));
             assertEquals("couro", Activities.armorTier(Material.TURTLE_HELMET));
             assertEquals(10, XpTable.defaultXp("armeiro", "couro"));
@@ -116,9 +116,9 @@ class ProfessionRulesTest {
         @Test
         @DisplayName("a shift-click batch pays every craft, not just one")
         void batchPaysEveryCraft() {
-            // Um shift-click de N crafts dispara UM CraftItemEvent. O numero de
-            // crafts e' o menor stack entre os slots ocupados da grade, limitado
-            // pelo stack maximo do resultado.
+            // A shift-click of N crafts fires ONE CraftItemEvent. The number of
+            // crafts is the smallest stack among the occupied grid slots, capped
+            // by the result's maximum stack.
             assertEquals(6, Activities.batchSize(new int[]{6, 12}),
                     "6 lingotes + 12 gravetos craftam 6 itens num unico evento");
             assertEquals(64, Activities.batchSize(new int[]{64, 64}),
@@ -127,8 +127,8 @@ class ProfessionRulesTest {
                     "uma unidade de cada slot e' um craft so");
             assertEquals(1, Activities.batchSize(new int[]{0, 0}),
                     "grade vazia nunca vira zero crafts");
-            // Ferramenta empilha em 1, mas o lote pode ter 6: o stack do
-            // RESULTADO nao limita o lote, so os ingredientes limitam.
+            // A tool stacks to 1, but the batch can be 6: the stack of the
+            // RESULT does not limit the batch, only the ingredients do.
             assertTrue(Activities.batchSize(new int[]{6, 12}) > 1);
         }
 
@@ -144,11 +144,11 @@ class ProfessionRulesTest {
         @Test
         @DisplayName("craft XP and refund only settle after the result is really taken")
         void craftRewardsWaitForItemCraftedEvent() throws Exception {
-            // CraftItemEvent dispara ANTES do Paper validar o clique. Com o
-            // inventario cheio o shift-click nao consome nada, mas o evento
-            // ja chegou. XP e reembolso agora so saem em ItemCraftedEvent,
-            // que e disparado pelo ResultSlot apenas quando o item sai da
-            // grade — e uma vez por craft no lote.
+            // CraftItemEvent fires BEFORE Paper validates the click. With the
+            // inventory full, the shift-click consumes nothing, but the event
+            // has already arrived. XP and refunds now only come out in ItemCraftedEvent,
+            // which is fired by ResultSlot only when the item leaves the
+            // grid — and once per craft in the batch.
             Method xp = XpListener.class.getDeclaredMethod("onCraft", ItemCraftedEvent.class);
             assertNotNull(xp.getAnnotation(EventHandler.class),
                     "XpListener.onCraft precisa escutar ItemCraftedEvent");
@@ -167,10 +167,10 @@ class ProfessionRulesTest {
         @Test
         @DisplayName("the craft bonus has one stable key and replaces old stacked keys")
         void craftBonusKeyIsIdempotent() {
-            // O exploit da lança: cada clique no resultado (mesmo sem consumir)
-            // chamava boostAttribute com uma chave prof_bonus_..._<nanoTime>, então
-            // o mesmo item ganhava +20% de dano por clique. A chave agora é
-            // estável e qualquer chave antiga nossa é descartada antes da soma.
+            // The spear exploit: each click on the result (even without consuming)
+            // called boostAttribute with a key prof_bonus_..._<nanoTime>, so
+            // the same item gained +20% damage per click. The key is now
+            // stable and any old key of ours is discarded before adding.
             assertEquals("prof_bonus_attack_damage",
                     AbilityEngine.craftBonusKey("attack_damage"));
             assertTrue(AbilityEngine.isOwnCraftBonus(

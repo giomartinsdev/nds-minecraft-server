@@ -12,16 +12,16 @@ import org.bukkit.entity.Turtle;
 import org.bukkit.entity.Wolf;
 
 /**
- * As sete montarias do servidor e o que cada uma aceita para ser domada.
+ * The seven server mounts and what each accepts to be tamed.
  *
- * <p>O tipo é derivado da ENTIDADE, nunca do item: um osso na mão de um jogador
- * perto de uma galinha não é uma tentativa de doma. Isso mantém a tabela de
- * chances num lugar só e evita que um item novo vire, sem querer, um atalho
- * para domar outro bicho.
+ * <p>The type is derived from the ENTITY, never from the item: a bone in a player's hand
+ * next to a chicken is not a taming attempt. That keeps the chance table in a single
+ * place and prevents a new item from accidentally becoming a shortcut
+ * to taming another animal.
  *
- * <p>O cavalo e o lobo são {@code Tameable} do vanilla. Os outros cinco não
- * são: para eles o dono vive no PDC da entidade, que é a mesma persistência do
- * save do mundo e sobrevive a restart.
+ * <p>The horse and the wolf are vanilla {@code Tameable}. The other five are
+ * not: for them the owner lives in the entity's PDC, which is the same persistence
+ * as the world save and survives a restart.
  */
 public enum MountType {
     HORSE("horse", "Cavalo", "Atropelo", "supreme_apple", Material.APPLE),
@@ -62,17 +62,17 @@ public enum MountType {
         return goldenItemId;
     }
 
-    /** {@code true} quando este tipo usa a doma vanilla (dono no próprio mob). */
+    /** {@code true} when this type uses vanilla taming (owner on the mob itself). */
     public boolean vanillaTameable() {
         return this == HORSE || this == WOLF;
     }
 
-    /** {@code true} quando a montaria voa e gasta fôlego. */
+    /** {@code true} when the mount flies and spends stamina. */
     public boolean flying() {
         return this == BEE || this == PHANTOM;
     }
 
-    /** O tipo da entidade, ou {@code null} quando não é uma das sete. */
+    /** The entity type, or {@code null} when it is not one of the seven. */
     public static MountType of(Entity entity) {
         if (entity instanceof Horse) {
             return HORSE;
@@ -99,10 +99,10 @@ public enum MountType {
     }
 
     /**
-     * O item BASE de doma (o vanilla, chance baixa).
+     * The BASE taming item (the vanilla one, low chance).
      *
-     * <p>Abelha é a exceção: qualquer flor serve. O tag é de ITEM para não
-     * aceitar, por engano, um bloco de flor que não existe na mão.
+     * <p>Bee is the exception: any flower works. The tag is an ITEM so it cannot
+     * accidentally accept a flower block that does not exist in hand.
      */
     public boolean acceptsBaseItem(Material material) {
         if (this == BEE) {
@@ -111,7 +111,7 @@ public enum MountType {
         return baseItem != null && baseItem == material;
     }
 
-    /** O item dourado específico, que vale a chance alta. */
+    /** The specific golden item, which is worth the high chance. */
     public boolean acceptsGoldenItem(String customId) {
         return goldenItemId.equals(customId);
     }

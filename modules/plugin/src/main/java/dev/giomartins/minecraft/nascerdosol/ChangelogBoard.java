@@ -22,32 +22,32 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
 /**
- * O mural de avisos do servidor: um {@link TextDisplay} fixo no mundo que
- * desenha a entrada mais recente do changelog da API.
+ * The server notice board: a fixed {@link TextDisplay} in the world that draws
+ * the latest entry from the API changelog.
  *
- * <p>O plugin não guarda cópia: a cada minuto pergunta {@code GET /v1/changelog}
- * e regrava o texto da MESMA entidade. A entidade é marcada por PDC e
- * persistente, então um reload ou restart do plugin reencontra o mural em vez
- * de criar um segundo. Publicar continua sendo ato de admin pelo {@code /ndsa};
- * aqui só se lê.
+ * <p>The plugin keeps no copy: every minute it asks {@code GET /v1/changelog}
+ * and rewrites the text of the SAME entity. The entity is tagged by PDC and
+ * persistent, so a plugin reload or restart finds the board again instead of
+ * creating a second one. Publishing remains an admin action through {@code /ndsa};
+ * here it only reads.
  *
- * <p>Desligado no config = nenhum pedido à API e nenhuma entidade criada.
+ * <p>Disabled in config = no API request and no entity created.
  */
 final class ChangelogBoard {
 
     private static final String TAG = "changelog_board_v1";
-    /** Cadência de atualização: publicar um aviso aparece no mural em até 1 minuto. */
+    /** Refresh interval: publishing a notice makes it appear on the board within 1 minute. */
     private static final long REFRESH_TICKS = 20L * 60;
 
     private static final Key GUI_FONT = Key.key("nascerdosol", "gui");
-    /** Logo do servidor no resource pack (bitmap {@code U+E011}). */
+    /** Server logo in the resource pack (bitmap {@code U+E011}). */
     private static final String LOGO_GLYPH = "\uE011";
 
     private static final ZoneId BRAZIL = ZoneId.of("America/Sao_Paulo");
     private static final DateTimeFormatter DATE =
             DateTimeFormatter.ofPattern("dd/MM/yyyy 'às' HH:mm").withZone(BRAZIL);
 
-    /** Fundo escuro suave (ARGB 0x66 ≈ 40%), legível sem parecer uma caixa sólida. */
+    /** Soft dark background (ARGB 0x66 ≈ 40%), readable without looking like a solid box. */
     private static final Color BACKGROUND = Color.fromARGB(0x66, 0x0E, 0x11, 0x17);
 
     private final Plugin plugin;
@@ -57,11 +57,11 @@ final class ChangelogBoard {
 
     private volatile PluginSettings settings;
     private BukkitTask pollTask;
-    /** Última entrada recebida da API; null = nenhuma publicada. */
+    /** Latest entry received from the API; null = none published. */
     private Dto.ChangelogEntry latest;
-    /** false até a primeira resposta da API (mostra "Carregando..."). */
+    /** false until the first API response (shows "Carregando..."). */
     private boolean loaded;
-    /** true depois de ensure() nesta sessão, para só limpar o que existiu. */
+    /** true after ensure() in this session, so only what existed is cleaned up. */
     private boolean hadBoard;
 
     ChangelogBoard(Plugin plugin, ApiClient api, PluginSettings settings) {
@@ -71,13 +71,13 @@ final class ChangelogBoard {
         this.key = new NamespacedKey(plugin, TAG);
     }
 
-    /** Aplica o config novo: liga/desliga o mural e reposiciona sem restart. */
+    /** Applies the new config: enables/disables the board and repositions without restart. */
     void settings(PluginSettings next) {
         this.settings = next;
         applySettings(next);
     }
 
-    /** Primeiro acerto de config; roda no thread principal (onEnable). */
+    /** First config sync; runs on the main thread (onEnable). */
     void start() {
         applySettings(settings);
     }
@@ -105,7 +105,7 @@ final class ChangelogBoard {
         }
     }
 
-    /** Busca a entrada mais recente sem bloquear o tick. */
+    /** Fetches the latest entry without blocking the tick. */
     private void poll() {
         PluginSettings current = settings;
         if (current == null || !current.changelogBoardEnabled() || !current.hasApi()) {
@@ -116,8 +116,8 @@ final class ChangelogBoard {
         }
         api.changelog().whenComplete((snapshot, error) -> {
             if (error != null || snapshot == null) {
-                // Um erro de rede não apaga o que já está no mural: o próximo
-                // minuto tenta de novo.
+                // A network error does not erase what is already on the board: the next
+                // minute tries again.
                 busy.set(false);
                 return;
             }
@@ -130,7 +130,7 @@ final class ChangelogBoard {
                     }
                 });
             } catch (RuntimeException disabled) {
-                // Plugin desligando entre a resposta e o agendamento.
+                // Plugin shutting down between the response and the scheduling.
                 busy.set(false);
             }
         });
@@ -142,7 +142,7 @@ final class ChangelogBoard {
         ensure();
     }
 
-    /** Cria ou reaproveita a única entidade marcada e redesenha o texto. */
+    /** Creates or reuses the single tagged entity and redraws the text. */
     void ensure() {
         PluginSettings current = settings;
         if (current == null || !current.changelogBoardEnabled()) {
@@ -157,8 +157,8 @@ final class ChangelogBoard {
         Location target = new Location(world,
                 current.changelogBoardX(), current.changelogBoardY(), current.changelogBoardZ(),
                 current.changelogBoardYaw(), current.changelogBoardPitch());
-        // Carrega o chunk alvo antes de procurar: a entidade persistente mora
-        // nele e procurar só chunks carregados criaria uma duplicata.
+        // Loads the target chunk before searching: the persistent entity lives
+        // in it, and searching only loaded chunks would create a duplicate.
         world.getChunkAt(target).load();
 
         List<TextDisplay> found = new ArrayList<>();
@@ -236,8 +236,8 @@ final class ChangelogBoard {
     }
 
     /**
-     * Monta o texto do mural: cabeçalho fixo com o logo, a data, o título e o
-     * corpo da entrada mais recente. Sem links clicáveis, como todo TAB/placar.
+     * Builds the board text: fixed header with the logo, the date, the title and
+     * the body of the latest entry. No clickable links, like every TAB/sidebar.
      */
     static Component render(Dto.ChangelogEntry entry, boolean loaded) {
         List<Component> lines = new ArrayList<>();

@@ -12,33 +12,33 @@ import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 
 /**
- * Mortes: conquista por PvE e risco da morte natural.
+ * Deaths: PvE acquisition and natural death risk.
  *
- * <p>## PvE — modelo encounter
+ * <p>## PvE — encounter model
  *
- * Cada abate rola, por coração ligado àquele mob, uma chance de soltar a posse
- * direto (sem item no chão). O roll e a concessão ficam em
- * {@link NdsHeartsPlugin#encounterAward}, porque dependem do preço de
- * reconquista e do teto. O contador antigo (`mob_kill`) continua aceito.
+ * Each kill rolls, for each heart linked to that mob, a chance to drop ownership
+ * directly (no item on the ground). The roll and grant live in
+ * {@link NdsHeartsPlugin#encounterAward}, because they depend on the reclaim
+ * price and the cap. The old counter (`mob_kill`) remains accepted.
  *
- * <p>## Fonte: selvagem por padrão
+ * <p>## Source: wild by default
  *
- * Spawner, ovo e `/summon` não rolam nos corações normais — senão "encontrar no
- * mundo" vira farm de spawner. A exceção é o coração marcado
- * {@code source: any} (mobs que não existem no overworld).
+ * Spawner, egg and `/summon` do not roll on normal hearts — otherwise "find in the
+ * world" becomes a spawner farm. The exception is a heart marked
+ * {@code source: any} (mobs that do not exist in the overworld).
  *
- * <p>## PvP — NÃO transfere nada
+ * <p>## PvP — transfers NOTHING
  *
- * Matar outro jogador não rouba coração nenhum. A posse só muda por conquista,
- * por craft/uso do vale, por doação (a coleção tem a tela de dar) e pelo anúncio
- * na loja. No anúncio o coração NÃO vira item: o dono continua com a posse até a
- * compra, e quem compra vira dono direto. O vale de craft continua existindo
- * como item de uso, mas não é o caminho de venda da coleção.
+ * Killing another player steals no heart. Ownership only changes by acquisition,
+ * by crafting/using the voucher, by donation (the collection has the give screen) and by the shop
+ * listing. In the listing the heart does NOT become an item: the owner keeps ownership until
+ * purchase, and whoever buys becomes owner directly. The craft voucher still exists
+ * as a use item, but it is not the collection's sale path.
  *
- * <p>## Morte SEM assassino — risco proporcional
+ * <p>Death WITHOUT a killer — proportional risk
  *
- * Lava, queda, mob, void: a chance de perder 1 coração cresce com o tamanho da
- * coleção (HE3), nunca tira o último e devolve o coração ao pool mais caro
+ * Lava, fall, mob, void: the chance of losing 1 heart grows with the size of the
+ * collection (HE3), never takes the last one and returns the heart to the pool more expensively
  * (HE5).
  */
 final class KillListener implements Listener {
@@ -52,7 +52,7 @@ final class KillListener implements Listener {
     @EventHandler(priority = EventPriority.LOW)
     public void onMobDeath(EntityDeathEvent e) {
         LivingEntity dead = e.getEntity();
-        // PlayerDeathEvent estende EntityDeathEvent: o caso PvP é tratado abaixo.
+        // PlayerDeathEvent extends EntityDeathEvent: the PvP case is handled below.
         if (dead instanceof Player) {
             return;
         }
@@ -64,20 +64,20 @@ final class KillListener implements Listener {
         for (Heart h : plugin.catalog.encounterAcquisitions(dead.getType())) {
             plugin.encounterAward(killer, h, wild);
         }
-        // Config antiga: contador de abates. O catálogo novo não usa, mas um
-        // config.yml não atualizado não pode simplesmente parar de premiar.
+        // Old config: kill counter. The new catalog does not use it, but a
+        // config.yml that has not been updated cannot simply stop rewarding.
         for (Heart h : plugin.catalog.mobAcquisitions(dead.getType())) {
             plugin.award(killer, h);
         }
     }
 
     /**
-     * O mob nasceu "no mundo" ou foi fabricado (spawner/ovo/comando)?
+     * Was the mob born "in the world" or manufactured (spawner/egg/command)?
      *
-     * <p>O {@code fromMobSpawner()} sozinho não cobre ovo nem `/summon`; o
-     * motivo de spawn cobre os três. Tudo que não é explicitamente artificial
-     * conta como selvagem — raid, patrulha, infecção de aldeão, pérola de
-     * enderman e afins são encontros naturais no overworld.
+     * <p>{@code fromMobSpawner()} alone does not cover eggs or `/summon`; the
+     * spawn reason covers all three. Everything that is not explicitly artificial
+     * counts as wild — raid, patrol, villager infection, enderman pearl and the like are natural
+     * encounters in the overworld.
      */
     private static boolean wild(LivingEntity dead) {
         CreatureSpawnEvent.SpawnReason reason = dead.getEntitySpawnReason();
@@ -92,12 +92,12 @@ final class KillListener implements Listener {
     }
 
     /**
-     * Necromante: mobs mortos por perto deixam uma alma.
+     * Necromancer: mobs killed nearby leave a soul.
      *
-     * <p>Não é item de inventário — é um orbe de XP extra que nasce onde o mob
-     * morreu. O dono do coração ganha o XP se estiver a 8 blocos; longe disso,
-     * nada acontece. Mantém a regra "coração não gera item": nada que dê para
-     * guardar, vender ou duplicar.
+     * <p>It is not an inventory item — it is an extra XP orb that spawns where the mob
+     * died. The heart's owner gets the XP if they are within 8 blocks; beyond that,
+     * nothing happens. It keeps the rule "a heart does not generate an item": nothing that can be
+     * stored, sold or duplicated.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onSoulHarvest(EntityDeathEvent e) {
@@ -113,8 +113,8 @@ final class KillListener implements Listener {
             if (!plugin.owns(p, "soul_harvest")) {
                 continue;
             }
-            // `expToDrop` já é o XP do mob; somar 1 evita mob de XP 0 (galinha)
-            // não dar nada.
+            // `expToDrop` is already the mob's XP; adding 1 avoids a 0-XP mob (chicken)
+            // giving nothing.
             e.setDroppedExp(Math.max(1, e.getDroppedExp()));
             at.getWorld().spawnParticle(Particle.SOUL, at.clone().add(0, 0.5, 0),
                     8, 0.3, 0.3, 0.3, 0.01);
@@ -124,15 +124,15 @@ final class KillListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOW)
     public void onPlayerDeath(PlayerDeathEvent e) {
-        // PvP não transfere coração: o abate terminou, o assassino não leva
-        // nada e a vítima também não paga a regra de morte natural — o risco
-        // de HE3 é só para morte SEM assassino (mob, queda, lava, void).
+        // PvP does not transfer a heart: the kill ended, the killer takes
+        // nothing and the victim also does not pay the natural death rule — the risk
+        // of HE3 is only for death WITHOUT a killer (mob, fall, lava, void).
         if (e.getEntity().getKiller() != null) {
             return;
         }
-        // HE9: "sem assassino" não é o mesmo que "sozinho". Empurrar na lava,
-        // acender TNT e sair, derrubar no void: nada disso tem killer, e tudo
-        // isso é o time adversário. Só rola a perda se a vítima estava só.
+        // HE9: "no killer" is not the same as "alone". Pushing into lava,
+        // lighting TNT and leaving, knocking into the void: none of these has a killer, and all
+        // of them are the opposing team. The loss rolls only if the victim was alone.
         if (plugin.combat != null && !plugin.combat.aloneAtDeath(e.getEntity())) {
             plugin.getLogger().fine(e.getEntity().getName()
                     + " morreu com jogador por perto: morte não conta como natural");

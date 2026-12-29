@@ -4,22 +4,22 @@ import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.OfflinePlayer;
 
 /**
- * Placeholders do NDSHearts para o TAB: {@code %ndshearts_count%}.
+ * NDSHearts placeholders for TAB: {@code %ndshearts_count%}.
  *
- * <p>## Por que existe
+ * <p>## Why it exists
  *
- * <p>O scoreboard do TAB mostra quantos corações o jogador possui. O número vive
- * no {@link Store} deste jar (posse no Postgres, espelhada em memória), e o TAB
- * só sabe ler placeholders — não fala com outro plugin. Sem esta classe, a linha
- * teria que ser deduzida de {@code %player_max_health%} (base 20 + 2 por
- * coração), o que quebra assim que outra coisa mexe na vida máxima.
+ * <p>The TAB scoreboard shows how many hearts the player owns. The number lives
+ * in this jar's {@link Store} (ownership in Postgres, mirrored in memory), and TAB
+ * only knows how to read placeholders — it does not talk to another plugin. Without this class, the line
+ * would have to be deduced from {@code %player_max_health%} (base 20 + 2 per
+ * heart), which breaks as soon as anything else changes max health.
  *
- * <p>## Por que {@code persist() = true}
+ * <p>## Why {@code persist() = true}
  *
- * <p>Expansão registrada por um plugin não é "local" (não veio da pasta
- * {@code expansions/}). {@code persist() = true} diz ao PlaceholderAPI para
- * mantê-la registrada em recarregamentos, em vez de tentar descarregar uma
- * classe que pertence a este plugin.
+ * <p>An expansion registered by a plugin is not "local" (it did not come from the
+ * {@code expansions/} folder). {@code persist() = true} tells PlaceholderAPI to
+ * keep it registered across reloads, instead of trying to unload a
+ * class that belongs to this plugin.
  */
 public final class HeartsExpansion extends PlaceholderExpansion {
 

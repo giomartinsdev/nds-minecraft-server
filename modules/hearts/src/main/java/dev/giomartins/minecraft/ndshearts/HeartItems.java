@@ -12,28 +12,28 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
 /**
- * O ITEM do coração craftável — a ponte entre a bancada e a posse.
+ * The CRAFTABLE heart ITEM — the bridge between the crafting table and ownership.
  *
- * <p>## Por que existe um item, se "coração não é item"
+ * <p>## Why an item exists, if "a heart is not an item"
  *
- * A regra continua: o efeito é POSSE. O item é só o que sai da bancada. Sem ele
- * não há craft: uma receita precisa de um resultado, e o jogador tem que carregar
- * esse resultado até o clique que o consome.
+ * The rule remains: the effect is OWNERSHIP. The item is only what leaves the bench. Without it
+ * there is no craft: a recipe needs a result, and the player has to carry
+ * that result to the click that consumes it.
  *
- * <p>O que sai da bancada é um {@code NETHER_STAR} renomeado, com a chave
- * {@link #KEY} gravada no PDC. A aparência vem do ícone do catálogo, o texto do
- * nome/lore do YAML. Nada disso é o coração — é um vale.
+ * <p>What leaves the bench is a renamed {@code NETHER_STAR}, with the key
+ * {@link #KEY} written to the PDC. The appearance comes from the catalog icon, the name/lore
+ * text from YAML. None of this is the heart — it is a voucher.
  *
- * <p>## Por que PDC e não comparar material
+ * <p>## Why PDC and not comparing material
  *
- * Porque {@code NETHER_STAR} é um item do vanilla: qualquer estrela do Wither
- * viraria um coração de graça. O PDC carrega o {@code kind}, então o
- * {@link UseListener} sabe exatamente qual coração aquele item vale, e um
- * {@code NETHER_STAR} comum não casa nada.
+ * Because {@code NETHER_STAR} is a vanilla item: any Wither star
+ * would turn into a heart for free. The PDC carries the {@code kind}, so
+ * {@link UseListener} knows exactly which heart that item is worth, and a common
+ * {@code NETHER_STAR} matches nothing.
  */
 final class HeartItems {
 
-    /** Chave no PDC de todo item de coração: valor = {@code kind}. */
+    /** Key in the PDC of every heart item: value = {@code kind}. */
     static final String KEY = "heart";
 
     private final Plugin plugin;
@@ -48,7 +48,7 @@ final class HeartItems {
         return key;
     }
 
-    /** O item que a bancada produz para {@code h}. */
+    /** The item the bench produces for {@code h}. */
     ItemStack make(Heart h) {
         ItemStack item = new ItemStack(Material.NETHER_STAR);
         ItemMeta meta = item.getItemMeta();
@@ -62,8 +62,8 @@ final class HeartItems {
         lore.add(Catalog.MM.deserialize("<dark_gray>Coração craftável."));
         meta.lore(lore);
 
-        // Aparência de coração: o glint é só visual. `setEnchantmentGlintOverride`
-        // existe no 26.3 e não inventa um encantamento de verdade no item.
+        // Heart appearance: the glint is purely visual. `setEnchantmentGlintOverride`
+        // exists in 26.3 and does not invent a real enchantment on the item.
         meta.setEnchantmentGlintOverride(Boolean.TRUE);
         meta.getPersistentDataContainer().set(key, PersistentDataType.STRING, h.kind());
 
@@ -72,10 +72,10 @@ final class HeartItems {
     }
 
     /**
-     * O {@code kind} gravado neste item, ou {@code null} se não é um coração.
+     * The {@code kind} stored in this item, or {@code null} if it is not a heart.
      *
-     * <p>Tolerante a {@code null}: chamado em todo clique, inclusive com a mão
-     * vazia.
+     * <p>Null-tolerant: called on every click, including with an empty
+     * hand.
      */
     String kindOf(ItemStack stack) {
         if (stack == null || stack.getType() != Material.NETHER_STAR || !stack.hasItemMeta()) {

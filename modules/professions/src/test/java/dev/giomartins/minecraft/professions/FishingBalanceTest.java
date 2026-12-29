@@ -54,7 +54,7 @@ class FishingBalanceTest {
                 "coração do mar é a porta do Conduit: fica na estrutura enterrada");
         assertFalse(materials.contains(Material.DIAMOND),
                 "diamante é moeda da mina e da vila, não prêmio de vara");
-        // O nautilus continua, mas como cauda da mesa — ver o teste de peso.
+        // The nautilus stays, but as the tail of the table — see the weight test.
         assertTrue(materials.contains(Material.NAUTILUS_SHELL));
     }
 
@@ -66,11 +66,11 @@ class FishingBalanceTest {
             assertTrue(loot.weight() > 0, "peso zero nunca sai: " + loot.material());
             total += loot.weight();
         }
-        // Antes: 1 livro a cada 6 tesouros (25% da mesa). Agora: no máximo
-        // 1 a cada 6 tesouros, com a chance total cinco vezes menor.
+        // Before: 1 book every 6 treasures (25% of the table). Now: at most
+        // 1 every 6 treasures, with the total chance five times lower.
         assertTrue(AbilityEngine.TREASURE_BOOK_WEIGHT * 6 <= total,
                 "livro frequente demais: " + AbilityEngine.TREASURE_BOOK_WEIGHT + "/" + total);
-        // E o conjunto de livros não pode voltar a imprimir endgame.
+        // And the book set cannot go back to printing endgame.
         assertFalse(AbilityEngine.TREASURE_BOOKS.isEmpty());
     }
 

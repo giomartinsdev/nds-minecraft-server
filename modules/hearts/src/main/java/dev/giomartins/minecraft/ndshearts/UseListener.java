@@ -13,28 +13,28 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 
 /**
- * Conquista por uso de item — a cabeça de creeper do exemplo do dono.
+ * Acquisition by item use — the owner's creeper head example.
  *
- * <p>## Por que {@code PlayerInteractEvent}
+ * <p>## Why {@code PlayerInteractEvent}
  *
- * O item pode ser qualquer material (cabeça, escama, pé de coelho). Consumir
- * exigiria {@code FoodComponent} e transformaria o item em comida. A interação
- * cobre clique no ar e em bloco sem inventar comida.
+ * The item can be any material (head, scute, rabbit's foot). Consuming it
+ * would require {@code FoodComponent} and turn the item into food. Interaction
+ * covers clicking in the air and on a block without inventing food.
  *
- * <p>## Por que cancelar o uso
+ * <p>## Why cancel the use
  *
- * Cabeça de creeper colocaria um bloco; escama de tartaruga equiparia um casco.
- * O cancelamento garante que o único efeito do clique é tentar conquistar o
- * coração. Se o jogador já tem (ou o coração é de outro), o item NÃO é gasto —
- * só o clique é cancelado.
+ * A creeper head would place a block; a turtle scute would equip a shell.
+ * Cancelling guarantees that the only effect of the click is trying to acquire the
+ * heart. If the player already has it (or the heart belongs to someone else), the item is NOT consumed —
+ * only the click is cancelled.
  *
- * <p>## Material de BLOCO: só agachado
+ * <p>BLOCK material: only while sneaking
  *
- * Um bloco na mão tem um uso óbvio que não é o coração: colocar. Por isso, para
- * material de bloco, a conquista exige {@code shift} e o clique normal passa
- * direto para o servidor — senão decorar com ametista ficava impossível. O
- * catálogo padrão não usa mais `use_item` (todo coração é craftável); esta
- * guarda fica para quando um coração novo voltar a usar um material do mundo.
+ * A block in hand has an obvious use that is not the heart: placing it. Therefore, for
+ * block material, acquisition requires {@code shift} and a normal click passes
+ * straight through to the server — otherwise decorating with amethyst became impossible. The
+ * default catalog no longer uses `use_item` (every heart is craftable); this
+ * guard remains for when a new heart goes back to using a world material.
  */
 final class UseListener implements Listener {
 
@@ -46,7 +46,7 @@ final class UseListener implements Listener {
 
     @EventHandler
     public void onInteract(PlayerInteractEvent e) {
-        // A interação dispara duas vezes (mão principal e offhand).
+        // Interaction fires twice (main hand and offhand).
         if (e.getHand() != EquipmentSlot.HAND) {
             return;
         }
@@ -59,9 +59,9 @@ final class UseListener implements Listener {
             return;
         }
 
-        // Craftável: o item carrega o `kind` no PDC (ver HeartItems). Isso vem
-        // ANTES do casamento por material porque o material dos dois é
-        // NETHER_STAR — um `NETHER_STAR` do vanilla deve continuar colocável.
+        // Craftable: the item carries `kind` in the PDC (see HeartItems). This comes
+        // BEFORE matching by material because the material of both is
+        // NETHER_STAR — a vanilla `NETHER_STAR` must remain placeable.
         String crafted = plugin.items.kindOf(stack);
         if (crafted != null) {
             Heart h = plugin.catalog.get(crafted);
@@ -79,10 +79,10 @@ final class UseListener implements Listener {
             return;
         }
 
-        // `use_item` continua no schema, mas o catálogo padrão hoje é todo
-        // craftável. Se um coração voltar a usar um BLOCO como material, esta
-        // guarda evita o defeito antigo: colocar o bloco é o uso PADRÃO, então a
-        // conquista exige AGACHADO e o clique normal segue para o servidor.
+        // `use_item` remains in the schema, but the default catalog today is all
+        // craftable. If a heart goes back to using a BLOCK as material, this
+        // guard prevents the old bug: placing the block is the DEFAULT use, so
+        // acquisition requires SNEAKING and a normal click goes to the server.
         Player p = e.getPlayer();
         if (stack.getType().isBlock() && !p.isSneaking()) {
             return;
@@ -120,7 +120,7 @@ final class UseListener implements Listener {
                 return;
             }
 
-            // Só gasta o item quando a posse é realmente concedida.
+            // Only consumes the item when ownership is actually granted.
             stack.setAmount(stack.getAmount() - need);
             if (plugin.store.grant(h.kind(), id)) {
                 plugin.applyState(p);
@@ -133,11 +133,11 @@ final class UseListener implements Listener {
     }
 
     /**
-     * Absorve o coração craftado: consome 1 item e registra a posse.
+     * Absorbs the crafted heart: consumes 1 item and records ownership.
      *
-     * <p>Item é "um por craft": a receita produz 1, então 1 clique = 1 posse.
-     * Se o coração já tem dono, nada é consumido — o jogador guarda o item para
-     * quando o dono atual morrer.
+     * <p>Item is "one per craft": the recipe produces 1, so 1 click = 1 ownership.
+     * If the heart already has an owner, nothing is consumed — the player keeps the item for
+     * when the current owner dies.
      */
     private void absorb(Player p, Heart h, ItemStack stack) {
         if (p.getGameMode() == GameMode.SPECTATOR) {

@@ -1,7 +1,7 @@
 # NascerDoSol — the Minecraft server plugin
 
 A Paper 26.3 plugin that **knows nothing** about what it draws. It asks for the
-menu from [`minecraft-api`](../minecraft-api), draws the slots and returns the
+menu from [`minecraft-api`](../api), draws the slots and returns the
 click.
 
 The practical consequence: changing a text, an item, a slot or a poll's data is

@@ -38,32 +38,32 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
 /**
- * NDSHearts — corações como POSSE, não como item.
+ * NDSHearts — hearts as OWNERSHIP, not as an item.
  *
- * <p>## O ciclo
+ * <p>## The cycle
  *
  * <pre>
- * craft (ou matar N mobs) -> o coração é seu (Postgres, um dono por kind)
- *   -> +2 HP por coração e efeitos passivos, para sempre
- *   -> doar, ou anunciar a POSSE na loja -> a posse muda de dono
- *      (até {@link Store#MAX_TRADES} trocas; depois, só abrir mão)
- *   -> matar outro jogador -> NÃO rouba nada
- *   -> morrer para mob/lava/queda -> pode devolver 1 ao pool (nunca o último)
+ * craft (or kill N mobs) -> the heart is yours (Postgres, one owner per kind)
+ *   -> +2 HP per heart and passive effects, forever
+ *   -> donate, or list the OWNERSHIP in the shop -> ownership changes owner
+ *      (up to {@link Store#MAX_TRADES} trades; after that, only letting go)
+ *   -> kill another player -> steals NOTHING
+ *   -> die to mob/lava/fall -> may return 1 to the pool (never the last)
  * </pre>
  *
- * <p>## Por que não há item, GUI de equipar nem craft
+ * <p>## Why there is no item, equip GUI or craft
  *
- * Decisão do dono do servidor: “se a pessoa tem o coração, ela tem o coração”.
- * Equipar/desequipar virava uma segunda camada para o jogador esquecer, e o item
- * físico abria duplicação e drop no chão. A coleção é o Postgres; a GUI só
- * MOSTRA. O bônus é reaplicado em join, respawn, troca de mundo e transferência
- * de posse.
+ * Server owner's decision: "if the person has the heart, they have the heart".
+ * Equipping/unequipping became a second layer for the player to forget, and the physical
+ * item opened duplication and dropping on the ground. The collection is Postgres; the GUI only
+ * SHOWS. The bonus is reapplied on join, respawn, world change and ownership
+ * transfer.
  *
- * <p>## Por que nada disso usa advancement
+ * <p>## Why none of this uses advancements
  *
- * {@code advancements.disable-saving: true} está ligado neste servidor. Um
- * advancement usado como “já pegou” morreria a cada restart e permitiria farmar
- * coração matando o mesmo mob.
+ * {@code advancements.disable-saving: true} is on in this server. An
+ * advancement used as "already got it" would die on every restart and allow farming
+ * a heart by killing the same mob.
  */
 public final class NdsHeartsPlugin extends JavaPlugin {
 
@@ -71,112 +71,112 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     Store store;
     CastListener cast;
     PassiveListener passives;
-    /** HE9: anti-grief de morte (respawn grace + "estava sozinho?"). */
+    /** HE9: death anti-grief (respawn grace + "was I alone?"). */
     CombatGuard combat;
     HeartItems items;
     Recipes recipes;
 
-    /** As regras de PvP, risco, inatividade e preço. Têm padrão seguro no código. */
+    /** The PvP, risk, inactivity and price rules. They have safe defaults in code. */
     Rules rules;
 
     /**
-     * Preço de reconquista por kind (multiplicador; ausente = 1,0).
+     * Reclaim price per kind (multiplier; absent = 1.0).
      *
-     * <p>Persistido em {@code prices.yml} no data folder: sobrevive a restart sem
-     * tocar no Postgres/API. Só hearts {@code mob_kill} entram aqui.
+     * <p>Persisted in {@code prices.yml} in the data folder: survives a restart without
+     * touching Postgres/API. Only {@code mob_kill} hearts enter here.
      */
     private final Map<String, Double> prices = new ConcurrentHashMap<>();
 
-    /** HE8: donos offline que ainda NÃO perderam — o placar "para perder". */
+    /** HE8: offline owners who have NOT lost yet — the "about to lose" board. */
     private final Set<UUID> atRisk = ConcurrentHashMap.newKeySet();
 
     /**
-     * Selo do excedente: prazo (epoch ms; ausente = sem selo) e quais kinds
-     * continuam ATIVOS.
+     * Seal of the excess: deadline (epoch ms; absent = no seal) and which kinds
+     * remain ACTIVE.
      *
-     * <p>Persistido em {@code sealed.yml}. O prazo é do jogador, não do kind:
-     * alternar ativo/selado não reinicia a contagem — é o que obriga a reduzir a
-     * coleção em vez de só trocar quem fica no peito.
+     * <p>Persisted in {@code sealed.yml}. The deadline belongs to the player, not the kind:
+     * toggling active/sealed does not restart the count — that is what forces reducing the
+     * collection instead of only swapping who stays on the chest.
      */
     private final Map<UUID, Long> sealDeadline = new ConcurrentHashMap<>();
     private final Map<UUID, List<String>> sealActive = new ConcurrentHashMap<>();
 
     /**
-     * Kinds que já saíram shiny em algum drop.
+     * Kinds that have already come out shiny on some drop.
      *
-     * <p>Shiny é cosmético e global: o coração é único no servidor, então a
-     * variante acompanha a posse. Persistido em {@code shiny.yml} (arquivo do
-     * plugin, como preços e selos) — não precisa de coluna nova na API.
+     * <p>Shiny is cosmetic and global: the heart is unique on the server, so the
+     * variant follows ownership. Persisted in {@code shiny.yml} (a plugin file, like prices and seals) — no
+     * new API column needed.
      */
     private final Set<String> shinyKinds = ConcurrentHashMap.newKeySet();
 
-    /** Avisos do selo para quem estava offline quando ele foi criado/venceu. */
+    /** Seal notices for those who were offline when it was created/expired. */
     private final Map<UUID, List<String>> sealNotices = new ConcurrentHashMap<>();
 
-    /** Aviso único da normalização do teto; cada jogador vê uma vez ao entrar. */
+    /** One-time cap normalization notice; each player sees it once on join. */
     private volatile String normalizationNotice;
 
-    /** Quem já viu o aviso da normalização nesta execução. */
+    /** Who has already seen the normalization notice in this run. */
     private final Set<UUID> normalizationSeen = ConcurrentHashMap.newKeySet();
 
-    /** Resumo pessoal da normalização, entregue quando o afetado entrar. */
+    /** Personal normalization summary, delivered when the affected player joins. */
     private final Map<UUID, String> normalizationByOwner = new ConcurrentHashMap<>();
 
-    /** Evita repetir o mesmo placar de risco a cada varredura. */
+    /** Avoids repeating the same risk board on every sweep. */
     private volatile String lastRiskLine = "";
 
-    /** Instante do último anúncio do placar (para respeitar o intervalo). */
+    /** Instant of the last board announcement (to respect the interval). */
     private volatile long lastBoardAt;
 
-    /** Uma gravação de preços por segundo, no máximo (evita corrida de saves). */
+    /** At most one price save per second (avoids save races). */
     private final AtomicBoolean priceSavePending = new AtomicBoolean();
 
-    /** A porta pública, para o NascerDoSol abrir a GUI e dar corações. */
+    /** The public port, for NascerDoSol to open the GUI and give hearts. */
     private HeartsApi api;
 
     /**
-     * Marca de "esta JVM já ligou o NDSHearts uma vez".
+     * Marker that "this JVM has already started NDSHearts once".
      *
-     * <p>System property, de propósito: é da JVM, então sobrevive ao
-     * `onDisable`/`onEnable` do `/plugman reload` — que troca o classloader mas
-     * não o processo — e desaparece no restart de verdade. É o que separa
-     * "boot" (normaliza o teto) de "reload" (não mexe em posse).
+     * <p>System property, on purpose: it belongs to the JVM, so it survives
+     * `onDisable`/`onEnable` from `/plugman reload` — which replaces the classloader but
+     * not the process — and disappears on a real restart. It is what separates
+     * "boot" (normalizes the cap) from "reload" (does not touch ownership).
      */
     private static final String BOOT_MARKER = "nds.hearts.booted";
 
     /**
-     * A expansão do PlaceholderAPI registrada NESTA carga.
+     * The PlaceholderAPI expansion registered in THIS load.
      *
-     * <p>Guardada para o disable poder desregistrá-la. Com {@code persist=true}
-     * ela não é removida automaticamente — e no {@code /plugman reload} a velha
-     * continuaria respondendo do classloader morto, enquanto a nova não
-     * conseguiria registrar o mesmo identificador.
+     * <p>Kept so disable can unregister it. With {@code persist=true}
+     * it is not removed automatically — and on {@code /plugman reload} the old one
+     * would keep answering from the dead classloader, while the new one could not
+     * register the same identifier.
      */
     private HeartsExpansion expansion;
 
-    /** Modifier de vida: um só, reaplicado; nunca somado duas vezes. */
+    /** Health modifier: one, reapplied; never added twice. */
     private final NamespacedKey healthKey = new NamespacedKey(this, "hearts");
 
     /**
-     * Passivos infinitos que ESTE plugin aplicou.
+     * Infinite passives that THIS plugin applied.
      *
-     * <p>Serve para o reload: um passivo removido do `config.yml` não está mais
-     * no catálogo novo, mas continua no jogador. A união com este conjunto no
-     * {@link #applyState} é o que permite tirá-lo. Também é o que o disable usa
-     * para não deixar buff eterno quando o jar sai do ar.
+     * <p>Used for reload: a passive removed from `config.yml` is no longer
+     * in the new catalog, but remains on the player. The union with this set in
+     * {@link #applyState} is what allows removing it. It is also what disable uses
+     * to avoid leaving an eternal buff when the jar goes offline.
      */
     private final Set<PotionEffectType> appliedPassives = ConcurrentHashMap.newKeySet();
 
     /**
-     * "kind já tem dono" que o jogador já viu nesta sessão.
+     * "kind already has an owner" that the player has already seen this session.
      *
-     * <p>No early game o mapa é o mesmo: matar 25 zumbis com o Coração de Zumbi
-     * já em outra mão renderia 25 action bars iguais. Avisa uma vez por kind por
-     * sessão; a GUI continua mostrando o dono para quem quiser lembrar.
+     * <p>In the early game the map is the same: killing 25 zombies with the Zombie Heart
+     * already in another hand would yield 25 identical action bars. Warns once per kind per
+     * session; the GUI keeps showing the owner for anyone who wants to remember.
      */
     private final Set<String> ownerNotices = ConcurrentHashMap.newKeySet();
 
-    /** O contrato público. {@code null} só se o plugin ainda não ligou. */
+    /** The public contract. {@code null} only if the plugin has not started yet. */
     public HeartsApi hearts() {
         return api;
     }
@@ -198,15 +198,15 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         loadSeals();
         loadShiny();
 
-        // `normalizeHearts()` sela/devolve o que passa do teto — é operação de
-        // BOOT, não de reload. O `/plugman reload` chama este onEnable de novo,
-        // e rodar a normalização aqui selaria corações de quem está acima do
-        // teto só porque o jar foi trocado (por exemplo, logo depois de baixar
+        // `normalizeHearts()` seals/returns what exceeds the cap — it is a
+        // BOOT operation, not reload. `/plugman reload` calls this onEnable again,
+        // and running normalization here would seal hearts of those above the
+        // cap just because the jar was swapped (for example, right after downloading
         // `pvp.max-hearts` no config).
         //
-        // A marca é uma system property: sobrevive ao classloader (é da JVM) e
-        // morre no restart de verdade. Primeiro enable da JVM = boot = normaliza;
-        // qualquer enable posterior = reload = pula.
+        // The marker is a system property: it survives the classloader (it belongs to the JVM) and
+        // dies on a real restart. First enable of the JVM = boot = normalize;
+        // any later enable = reload = skip.
         if (System.getProperty(BOOT_MARKER) == null) {
             System.setProperty(BOOT_MARKER, "1");
             normalizeHearts();
@@ -241,8 +241,8 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         Bukkit.getServicesManager().register(HeartsApi.class, api, this,
                 org.bukkit.plugin.ServicePriority.Normal);
 
-        // O TAB lê `%ndshearts_count%`; sem o PlaceholderAPI o plugin segue
-        // normal, só a linha do scoreboard não tem de onde ler.
+        // TAB reads `%ndshearts_count%`; without PlaceholderAPI the plugin continues
+        // normally, only the scoreboard line has nowhere to read from.
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
             try {
                 expansion = new HeartsExpansion(this);
@@ -260,26 +260,26 @@ public final class NdsHeartsPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        // O que precisa ir para o disco ANTES de qualquer coisa morrer. Preços e
-        // selos são arquivos deste plugin; a posse é o flush do Store.
+        // What needs to go to disk BEFORE anything dies. Prices and
+        // seals are files of this plugin; ownership is the Store flush.
         savePricesNow();
         saveSealsNow();
         saveShinyNow();
 
-        // Cancela as tasks ANTES de fechar o Store: uma varredura em voo não
-        // pode tentar agendar escrita num executor já desligado.
+        // Cancels tasks BEFORE closing the Store: an in-flight sweep
+        // cannot try to schedule a write on an executor already shut down.
         getServer().getScheduler().cancelTasks(this);
 
         if (store != null) {
-            // close = flush + shutdown dos dois executores (writer/loader). Sem
-            // o shutdown, cada reload deixaria threads da carga antiga vivas.
+            // close = flush + shutdown of both executors (writer/loader). Without
+            // shutdown, each reload would leave threads from the old load alive.
             store.close();
         }
 
-        // Fecha só as telas DESTE plugin: a mochila e o baú do NascerDoSol não
-        // são nossos, e fechar o inventário de todo mundo no reload seria um
-        // efeito colateral visível. Aqui também saem os bônus: jar desligado não
-        // deixa vida máxima nem passivo infinito no jogador.
+        // Closes only THIS plugin's screens: NascerDoSol's backpack and chest are not
+        // ours, and closing everyone's inventory on reload would be a
+        // visible side effect. Bonuses also leave here: a disabled jar does not
+        // leave max health or an infinite passive on the player.
         for (Player p : Bukkit.getOnlinePlayers()) {
             clearState(p);
             var holder = p.getOpenInventory().getTopInventory().getHolder();
@@ -290,21 +290,21 @@ public final class NdsHeartsPlugin extends JavaPlugin {
             }
         }
 
-        // Receitas não somem sozinhas quando o jar desliga: a tabela é do
-        // servidor. Sem isto, um NDSHearts desligado deixaria receitas
-        // craftáveis que o UseListener não conhece mais.
+        // Recipes do not disappear by themselves when the jar disables: the table is the
+        // server's. Without this, a disabled NDSHearts would leave craftable
+        // recipes that UseListener no longer knows.
         if (recipes != null) {
             recipes.unregisterAll();
         }
 
-        // `persist=true` mantém a expansão registrada; no reload ela precisa
-        // sair para a nova poder entrar com o mesmo identificador.
+        // `persist=true` keeps the expansion registered; on reload it must
+        // leave so the new one can enter with the same identifier.
         if (expansion != null) {
             try {
                 expansion.unregister();
             } catch (Throwable e) {
-                // LinkageError incluído: PAPI fora do ar no meio da sessão não
-                // pode derrubar o disable.
+                // LinkageError included: PAPI down mid-session cannot
+                // take down disable.
                 getLogger().warning("não consegui desregistrar a expansão do PAPI: " + e);
             }
             expansion = null;
@@ -314,30 +314,30 @@ public final class NdsHeartsPlugin extends JavaPlugin {
             getServer().getServicesManager().unregister(HeartsApi.class, api);
         }
 
-        // Listeners: o Paper remove os do plugin no disable, mas chamar aqui é
-        // barato e deixa a invariante explícita para o caminho de reload.
+        // Listeners: Paper removes the plugin's listeners on disable, but calling here is
+        // cheap and makes the invariant explicit for the reload path.
         org.bukkit.event.HandlerList.unregisterAll(this);
     }
 
     /**
-     * Relê {@code config.yml} (catálogo, regras, preços, selos) sem reiniciar.
+     * Re-reads {@code config.yml} (catalog, rules, prices, seals) without restarting.
      *
-     * <p>## O que muda na hora
+     * <p>## What changes immediately
      *
-     * Catálogo, vida máxima, passivos, receitas, preço de reconquista e prazos
-     * de selo. Os jogadores online recebem o estado novo imediatamente
-     * ({@link #applyState}), sem relogar.
+     * Catalog, max health, passives, recipes, reclaim price and seal
+     * deadlines. Online players receive the new state immediately
+     * ({@link #applyState}), without relogging.
      *
-     * <p>## O que NÃO roda aqui
+     * <p>## What does NOT run here
      *
-     * {@link #normalizeHearts()} é uma operação DESTRUTIVA de boot: ela sela ou
-     * devolve corações de quem passou do teto. Rodá-la num reload mudaria posse
-     * por causa de uma edição de YAML, então a normalização continua sendo só
-     * do boot. Diminuir {@code pvp.max-hearts} em produção pede restart (ou um
-     * comando de admin explícito), de propósito.
+     * {@link #normalizeHearts()} is a DESTRUCTIVE boot operation: it seals or
+     * returns hearts from those over the cap. Running it on reload would change ownership
+     * because of a YAML edit, so normalization remains boot-only. Lowering
+     * {@code pvp.max-hearts} in production requires a restart (or an explicit
+     * admin command), on purpose.
      *
-     * <p>As varreduras também não são reagendadas: as que já estão de pé leem a
-     * config a cada execução onde importa, e reagendar duplicaria os timers.
+     * <p>Sweeps are not rescheduled either: those already running read the
+     * config on every run where it matters, and rescheduling would duplicate timers.
      */
     void reloadFromDisk() {
         savePricesNow();
@@ -359,28 +359,28 @@ public final class NdsHeartsPlugin extends JavaPlugin {
                 + " corações no catálogo");
     }
 
-    // ---------------------------------------------------------------- estado
+    // ---------------------------------------------------------------- state
 
     /**
-     * Reaplica vida e passivos a partir da posse atual.
+     * Reapplies health and passives from current ownership.
      *
-     * <p>Idempotente: remove os modificadores/passivos DESTE plugin e recoloca o
-     * que o jogador possui. É chamado em join, respawn, troca de mundo e em toda
-     * transferência de posse — os quatro pontos onde o estado do jogador é
-     * reconstruído pelo servidor.
+     * <p>Idempotent: removes THIS plugin's modifiers/passives and puts back
+     * what the player owns. Called on join, respawn, world change and on every
+     * ownership transfer — the four points where player state is
+     * rebuilt by the server.
      */
     void applyState(Player p) {
         AttributeInstance max = p.getAttribute(Attribute.MAX_HEALTH);
         removeHealthModifiers(p);
 
-        // Só os passivos INFINITOS do catálogo são nossos. Remover todo efeito
-        // de mesmo tipo apagaria uma poção que o jogador bebeu.
+        // Only the catalog's INFINITE passives are ours. Removing every effect
+        // of the same type would erase a potion the player drank.
         //
-        // A união com `appliedPassives` é o que faz o RELOAD limpar um passivo
-        // que saiu do config: o catálogo novo não o conhece, mas o jogador
-        // ainda o tem aplicado. O conjunto guarda o histórico da carga (é
-        // pequeno, um tipo por passiva já usada), então um jogador que entra
-        // depois do reload também perde o efeito órfão.
+        // The union with `appliedPassives` is what makes RELOAD clean up a passive
+        // that left the config: the new catalog does not know it, but the player
+        // still has it applied. The set keeps the history of the load (it is
+        // small, one type per passive ever used), so a player who joins
+        // after reload also loses the orphan effect.
         Set<PotionEffectType> ours = new java.util.LinkedHashSet<>(catalog.passiveTypes());
         ours.addAll(appliedPassives);
         removeInfinitePassives(p, ours);
@@ -399,20 +399,20 @@ public final class NdsHeartsPlugin extends JavaPlugin {
             }
         }
 
-        // 1 coração de vida = 2 HP.
+        // 1 heart of health = 2 HP.
         if (max != null && hearts > 0) {
             max.addModifier(new AttributeModifier(healthKey, hearts * 2.0,
                     AttributeModifier.Operation.ADD_NUMBER));
         }
 
-        // Descer o max corta a vida na hora. Subir NÃO enche: o jogador continua
-        // com a vida que tinha, em vez de ganhar cura de graça ao ser premiado.
+        // Lowering max cuts health immediately. Raising does NOT fill: the player keeps
+        // the health they had, instead of getting free healing when rewarded.
         if (max != null && p.getHealth() > max.getValue()) {
             p.setHealth(max.getValue());
         }
     }
 
-    /** Tira os modificadores de vida deste plugin (namespace do próprio jar). */
+    /** Removes this plugin's health modifiers (the jar's own namespace). */
     private void removeHealthModifiers(Player p) {
         AttributeInstance max = p.getAttribute(Attribute.MAX_HEALTH);
         if (max == null) {
@@ -426,7 +426,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         }
     }
 
-    /** Tira os passivos infinitos de tipos que pertencem a este plugin. */
+    /** Removes infinite passives of types that belong to this plugin. */
     private void removeInfinitePassives(Player p, Set<PotionEffectType> ours) {
         for (PotionEffect effect : new ArrayList<>(p.getActivePotionEffects())) {
             if (effect.getDuration() == PotionEffect.INFINITE_DURATION
@@ -437,20 +437,20 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
-     * Devolve o jogador ao estado sem os bônus deste plugin.
+     * Returns the player to the state without this plugin's bonuses.
      *
-     * <p>Só no disable: um jar desligado não pode continuar dando vida máxima e
-     * passivo eterno. Os efeitos de poção que o jogador bebeu têm duração finita
-     * e não entram aqui.
+     * <p>Only on disable: a disabled jar cannot keep giving max health and
+     * eternal passive. Potion effects the player drank have finite duration
+     * and do not enter here.
      */
     private void clearState(Player p) {
         removeHealthModifiers(p);
         removeInfinitePassives(p, appliedPassives);
     }
 
-    // ---------------------------------------------------------------- posse
+    // ---------------------------------------------------------------- ownership
 
-    /** O jogador tem algum coração ATIVO com a habilidade de código {@code ability}? */
+    /** Does the player have any ACTIVE heart with the code ability {@code ability}? */
     boolean owns(Player p, String ability) {
         for (String kind : activeKinds(p.getUniqueId())) {
             Heart h = catalog.get(kind);
@@ -462,9 +462,9 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
-     * O jogador não pode receber este coração agora (já tem dono ou está no
-     * teto)? Avisa quando faz sentido e devolve {@code true} para o chamador
-     * parar antes de consumir progresso ou rolar a chance.
+     * The player cannot receive this heart now (already has an owner or is at the
+     * cap)? Warns when it makes sense and returns {@code true} so the caller
+     * stops before consuming progress or rolling the chance.
      */
     private boolean acquisitionBlocked(Player p, Heart h, UUID id) {
         UUID owner = store.ownerOf(h.kind());
@@ -483,10 +483,10 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
-     * Avança a conquista de um coração por morte de mob.
+     * Advances acquisition of a heart by mob death.
      *
-     * <p>Só conta se o coração estiver LIVRE. Se já pertence a outra pessoa, ele
-     * não é conquistável por PvE — a única forma de tomá-lo é matando o dono.
+     * <p>Only counts if the heart is FREE. If it already belongs to someone else, it
+     * is not acquirable by PvE — the only way to take it is killing the owner.
      */
     void award(Player p, Heart h) {
         UUID id = p.getUniqueId();
@@ -513,15 +513,15 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
-     * Modelo encounter: cada abate rola uma chance de entregar a posse direto.
+     * Encounter model: each kill rolls a chance to grant ownership directly.
      *
-     * <p>Sem item no chão de propósito — a posse é concedida na hora. Isso
-     * mantém a unicidade (o segundo a matar não recebe) e fecha o dupe/roubo
-     * que existiria com um drop físico.
+     * <p>No item on the ground on purpose — ownership is granted immediately. This
+     * maintains uniqueness (the second to kill does not receive) and closes the dupe/steal
+     * that would exist with a physical drop.
      *
-     * <p>Ordem das checagens: dono → teto → chance. Um coração já de outra
-     * pessoa não consome roll; o aviso "já tem dono" continua limitado a uma vez
-     * por sessão.
+     * <p>Check order: owner → cap → chance. A heart already belonging to someone
+     * else does not consume a roll; the "already has an owner" warning remains limited to once
+     * per session.
      */
     void encounterAward(Player p, Heart h, boolean wild) {
         Heart.Acquire a = h.acquire();
@@ -555,7 +555,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         }
     }
 
-    /** Rola a variante shiny; se cair, fica gravada para sempre naquele kind. */
+    /** Rolls the shiny variant; if it lands, it is recorded forever for that kind. */
     private boolean rollShiny(Heart h) {
         if (rules == null || !rules.shinyEnabled || rules.shinyChance <= 0) {
             return false;
@@ -569,19 +569,19 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         return true;
     }
 
-    /** Este coração já saiu shiny? Cosmético e global (posse única). */
+    /** Has this heart already come out shiny? Cosmetic and global (single ownership). */
     boolean isShiny(String kind) {
         return kind != null && shinyKinds.contains(kind);
     }
 
     /**
-     * Passa um coração de um jogador para outro, pela interface da coleção.
+     * Passes a heart from one player to another, through the collection interface.
      *
-     * <p>Só o dono pode doar; o alvo precisa estar online (a posse de um
-     * jogador offline ficaria invisível até ele voltar). O coração continua
-     * único: é o mesmo {@code kind} mudando de dono.
+     * <p>Only the owner can donate; the target must be online (the ownership of an
+     * offline player would be invisible until they return). The heart remains
+     * unique: it is the same {@code kind} changing owner.
      *
-     * @return {@code false} se o doador não tinha mais o coração
+     * @return {@code false} if the donor no longer had the heart
      */
     boolean transfer(Player from, Player to, Heart h) {
         if (from.getUniqueId().equals(to.getUniqueId())) {
@@ -617,14 +617,14 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
-     * Vende a POSSE de um coração no mercado.
+     * Sells OWNERSHIP of a heart in the market.
      *
-     * <p>Quem clica é o COMPRADOR: o dinheiro já saiu da carteira dele na API, e
-     * esta é a única ponta que pode falhar. Devolver {@code false} é o sinal para
-     * o menu estornar a venda ({@code sale_id}); por isso a recusa NUNCA é
-     * silenciosa, e o vendedor pode estar offline (a posse não precisa dele).
+     * <p>Whoever clicks is the BUYER: the money already left their wallet in the API, and
+     * this is the only end that can fail. Returning {@code false} is the signal for
+     * the menu to refund the sale ({@code sale_id}); that is why refusal is NEVER
+     * silent, and the seller may be offline (ownership does not need them).
      *
-     * @return {@code true} se a posse passou para o comprador
+     * @return {@code true} if ownership passed to the buyer
      */
     public boolean sellHeart(Player buyer, String kind, String sellerUUID) {
         Heart h = catalog.get(kind == null ? "" : kind.toLowerCase(Locale.ROOT));
@@ -661,8 +661,8 @@ public final class NdsHeartsPlugin extends JavaPlugin {
             return false;
         }
         heartAcquired(h.kind());
-        // O vendedor perdeu a posse (e o bônus) mesmo que esteja offline: o
-        // applyState dele acontece no próximo join, lendo a tabela.
+        // The seller lost ownership (and the bonus) even if offline: their
+        // applyState happens on the next join, reading the table.
         Player onlineSeller = Bukkit.getPlayer(seller);
         if (onlineSeller != null) {
             reconcileSeals(seller);
@@ -681,47 +681,47 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     // ------------------------------------------------------------- retrato
 
     /**
-     * O retrato que as telas do menu desenham: catálogo, posse e o elenco
-     * online.
+     * The portrait menu screens draw: catalog, ownership and the online
+     * roster.
      *
-     * <p>## Por que um {@code Map} e não um record
+     * <p>## Why a {@code Map} and not a record
      *
-     * O NascerDoSol lê isto por REFLECTION, de outro classloader: um tipo
-     * próprio não atravessa a fronteira. {@code Map}/{@code List} e valores
-     * simples (String, Integer, Boolean) atravessam, e viram JSON do outro lado
-     * sem uma segunda cópia do modelo.
+     * NascerDoSol reads this by REFLECTION, from another classloader: an own
+     * type does not cross the boundary. {@code Map}/{@code List} and simple
+     * values (String, Integer, Boolean) cross, and become JSON on the other side
+     * without a second copy of the model.
      *
-     * <p>## Por que o texto vai em PLAIN
+     * <p>## Why the text goes in PLAIN
      *
-     * O nome no YAML é MiniMessage (com gradientes). O menu tem a paleta dele e
-     * colore o texto por conta própria; se o jar mandasse as tags, a tela
-     * mostraria a marcação crua. Aqui a cor sai, o texto fica.
+     * The name in YAML is MiniMessage (with gradients). The menu has its own palette and
+     * colors the text on its own; if the jar sent the tags, the screen
+     * would show raw markup. Here the color leaves, the text stays.
      */
     public Map<String, Object> heartsPortrait(Player viewer) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("catalog", catalogRows());
         out.put("owned", new ArrayList<>(store.ownedBy(viewer.getUniqueId())));
-        // Selo: 'owned' continua sendo a posse inteira (é ela que a doação usa);
-        // 'active'/'sealed' dizem o que vale agora. O menu pinta os selados.
+        // Seal: 'owned' remains all ownership (it is what donation uses);
+        // 'active'/'sealed' say what applies now. The menu paints sealed ones.
         out.put("active", new ArrayList<>(activeKinds(viewer.getUniqueId())));
         out.put("sealed", sealedKinds(viewer.getUniqueId()));
         out.put("bonus_hp", bonusHp(viewer.getUniqueId()));
         out.put("cap", rules == null ? 0 : rules.maxHearts);
         long until = sealUntil(viewer.getUniqueId());
         out.put("seal_until", until > 0 ? formatDay(until) : "");
-        // Contador de TROCAS de dono por coração que o jogador possui. A API
-        // desenha "Trocas: n/5" e recusa a sexta antes de emitir a linha; o
-        // limite de verdade é aplicado aqui, no `store.trade`.
+        // Counter of owner TRADES per heart the player owns. The API
+        // draws "Trocas: n/5" and refuses the sixth before issuing the line; the
+        // real limit is applied here, in `store.trade`.
         Map<String, Integer> transfers = new LinkedHashMap<>();
         for (String kind : store.ownedBy(viewer.getUniqueId())) {
             transfers.put(kind, store.transfers(kind));
         }
         out.put("transfers", transfers);
         out.put("trade_max", Store.MAX_TRADES);
-        // Handshake com a API: o botão "Vender na loja" e o "Abrir mão" só
-        // aparecem quando este jar sabe aplicar `hearts vender` / `hearts
-        // abrirmao`. Um jar antigo esconde os botões em vez de emitir uma linha
-        // que ninguém aplica.
+        // Handshake with the API: the "Vender na loja" and "Abrir mão" buttons only
+        // appear when this jar knows how to apply `hearts vender` / `hearts
+        // abrirmao`. An old jar hides the buttons instead of issuing a line
+        // that nobody applies.
         out.put("trade", true);
         out.put("release", true);
 
@@ -739,20 +739,20 @@ public final class NdsHeartsPlugin extends JavaPlugin {
             roster.add(row);
         }
         out.put("roster", roster);
-        // HE8: quem está offline e pode perder os corações por inatividade —
-        // sem dizer há quanto tempo (o placar não vira countdown).
+        // HE8: who is offline and can lose hearts to inactivity —
+        // without saying for how long (the board does not become a countdown).
         out.put("at_risk", riskBoard());
         return out;
     }
 
-    /** HE8: o placar de risco, pronto para a aba Corações do menu. */
+    /** HE8: the risk board, ready for the Hearts tab of the menu. */
     public List<Map<String, Object>> riskBoard() {
         Map<UUID, Boolean> risk = new LinkedHashMap<>();
         for (UUID id : atRisk) {
             risk.put(id, false);
         }
-        // Corações selados também estão "para perder": o prazo do selo vence.
-        // Só entram no placar no último dia, para não virar lista de todo mundo.
+        // Sealed hearts are also "about to lose": the seal deadline expires.
+        // They only enter the board on the last day, so it does not become a list of everyone.
         long soon = System.currentTimeMillis() + Rules.DAY_MS;
         for (Map.Entry<UUID, Long> entry : sealDeadline.entrySet()) {
             long until = entry.getValue();
@@ -783,9 +783,9 @@ public final class NdsHeartsPlugin extends JavaPlugin {
             try {
                 rows.add(catalogRow(h));
             } catch (RuntimeException e) {
-                // Um coração quebrado (YAML novo, efeito desconhecido) não pode
-                // levar a coleção inteira: o menu abriria "Catálogo indisponível"
-                // e o defeito real ficaria escondido atrás disso.
+                // A broken heart (new YAML, unknown effect) cannot
+                // take down the whole collection: the menu would open "Catálogo indisponível"
+                // and the real defect would be hidden behind that.
                 getLogger().warning("catálogo: coração '" + h.kind()
                         + "' falhou e saiu do retrato: " + e);
             }
@@ -804,21 +804,21 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         row.put("cast", components(HeartText.cast(h)));
         row.put("actives", components(HeartText.actives(h)));
         row.put("acquire", acquireLabel(h));
-        // Quem tem a POSSE agora e a fração de drop. O menu do NDS desenha a
-        // página "quem tem cada coração" a partir disto: o elenco online não
-        // serve, porque o dono pode estar offline.
+        // Who has OWNERSHIP now and the drop fraction. NDS's menu draws the
+        // "who owns each heart" page from this: the online roster does not
+        // work, because the owner may be offline.
         UUID owner = store.ownerOf(h.kind());
         row.put("owner", owner == null ? "" : owner.toString());
         row.put("owner_name", owner == null ? "" : nameOf(Bukkit.getOfflinePlayer(owner)));
         Heart.Acquire acquire = h.acquire();
         row.put("chance", acquire != null && acquire.encounter() ? acquire.chance() : 0.0);
-        // HE5: o menu mostra o custo real (com a multa de retorno ao pool).
+        // HE5: the menu shows the real cost (with the return-to-pool penalty).
         row.put("price", priceOf(h.kind()));
         row.put("required", requiredCount(h));
         return row;
     }
 
-    /** O que o jogador precisa fazer para conquistar o coração, em uma linha. */
+    /** What the player needs to do to acquire the heart, in one line. */
     private String acquireLabel(Heart h) {
         Heart.Acquire a = h.acquire();
         if (a == null) {
@@ -866,7 +866,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         return out;
     }
 
-    /** MiniMessage/gradiente -> texto puro, sem as tags. */
+    /** MiniMessage/gradient -> plain text, without tags. */
     private static String plain(String miniMessage) {
         if (miniMessage == null || miniMessage.isBlank()) {
             return "";
@@ -898,22 +898,22 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         return hp;
     }
 
-    // -------------------------------------------------------------- comandos
+    // -------------------------------------------------------------- commands
 
     /**
-     * Aplica uma linha de {@code hearts ...} vinda do menu.
+     * Applies a {@code hearts ...} line coming from the menu.
      *
-     * <p>## Por que o menu manda a LINHA e não um método por verbo
+     * <p>## Why the menu sends the LINE and not a method per verb
      *
-     * A API é quem decide o que um clique faz, mas não pode tocar no mundo. Ela
-     * responde com a linha que o jar dono da posse entende, e este método é o
-     * único parágrafo que precisa acompanhar os verbos. Um verbo novo é uma
-     * linha aqui, não um método novo no contrato de reflection.
+     * The API decides what a click does, but cannot touch the world. It
+     * answers with the line that the ownership-owning jar understands, and this method is the
+     * only paragraph that must follow the verbs. A new verb is a
+     * line here, not a new method in the reflection contract.
      *
-     * <p>{@code args} é o texto DEPOIS de {@code hearts}: {@code doar zumbi
+     * <p>{@code args} is the text AFTER {@code hearts}: {@code doar zumbi
      * Alex}, {@code admin dar Alex zumbi}, {@code admin limpar Alex}.
      *
-     * @return as mensagens para o jogador (texto com {@code &})
+     * @return the messages for the player (text with {@code &})
      */
     public List<String> heartsApply(Player actor, String args) {
         List<String> out = new ArrayList<>();
@@ -926,9 +926,9 @@ public final class NdsHeartsPlugin extends JavaPlugin {
             return transferVerb(actor, parts);
         }
         if (verb.equals("vender")) {
-            // O caminho normal intercepta esta linha no menu e chama
-            // `sellHeart` para poder estornar. Este ramo existe para um menu
-            // antigo (ou um `/` manual) não ver "verbo desconhecido".
+            // The normal path intercepts this line in the menu and calls
+            // `sellHeart` so it can refund. This branch exists for an old menu
+            // (or a manual `/`) not to see "unknown verb".
             if (parts.length < 3) {
                 out.add("&7Uso: hearts vender <kind> <uuid do vendedor>");
                 return out;
@@ -953,11 +953,11 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
-     * {@code hearts abrirmao <kind>} — devolve o coração ao mundo.
+     * {@code hearts abrirmao <kind>} — returns the heart to the world.
      *
-     * <p>É a saída depois do limite de trocas, e sempre foi a saída voluntária:
-     * a posse some, o coração volta a poder ser conquistado, e o jogador não
-     * recebe item nem NDSC. Sem inventário envolvido: não há nada para recusar.
+     * <p>It is the exit after the trade limit, and has always been the voluntary exit:
+     * ownership disappears, the heart can be acquired again, and the player does not
+     * receive an item or NDSC. No inventory involved: there is nothing to refuse.
      */
     private List<String> releaseVerb(Player actor, String[] parts) {
         List<String> out = new ArrayList<>();
@@ -986,12 +986,12 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
-     * {@code hearts retirar <kind>} — tira o coração da coleção e entrega o VALE.
+     * {@code hearts retirar <kind>} — takes the heart out of the collection and hands over the VOUCHER.
      *
-     * <p>É o caminho de VENDA: o vale é um item como outro qualquer e vai para
-     * a loja pelo preço que o dono quiser. A posse volta ao pool no instante da
-     * retirada; quem usar o vale vira dono. Um inventário sem slot livre recusa
-     * ANTES de liberar, para o vale não cair no chão.
+     * <p>It is the SALE path: the voucher is an item like any other and goes to
+     * the shop at whatever price the owner wants. Ownership returns to the pool at the instant of
+     * withdrawal; whoever uses the voucher becomes owner. An inventory with no free slot refuses
+     * BEFORE releasing, so the voucher does not drop on the ground.
      */
     private List<String> withdrawVerb(Player actor, String[] parts) {
         List<String> out = new ArrayList<>();
@@ -1050,13 +1050,13 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
-     * {@code hearts ativar <kind>} / {@code hearts selar <kind>} — a troca entre
-     * ativo e selado, sem reiniciar o prazo.
+     * {@code hearts ativar <kind>} / {@code hearts selar <kind>} — the swap between
+     * active and sealed, without restarting the deadline.
      *
-     * <p>O jogador escolhe qual coração ocupa as vagas ativas. Quando ele ativa
-     * um selado, o ativo de MENOR bônus de vida cede o lugar (empate: o último
-     * do catálogo) — assim a escolha nunca piora a vida máxima por acidente. O
-     * prazo do selo é do jogador e não muda com a troca.
+     * <p>The player chooses which heart occupies the active slots. When they activate
+     * a sealed one, the active one with the LOWEST health bonus gives up its place (tie: the last
+     * in the catalog) — so the choice never worsens max health by accident. The
+     * seal deadline belongs to the player and does not change with the swap.
      */
     private List<String> sealVerb(Player actor, String[] parts, boolean activate) {
         List<String> out = new ArrayList<>();
@@ -1124,8 +1124,8 @@ public final class NdsHeartsPlugin extends JavaPlugin {
 
     private List<String> adminVerb(Player actor, String[] parts) {
         List<String> out = new ArrayList<>();
-        // Segunda barreira: a API já recusou quem não é admin, e a permissão
-        // continua valendo aqui caso a linha chegue por outro caminho.
+        // Second barrier: the API already refused non-admins, and the permission
+        // still applies here in case the line arrives by another path.
         if (!actor.hasPermission("nascerdosol.admin")) {
             out.add("&cSó para admins.");
             return out;
@@ -1180,18 +1180,18 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         return out;
     }
 
-    /** Mensagem para o servidor inteiro — conquista e doação. */
+    /** Message to the whole server — acquisition and donation. */
     void announce(String miniMessage) {
         Bukkit.getServer().sendMessage(Catalog.MM.deserialize(miniMessage));
     }
 
     /**
-     * "Este coração já é de outra pessoa" — uma vez por kind por sessão.
+     * "This heart already belongs to someone else" — once per kind per session.
      *
-     * <p>Antes era action bar em toda morte; no early game (o mapa é o mesmo
-     * zumbi, o mesmo esqueleto) virava spam silencioso que o jogador decorava
-     * sem ler. Agora a primeira vez vai também no chat, com o motivo e a saída,
-     * e as seguintes ficam em silêncio — a coleção continua mostrando o dono.
+     * <p>Before it was an action bar on every death; in the early game (the map is the same
+     * zombie, the same skeleton) it became silent spam the player memorized
+     * without reading. Now the first time also goes to chat, with the reason and the exit,
+     * and the following ones stay silent — the collection keeps showing the owner.
      */
     private void noticeOwned(Player p, Heart h, UUID owner) {
         if (!ownerNotices.add(p.getUniqueId() + "|" + h.kind())) {
@@ -1206,7 +1206,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         p.sendActionBar(Catalog.MM.deserialize("<red>Já tem dono: " + h.name()));
     }
 
-    /** Ato de admin: entrega o coração, tomando-o de quem tinha. */
+    /** Admin act: delivers the heart, taking it from whoever had it. */
     void assignHeart(Player p, Heart h) {
         UUID previous = store.assign(h.kind(), p.getUniqueId());
         heartAcquired(h.kind());
@@ -1225,9 +1225,9 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
-     * Ato de admin: tira UM coração do jogador.
+     * Admin act: takes ONE heart from the player.
      *
-     * @return {@code false} se o jogador não era o dono dele
+     * @return {@code false} if the player was not its owner
      */
     boolean revokeHeart(Player p, Heart h) {
         if (!store.revoke(p.getUniqueId(), h.kind())) {
@@ -1241,9 +1241,9 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
-     * Ato de admin: tira TODOS os corações do jogador.
+     * Admin act: takes ALL hearts from the player.
      *
-     * @return quantos corações foram removidos
+     * @return how many hearts were removed
      */
     int revokeAllHearts(Player p) {
         int count = store.ownedBy(p.getUniqueId()).size();
@@ -1257,18 +1257,18 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         return count;
     }
 
-    /** Quantos corações (kinds) o jogador possui, ativos e selados. */
+    /** How many hearts (kinds) the player owns, active and sealed. */
     int ownedCount(UUID id) {
         return store.ownedBy(id).size();
     }
 
     /**
-     * Os corações que VALEM: no máximo o teto. Os demais estão selados.
+     * The hearts that COUNT: at most the cap. The rest are sealed.
      *
-     * <p>Sem registro de selo (coleção dentro do teto, ou servidor sem teto) a
-     * resposta é a posse inteira. Com registro, a escolha do jogador manda; o
-     * que ele doou/roubou desde então é descartado e o resto é completado pela
-     * ordem determinística.
+     * <p>Without a seal record (collection within the cap, or server without a cap) the
+     * answer is all ownership. With a record, the player's choice wins; what
+     * they donated/stole since then is discarded and the rest is filled by
+     * deterministic order.
      */
     List<String> activeKinds(UUID id) {
         Set<String> owned = store.ownedBy(id);
@@ -1280,7 +1280,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         return Rules.activeSet(owned, chosen, cap, this::sealValue, this::sealOrder);
     }
 
-    /** O complemento de {@link #activeKinds(UUID)}. */
+    /** The complement of {@link #activeKinds(UUID)}. */
     List<String> sealedKinds(UUID id) {
         List<String> active = activeKinds(id);
         List<String> sealed = new ArrayList<>();
@@ -1308,17 +1308,17 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         return Integer.MAX_VALUE;
     }
 
-    /** Prazo do selo deste jogador (0 = sem selo ativo). */
+    /** Seal deadline for this player (0 = no active seal). */
     long sealUntil(UUID id) {
         return sealDeadline.getOrDefault(id, 0L);
     }
 
-    /** O jogador já está no teto de posse? Selado conta: ele precisa reduzir. */
+    /** Is the player already at the ownership cap? Sealed counts: they need to reduce. */
     boolean atCap(UUID id) {
         return rules != null && rules.capReached(ownedCount(id));
     }
 
-    /** Preço de reconquista do kind (1,0 = normal). */
+    /** Reclaim price of the kind (1.0 = normal). */
     double priceOf(String kind) {
         return prices.getOrDefault(kind, 1.0);
     }
@@ -1329,7 +1329,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
                         || Heart.Acquire.ENCOUNTER.equals(h.acquire().type()));
     }
 
-    /** HE5: quantos abates/crafts este coração pede agora. */
+    /** HE5: how many kills/crafts this heart asks for now. */
     int requiredCount(Heart h) {
         if (h == null || h.acquire() == null) {
             return 1;
@@ -1341,11 +1341,11 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
-     * HE3: morte sem assassino pode custar 1 coração.
+     * HE3: death without a killer can cost 1 heart.
      *
-     * <p>A chance cresce com o tamanho da coleção — quem acumula tem mais a
-     * perder — e nunca tira o último. O coração volta ao pool e fica mais caro
-     * (HE5) para quem quiser reconquistar.
+     * <p>The chance grows with the size of the collection — whoever accumulates has more to
+     * lose — and never takes the last one. The heart returns to the pool and becomes more
+     * expensive (HE5) for whoever wants to acquire it again.
      */
     void naturalDeath(Player victim) {
         if (rules == null || !rules.naturalLoss) {
@@ -1380,10 +1380,10 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
-     * HE5: um coração voltou ao pool. Só conquista por abate encarece; craft
-     * não muda (decisão do dono: o craft nunca fica mais difícil).
+     * HE5: a heart returned to the pool. Only kill acquisition becomes more expensive; craft
+     * does not change (owner's decision: crafting never gets harder).
      *
-     * @return o preço novo (1,0 quando não se aplica)
+     * @return the new price (1.0 when not applicable)
      */
     private double heartReleased(String kind) {
         Heart h = catalog.get(kind);
@@ -1399,7 +1399,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         return after;
     }
 
-    /** HE5: alguém reconquistou o coração — a multa é paga uma vez. */
+    /** HE5: someone acquired the heart again — the penalty is paid once. */
     private void heartAcquired(String kind) {
         if (!rules.priceEnabled || !rules.priceResetOnAcquire) {
             return;
@@ -1430,9 +1430,9 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     private void savePricesAsync() {
-        // Vários corações podem voltar no mesmo sweep. Sem coalescer, cada um
-        // agenda um save inteiro e a última tarefa a terminar pode ser a que
-        // tinha o mapa menor. Uma gravação por segundo resolve.
+        // Several hearts can return in the same sweep. Without coalescing, each one
+        // schedules a full save and the last task to finish may be the one that
+        // had the smaller map. One save per second solves it.
         if (!priceSavePending.compareAndSet(false, true)) {
             return;
         }
@@ -1442,7 +1442,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         }, 20L);
     }
 
-    /** Grava só o que passa de 1,0 — o resto é o padrão e não precisa de linha. */
+    /** Writes only what exceeds 1.0 — the rest is the default and needs no line. */
     void savePricesNow() {
         try {
             File file = new File(getDataFolder(), "prices.yml");
@@ -1461,19 +1461,19 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
-     * HE2 (normalização única): ninguém USA mais que o teto.
+     * HE2 (one-time normalization): nobody USES more than the cap.
      *
-     * <p>A recusa em aquisição vale daqui pra frente; esta varredura resolve o
-     * passado. Com o selo ligado, o excedente NÃO é apagado: ele fica na
-     * coleção, inerte (sem vida, passivas ou habilidades), com um prazo de
-     * {@code seal.days} dias para o dono reduzir — doar, vender, negociar.
+     * <p>Refusal on acquisition applies from now on; this sweep fixes the
+     * past. With the seal on, the excess is NOT erased: it stays in the
+     * collection, inert (without health, passives or abilities), with a deadline of
+     * {@code seal.days} days for the owner to reduce — donate, sell, negotiate.
      *
-     * <p>O prazo é do jogador, não do kind: alternar quais corações ficam ativos
-     * NÃO reinicia a contagem. Quando ele vence, o que continuar selado volta ao
-     * pool e entra na regra de preço (HE5), como qualquer coração devolvido.
+     * <p>The deadline belongs to the player, not the kind: toggling which hearts stay active
+     * does NOT restart the count. When it expires, whatever remains sealed returns to the
+     * pool and enters the price rule (HE5), like any returned heart.
      *
-     * <p>Com {@code seal.enabled: false} o comportamento é o antigo: o excedente
-     * vai direto para o pool.
+     * <p>With {@code seal.enabled: false} the behavior is the old one: the excess
+     * goes straight to the pool.
      */
     private void normalizeHearts() {
         int cap = rules == null ? 0 : rules.maxHearts;
@@ -1510,7 +1510,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
             List<String> active = Rules.activeSet(kinds, sealActive.get(id), cap,
                     this::sealValue, this::sealOrder);
             sealActive.put(id, active);
-            // Prazo existente é preservado: um restart não dá 3 dias novos.
+            // Existing deadline is preserved: a restart does not give 3 new days.
             long deadline = sealDeadline.computeIfAbsent(id,
                     k -> Rules.sealDeadline(now, rules.sealDays));
             List<String> sealed = new ArrayList<>();
@@ -1563,17 +1563,17 @@ public final class NdsHeartsPlugin extends JavaPlugin {
             p.sendMessage(Catalog.MM.deserialize(normalizationNotice));
             normalizationSeen.add(p.getUniqueId());
         }
-        // Garante que o banco/API já tem o estado normalizado antes dos joins.
+        // Ensures the database/API already has the normalized state before joins.
         store.flush();
         saveSealsNow();
     }
 
     /**
-     * Caminho antigo (selo desligado): o excedente volta ao pool na hora.
+     * Old path (seal off): the excess returns to the pool immediately.
      *
-     * <p>Mantido porque é a válvula de escape: se o selo der problema em
-     * produção, {@code seal.enabled: false} volta ao comportamento aprovado sem
-     * trocar o jar.
+     * <p>Kept because it is the escape valve: if the seal causes trouble in
+     * production, {@code seal.enabled: false} returns to the approved behavior without
+     * swapping the jar.
      */
     private void normalizeByRelease(int cap, Map<UUID, List<String>> byOwner) {
         int affected = 0;
@@ -1641,9 +1641,9 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
-     * Rearruma o selo depois de qualquer mudança de posse (doação, roubo,
-     * morte, admin). Se o jogador voltou para dentro do teto, o selo acaba —
-     * não sobra prazo pendente para uma dívida que não existe mais.
+     * Rearranges the seal after any ownership change (donation, theft,
+     * death, admin). If the player is back within the cap, the seal ends —
+     * no pending deadline remains for a debt that no longer exists.
      */
     void reconcileSeals(UUID id) {
         if (rules == null || rules.maxHearts <= 0) {
@@ -1664,7 +1664,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         saveSealsAsync();
     }
 
-    /** Data (dia, sem hora) do vencimento — o placar não vira cronômetro. */
+    /** Date (day, no time) of expiry — the board does not become a stopwatch. */
     private static String formatDay(long epochMs) {
         return java.time.Instant.ofEpochMilli(epochMs)
                 .atZone(java.time.ZoneId.systemDefault())
@@ -1672,10 +1672,10 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
-     * O prazo do selo venceu: o que continuar selado volta ao pool.
+     * The seal deadline expired: whatever remains sealed returns to the pool.
      *
-     * <p>É o que obriga a reduzir a coleção. O aviso é global: o servidor todo
-     * vê o excedente voltar, igual ao roubo e à morte natural.
+     * <p>It is what forces reducing the collection. The notice is global: the whole server
+     * sees the excess return, like theft and natural death.
      */
     void sweepSeals() {
         if (rules == null || rules.maxHearts <= 0) {
@@ -1723,7 +1723,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         }
     }
 
-    // ---------------------------------------------------------------- selo (arquivo)
+    // ---------------------------------------------------------------- seal (file)
 
     private void loadSeals() {
         sealDeadline.clear();
@@ -1821,11 +1821,11 @@ public final class NdsHeartsPlugin extends JavaPlugin {
 
 
     /**
-     * HE4 + HE8: varredura de inatividade e placar de risco.
+     * HE4 + HE8: inactivity sweep and risk board.
      *
-     * <p>A varredura roda no intervalo de {@code inactivity.check-minutes}
-     * (padrão 60). O placar só vai ao chat no intervalo de
-     * {@code board.interval-minutes} (padrão 60) e nunca repete a mesma lista.
+     * <p>The sweep runs at {@code inactivity.check-minutes}
+     * (default 60). The board only goes to chat at {@code board.interval-minutes}
+     * (default 60) and never repeats the same list.
      */
     void startSweeps() {
         if (rules == null) {
@@ -1833,28 +1833,28 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         }
         long checkTicks = Math.max(1, getConfig().getInt("inactivity.check-minutes", 60))
                 * 60L * 20L;
-        // Primeira varredura um minuto depois do boot: espera os joins e o
-        // `getLastSeen()` assentar antes de soltar coração de alguém.
+        // First sweep one minute after boot: waits for joins and
+        // `getLastSeen()` to settle before releasing anyone's heart.
         Bukkit.getScheduler().runTaskLater(this, this::sweepInactivity, 20L * 60L);
         Bukkit.getScheduler().runTaskTimer(this, this::sweepInactivity, checkTicks, checkTicks);
-        // O prazo do selo é em dias; o mesmo relógio da inatividade serve.
+        // The seal deadline is in days; the same clock as inactivity works.
         Bukkit.getScheduler().runTaskLater(this, this::sweepSeals, 20L * 60L);
         Bukkit.getScheduler().runTaskTimer(this, this::sweepSeals, checkTicks, checkTicks);
     }
 
     /**
-     * HE4: solta os corações de quem está offline há N dias.
+     * HE4: releases the hearts of anyone offline for N days.
      *
-     * <p>Usa {@link OfflinePlayer#getLastSeen()} do Paper — sem tabela nova. Quem
-     * está online nunca perde; quem nunca entrou (lastSeen 0) não é punido.
+     * <p>Uses Paper's {@link OfflinePlayer#getLastSeen()} — without a new table. Who
+     * is online never loses; who never joined (lastSeen 0) is not punished.
      */
     void sweepInactivity() {
         if (rules == null || !rules.inactivityEnabled || rules.inactivityDays <= 0) {
             return;
         }
         long cutoff = System.currentTimeMillis() - rules.inactivityDays * Rules.DAY_MS;
-        // "Para perder" = já entrou na última parte da janela (por padrão, 1 dia
-        // antes do corte). Listar todo mundo que deslogou ontem seria ruído.
+        // "About to lose" = entered the last part of the window (by default, 1 day
+        // before the cutoff). Listing everyone who logged out yesterday would be noise.
         long riskCutoff = System.currentTimeMillis()
                 - Math.max(0, rules.inactivityDays - 1) * Rules.DAY_MS;
         Map<UUID, List<String>> byOwner = new java.util.HashMap<>();
@@ -1868,12 +1868,12 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         for (Map.Entry<UUID, List<String>> entry : byOwner.entrySet()) {
             UUID id = entry.getKey();
             if (Bukkit.getPlayer(id) != null) {
-                continue; // online nunca perde
+                continue; // online never loses
             }
             OfflinePlayer offline = Bukkit.getOfflinePlayer(id);
             long lastSeen = offline.getLastSeen();
             if (lastSeen <= 0) {
-                continue; // sem dado: não pune
+                continue; // no data: does not punish
             }
             if (lastSeen > cutoff) {
                 if (lastSeen <= riskCutoff) {
@@ -1916,10 +1916,10 @@ public final class NdsHeartsPlugin extends JavaPlugin {
     }
 
     /**
-     * HE8: lista quem está para perder, SEM tempo exato.
+     * HE8: lists who is about to lose, WITHOUT exact time.
      *
-     * <p>Sem horário de propósito: o placar informa o risco, não entrega um
-     * cronômetro para o jogador calcular quando voltar.
+     * <p>No time on purpose: the board informs the risk, does not hand over a
+     * stopwatch for the player to calculate when to return.
      */
     private void announceRiskBoard() {
         if (atRisk.isEmpty()) {
@@ -1948,7 +1948,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         return Math.round((multiplier - 1.0) * 100) + "%";
     }
 
-    /** "1 em N" a partir de uma fração (0,0005 → 2000). */
+    /** "1 in N" from a fraction (0.0005 → 2000). */
     static String oneIn(double chance) {
         if (chance <= 0) {
             return "∞";
@@ -1957,13 +1957,13 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         return String.format(Locale.ROOT, "%,d", n).replace(',', '.');
     }
 
-    // ---------------------------------------------------------------- celebração
+    // ---------------------------------------------------------------- celebration
 
     /**
-     * O momento “FODA”: título, som e partículas.
+     * The "FODA" moment: title, sound and particles.
      *
-     * <p>O texto é o do catálogo; som e partícula são UM padrão para todos —
-     * decisão do dono do servidor, para a celebração ser reconhecível.
+     * <p>The text is the catalog's; sound and particle are ONE default for everyone —
+     * server owner's decision, so the celebration is recognizable.
      */
     void celebrate(Player p, List<Heart> hearts) {
         celebrate(p, hearts, false);
@@ -2000,7 +2000,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         }
     }
 
-    // ---------------------------------------------------------------- ciclo de vida
+    // ---------------------------------------------------------------- lifecycle
 
     private final class Lifecycle implements Listener {
 
@@ -2009,8 +2009,8 @@ public final class NdsHeartsPlugin extends JavaPlugin {
             Player p = e.getPlayer();
             store.loadProgress(p.getUniqueId());
 
-            // Aviso da normalização do teto: todos veem uma vez; quem estava
-            // acima recebe o resumo pessoal do que voltou ao pool.
+            // Cap normalization notice: everyone sees it once; whoever was
+            // above gets the personal summary of what returned to the pool.
             String notice = normalizationNotice;
             if (notice != null && normalizationSeen.add(p.getUniqueId())) {
                 p.sendMessage(Catalog.MM.deserialize(notice));
@@ -2026,18 +2026,18 @@ public final class NdsHeartsPlugin extends JavaPlugin {
                 }
             }
 
-            // Receitas no livro da bancada: o `addRecipe` do boot só registra no
-            // servidor; quem vê no livro é a lista de descobertas do jogador.
+            // Recipes in the bench book: boot's `addRecipe` only registers on the
+            // server; what the player sees in the book is the list of discoveries.
             recipes.discover(p);
-            // Um tick depois: no join o jogador ainda carrega a vida do
-            // playerdata, e mexer no max antes disso é sobrescrito.
+            // One tick later: on join the player still carries the health from
+            // playerdata, and touching max before that is overwritten.
             Bukkit.getScheduler().runTask(NdsHeartsPlugin.this, () -> applyState(p));
         }
 
         @EventHandler
         public void onRespawn(PlayerRespawnEvent e) {
-            // HE9: spawn kill não tira vida nem dá hit grátis. A proteção começa
-            // já no respawn; atacar encerra (ver CombatGuard).
+            // HE9: spawn kill takes no health and gives no free hit. Protection starts
+            // already on respawn; attacking ends it (see CombatGuard).
             combat.grace(e.getPlayer());
             Bukkit.getScheduler().runTask(NdsHeartsPlugin.this, () -> applyState(e.getPlayer()));
         }
@@ -2049,12 +2049,12 @@ public final class NdsHeartsPlugin extends JavaPlugin {
 
         @EventHandler
         public void onQuit(PlayerQuitEvent e) {
-            // A posse fica; só o progresso em memória é liberado.
+            // Ownership stays; only progress in memory is released.
             store.forget(e.getPlayer().getUniqueId());
             cast.forget(e.getPlayer());
             passives.forget(e.getPlayer());
             combat.forget(e.getPlayer());
-            // Aviso "já tem dono" é por sessão: no próximo login ele fala de novo.
+            // "already has an owner" warning is per session: on the next login it speaks again.
             ownerNotices.removeIf(key -> key.startsWith(e.getPlayer().getUniqueId() + "|"));
         }
     }

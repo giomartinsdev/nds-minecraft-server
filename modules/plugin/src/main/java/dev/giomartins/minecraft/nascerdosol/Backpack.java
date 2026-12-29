@@ -21,32 +21,32 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
 /**
- * A mochila: um item craftável que abre o baú virtual direto, sem passar pelo
- * menu.
+ * The backpack: a craftable item that opens the virtual chest directly, without
+ * going through the menu.
  *
- * <p>## Por que um item, e não outro botão no menu
+ * <p>## Why an item, and not another button in the menu
  *
- * <p>O baú virtual já existe em {@code /nds -> Baú virtual}; a mochila é o
- * atalho para quem está longe do spawn. Ela não guarda nada: o conteúdo
- * continua sendo o mesmo baú da API, então o que o jogador põe pela mochila
- * aparece no menu e vice-versa. O item é só uma porta.
+ * <p>The virtual chest already exists at {@code /nds -> Baú virtual}; the backpack
+ * is the shortcut for someone far from spawn. It stores nothing: the content
+ * remains the same API chest, so what the player puts in through the backpack
+ * appears in the menu and vice versa. The item is just a door.
  *
- * <p>## Por que marcamos o item
+ * <p>## Why we tag the item
  *
- * <p>O nome e a textura são cosméticos: qualquer jogador pode renomear um baú
- * ou usar o mesmo {@code item_model}. A identidade vem de uma chave no
- * {@link org.bukkit.persistence.PersistentDataContainer}, que sobrevive a
- * passar pelo baú, pela prateleira e pelo serializador do {@link ItemCodec}.
- * Sem isso, um baú renomeado abriria o baú virtual — e um item que não é nosso
- * poderia ser bloqueado por engano.
+ * <p>The name and the texture are cosmetic: any player can rename a chest or use
+ * the same {@code item_model}. Identity comes from a key in the
+ * {@link org.bukkit.persistence.PersistentDataContainer}, which survives going
+ * through the chest, the shelf and the {@link ItemCodec} serializer.
+ * Without that, a renamed chest would open the virtual chest — and an item that
+ * is not ours could be blocked by mistake.
  *
- * <p>## Por que a receita é registrada em runtime
+ * <p>## Why the recipe is registered at runtime
  *
- * <p>A receita é do plugin, não do mundo: um reset de mapa não pode levar o
- * craft junto, e um servidor que sobe o jar numa instalação nova ganha a
- * receita sem instalar datapack. O resultado carrega o PDC e o
- * {@code item_model} da mochila, então o que sai da bancada já é o item de
- * verdade.
+ * <p>The recipe belongs to the plugin, not to the world: a map reset must not
+ * take the craft with it, and a server that starts the jar on a fresh install
+ * gets the recipe without installing a datapack. The output carries the PDC and
+ * the {@code item_model} of the backpack, so what leaves the crafting table is
+ * already the real item.
  */
 final class Backpack implements Listener {
 
@@ -76,13 +76,13 @@ final class Backpack implements Listener {
         Bukkit.removeRecipe(key);
 
         ShapedRecipe recipe = new ShapedRecipe(key, item());
-        // 8 couros em volta de um baú. O baú sozinho é barato; o couro é o
-        // custo real (4 vacas) e mantém a mochila como item de meio de jogo.
+        // 8 leather around a chest. The chest alone is cheap; leather is the
+        // real cost (4 cows) and keeps the backpack a mid-game item.
         recipe.shape("LLL", "LCL", "LLL");
         recipe.setIngredient('L', Material.LEATHER);
         recipe.setIngredient('C', Material.CHEST);
-        // Sem categoria a receita não entra na aba do livro de receitas; o
-        // craft manual funciona, mas o jogador não descobre o padrão sozinho.
+        // Without a category the recipe does not enter the recipe book tab; manual
+        // crafting works, but the player does not discover the pattern on their own.
         recipe.setCategory(CraftingBookCategory.EQUIPMENT);
         Bukkit.addRecipe(recipe);
 
@@ -109,8 +109,8 @@ final class Backpack implements Listener {
         if (model != null) {
             meta.setItemModel(model);
         }
-        // Uma mochila por slot: empilhar duas seria duas portas para o MESMO
-        // baú, e o jogador perderia uma sem entender por quê.
+        // One backpack per slot: stacking two would be two doors to the SAME
+        // chest, and the player would lose one without understanding why.
         meta.setMaxStackSize(1);
         meta.getPersistentDataContainer().set(key, PersistentDataType.BYTE, (byte) 1);
         stack.setItemMeta(meta);

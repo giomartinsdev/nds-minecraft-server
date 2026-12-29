@@ -130,9 +130,9 @@ record PluginSettings(
                 NpcConfig.load(config, "pets.npc", "pets",
                         "pets_npc_v1", "pets", "&a&lPets"),
                 PetExampleConfig.load(config, "pets.examples"),
-                // O mural de avisos nasce desligado: subir o jar sem editar o
-                // config não cria uma entidade num ponto arbitrário do mundo.
-                // O config real liga e fixa a posição escolhida.
+                // The notice board starts disabled: starting the jar without editing
+                // config does not create an entity at an arbitrary point in the world.
+                // The real config enables it and fixes the chosen position.
                 config.getBoolean("changelog.board.enabled", false),
                 trim(config.getString("changelog.board.world", "world")),
                 config.getDouble("changelog.board.x", -13.0),

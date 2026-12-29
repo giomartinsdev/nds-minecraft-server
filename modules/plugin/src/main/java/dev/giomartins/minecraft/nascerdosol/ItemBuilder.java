@@ -26,7 +26,7 @@ import org.bukkit.inventory.meta.ItemMeta;
  * <p>## Why a level above vanilla is allowed
  *
  * <p>{@code addEnchant(enchantment, level, true)} takes any level: the client
- * draws whatever it receives, and Eficiência VI is the reward for reaching level
+ * draws whatever it receives, and Efficiency VI is the reward for reaching level
  * 25. The server caps nothing here on purpose — the catalogue is the ceiling.
  *
  * <p>## Why an unknown id is dropped instead of failing
