@@ -957,10 +957,9 @@ SET key = EXCLUDED.key, material = EXCLUDED.material, name = EXCLUDED.name,
 
 -- Glass: everything outside the list band (9..44), the header (4) and the two buttons.
 
--- The city hall shop left the server, and with it the catalog that lived here
--- (`special_shop_items`). The `shop_special` screen and the catalog seed were
--- deleted: what replaced the item bought by level is the ABILITY the level
--- unlocks, and that lives in the plugin, not in a table.
+-- The old city hall shop catalog seed was deleted: what replaced the item
+-- bought by level is the ABILITY the level unlocks, and that lives in the
+-- plugin, not in a table.
 
 -- Banner designs are part of the item contract, not just the material. The
 -- updates are idempotent and cover static controls in every seeded screen.

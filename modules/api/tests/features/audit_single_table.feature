@@ -92,3 +92,15 @@ Feature: Trilha de auditoria única
     Then a tabela "event_journal" não existe
     And a tabela "storage_audit_log" não existe
     And a tabela "ui_icons_audit" não existe
+
+  Scenario: as tabelas legadas aposentadas não existem mais
+    Then a tabela "notification_prefs" não existe
+    And a tabela "special_shop_items" não existe
+    And a tabela "special_shop_overrides" não existe
+    And a tabela "special_shop_balance" não existe
+    And a tabela "special_purchases" não existe
+    And a tabela "treasury" não existe
+    And a tabela "treasury_payouts" não existe
+    And a tabela "votes" não existe
+    And a tabela "candidates" não existe
+    And a tabela "elections" não existe

@@ -77,7 +77,8 @@ Game server stopped, a single `TRUNCATE` (57 ms) on the player tables:
 - **polls/votes**: `polls`, `poll_options`, `poll_votes`
 - **inbox**: `inbox_reads`
 - **old town-hall shop**: `special_purchases`, `special_shop_balance`,
-  `treasury`, `treasury_payouts`
+  `treasury`, `treasury_payouts` (all later dropped by the schema's retired
+  tables cleanup)
 - **NDSHearts**: `nds_hearts_owners`, `nds_hearts_progress`,
   `nds_hearts_cooldowns`
 
@@ -85,8 +86,6 @@ Kept on purpose:
 
 - **UI/config**: `screens`, `screen_items`, `ui_icons`, `server_settings`,
   `module_flags`, `dev_bootstrap`
-- **old shop config** (inert, no code reads it): `special_shop_items`,
-  `special_shop_overrides`
 - **financial history**: `pix_transfers` (0 rows at the time)
 - **trail**: `audit_journal` (274,201 rows, append-only) — preserves what
   happened in v1

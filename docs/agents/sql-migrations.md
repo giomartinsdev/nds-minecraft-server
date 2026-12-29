@@ -10,7 +10,10 @@ SQL must be safe to run repeatedly on production data.
 - **Never add destructive statements to boot SQL** (`DROP`, `TRUNCATE`,
   unconditional `DELETE`, dropping a column, rewriting player rows without
   preserving data). Player progress, wallets, custody and audit data are not
-  test fixtures.
+  test fixtures. The only exception is the explicitly approved retired-table
+  cleanup block at the end of `schema.sql`, which drops tables from removed
+  features with `DROP TABLE IF EXISTS` after any audit history has been
+  absorbed into `audit_journal`.
 - Use `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `ALTER TABLE
   ... ADD COLUMN IF NOT EXISTS` and `ON CONFLICT DO NOTHING` (or explicit upsert
   for curated data).
