@@ -210,7 +210,7 @@ spec:
         # live in the API; the config.yml here only carries the DEV URL/key and the
         # local fallback. The NPC spawn lives in /data/plugins/NDSDimensions.
         - name: ndsdimensions
-          image: registry.giomartins.dev:5000/ndsdimensions:latest
+          image: registry.giomartins.dev:5000/ndsdimensions@sha256:42b58b3c2727f16529176b57eb4594b2ab19abd8cc1bde1bc9c5ae0cdd34eb6d
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:

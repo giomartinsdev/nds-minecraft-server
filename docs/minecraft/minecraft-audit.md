@@ -5,10 +5,10 @@
 # Audit journal
 
 Every **custody** mutation (`storage_slots`, `shop_shelf`, `shop_listings`),
-**money** (`wallets`, `treasury`, `treasury_payouts`, `daily_claims`,
-`special_purchases`), **vote** (`poll_votes`), and **operational state**
-(`module_flags`, `sales`) mutation writes a row to `audit_journal`. Every domain
-event published on the bus writes to the SAME table, with `source = 'event'`.
+**money** (`wallets`, `daily_claims`), **vote** (`poll_votes`), and
+**operational state** (`module_flags`, `sales`) mutation writes a row to
+`audit_journal`. Every domain event published on the bus writes to the SAME
+table, with `source = 'event'`.
 
 None of this depends on the code remembering: Postgres is the writer, via
 trigger.
@@ -106,10 +106,9 @@ are undoing.
   change without an author; the author is in the `source = 'event'` row, when
   the flow publishes an event. In `app` rows the actor is whoever ran the flow
   (the admin who changed the icon, the player who synced the chest).
-- **Volume.** `screens`, `screen_items`, `special_shop_items`,
-  `special_shop_overrides` (rewritten by the seed on every boot), `player_stats`,
-  and `inbox_reads` are **not** audited: they would fill the journal with boot
-  and profile noise, hiding what matters.
+- **Volume.** `screens`, `screen_items`, `player_stats`, and `inbox_reads` are
+  **not** audited: they would fill the journal with boot and profile noise,
+  hiding what matters.
 - **`poll_votes` without `row_key`.** The row has no `id` or `player_uuid`: the
   trigger's key chain finds nothing and writes `row_key = ''`. The row still
   says **who** (`voter_uuid`/`voter_name`), what changed, and when; you just

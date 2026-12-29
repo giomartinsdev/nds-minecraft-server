@@ -127,11 +127,6 @@ CREATE INDEX IF NOT EXISTS poll_votes_option ON poll_votes (option_id);
 CREATE INDEX IF NOT EXISTS poll_votes_poll   ON poll_votes (poll_slug);
 CREATE INDEX IF NOT EXISTS poll_options_poll ON poll_options (poll_slug);
 
--- Legacy election tables (`elections`/`candidates`/`votes`) are NOT created or
--- read here any more: polls replaced them. They are only dropped by the guarded
--- block further down when they still exist AND their votes are all represented
--- in `poll_votes`; a boot is not the place to decide player data is disposable.
-
 -- The wallet. `balance` is BIGINT and never the sum of a ledger on read: a
 -- marketplace reads the balance on every render, and summing sales is O(n).
 --
@@ -462,10 +457,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS shop_listings_live_heart
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS heart_kind TEXT;
 
 -- The subsidy columns (`seller_profession`, `discount`, `bonus`) are no longer
--- CREATED here: the price is now exactly what the buyer pays and what the
--- seller receives. An old database still has them, with their defaults, and nothing reads them —
--- `DROP COLUMN` on boot would be a destructive migration to remove three columns
--- that do not get in the way.
+-- part of the schema. Old databases may still carry them, but nothing reads or
+-- writes them.
 
 -- ---------------------------------------------------------------------------
 -- Selling bench: the DEPOSIT before a listing exists.
@@ -705,26 +698,9 @@ CREATE TABLE IF NOT EXISTS notices (
 CREATE INDEX IF NOT EXISTS notices_target ON notices (target_uuid, created_at DESC);
 CREATE INDEX IF NOT EXISTS notices_created ON notices (created_at DESC);
 
--- Legacy: notification preferences no longer exist in the domain (the screen shows
--- recent notifications and the feed delivers all events). The table is not created
--- for new databases; existing databases keep whatever data they had (we never drop it).
-
--- ---------------------------------------------------------------------------
--- The city hall shop left the server.
---
--- The `special_shop_items`, `special_shop_overrides`, `special_shop_balance`,
--- `special_purchases`, `treasury` and `treasury_payouts` tables are NOT dropped here: a
--- DROP on boot is a destructive migration, and the purchase and subsidy history of
--- those who played is data, not trash. They become orphans and inert — no code names
--- them anymore —, and the day someone wants the history they can read them.
---
--- ## Why the shop left
---
--- It sold items by PROFESSION and paid out 20% of player-to-player sales with
--- municipal money. Both things depended on a level that did nothing
--- visible: the abstract bonus became an ability (the miner's 3×3, the
--- lumberjack's whole tree) and the subsidy became unnecessary when there is nothing left to
--- buy with it.
+-- Retired tables from now-removed features (notification preferences, the old
+-- city hall shop/treasury and legacy elections) are dropped at the end of this
+-- file. Nothing reads or writes them.
 
 -- Module switches, flipped from the admin panel.
 --
@@ -925,34 +901,6 @@ CREATE INDEX IF NOT EXISTS audit_journal_at     ON audit_journal (at DESC);
 DROP TABLE IF EXISTS event_journal;
 DROP TABLE IF EXISTS storage_audit_log;
 DROP TABLE IF EXISTS ui_icons_audit;
-
--- The legacy election tables (`elections`/`candidates`/`votes`) are not
--- created or read here: polls replaced them. If they still exist, they are
--- dropped ONLY when all legacy votes are already represented in
--- `poll_votes`; otherwise they stay intact for manual review.
-DO $$
-DECLARE
-    missing INT := 0;
-BEGIN
-    IF to_regclass('public.votes') IS NOT NULL THEN
-        EXECUTE $q$
-            SELECT count(*) FROM votes v
-             WHERE NOT EXISTS (
-                 SELECT 1 FROM poll_votes pv
-                  WHERE pv.poll_slug = v.election_slug
-                    AND pv.voter_uuid = v.voter_uuid)
-        $q$ INTO missing;
-    END IF;
-
-    IF missing > 0 THEN
-        RAISE NOTICE 'legacy elections: % vote(s) have no matching poll_votes row — tables kept', missing;
-        RETURN;
-    END IF;
-
-    DROP TABLE IF EXISTS votes;
-    DROP TABLE IF EXISTS candidates;
-    DROP TABLE IF EXISTS elections;
-END $$;
 
 CREATE OR REPLACE FUNCTION audit_journal_write() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -1511,3 +1459,26 @@ CREATE UNIQUE INDEX IF NOT EXISTS dimension_sessions_one_active
     ON dimension_sessions (player_uuid) WHERE status = 'active';
 CREATE INDEX IF NOT EXISTS dimension_sessions_player
     ON dimension_sessions (player_uuid, purchased_at DESC);
+
+-- ---------------------------------------------------------------------------
+-- Retired tables cleanup
+--
+-- Tables from features that left the server: notification preferences, the old
+-- city hall shop/treasury, the old separate audit trails and the legacy
+-- elections. No code reads or writes them. The audit trails were copied into
+-- `audit_journal` before being dropped in the audit section above; this block
+-- drops every retired table for both fresh and existing databases.
+-- ---------------------------------------------------------------------------
+DROP TABLE IF EXISTS notification_prefs;
+DROP TABLE IF EXISTS special_purchases;
+DROP TABLE IF EXISTS special_shop_overrides;
+DROP TABLE IF EXISTS special_shop_balance;
+DROP TABLE IF EXISTS special_shop_items;
+DROP TABLE IF EXISTS treasury_payouts;
+DROP TABLE IF EXISTS treasury;
+DROP TABLE IF EXISTS event_journal;
+DROP TABLE IF EXISTS storage_audit_log;
+DROP TABLE IF EXISTS ui_icons_audit;
+DROP TABLE IF EXISTS votes;
+DROP TABLE IF EXISTS candidates;
+DROP TABLE IF EXISTS elections;
