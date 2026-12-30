@@ -35,20 +35,21 @@ image digest.
 | --- | --- | --- |
 | `api-dev.yml` | push to `dev` touching `modules/api/**` | tests → build/push dev API image → commit digest to `deploy/apps/dev/nds-minecraft-api-dev/deployment.yaml` |
 | `api-prod.yml` | push to `main` touching `modules/api/**` | tests → build/push production API image → commit digest to `deploy/apps/prd/nds-minecraft-api/deployment.yaml` |
-| `nds-config.yml` | push to `dev`/`main`, `modules/nds-config/**`, `pom.xml` | build image `ndsconfig`; on `dev` commit digest to `deploy/apps/dev/nds-minecraft-server/deployment.yaml`; on `main` publish `NDSConfig.jar` release/artifact |
-| `nds-stats.yml` | push to `dev`/`main`, `modules/nds-stats/**`, `pom.xml` | build `ndsstats`; on `dev` digest; on `main` publish `NDSStats.jar` |
-| `nds-pets.yml` | push to `dev`/`main`, `modules/nds-pets/**`, `pom.xml` | build `ndspets`; on `dev` digest; on `main` publish `NDSPets.jar` |
-| `nds-notify.yml` | push to `dev`/`main`, `modules/nds-notify/**`, `pom.xml` | build `ndsnotify`; on `dev` digest; on `main` publish `NDSNotify.jar` |
-| `nds-guilds.yml` | push to `dev`/`main`, `modules/nds-guilds/**`, `pom.xml` | build `ndsguilds`; on `dev` digest; on `main` publish `NDSGuilds.jar` |
-| `nds-storage.yml` | push to `dev`/`main`, `modules/nds-storage/**`, `pom.xml` | build `ndsstorage`; on `dev` digest; on `main` publish `NDSStorage.jar` |
-| `nds-economy.yml` | push to `dev`/`main`, `modules/nds-economy/**`, `pom.xml` | build `ndseconomy`; on `dev` digest; on `main` publish `NDSEconomy.jar` |
-| `nds-worldmanagement.yml` | push to `dev`/`main`, `modules/nds-worldmanagement/**`, `pom.xml` | build `ndsworldmanagement`; on `dev` digest; on `main` publish `NDSWorldManagement.jar` |
-| `nds-ai.yml` | push to `dev`/`main`, `modules/nds-ai/**`, `pom.xml` | build `ndsai`; on `dev` digest; on `main` publish `NDSAI.jar` |
-| `nds-ui.yml` | push to `dev`/`main`, `modules/nds-ui/**`, `pom.xml` | build `ndsui`; on `dev` digest; on `main` publish `NDSUI.jar` |
-| `nds-hearts.yml` | push to `dev`/`main`, `modules/nds-hearts/**` | build `ndshearts`; on `dev` digest; on `main` publish `NDSHearts.jar` |
-| `nds-professions.yml` | push to `dev`/`main`, `modules/nds-professions/**` | build `ndsprofessions`; on `dev` digest; on `main` publish `NDSProfessions.jar` |
-| `nds-dimensions.yml` | push to `dev`/`main`, `modules/nds-dimensions/**`, `pom.xml` | build `ndsdimensions`; on `dev` digest; on `main` publish `NDSDimensions.jar` |
-| `nds-chestlock.yml` | push to `dev`/`main`, `modules/nds-chestlock/**`, `pom.xml` | build `ndschestlock`; on `dev` digest; on `main` publish `NDSChestsImprovements.jar` |
+| `nds-config.yml` | push to `dev`/`main`, `modules/nds-config/**`, `pom.xml` | build image `ndsconfig`; on `dev` commit digest to `deploy/apps/dev/nds-minecraft-server/deployment.yaml`; on `main` publish `NDSConfig.jar` release/artifact + panel hot-deploy |
+| `nds-stats.yml` | push to `dev`/`main`, `modules/nds-stats/**`, `pom.xml` | build `ndsstats`; on `dev` digest; on `main` publish `NDSStats.jar` + panel hot-deploy |
+| `nds-pets.yml` | push to `dev`/`main`, `modules/nds-pets/**`, `pom.xml` | build `ndspets`; on `dev` digest; on `main` publish `NDSPets.jar` + panel hot-deploy |
+| `nds-notify.yml` | push to `dev`/`main`, `modules/nds-notify/**`, `pom.xml` | build `ndsnotify`; on `dev` digest; on `main` publish `NDSNotify.jar` + panel hot-deploy |
+| `nds-guilds.yml` | push to `dev`/`main`, `modules/nds-guilds/**`, `pom.xml` | build `ndsguilds`; on `dev` digest; on `main` publish `NDSGuilds.jar` + panel hot-deploy |
+| `nds-storage.yml` | push to `dev`/`main`, `modules/nds-storage/**`, `pom.xml` | build `ndsstorage`; on `dev` digest; on `main` publish `NDSStorage.jar` + panel hot-deploy |
+| `nds-economy.yml` | push to `dev`/`main`, `modules/nds-economy/**`, `pom.xml` | build `ndseconomy`; on `dev` digest; on `main` publish `NDSEconomy.jar` + panel hot-deploy |
+| `nds-worldmanagement.yml` | push to `dev`/`main`, `modules/nds-worldmanagement/**`, `pom.xml` | build `ndsworldmanagement`; on `dev` digest; on `main` publish `NDSWorldManagement.jar` + panel hot-deploy |
+| `nds-ai.yml` | push to `dev`/`main`, `modules/nds-ai/**`, `pom.xml` | build `ndsai`; on `dev` digest; on `main` publish `NDSAI.jar` + panel hot-deploy |
+| `nds-ui.yml` | push to `dev`/`main`, `modules/nds-ui/**`, `pom.xml` | build `ndsui`; on `dev` digest; on `main` publish `NDSUI.jar` + panel hot-deploy |
+| `nds-hearts.yml` | push to `dev`/`main`, `modules/nds-hearts/**` | build `ndshearts`; on `dev` digest; on `main` publish `NDSHearts.jar` + panel hot-deploy |
+| `nds-professions.yml` | push to `dev`/`main`, `modules/nds-professions/**` | build `ndsprofessions`; on `dev` digest; on `main` publish `NDSProfessions.jar` + panel hot-deploy |
+| `nds-dimensions.yml` | push to `dev`/`main`, `modules/nds-dimensions/**`, `pom.xml` | build `ndsdimensions`; on `dev` digest; on `main` publish `NDSDimensions.jar` + panel hot-deploy |
+| `nds-chestlock.yml` | push to `dev`/`main`, `modules/nds-chestlock/**`, `pom.xml` | build `ndschestlock`; on `dev` digest; on `main` publish `NDSChestsImprovements.jar` + panel hot-deploy |
+| `plugin-panel-hotdeploy.yml` | `workflow_call` from plugin workflows on `main` | upload jar to the game panel, verify bytes with `cmp`, `/plugman reload <Plugin>`, wait for the ready line, rollback on failure |
 | `gitops-validate.yml` | PR/push touching `deploy/**`, `.github/**` | render every kustomization and validate Kubernetes YAML with kubeconform |
 
 Notes:
@@ -56,8 +57,16 @@ Notes:
 - API workflow tests run `go test ./... -count=1` with real Postgres
   testcontainers before building the image.
 - Plugin workflows build the Maven module into a minimal jar image; on `main`
-  they also extract and publish the jar as a GitHub release/artifact because the
-  live panel server receives jars by manual upload.
+  they also extract and publish the jar as a GitHub release/artifact and call
+  `plugin-panel-hotdeploy.yml`, which uploads it to the live game panel and runs
+  `/plugman reload <Plugin>`. The reusable workflow uses the repository secret
+  `PANEL_TOKEN`, keeps the previous jar as backup, verifies uploaded bytes with
+  `cmp`, waits for the plugin's ready line and automatically restores the
+  previous jar if the reload fails. The server stays online.
+- Plugin workflow path filters exclude their own workflow YAML so editing CI
+  does not rebuild or hot-reload production jars by itself; use
+  `workflow_dispatch` on `main` to test one plugin deploy or push a module
+  change.
 - Each workflow has concurrency groups so two builds for the same app/branch do
   not race to rewrite the digest field. The digest commit step rebases/pushes to
   the environment branch; it is not a force-push to production.
@@ -106,27 +115,30 @@ embedded in the binary and applied idempotently on boot.
 ## Production plugin delivery (outside the cluster)
 
 The live Paper server runs on a third-party game panel. After merging to
-`main`, each plugin workflow publishes the jar as a GitHub release artifact:
+`main`, each plugin workflow builds and publishes the jar as a GitHub release
+and artifact, then calls `plugin-panel-hotdeploy.yml` to deploy it directly to
+the panel and reload it through PlugManX. The reusable workflow runs
+`tools/ndshot/nds-hotdeploy.sh --panel <plugin> --sim-eu-sei --jar <artifact>`
+with the repository secret `PANEL_TOKEN` exposed only to that step:
 
-1. Download the release jar (`gh release download ...` or the GitHub UI).
-2. Keep a copy of the previous jar and verify the new one before touching the
-   server.
-3. Follow the operational rules: a jar is uploaded only with the server offline
-   (or through the documented hot-reload flow with an explicit owner order in
-   the current conversation). Uploads use the panel's file write endpoint with
-   raw bytes (`--data-binary`, `application/octet-stream`) and must be downloaded
-   back and compared byte-for-byte (`cmp`/`sha256`).
-4. Restart only in an authorized window with zero players (checked through the
-   console); failing any step leaves the server stopped and is reported.
+1. Download and keep a backup of the current jar from `/plugins/<Jar>`.
+2. Upload the new jar with the panel's raw file-write endpoint
+   (`--data-binary`, `application/octet-stream`), download it back and compare
+   byte-for-byte (`cmp`) with the build artifact.
+3. Run `/plugman reload <Plugin>` and wait for the plugin's ready line in the
+   log after the command (never Paper's `/reload confirm`).
+4. If the ready line is missing or the plugin throws, restore the previous jar
+   and reload it automatically. The server is never restarted or stopped by CI.
 
-For supported jars (the split module jars including `NDSConfig`, `NDSUI`,
-gameplay modules, `NDSHearts` and `NDSProfessions`) there is a
-documented no-restart path: `tools/ndshot/nds-hotdeploy.sh` builds,
-backs up the current jar, verifies by `sha256`/`cmp` inside the server, runs
-`/plugman reload`, waits for the ready line and rolls back automatically on
-failure. Paper, Geyser, Floodgate, ViaVersion, datapacks and worlds still require
-a restart window. See
-[Changing without downtime](minecraft/minecraft-hot-reload.md), the
+Manual hot reload remains available with the same script and the explicit owner
+order rule; `workflow_dispatch` on `main` also exercises the automatic path for
+one plugin. The previous jar stays in `/plugins/<Jar>.bak-<timestamp>` on the
+panel and the local copy stays in the runner's temporary hot-deploy log
+directory.
+
+Paper, Geyser, Floodgate, ViaVersion, datapacks, worlds and newly installed
+plugins are not hot-reloadable and still require an authorized restart window.
+See [Changing without downtime](minecraft/minecraft-hot-reload.md), the
 [panel operations runbook](minecraft/minecraft-ops-painel.md) and the
 [`nds-hot-reload` skill](../.claude/skills/nds-hot-reload/SKILL.md).
 
@@ -163,7 +175,7 @@ The cluster bootstrap manifests live under `deploy/bootstrap/`:
 | --- | --- |
 | API image | Revert the digest commit on the environment branch (ArgoCD reconciles the previous digest); schema changes must remain backward-compatible or be handled in the release plan |
 | Dev plugin image | Revert the digest commit in the dev server manifest; ArgoCD + initContainer restore the previous jar on next pod boot |
-| Production plugin | Restore the kept previous jar (for hot reload the script keeps a local `.nds-hotdeploy/` backup and server `.bak-<date>` copy and auto-restores on failed reload); reload/restart per the documented flow |
+| Production plugin | The panel hot-deploy job restores the previous jar and reloads it on failure; manual rollback uses the server `.bak-<date>` copy and `tools/ndshot/nds-hotdeploy.sh --panel` (or the documented restart flow) |
 | Data / world | Use a validated backup taken before the change; never swap SQLite files without stopping, removing stale `-wal`/`-shm`, checking `PRAGMA integrity_check` and row counts before starting |
 
 ## Operational rules

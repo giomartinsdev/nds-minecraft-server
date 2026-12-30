@@ -199,8 +199,9 @@ by UUID + version and will otherwise keep showing the old pack.
   and plugins publish dev images/digests automatically and ArgoCD updates the
   dev environment.
 - Open a PR `dev` → `main` when the change is validated. `main` is production:
-  API images go to the production workload; plugin workflows publish release
-  artifacts for manual delivery to the live panel server. See
+  API images go to the production workload; plugin workflows publish the release
+  jar and hot-deploy it to the live game panel via PlugManX (backup, upload,
+  verification and automatic rollback on failure). See
   [deployment.md](deployment.md).
 - Never commit secrets, private endpoints, internal registry names, panel
   server IDs or real player data. See [security.md](security.md).

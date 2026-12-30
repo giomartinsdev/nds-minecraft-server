@@ -38,7 +38,14 @@ If an example needs a hostname or credential, use placeholders such as
 ## Game-panel operations
 
 - No stop/restart/jar upload/console command on the live server without an
-  explicit order from the owner in the current conversation.
+  explicit order from the owner in the current conversation. The `main` plugin
+  workflow is the owner-configured exception: its `plugin-panel-hotdeploy`
+  job performs the documented hot reload (backup, raw upload, `cmp`, PlugManX
+  reload with rollback) and never stops or restarts the server. Manual
+  `workflow_dispatch` or local hot-deploy runs still require the explicit order.
+- The panel API token lives in the GitHub Actions repository secret
+  `PANEL_TOKEN`; it is passed only to the hot-deploy step and is never printed
+  or committed. If it is absent, the job fails before touching the panel.
 - `files/write` uses a raw body (`--data-binary`,
   `Content-Type: application/octet-stream`). JSON in the body writes JSON text
   into the file. Always download back and verify with `cmp`/`sha256`.

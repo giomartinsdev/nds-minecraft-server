@@ -134,6 +134,13 @@ plugin_ready_line() {
 
 die() { echo "error: $*" >&2; exit 1; }
 note() { echo "  $*"; }
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
 
 usage() {
   sed -n '2,53p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
@@ -217,7 +224,7 @@ else
   LOCAL_JAR="$ROOT/modules/$MODULE/target/$JAR"
   [ -f "$LOCAL_JAR" ] || die "build did not produce $LOCAL_JAR"
 fi
-SHA_LOCAL="$(shasum -a 256 "$LOCAL_JAR" | awk '{print $1}')"
+SHA_LOCAL="$(sha256_of "$LOCAL_JAR")"
 if [ -f "$LOCAL_JAR.sha256" ]; then
   WANT="$(awk '{print $1}' "$LOCAL_JAR.sha256")"
   [ "$SHA_LOCAL" = "$WANT" ] || die "jar sha256 does not match $LOCAL_JAR.sha256"
@@ -258,7 +265,7 @@ else
   [ -n "$PANEL_TOKEN" ] || die "set PANEL_TOKEN or PANEL_TOKEN_FILE"
   [ "$CONFIRM" = 1 ] || die "production requires --sim-eu-sei (and the owner's order in the conversation)"
   pane() { curl -sSf -H "Authorization: Bearer $PANEL_TOKEN" -H "User-Agent: Mozilla/5.0" "$@"; }
-  state=$(pane "$B/resources" | jq -r '.attributes.current_state')
+  state=$(pane "$B/resources" | python3 -c 'import json,sys; print(json.load(sys.stdin)["attributes"]["current_state"])')
   [ "$state" = running ] || die "panel server is not running (state: $state)"
   note "panel online: $state (hot reload does not require stopping)"
 
@@ -273,7 +280,7 @@ else
       --data "{\"root\":\"/\",\"files\":[{\"from\":$1,\"to\":$2}]}" >/dev/null
   }
   fetch() { # $1 = remote path, $2 = local destination
-    url=$(pane "$B/files/download?file=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$1")" | jq -r '.attributes.url')
+    url=$(pane "$B/files/download?file=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$1")" | python3 -c 'import json,sys; print(json.load(sys.stdin)["attributes"].get("url") or "")')
     [ -n "$url" ] && [ "$url" != null ] || return 1
     curl -sSf -L "$url" -o "$2"
   }

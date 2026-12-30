@@ -9,16 +9,17 @@ name: Plugin NDSHearts
 # applies it, the initContainer swaps the jar on the PVC, and the test server
 # runs the code from the working branch.
 #
-# ## main -> jar for the panel
+# ## main -> release + panel hot-deploy
 #
-# The production server runs outside the cluster on a panel with file upload.
-# `main` publishes the jar as an artifact and a release for the manual upload.
+# The production server runs outside the cluster on a game panel. `main`
+# publishes the jar as an artifact and a release, then hot-deploys it through
+# the panel API: backup, raw upload, byte-for-byte check, `/plugman reload`
+# and automatic rollback on failure. The server stays online.
 on:
   push:
     branches: [dev, main]
     paths:
       - "modules/nds-hearts/**"
-      - ".github/workflows/nds-hearts.yml"
       - ".github/actions/build-push-cluster/**"
       - ".github/scripts/bump-digest.sh"
   workflow_dispatch:
@@ -55,7 +56,7 @@ jobs:
         if: github.ref_name == 'main'
         run: |
           set -euo pipefail
-          image="gio-registry.prd.svc.cluster.local:5000/ndshearts:${{ GITHUB_SHA }}"
+          image="gio-registry.prd.svc.cluster.local:5000/ndshearts:${GITHUB_SHA}"
           docker create --name jar "${image}" >/dev/null
           docker cp jar:/NDSHearts.jar NDSHearts.jar
           docker rm jar >/dev/null
@@ -78,10 +79,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          tag="ndshearts-$(date -u +%Y%m%d-%H%M)-${{ GITHUB_SHA::7 }}"
+          short_sha="${GITHUB_SHA:0:7}"
+          tag="ndshearts-$(date -u +%Y%m%d-%H%M)-${short_sha}"
           gh release create "$tag" \
-            --title "NDSHearts $(date -u +%Y-%m-%dT%H:%M) ${{ GITHUB_SHA::7 }}" \
-            --notes "Production jar for the NDSHearts plugin, built from ${{ GITHUB_SHA }}." \
+            --title "NDSHearts $(date -u +%Y-%m-%dT%H:%M) ${short_sha}" \
+            --notes "Production jar for the NDSHearts plugin, built from ${GITHUB_SHA}." \
             NDSHearts.jar NDSHearts.jar.sha256
 
   deploy-dev:
@@ -120,16 +122,27 @@ jobs:
       - name: Push the digest commit
         run: |
           set -euo pipefail
-          if [ -z "$(git log "origin/${{ GITHUB_REF_NAME }}..HEAD" --oneline)" ]; then
+          if [ -z "$(git log "origin/${GITHUB_REF_NAME}..HEAD" --oneline)" ]; then
             echo "nothing to publish"; exit 0
           fi
           for i in 1 2 3 4; do
-            if git push origin "HEAD:${{ GITHUB_REF_NAME }}"; then
+            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
               echo "digest published"; exit 0
             fi
             echo "  push failed (attempt $i); rebasing and retrying"
-            git pull --rebase --autostash origin "${{ GITHUB_REF_NAME }}" || true
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
             sleep $((i * 3))
           done
           echo "::error::failed to publish the digest commit"
           exit 1
+
+  deploy-panel:
+    needs: build-and-push
+    if: github.ref_name == 'main'
+    uses: ./.github/workflows/plugin-panel-hotdeploy.yml
+    with:
+      plugin: ndshearts
+      jar: NDSHearts.jar
+      artifact: NDSHearts-${{ github.sha }}
+    secrets:
+      PANEL_TOKEN: ${{ secrets.PANEL_TOKEN }}

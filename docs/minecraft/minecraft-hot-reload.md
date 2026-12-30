@@ -148,7 +148,17 @@ with no `Exception` after the reload line.
 Production does **not** run in the cluster. The new jar enters through the panel;
 the script makes a local backup of the current jar, writes the new one to
 `/plugins/<Jar>`, downloads it back and compares byte by byte, swaps it by rename,
-and only then reloads:
+and only then reloads.
+
+Merging a plugin change to `main` runs this path automatically:
+`.github/workflows/plugin-panel-hotdeploy.yml` takes the jar built by the plugin
+workflow and executes `nds-hotdeploy.sh --panel <plugin> --sim-eu-sei --jar
+<artifact>` with the repository secret `PANEL_TOKEN` (exposed only to that
+step). On reload failure it restores the previous jar and reloads it; CI never
+restarts or stops the server. `workflow_dispatch` on `main` runs the same path
+for one plugin.
+
+Manual usage remains available for recovery and operator-initiated deploys:
 
 ```bash
 PANEL_TOKEN_FILE="$PANEL_TOKEN_FILE" \

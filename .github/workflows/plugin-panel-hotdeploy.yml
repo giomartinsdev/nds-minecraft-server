@@ -1,0 +1,62 @@
+name: Plugin panel hot-deploy
+
+# Reusable workflow called by each plugin workflow from `main`.
+#
+# It takes the production jar uploaded by the caller job and runs the documented
+# hot-reload flow (`tools/ndshot/nds-hotdeploy.sh --panel`):
+#
+#   backup current jar -> raw upload to /plugins/<Jar> -> download and `cmp`
+#   -> `/plugman reload <Plugin>` -> wait for the ready line -> rollback on failure.
+#
+# The game server stays online. The panel token is a GitHub Actions secret
+# (`PANEL_TOKEN`) and is only exposed to the deploy step; the script never prints
+# it. Only repository workflows on `main` (or a manual dispatch on `main`) call
+# this workflow, so fork PRs never receive the production secret.
+on:
+  workflow_call:
+    inputs:
+      plugin:
+        description: Plugin slug accepted by tools/ndshot/nds-hotdeploy.sh (e.g. nds-professions).
+        required: true
+        type: string
+      jar:
+        description: Jar filename inside `plugins/` (e.g. NDSProfessions.jar).
+        required: true
+        type: string
+      artifact:
+        description: Artifact name uploaded by the caller workflow containing the jar and its .sha256.
+        required: true
+        type: string
+    secrets:
+      PANEL_TOKEN:
+        description: Enxada panel API token for the live game server.
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  hotdeploy:
+    runs-on: vps-arm64
+    concurrency:
+      group: panel-hotdeploy-${{ inputs.plugin }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the production jar
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: ${{ runner.temp }}/nds-hotdeploy-artifact
+
+      - name: Upload, verify and reload ${{ inputs.plugin }} on the game panel
+        env:
+          PANEL_TOKEN: ${{ secrets.PANEL_TOKEN }}
+          NDS_HOTDEPLOY_LOG_DIR: ${{ runner.temp }}/nds-hotdeploy-log
+        run: |
+          set -euo pipefail
+          chmod +x tools/ndshot/nds-hotdeploy.sh
+          tools/ndshot/nds-hotdeploy.sh --panel "${{ inputs.plugin }}" --sim-eu-sei \
+            --jar "$RUNNER_TEMP/nds-hotdeploy-artifact/${{ inputs.jar }}"

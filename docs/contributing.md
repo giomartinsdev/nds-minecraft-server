@@ -20,7 +20,9 @@ infrastructure details.
   `dev` triggers tests and automatically publishes dev images/digests for the
   affected modules; ArgoCD deploys the dev environment.
 - Open a pull request **`dev` → `main`** once validated. Merging to `main`
-  builds production API images and publishes plugin release jars.
+  builds production API images and, for plugins, publishes the release jar and
+  hot-deploys it to the live game panel through PlugManX with backup,
+  byte-for-byte verification and automatic rollback on reload failure.
 - Never deploy or modify production outside the `dev` → `main` flow.
 - Never commit directly to `main` for code changes; use the PR flow.
 - Do not merge a PR with failing tests or unresolved review comments.
