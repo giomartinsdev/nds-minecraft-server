@@ -60,6 +60,20 @@ type GuildMemberLeft struct {
 func (GuildMemberLeft) Name() string            { return "guild.member_left" }
 func (e GuildMemberLeft) OccurredAt() time.Time { return e.At }
 
+// GuildOwnerChanged is published when the current owner hands leadership to a
+// member. Both member rows change role in the same transaction.
+type GuildOwnerChanged struct {
+	GuildID      string
+	OldOwnerUUID string
+	OldOwnerName string
+	NewOwnerUUID string
+	NewOwnerName string
+	At           time.Time
+}
+
+func (GuildOwnerChanged) Name() string            { return "guild.owner_changed" }
+func (e GuildOwnerChanged) OccurredAt() time.Time { return e.At }
+
 // GuildRoleChanged is published when the owner promotes a member to co-leader
 // or demotes them back. The audit journal keeps the before/after; this event is
 // the same fact in the event stream, so moderation reads one timeline.

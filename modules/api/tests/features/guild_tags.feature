@@ -48,6 +48,7 @@ Feature: The guild tag in the TAB
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
     When the player "Alex" opens the menu "guilds"
     And the player "Alex" clicks the item "Lobos"
+    And the player "Alex" clicks the item "Configurações"
     And the player "Alex" clicks the item "Inativar guilda"
     And the player "Alex" types "INATIVAR" at the prompt "guild_deactivate"
     And the plugin fetches the guild tags

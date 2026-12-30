@@ -1136,6 +1136,13 @@ func ParseScreenID(id string) (base, slug string) {
 	if rest, ok := strings.CutPrefix(id, "guild_kick_confirm:"); ok {
 		return "guild_kick_confirm", rest
 	}
+	// The owner's hand-over confirmation and the configuration screen.
+	if rest, ok := strings.CutPrefix(id, "guild_transfer_confirm:"); ok {
+		return "guild_transfer_confirm", rest
+	}
+	if rest, ok := strings.CutPrefix(id, "guild_settings:"); ok {
+		return "guild_settings", rest
+	}
 	// One guild's members. The suffix is the guild id, so one template serves
 	// every guild.
 	if rest, ok := strings.CutPrefix(id, "guild_members:"); ok {

@@ -11,13 +11,16 @@ Feature: Guilds (clans) of Nascer do Sol
   Background:
     Given a test server with the seed applied
 
-  Scenario: the guilds hub offers create and tags
+  Scenario: the guilds hub offers create, invites and tags
     When the player "Alex" opens the menu "nds"
     Then the open menu does not have the item "Guildas"
     When the player "Alex" opens the menu "guilds"
     Then the open menu is "guilds"
     And the open menu has the item "Criar guilda"
+    And the open menu has the item "Convites"
     And the open menu has the item "Tags"
+    And the open menu does not have the item "Convidar"
+    And the open menu does not have the item "Configurações"
     And the open menu has the item "Voltar"
     And the open menu has the item "Fechar"
 
@@ -52,7 +55,7 @@ Feature: Guilds (clans) of Nascer do Sol
 
   Scenario: inviting and accepting puts the player in the guild
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
-    And the players "Bia" are online
+    And the players "Bia" are known
     When the player "Alex" opens the menu "guilds"
     And the player "Alex" clicks the item "Lobos"
     And the player "Alex" clicks the item "Convidar"
@@ -98,7 +101,7 @@ Feature: Guilds (clans) of Nascer do Sol
   Scenario: the invite picker does not offer existing guild members nor the owner himself
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
     And "Bia" is a member of the guild "Lobos"
-    And the players "Alex, Bia, Caio" are online
+    And the players "Alex, Bia, Caio" are known
     When the player "Alex" opens the menu "guilds"
     And the player "Alex" clicks the item "Lobos"
     And the player "Alex" clicks the item "Convidar"
@@ -107,7 +110,7 @@ Feature: Guilds (clans) of Nascer do Sol
     And the open menu does not have the item "Bia"
     And the open menu does not have the item "Alex"
 
-  Scenario: with nobody online the invite picker warns
+  Scenario: with no known players the invite picker warns
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
     When the player "Alex" opens the menu "guilds"
     And the player "Alex" clicks the item "Lobos"
@@ -127,7 +130,7 @@ Feature: Guilds (clans) of Nascer do Sol
   Scenario: the owner promotes a member to co-leader and they can now invite
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
     And "Bia" is a member of the guild "Lobos"
-    And the players "Caio" are online
+    And the players "Caio" are known
     When the player "Alex" opens the menu "guilds"
     And the player "Alex" clicks the item "Lobos"
     And the player "Alex" clicks the item "Co-líder"
@@ -156,10 +159,12 @@ Feature: Guilds (clans) of Nascer do Sol
     When the player "Bia" opens the menu "guilds"
     And the player "Bia" clicks the item "Lobos"
     Then the open menu has the item "Convidar"
+    And the open menu does not have the item "Configurações"
     And the open menu does not have the item "Renomear"
     And the open menu does not have the item "Trocar tag"
     And the open menu does not have the item "Inativar guilda"
     And the open menu does not have the item "Co-líder"
+    And the open menu has the item "Sair da guilda"
 
   Scenario: the co-leader kicks a regular member
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
@@ -173,6 +178,19 @@ Feature: Guilds (clans) of Nascer do Sol
     When the player "Bia" clicks the item "Expulsar"
     Then the response is ok
     And the open menu does not have the item "Caio"
+
+  Scenario: a kick started on the guild screen returns to the guild screen
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And "Bia" is a co-leader of the guild "Lobos"
+    And "Caio" is a member of the guild "Lobos"
+    When the player "Bia" opens the menu "guilds"
+    And the player "Bia" clicks the item "Lobos"
+    And the player "Bia" clicks the item "Caio"
+    Then the open menu starts with "guild_kick_confirm:"
+    When the player "Bia" clicks the item "Cancelar"
+    Then the response is ok
+    And the open menu starts with "guild:"
+    And the open menu has the item "Caio"
 
   Scenario: the co-leader does not kick another co-leader nor the owner
     # The hierarchy exists so the co-leader cannot empty the guild one click at a time.
@@ -207,6 +225,8 @@ Feature: Guilds (clans) of Nascer do Sol
     When the player "Caio" opens the menu "guilds"
     And the player "Caio" clicks the item "Lobos"
     Then the open menu does not have the item "Co-líder"
+    And the open menu does not have the item "Configurações"
+    And the open menu has the item "Sair da guilda"
 
   Scenario: the members' "Voltar" returns to the SAME guild
     # The seed's "Voltar" opens `guild` without an id, and a guild without a slug is an
@@ -226,13 +246,161 @@ Feature: Guilds (clans) of Nascer do Sol
     And "Alex" recorded 3 deaths on the scoreboard
     When the player "Alex" opens the menu "guilds"
     And the player "Alex" clicks the item "Lobos"
-    And the player "Alex" clicks the item "Inativar guilda"
+    And the player "Alex" clicks the item "Configurações"
+    Then the open menu starts with "guild_settings:"
+    And the open menu has the item "Trocar nome"
+    And the open menu has the item "Trocar tag"
+    And the open menu has the item "Inativar guilda"
+    When the player "Alex" clicks the item "Inativar guilda"
     And the player "Alex" types "INATIVAR" at the prompt "guild_deactivate"
     Then the response is ok
     And the open menu is "guilds"
     And the open menu does not have the item "Lobos"
     When the player "Alex" opens the menu "rank_guild_deaths"
     Then the open menu does not have the item "Lobos"
+
+  Scenario: the owner renames and retags through the configuration screen
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    When the player "Alex" opens the menu "guilds"
+    And the player "Alex" clicks the item "Lobos"
+    And the player "Alex" clicks the item "Configurações"
+    And the player "Alex" clicks the item "Trocar nome"
+    And the player "Alex" types "Lobos do Sol" at the prompt "guild_rename"
+    Then the response is ok
+    And the open menu starts with "guild_settings:"
+    And the lore of the item "Trocar nome" mentions "Lobos do Sol"
+    When the player "Alex" clicks the item "Trocar tag"
+    And the player "Alex" types "LDS" at the prompt "guild_retag"
+    Then the response is ok
+    And the open menu starts with "guild_settings:"
+    And the lore of the item "Trocar tag" mentions "[LDS]"
+    When the player "Alex" clicks the item "Voltar"
+    Then the open menu starts with "guild:"
+    And the open menu has the item "Lobos do Sol"
+
+  Scenario: only the owner or staff manages the configuration screen
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And "Bia" is a co-leader of the guild "Lobos"
+    When the player "Bia" opens the menu "guilds"
+    And the player "Bia" clicks the item "Lobos"
+    And the player "Bia" tries to click the key "guild.settings" of the open menu
+    Then the open menu starts with "guild_settings:"
+    And the open menu has the item "Sem permissão"
+    When the player "Bia" tries to click the key "guild.rename" of the open menu
+    Then the response is not ok
+    When the player "Bia" tries to click the key "guild.deactivate" of the open menu
+    Then the response is not ok
+
+  Scenario: the staff admin manages a guild through the configuration screen
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    When the player "PedroDkk" opens the menu "admin_guilds"
+    And the player "PedroDkk" clicks the item "Lobos"
+    And the player "PedroDkk" clicks the item "Configurações"
+    Then the open menu starts with "guild_settings:"
+    And the open menu has the item "Trocar nome"
+    When the player "PedroDkk" clicks the item "Trocar nome"
+    And the player "PedroDkk" types "Lobos do Sol" at the prompt "guild_rename"
+    Then the response is ok
+    And the open menu starts with "admin_guild:"
+    And the open menu has the item "Lobos do Sol"
+    When the player "PedroDkk" clicks the item "Configurações"
+    And the player "PedroDkk" clicks the item "Voltar"
+    Then the open menu starts with "admin_guild:"
+    And the open menu has the item "Membros"
+
+  Scenario: the owner transfers leadership by clicking a member head
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And "Bia" is a member of the guild "Lobos"
+    When the player "Alex" opens the menu "guilds"
+    And the player "Alex" clicks the item "Lobos"
+    Then the open menu has the item "Bia"
+    And the item "Bia" has the head of "Bia"
+    When the player "Alex" clicks the item "Bia"
+    Then the open menu starts with "guild_transfer_confirm:"
+    And the open menu has the item "Transferir liderança"
+    When the player "Alex" clicks the item "Transferir liderança"
+    Then the response is ok
+    And the message mentions "Bia"
+    And the open menu starts with "guild:"
+    When the player "Bia" opens the menu "guilds"
+    And the player "Bia" clicks the item "Lobos"
+    Then the open menu has the item "Configurações"
+    And the open menu does not have the item "Sair da guilda"
+    When the player "Alex" opens the menu "guilds"
+    And the player "Alex" clicks the item "Lobos"
+    Then the open menu has the item "Sair da guilda"
+    And the open menu does not have the item "Configurações"
+
+  Scenario: canceling leadership transfer keeps the owner
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And "Bia" is a member of the guild "Lobos"
+    When the player "Alex" opens the menu "guilds"
+    And the player "Alex" clicks the item "Lobos"
+    And the player "Alex" clicks the item "Bia"
+    And the player "Alex" clicks the item "Cancelar"
+    Then the response is ok
+    And the open menu starts with "guild:"
+    When the player "Alex" opens the menu "guilds"
+    And the player "Alex" clicks the item "Lobos"
+    Then the open menu has the item "Configurações"
+
+  Scenario: a member leaves the guild from the guild screen
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And "Bia" is a member of the guild "Lobos"
+    When the player "Bia" opens the menu "guilds"
+    And the player "Bia" clicks the item "Lobos"
+    And the player "Bia" clicks the item "Sair da guilda"
+    Then the response is ok
+    And the open menu is "guilds"
+    And the open menu does not have the item "Lobos"
+    When the player "Alex" opens the menu "guilds"
+    And the player "Alex" clicks the item "Lobos"
+    Then the open menu does not have the item "Bia"
+
+  Scenario: the invite picker searches the persistent directory by name
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And the players "Bia, Caio" are known
+    When the player "Alex" opens the menu "guilds"
+    And the player "Alex" clicks the item "Lobos"
+    And the player "Alex" clicks the item "Convidar"
+    Then the open menu starts with "guild_invite_pick:"
+    And the open menu has the item "Bia"
+    And the open menu has the item "Caio"
+    And the open menu has the item "Buscar jogador"
+    When the player "Alex" clicks the item "Buscar jogador"
+    Then the response asks for the prompt "guild_invite_search"
+    When the player "Alex" types "Cai" at the prompt "guild_invite_search"
+    Then the response is ok
+    And the open menu starts with "guild_invite_pick:"
+    And the open menu has the item "Caio"
+    And the open menu does not have the item "Bia"
+    And the lore of the item "Buscar jogador" mentions "Cai"
+
+  Scenario: the invite picker paginates the persistent directory
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And there are 30 known players named "Jogador"
+    When the player "Alex" opens the menu "guilds"
+    And the player "Alex" clicks the item "Lobos"
+    And the player "Alex" clicks the item "Convidar"
+    Then the open menu starts with "guild_invite_pick:"
+    And the open menu has the item "Jogador01"
+    And the open menu does not have the item "Jogador30"
+    And the open menu has the item "Próxima página"
+    When the player "Alex" clicks the item "Próxima página"
+    Then the open menu starts with "guild_invite_pick:"
+    And the open menu has the item "Jogador29"
+    And the open menu has the item "Jogador30"
+    And the open menu does not have the item "Jogador01"
+    And the open menu has the item "Página anterior"
+
+  Scenario: the invite picker includes players known only from a wallet
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And the wallet of "Caio" has 10 coins
+    When the player "Alex" opens the menu "guilds"
+    And the player "Alex" clicks the item "Lobos"
+    And the player "Alex" clicks the item "Convidar"
+    Then the open menu starts with "guild_invite_pick:"
+    And the open menu has the item "Caio"
 
   Scenario: a person can be in two guilds and each one only sees its own
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
