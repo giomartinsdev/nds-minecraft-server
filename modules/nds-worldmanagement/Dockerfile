@@ -21,7 +21,7 @@ RUN set -eu; \
 ARG DVC_URL=https://cdn.modrinth.com/data/S1jG5YV5/versions/SUialMd7/voicechat-discord-paper-3.2.2.jar
 ARG DVC_SHA256=0dbb666496414b803d3fd96f4dc1c921d4d32484172a7cf1f62cc537cecc9a89
 RUN set -eu; \
-    wget -q -O /tmp/voicechat-discord.jar "$DVC_URL"; \
+    curl -fsSL -o /tmp/voicechat-discord.jar "$DVC_URL"; \
     echo "$DVC_SHA256  /tmp/voicechat-discord.jar" | sha256sum -c -; \
     mv /tmp/voicechat-discord.jar /voicechat-discord.jar
 
