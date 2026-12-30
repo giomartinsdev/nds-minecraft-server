@@ -179,7 +179,7 @@ spec:
               mountPath: /data
 
         - name: ndseconomy
-          image: registry.giomartins.dev:5000/ndseconomy:latest
+          image: registry.giomartins.dev:5000/ndseconomy@sha256:2c396e234343326a235b0e9d9bdc4c5476f7f13536999eca41aa723972f611ef
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
