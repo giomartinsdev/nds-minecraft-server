@@ -338,7 +338,7 @@ spec:
               readOnly: true
 
         - name: ndsdimensions
-          image: registry.giomartins.dev:5000/ndsdimensions@sha256:42b58b3c2727f16529176b57eb4594b2ab19abd8cc1bde1bc9c5ae0cdd34eb6d
+          image: registry.giomartins.dev:5000/ndsdimensions@sha256:0bf45245fee0ff4a9abd840d00e18e4f9f75e821665f0e4fd603abfadb82b4e5
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
