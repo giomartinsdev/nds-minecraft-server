@@ -67,7 +67,6 @@ const (
 	// Invite, kick and co-leader no longer ask in chat: they are head pickers.
 	PromptName         = "guild_name"
 	PromptTag          = "guild_tag"
-	PromptSay          = "guild_say"
 	PromptDeactivate   = "guild_deactivate"
 	PromptRename       = "guild_rename"
 	PromptRetag        = "guild_retag"
@@ -230,8 +229,9 @@ func (m *Module) renderGuilds(ctx context.Context, req menu.Request) (menu.Fragm
 
 // renderGuild is one guild. The header carries the guild identity and the list
 // band shows every member as a head, the same language as Pix. Clicking a head
-// hands leadership to that member when the owner does it; the member list screen
-// still carries the kick hierarchy.
+// opens the owner's transfer/kick confirmation; a co-leader uses the same head
+// to start the kick flow. The player-facing role is the stored membership role:
+// staff powers live in the admin panel, not in the player's guild screen.
 func (m *Module) renderGuild(ctx context.Context, req menu.Request) (menu.Fragment, error) {
 	guildID, page := splitGuildPageSlug(req.Slug)
 	g, err := m.repo.Get(ctx, guildID)
@@ -273,7 +273,7 @@ func (m *Module) renderGuild(ctx context.Context, req menu.Request) (menu.Fragme
 		lore := []string{"&7" + roleLabel(member.Role)}
 		switch {
 		case member.Role != RoleOwner && owner:
-			lore = append(lore, "", "&eClique para transferir a liderança.")
+			lore = append(lore, "", "&eClique para transferir ou expulsar.")
 		case canKick(role, member.Role):
 			lore = append(lore, "", "&eClique para expulsar.")
 		}
@@ -295,19 +295,6 @@ func (m *Module) renderGuild(ctx context.Context, req menu.Request) (menu.Fragme
 			Lore:   []string{"&7Escolha um jogador do servidor", "&7para entrar na guilda.", "", "&eClique para convidar."},
 			Amount: 1})
 	}
-	items = append(items,
-		ui.Item{Slot: 47, Key: "guild.members", Material: "PLAYER_HEAD",
-			Name:   "&f&lMembros",
-			Lore:   []string{"&7Gerencie quem faz parte", "&7da guilda.", "", "&eClique para ver."},
-			Amount: 1},
-		ui.Item{Slot: 48, Key: "guild.chat", Material: "WRITABLE_BOOK",
-			Name: "&f&lChat",
-			Lore: append(m.chatLore(ctx, g.ID), "",
-				"&eClique para falar: a mensagem",
-				"&eaparece no chat de todos os",
-				"&emembros, na hora."),
-			Amount: 1},
-	)
 	if owner {
 		items = append(items,
 			ui.Item{Slot: 49, Key: "guild.settings", Material: "COMPARATOR",
@@ -604,9 +591,11 @@ func (m *Module) renderKickConfirm(ctx context.Context, req menu.Request) (menu.
 	}}, nil
 }
 
-// renderTransferConfirm is the owner's hand-over confirmation: one target head,
-// the confirm button and cancel. Ownership only changes after this second click,
-// so a stray click on a member list never hands the guild away.
+// renderTransferConfirm is the owner's member-action confirmation: one target
+// head, the leadership hand-over, the expel action and cancel. Ownership only
+// changes after this second click, so a stray click on a member list never hands
+// the guild away; the same confirmation keeps the kick reachable now that the
+// guild screen lists members directly.
 func (m *Module) renderTransferConfirm(ctx context.Context, req menu.Request) (menu.Fragment, error) {
 	guildID, targetUUID, _ := splitConfirmSlug(req.Slug)
 	g, err := m.repo.Get(ctx, guildSlugID(guildID))
@@ -650,8 +639,14 @@ func (m *Module) renderTransferConfirm(ctx context.Context, req menu.Request) (m
 			Amount: 1,
 		},
 		{
+			Slot: 22, Key: transferConfirmBase + ".kick", Material: "RED_DYE",
+			Name:   "&c&lExpulsar",
+			Lore:   []string{"&7Tira " + target.PlayerName + " da guilda.", "", "&cClique para expulsar."},
+			Amount: 1,
+		},
+		{
 			Slot: 24, Key: transferConfirmBase + ".cancel", Material: "BARRIER",
-			Name: "&a&lCancelar", Lore: []string{"&7Volta sem transferir."}, Amount: 1,
+			Name: "&a&lCancelar", Lore: []string{"&7Volta sem mudar nada."}, Amount: 1,
 		},
 	}}, nil
 }
@@ -975,7 +970,6 @@ func (m *Module) Actions() map[string]menu.ActionHandler {
 		"guild_accept":         m.acceptInvite,
 		"guild_kick_ask":       m.askKick,
 		"guild_coleader_ask":   m.askCoLeader,
-		"guild_chat_ask":       m.askSay,
 		"guild_deactivate_ask": m.askDeactivate,
 		"guild_reactivate":     m.reactivate,
 		"guild_rename_ask":     m.askRename,
@@ -998,7 +992,6 @@ func (m *Module) Prompts() map[string]menu.ActionHandler {
 	return map[string]menu.ActionHandler{
 		PromptName:         m.createFromName,
 		PromptTag:          m.createFromTag,
-		PromptSay:          m.sayFromText,
 		PromptDeactivate:   m.deactivateFromText,
 		PromptRename:       m.renameFromText,
 		PromptRetag:        m.retagFromText,
@@ -1551,62 +1544,6 @@ func (m *Module) coLeaderToggled(ctx context.Context, req menu.Request, action u
 	return ui.Result{OK: true, Message: message, Sound: ui.SoundVote, Open: &rendered}, events, nil
 }
 
-func (m *Module) askSay(ctx context.Context, req menu.Request, _ ui.Action) (ui.Result, []cqrs.Event, error) {
-	g, err := m.repo.Get(ctx, guildSlugID(req.Slug))
-	if err != nil {
-		return ui.Result{}, nil, err
-	}
-	member, err := m.repo.IsMember(ctx, g.ID, req.Player.UUID)
-	if err != nil {
-		return ui.Result{}, nil, err
-	}
-	if !member && !req.Admin {
-		return denied("&cVocê não é membro desta guilda."), nil, nil
-	}
-	return ask(PromptSay, "Mensagem", "&eDigite no chat a mensagem para a guilda (ou 'cancelar'):", ""), nil, nil
-}
-
-func (m *Module) sayFromText(ctx context.Context, req menu.Request, action ui.Action) (ui.Result, []cqrs.Event, error) {
-	body := cleanText(action.Text)
-	if body == "" || strings.EqualFold(body, "cancelar") {
-		return ui.Result{OK: true, Message: "&7Nada foi enviado."}, nil, nil
-	}
-	if len([]rune(body)) > maxMessage {
-		return denied(fmt.Sprintf("&cMensagem longa demais (máximo %d caracteres).", maxMessage)), nil, nil
-	}
-	g, err := m.repo.Get(ctx, guildSlugID(req.Slug))
-	if errors.Is(err, errs.ErrNotFound) {
-		return denied("&cEssa guilda não existe mais."), nil, nil
-	}
-	if err != nil {
-		return ui.Result{}, nil, err
-	}
-	member, err := m.repo.IsMember(ctx, g.ID, req.Player.UUID)
-	if err != nil {
-		return ui.Result{}, nil, err
-	}
-	if !member && !req.Admin {
-		return denied("&cVocê não é membro desta guilda."), nil, nil
-	}
-	if err := m.repo.Say(ctx, g.ID, req.Player.UUID, req.Player.Name, body); err != nil {
-		return ui.Result{}, nil, err
-	}
-	events := []cqrs.Event{GuildMessageSent{GuildID: g.ID, PlayerUUID: req.Player.UUID,
-		PlayerName: req.Player.Name, Body: body, At: m.now()}}
-	rendered, err := req.Render(ctx, "guild:"+g.ID)
-	if err != nil {
-		return ui.Result{}, nil, err
-	}
-	// The echo uses the guild chat format: the author sees their own line in
-	// chat (not a "Mensagem enviada."), and the other members receive it in
-	// chat through the feed. Whoever wrote it does not come back via the feed — SQL excludes it.
-	return ui.Result{OK: true,
-			Message: fmt.Sprintf("&8[&b%s&8] &f%s&7: &f%s", g.Tag, req.Player.Name, body),
-			Sound:   ui.SoundVote,
-			Open:    &rendered},
-		events, nil
-}
-
 // SayCommand sends one line to the guild chat by TAG. It is the
 // `/nds guild <tag> <mensagem>` door: the one guild action that cannot wait for a
 // chest to be opened and clicked through.
@@ -1620,9 +1557,9 @@ type SayCommand struct {
 	Admin bool
 }
 
-// Say is the direct chat handler. It writes the same row and publishes the same
-// event as the menu flow `sayFromText`, so the notification feed (which derives
-// `guild_chat` from `guild_messages`) delivers the line with no extra wiring.
+// Say is the direct chat handler. It writes the row and publishes the event, so
+// the notification feed (which derives `guild_chat` from `guild_messages`)
+// delivers the line with no extra wiring.
 func (m *Module) Say(ctx context.Context, cmd SayCommand) (cqrs.Outcome, error) {
 	body := cleanText(cmd.Body)
 	if body == "" {
@@ -1654,9 +1591,6 @@ func (m *Module) Say(ctx context.Context, cmd SayCommand) (cqrs.Outcome, error) 
 	}
 	events := []cqrs.Event{GuildMessageSent{GuildID: g.ID, PlayerUUID: cmd.PlayerUUID,
 		PlayerName: cmd.PlayerName, Body: body, At: m.now()}}
-	// The stale screen the author may have open is not redrawn: the command
-	// runs with no menu. The author sees the same echo the menu flow produces,
-	// and the other members receive the line through the live feed.
 	return cqrs.Outcome{
 		Result: ui.Result{OK: true,
 			Message: fmt.Sprintf("&8[&b%s&8] &f%s&7: &f%s", g.Tag, cmd.PlayerName, body),
@@ -2048,6 +1982,9 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 		return ui.Action{Type: actionTransferDo, Ref: targetUUID}, true
 	case transferConfirmBase + ".cancel", transferConfirmBase + ".back":
 		return ui.Action{Type: actionTransferAbort}, true
+	case transferConfirmBase + ".kick":
+		_, targetUUID, _ := splitConfirmSlug(req.Slug)
+		return ui.Action{Type: actionKickDo, Ref: targetUUID}, true
 	case kickConfirmBase + ".do":
 		_, targetUUID, _ := splitConfirmSlug(req.Slug)
 		return ui.Action{Type: actionKickDo, Ref: targetUUID}, true
@@ -2088,8 +2025,6 @@ func (m *Module) ResolveKey(_ context.Context, key string, req menu.Request) (ui
 			return ui.Action{Type: "open", Screen: "admin_guild:" + guildSlugID(req.Slug)}, true
 		}
 		return ui.Action{Type: "open", Screen: "guild:" + guildSlugID(req.Slug)}, true
-	case "guild.chat":
-		return ui.Action{Type: "guild_chat_ask"}, true
 	case "guild.deactivate":
 		return ui.Action{Type: "guild_deactivate_ask"}, true
 	case "guild.reactivate":
@@ -2162,18 +2097,36 @@ func roleLabel(role string) string {
 	return "Membro"
 }
 
-// viewerRole is the role the click ACTS with. The admin acts as the owner (the
-// panel audits every guild) and the stored owner row wins over a stale
-// `owner_uuid`, so a founder whose row changed still manages their guild.
+// adminPanelContext reports whether the request comes from a staff management
+// flow. The admin acts as the owner THERE (the panel audits every guild); on the
+// player's own guild screen the stored membership role is the one that counts,
+// so a staff member who is only a plain member still sees "Sair da guilda".
+func adminPanelContext(req menu.Request) bool {
+	switch req.Base {
+	case "admin_guilds", "admin_guild", "admin_guild_members":
+		return true
+	case guildSettingsBase:
+		_, origin := splitSettingsSlug(req.Slug)
+		return origin == "admin"
+	case kickConfirmBase:
+		_, _, origin := splitConfirmSlug(req.Slug)
+		return origin == "admin"
+	}
+	return false
+}
+
+// viewerRole is the role the click ACTS with. The admin acts as the owner in
+// the admin panel, and the stored owner row wins over a stale `owner_uuid`, so a
+// founder whose row changed still manages their guild.
 func (m *Module) viewerRole(ctx context.Context, req menu.Request, g Guild) (string, error) {
-	if canManage(req.Admin, g, req.Player.UUID) {
+	if req.Admin && adminPanelContext(req) {
 		return RoleOwner, nil
 	}
 	role, err := m.repo.RoleOf(ctx, g.ID, req.Player.UUID)
 	if err != nil {
 		return "", err
 	}
-	if role == RoleOwner {
+	if role == RoleOwner || g.OwnerUUID == req.Player.UUID {
 		return RoleOwner, nil
 	}
 	return role, nil
@@ -2194,6 +2147,9 @@ func (m *Module) tagOwner(ctx context.Context, req menu.Request, tag string) (Gu
 	role, err := m.viewerRole(ctx, req, g)
 	if err != nil {
 		return Guild{}, false, err
+	}
+	if req.Admin {
+		role = RoleOwner
 	}
 	return g, canPaint(role), nil
 }

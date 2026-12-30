@@ -68,8 +68,8 @@ Feature: Guilds (clans) of Nascer do Sol
     And the player "Bia" clicks the item "Convites"
     Then the response is ok
     When the player "Bia" clicks the item "Lobos"
-    And the player "Bia" clicks the item "Membros"
-    Then the open menu has the item "Bia"
+    Then the open menu starts with "guild:"
+    And the open menu has the item "Bia"
     And the item "Bia" has the head of "Bia"
 
   Scenario: the owner kicks a member
@@ -77,26 +77,29 @@ Feature: Guilds (clans) of Nascer do Sol
     And "Bia" is a member of the guild "Lobos"
     When the player "Alex" opens the menu "guilds"
     And the player "Alex" clicks the item "Lobos"
-    And the player "Alex" clicks the item "Membros"
     And the player "Alex" clicks the item "Bia"
-    Then the open menu starts with "guild_kick_confirm:"
+    Then the open menu starts with "guild_transfer_confirm:"
+    And the open menu has the item "Expulsar"
     And the open menu has the item "Cancelar"
     When the player "Alex" clicks the item "Expulsar"
     Then the response is ok
+    And the open menu starts with "guild:"
     And the open menu does not have the item "Bia"
 
   Scenario: canceling the kick leaves the member in the guild
     # Confirmation is a click on the HEAD; "Cancelar" goes back without touching anything.
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
-    And "Bia" is a member of the guild "Lobos"
-    When the player "Alex" opens the menu "guilds"
-    And the player "Alex" clicks the item "Lobos"
-    And the player "Alex" clicks the item "Membros"
-    And the player "Alex" clicks the item "Bia"
-    And the player "Alex" clicks the item "Cancelar"
+    And "Bia" is a co-leader of the guild "Lobos"
+    And "Caio" is a member of the guild "Lobos"
+    When the player "Bia" opens the menu "guilds"
+    And the player "Bia" clicks the item "Lobos"
+    And the player "Bia" clicks the item "Caio"
+    Then the open menu starts with "guild_kick_confirm:"
+    And the open menu has the item "Cancelar"
+    When the player "Bia" clicks the item "Cancelar"
     Then the response is ok
-    And the open menu starts with "guild_members:"
-    And the open menu has the item "Bia"
+    And the open menu starts with "guild:"
+    And the open menu has the item "Caio"
 
   Scenario: the invite picker does not offer existing guild members nor the owner himself
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
@@ -123,7 +126,6 @@ Feature: Guilds (clans) of Nascer do Sol
     And "Bia" is a member of the guild "Lobos"
     When the player "Bia" opens the menu "guilds"
     And the player "Bia" clicks the item "Lobos"
-    And the player "Bia" clicks the item "Membros"
     And the player "Bia" clicks the item "Alex"
     Then the response is not ok
 
@@ -150,8 +152,8 @@ Feature: Guilds (clans) of Nascer do Sol
     When the player "Caio" opens the menu "guilds"
     And the player "Caio" clicks the item "Convites"
     And the player "Caio" clicks the item "Lobos"
-    And the player "Caio" clicks the item "Membros"
-    Then the open menu has the item "Caio"
+    Then the open menu starts with "guild:"
+    And the open menu has the item "Caio"
 
   Scenario: the co-leader invites, but does not rename, re-tag, or deactivate
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
@@ -172,11 +174,11 @@ Feature: Guilds (clans) of Nascer do Sol
     And "Caio" is a member of the guild "Lobos"
     When the player "Bia" opens the menu "guilds"
     And the player "Bia" clicks the item "Lobos"
-    And the player "Bia" clicks the item "Membros"
     And the player "Bia" clicks the item "Caio"
     Then the open menu starts with "guild_kick_confirm:"
     When the player "Bia" clicks the item "Expulsar"
     Then the response is ok
+    And the open menu starts with "guild:"
     And the open menu does not have the item "Caio"
 
   Scenario: a kick started on the guild screen returns to the guild screen
@@ -199,7 +201,6 @@ Feature: Guilds (clans) of Nascer do Sol
     And "Caio" is a co-leader of the guild "Lobos"
     When the player "Bia" opens the menu "guilds"
     And the player "Bia" clicks the item "Lobos"
-    And the player "Bia" clicks the item "Membros"
     And the player "Bia" clicks the item "Caio"
     Then the response is not ok
     When the player "Bia" clicks the item "Alex"
@@ -228,18 +229,16 @@ Feature: Guilds (clans) of Nascer do Sol
     And the open menu does not have the item "Configurações"
     And the open menu has the item "Sair da guilda"
 
-  Scenario: the members' "Voltar" returns to the SAME guild
-    # The seed's "Voltar" opens `guild` without an id, and a guild without a slug is an
-    # empty chest. The id has to come from the members screen the player is looking at.
+  Scenario: the guild screen lists members directly without members or chat buttons
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
     And "Bia" is a member of the guild "Lobos"
     When the player "Alex" opens the menu "guilds"
     And the player "Alex" clicks the item "Lobos"
-    And the player "Alex" clicks the item "Membros"
-    And the player "Alex" clicks the item "Voltar"
     Then the open menu starts with "guild:"
-    And the open menu has the item "Lobos"
-    And the open menu has the item "Membros"
+    And the open menu has the item "Bia"
+    And the item "Bia" has the head of "Bia"
+    And the open menu does not have the item "Membros"
+    And the open menu does not have the item "Chat"
 
   Scenario: deactivating makes the guild disappear from lists and the scoreboard
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
@@ -357,6 +356,22 @@ Feature: Guilds (clans) of Nascer do Sol
     And the player "Alex" clicks the item "Lobos"
     Then the open menu does not have the item "Bia"
 
+  Scenario: a staff admin who is a plain member sees the leave button and can leave
+    # Admin powers belong to the admin panel; a member who happens to hold the
+    # permission is still a plain member of somebody else's guild.
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And "PedroDkk" is a member of the guild "Lobos"
+    When the player "PedroDkk" opens the menu "guilds"
+    And the player "PedroDkk" clicks the item "Lobos"
+    Then the open menu does not have the item "Configurações"
+    And the open menu does not have the item "Co-líder"
+    And the open menu does not have the item "Convidar"
+    And the open menu has the item "Sair da guilda"
+    When the player "PedroDkk" clicks the item "Sair da guilda"
+    Then the response is ok
+    And the open menu is "guilds"
+    And the open menu does not have the item "Lobos"
+
   Scenario: the invite picker searches the persistent directory by name
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
     And the players "Bia, Caio" are known
@@ -414,27 +429,22 @@ Feature: Guilds (clans) of Nascer do Sol
     Then the open menu has the item "Lobos"
     And the open menu does not have the item "Corvos"
 
-  Scenario: guild chat reaches all members and stays in the history
+  Scenario: guild chat reaches all members and stays in history
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
     And "Bia" is a member of the guild "Lobos"
+    When the player "Alex" sends "oi time" to the guild "LOB"
+    Then the response is ok
     When the player "Alex" opens the menu "guilds"
     And the player "Alex" clicks the item "Lobos"
-    And the player "Alex" clicks the item "Chat"
-    And the player "Alex" types "oi time" at the prompt "guild_say"
-    Then the response is ok
-    And the lore of the item "Chat" mentions "oi time"
+    Then the lore of the item "Lobos" mentions "oi time"
     When the player "Bia" opens the menu "guilds"
     And the player "Bia" clicks the item "Lobos"
-    And the player "Bia" clicks the item "Chat"
-    Then the lore of the item "Chat" mentions "oi time"
+    Then the lore of the item "Lobos" mentions "oi time"
 
   Scenario: the guild message reaches members' chat, and does not come back to whoever wrote it
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
     And "Bia" is a member of the guild "Lobos"
-    When the player "Alex" opens the menu "guilds"
-    And the player "Alex" clicks the item "Lobos"
-    And the player "Alex" clicks the item "Chat"
-    And the player "Alex" types "oi time" at the prompt "guild_say"
+    When the player "Alex" sends "oi time" to the guild "LOB"
     Then the notification feed of "Bia" has the guild message "oi time" from "Alex"
     And the notification feed of "Alex" does not have an event of type "guild_chat"
     And the notification feed of "Caio" does not have an event of type "guild_chat"
@@ -443,10 +453,7 @@ Feature: Guilds (clans) of Nascer do Sol
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
     And "Bia" is a member of the guild "Lobos"
     And the inbox of "Bia" was read "10" minutes ago
-    When the player "Alex" opens the menu "guilds"
-    And the player "Alex" clicks the item "Lobos"
-    And the player "Alex" clicks the item "Chat"
-    And the player "Alex" types "oi time" at the prompt "guild_say"
+    When the player "Alex" sends "oi time" to the guild "LOB"
     And the player "Bia" opens the menu "notifications"
     Then the notification feed of "Bia" has the guild message "oi time" from "Alex"
     And the open menu has the item "[LOB] Alex"
@@ -514,10 +521,7 @@ Feature: Guilds (clans) of Nascer do Sol
   Scenario: the admin screen is admin-only and shows guilds, members, and chat
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
     And "Bia" is a member of the guild "Lobos"
-    When the player "Alex" opens the menu "guilds"
-    And the player "Alex" clicks the item "Lobos"
-    And the player "Alex" clicks the item "Chat"
-    And the player "Alex" types "segredo do time" at the prompt "guild_say"
+    When the player "Alex" sends "segredo do time" to the guild "LOB"
     When the player "Bia" opens the menu "admin_guilds"
     Then the response is 403
     When the player "PedroDkk" opens the menu "admin_guilds"
