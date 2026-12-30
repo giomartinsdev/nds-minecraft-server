@@ -39,7 +39,7 @@ jobs:
   hotdeploy:
     runs-on: vps-arm64
     concurrency:
-      group: panel-hotdeploy-${{ inputs.plugin }}
+      group: panel-hotdeploy
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4

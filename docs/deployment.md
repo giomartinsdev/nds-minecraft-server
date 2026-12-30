@@ -62,7 +62,9 @@ Notes:
   `/plugman reload <Plugin>`. The reusable workflow uses the repository secret
   `PANEL_TOKEN`, keeps the previous jar as backup, verifies uploaded bytes with
   `cmp`, waits for the plugin's ready line and automatically restores the
-  previous jar if the reload fails. The server stays online.
+  previous jar if the reload fails. The server stays online. Panel deploys
+  share one concurrency group, so plugins changed in the same push reload one
+  at a time.
 - Plugin workflow path filters exclude their own workflow YAML so editing CI
   does not rebuild or hot-reload production jars by itself; use
   `workflow_dispatch` on `main` to test one plugin deploy or push a module
