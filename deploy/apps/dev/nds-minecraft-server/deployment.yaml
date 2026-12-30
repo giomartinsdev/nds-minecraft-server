@@ -119,7 +119,7 @@ spec:
               mountPath: /data
 
         - name: ndsnotify
-          image: registry.giomartins.dev:5000/ndsnotify:latest
+          image: registry.giomartins.dev:5000/ndsnotify@sha256:005d05e5269821511f295a9a987429d3a0f915368b7a24b9acf5089396fd8dc2
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
