@@ -99,7 +99,7 @@ spec:
               mountPath: /data
 
         - name: ndspets
-          image: registry.giomartins.dev:5000/ndspets:latest
+          image: registry.giomartins.dev:5000/ndspets@sha256:2ab6ee093191a223a838c41e068cee31ba60511b3cf2dc3aff7ac18bf9201582
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
