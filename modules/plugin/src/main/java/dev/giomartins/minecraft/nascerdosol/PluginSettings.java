@@ -152,6 +152,89 @@ record PluginSettings(
         return !apiUrl.isBlank() && !apiKey.isBlank() && !PLACEHOLDER_KEY.equals(apiKey);
     }
 
+    /**
+     * Returns a copy with explicit central-domain overrides applied. Rows
+     * absent from the map keep the values loaded from {@code config.yml}, so a
+     * server that never edited {@code /ndsa} keeps its existing configuration.
+     */
+    PluginSettings withDomainOverrides(java.util.Map<String, String> overrides) {
+        java.util.Map<String, String> o = overrides == null ? java.util.Map.of() : overrides;
+        return new PluginSettings(
+                apiUrl,
+                apiKey,
+                timeoutSeconds,
+                rootScreen,
+                errorMessage,
+                permissionMessage,
+                boolOverride(o, "shop.enabled", shopEnabled),
+                shopClosedMessage,
+                sidebarEnabled,
+                sidebarTitle,
+                statsSweepMinutes,
+                clamp(doubleOverride(o, "balance.iron_golem_spawn_chance",
+                        ironGolemSpawnChance, 0.0, 1.0)),
+                intOverride(o, "balance.iron_golem_limit", ironGolemLimit, 0, 1000),
+                intOverride(o, "balance.iron_golem_radius", ironGolemRadius, 1, 128),
+                intOverride(o, "anti_kick.minutes", antiKickMinutes, 0, 1440),
+                boolOverride(o, "craude.enabled", craudeEnabled),
+                intOverride(o, "craude.cost", craudeCost, 0, 1_000_000),
+                intOverride(o, "craude.cooldown_seconds", craudeCooldownSeconds, 0, 3600),
+                contractsNpc,
+                guildsNpc,
+                professionsNpc,
+                petsNpc,
+                petExamples,
+                changelogBoardEnabled,
+                changelogBoardWorld,
+                changelogBoardX,
+                changelogBoardY,
+                changelogBoardZ,
+                changelogBoardYaw,
+                changelogBoardPitch);
+    }
+
+    private static boolean boolOverride(java.util.Map<String, String> o, String key,
+            boolean fallback) {
+        String raw = o.get(key);
+        if (raw == null) {
+            return fallback;
+        }
+        return switch (raw.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "true" -> true;
+            case "false" -> false;
+            default -> fallback;
+        };
+    }
+
+    private static int intOverride(java.util.Map<String, String> o, String key,
+            int fallback, int min, int max) {
+        String raw = o.get(key);
+        if (raw != null) {
+            try {
+                return Math.max(min, Math.min(max, Integer.parseInt(raw.trim())));
+            } catch (NumberFormatException ignored) {
+                // Hand-edited invalid row: keep the local config value.
+            }
+        }
+        return Math.max(min, Math.min(max, fallback));
+    }
+
+    private static double doubleOverride(java.util.Map<String, String> o, String key,
+            double fallback, double min, double max) {
+        String raw = o.get(key);
+        if (raw != null) {
+            try {
+                double value = Double.parseDouble(raw.trim());
+                if (Double.isFinite(value)) {
+                    return Math.max(min, Math.min(max, value));
+                }
+            } catch (NumberFormatException ignored) {
+                // Hand-edited invalid row: keep the local config value.
+            }
+        }
+        return Math.max(min, Math.min(max, fallback));
+    }
+
     /** Every screen-opening villager, configured or not. */
     java.util.List<NpcConfig> npcs() {
         return java.util.List.of(contractsNpc, guildsNpc, professionsNpc, petsNpc);

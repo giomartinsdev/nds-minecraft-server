@@ -399,6 +399,7 @@ final class ProfActions {
     private List<String> recarregar() {
         plugin.reloadConfig();
         plugin.loadProgressSettings();
+        plugin.refreshDomainConfigNow();
         professions.flushAsync();
         return List.of("§aConfiguração recarregada e progresso gravado.");
     }
@@ -508,6 +509,12 @@ final class ProfActions {
                     + "§c (0 desliga).");
         }
         int applied = professions.setCap(value);
+        if (professions.hasDomainCapOverride()) {
+            String local = value <= 0 ? "desligado" : "nível " + value;
+            String effective = applied <= 0 ? "desligado" : "nível " + applied;
+            return List.of("§eCap local salvo em §f" + local
+                    + "§e, mas a central de domínio está em §f" + effective + "§e.");
+        }
         if (applied <= 0) {
             return List.of("§aCap desligado: o carisma volta a subir.");
         }

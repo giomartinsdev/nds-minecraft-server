@@ -469,9 +469,10 @@ a new seller never needs a new screen.
 
 ### Where money comes from
 
-- **First join** — `POST /v1/players/joined` credits exactly 100 NDSCoins once
-  per player. The primary key of `welcome_bonuses` is the rule: a replayed event
-  or a second replica inserts nothing and pays nothing.
+- **First join** — `POST /v1/players/joined` credits the welcome bonus once per
+  player (`ndscoin.welcome_amount` in `/ndsa` → Central de domínio, 100
+  NDSCoins by default). The primary key of `welcome_bonuses` is the rule: a
+  replayed event or a second replica inserts nothing and pays nothing.
 - **Daily missions** — five missions are drawn from a pool of twenty-three by a
   hash of the server's date, so every replica shows the same five without storing
   the choice. Progress is `now - baseline`, where the baseline is the player's
@@ -490,11 +491,11 @@ a new seller never needs a new screen.
   the whole Monday–Sunday week, and are paid automatically by the same feed
   poll. They show up in the inbox and the statement like any other reward.
 - **Sales** — a tax leaves circulation on every sale. The rate is 5% by default
-  and the admin can change it in game (the `ndsa` central writes
-  `server_settings.shop.tax_percent`); the buyer pays the listing total, the
-  seller receives `total - floor(total * rate / 100)`, and a refund returns the
-  buyer's full payment (the tax comes back with it). Each sale stores the tax it
-  paid, so changing the rate never rewrites the past.
+  and the admin can change it in game (the `ndsa` central and the dedicated
+  domain screen write `server_settings.shop.tax_percent`); the buyer pays the
+  listing total, the seller receives `total - floor(total * rate / 100)`, and a
+  refund returns the buyer's full payment (the tax comes back with it). Each
+  sale stores the tax it paid, so changing the rate never rewrites the past.
 
 ### Money and item never diverge
 

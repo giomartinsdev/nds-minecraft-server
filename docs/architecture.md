@@ -65,12 +65,14 @@ Hearts ownership tables have idempotent mirror routes in the API.
 - **One HTTP boundary** (`internal/httpapi`): `/healthz`, `/v1/screens/{id}`,
   `/v1/click`, and focused endpoints for wallets, storage, shelf, sales,
   listings, orders, pets, guild tags, announcements, inbox, notifications,
-  changelog, mounts, dimensions, chest locks, hearts mirror and `/v1/craude/ask`.
+  changelog, mounts, dimensions, domain settings, chest locks, hearts mirror
+  and `/v1/craude/ask`.
 - **Domain modules** (`internal/domain/*`): `menu`, `poll`, `shop`, `storage`,
   `shelf`, `guilds`, `hearts`, `heartstore`, `heartrank`, `inbox`,
   `notifications`, `pets`, `pix`, `ledger`, `ndscoin`, `statistics`,
-  `contracts`, `chestsim`, `dimensions`, `ndscommon`, `professions`, `voice`,
-  `icon`, `toggles`, `changelog`, `journal`, `balance`.
+  `contracts`, `chestsim`, `dimensions`, `domainconfig`, `ndscommon`,
+  `professions`, `voice`, `icon`, `toggles`, `changelog`, `journal`,
+  `balance`.
 - **Contracts stay small:** every screen response contains the whole menu (never
   just an id), so the plugin keeps no menu cache. A click sends the screen id,
   stable item key, player identity and optional admin flag; the API answers with
@@ -158,9 +160,10 @@ journalled on disk and locked until replayed, with `/nds refresh_chest` and
 - **Hearts:** `NDSHearts` decides ownership, progress and cooldowns. In API mode
   those writes go through the idempotent `/v1/nds-hearts/*` mirror; dev can use a
   direct Postgres connection instead.
-- **Mounts/dimensions:** the API holds the editable numbers in `server_settings`
-  (`ndscommon.*`, `ndsdimensions.*`); the plugins poll the resolved config and
-  apply it without a jar rebuild.
+- **Mounts/dimensions/domain rules:** the API holds the editable numbers in
+  `server_settings` (`ndscommon.*`, `ndsdimensions.*`, and the central catalogue
+  served by `GET /v1/nds-domain/config`); the plugins poll the resolved config
+  and apply it without a jar rebuild or game restart.
 
 ## Deployment topology
 

@@ -13,8 +13,9 @@ of what exists in the codebase.
   `gui-pack` server-resource skin (font glyph background + `item_model` icons);
   Bedrock/Floodgate players get the same content as native Cumulus forms.
 - **Admin hub (`/ndsa`)** for `nascerdosol.admin`: modules, polls, icons,
-  notices, rates, mounts, dimensions, hearts/professions actions and diagnostics
-  (`/ndsa teste`, `/ndsa stats`, `/ndsa codec`).
+  notices, rates, mounts, dimensions, the dedicated domain-settings editor
+  (economy, currency, hearts and profession rules), hearts/professions actions
+  and diagnostics (`/ndsa teste`, `/ndsa stats`, `/ndsa codec`).
 - **Data-driven screens:** `screens` + `screen_items` store title, size,
   material, name, lore, glow, banner patterns and actions. Renderers compose
   dynamic screens for polls, profile, rankings, shop, Forbes, voice, professions,
@@ -26,6 +27,12 @@ of what exists in the codebase.
 - **Maintenance switch:** `server_settings.maintenance` stops all player menus
   and clicks (`NDS under maintenance`) while `/ndsa` stays accessible; per-module
   switches live in `module_flags`.
+- **Central domain settings (`/ndsa` → Central de domínio):** a dedicated
+  `admin_domain` screen edits taxes, currency, hearts rules, profession rules and
+  server switches through validated prompts. Values live in `server_settings`,
+  are audited by the database trigger, and are published to plugins through
+  `GET /v1/nds-domain/config` without a game restart — see
+  [Central domain settings](minecraft/nds-domain.md).
 
 ## Polls and voting
 
@@ -44,9 +51,10 @@ of what exists in the codebase.
 
 - **Wallets** (`wallets`, non-negative check) with `/v1/wallets` aggregate
   cached in optional Redis (5 s TTL, invalidated on every coin movement).
-- **NDSCoins sources/sinks:** welcome bonus, daily claims, daily/weekly missions
-  with baselines and automatic payouts, admin wallet adjustments, sales tax
-  (default 5% configurable in `/ndsa`), ledger/statement, Forbes ranking.
+- **NDSCoins sources/sinks:** welcome bonus (100 NDSCoins by default, editable in
+  `/ndsa` → Central de domínio), daily claims, daily/weekly missions with
+  baselines and automatic payouts, admin wallet adjustments, sales tax (default
+  5% configurable in `/ndsa`), ledger/statement, Forbes ranking.
 - **Pix transfers** between players recorded in `pix_transfers`, with private
   recipient notifications (no server-wide broadcast).
 - **Shop:** listings enter custody with opaque item payloads, max stack 192
@@ -84,6 +92,9 @@ of what exists in the codebase.
   to mobs/lava/fall may return a heart to the pool (never the last one);
   inactivity and configurable seals/caps handle hoarding; admin actions manage
   ownership.
+- **Coexistence rules:** caps, natural loss, guards, inactivity, price, seal,
+  shiny and board timing are editable in `/ndsa` → Central de domínio
+  (`hearts.*`), with `config.yml` as fallback for unedited rows.
 - **Platform controls:** Java presses swap-hand (F); Bedrock/Geyser performs
   three sneaks within 900 ms. Cooldowns are persisted.
 - **Mirror APIs:** `/v1/nds-hearts/owners`, `/progress`, `/cooldowns` provide an
@@ -107,7 +118,9 @@ of what exists in the codebase.
   screens, API mirror tests and rendering.
 - **Data ownership:** `professions.db` on the server volume; save interval
   configurable (`save-seconds`), `/ndsa profissao` admin commands for level/XP
-  adjustments, import/reload.
+  adjustments, import/reload. The level cap, progress bar, progress step and
+  save interval are editable in `/ndsa` → Central de domínio (`professions.*`),
+  with SQLite/config fallback for unedited rows.
 
 ## Mounts, saddles and taming (`NDSCommon`)
 

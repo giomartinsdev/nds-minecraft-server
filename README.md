@@ -103,9 +103,9 @@ topology.
 
 | System | Highlights | Details |
 | --- | --- | --- |
-| Menus & admin | Data-driven `/nds` and `/ndsa`, Java skin + Bedrock forms, icons, maintenance switch | [Features](docs/features.md#unified-menu-surface-nds) |
+| Menus & admin | Data-driven `/nds` and `/ndsa`, Java skin + Bedrock forms, icons, central domain-settings editor, maintenance switch | [Features](docs/features.md#unified-menu-surface-nds) |
 | Polls | One vote per player, suspense, deadlines, owner controls, inbox notices | [Features](docs/features.md#polls-and-voting) |
-| NDSCoins & shop | Wallets, welcome bonus, daily/weekly missions, Pix transfers, 5% tax, custody/refund, Forbes | [Features](docs/features.md#ndscoins-economy-and-market) |
+| NDSCoins & shop | Wallets, configurable welcome bonus, daily/weekly missions, Pix transfers, configurable tax, custody/refund, Forbes | [Features](docs/features.md#ndscoins-economy-and-market) |
 | Virtual chest | Whole-inventory sync with optimistic versions, crash journal, craftable backpack | [Features](docs/features.md#virtual-chest-and-backpack) |
 | Hearts | 33 catalog kinds, single ownership, PvE rolls, shinies, passives/actives, crafted hearts | [Features](docs/features.md#collectible-hearts-nds-hearts) |
 | Professions | 15 professions, real-action XP, levels, HUD, abilities, rankings, SQLite persistence | [Features](docs/features.md#professions) |

@@ -55,6 +55,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/chestsim"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/contracts"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/dimensions"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/domainconfig"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/guilds"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartrank"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/hearts"
@@ -211,6 +212,10 @@ func main() {
 		// The dimension passes: config, atomic purchase and sessions. Same
 		// stateless repo; Postgres stores the session and the debit together.
 		Dimensions: dimensions.NewRepo(pool),
+
+		// The central domain settings (economy, currency and rules) resolved from
+		// server_settings for API-native code and the Java plugins.
+		Domain: domainconfig.NewRepo(pool),
 
 		// The `/craude` assistant: only exists when the AI gateway and the
 		// panel read-only reader are configured. Without them the route disappears
@@ -387,6 +392,9 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 		// The dimension passes: the `admin_dimensions` screen in `/ndsa` and the
 		// `ndsdimensions.*` rows the plugin reads at `/v1/nds-dimensions/config`.
 		dimensions.NewModule(dimensions.NewRepo(pool)),
+		// The central domain editor: economy, currency, hearts and professions
+		// rules in `server_settings`, consumed by the API and the Java plugins.
+		domainconfig.NewModule(domainconfig.NewRepo(pool)),
 		petsModule,
 		changelogModule,
 	}

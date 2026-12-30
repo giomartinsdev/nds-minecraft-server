@@ -46,7 +46,7 @@ final class AntiKick implements Listener {
     private static final long IDLE_BEFORE_NUDGE_MS = 60_000L;
 
     private final JavaPlugin plugin;
-    private final long intervalMs;
+    private volatile long intervalMs;
     /** Last instant the player sent any movement/rotation. */
     private final Map<UUID, Long> lastActivity = new ConcurrentHashMap<>();
     /** Last instant we nudged, so a 5-minute setting really means 5 minutes. */
@@ -62,16 +62,40 @@ final class AntiKick implements Listener {
     }
 
     void start() {
+        Bukkit.getPluginManager().registerEvents(this, plugin);
         if (intervalMs <= 0) {
             plugin.getLogger().info("Anti-kick desligado (anti-kick.minutes = 0).");
             return;
         }
-        Bukkit.getPluginManager().registerEvents(this, plugin);
+        startTask();
+        plugin.getLogger().info("Anti-kick ligado: jogador parado recebe um nudge a cada "
+                + (intervalMs / 60_000L) + " min.");
+    }
+
+    private void startTask() {
+        if (task != null) {
+            return;
+        }
         // Every 60 seconds is fine: the interval check below is what enforces
         // the configured gap, and one timer for the whole server is cheaper than
         // one task per player.
         this.task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L * 60L, 20L * 60L);
-        plugin.getLogger().info("Anti-kick ligado: jogador parado recebe um nudge a cada "
+    }
+
+    /** Applies a live interval change from the central domain settings. */
+    void updateMinutes(int minutes) {
+        long next = Math.max(0, minutes) * 60_000L;
+        if (next == intervalMs) {
+            return;
+        }
+        this.intervalMs = next;
+        if (next <= 0) {
+            stop();
+            plugin.getLogger().info("Anti-kick desligado (anti-kick.minutes = 0).");
+            return;
+        }
+        startTask();
+        plugin.getLogger().info("Anti-kick reconfigurado: nudge a cada "
                 + (intervalMs / 60_000L) + " min.");
     }
 
@@ -83,6 +107,9 @@ final class AntiKick implements Listener {
     }
 
     private void tick() {
+        if (intervalMs <= 0) {
+            return;
+        }
         long now = System.currentTimeMillis();
         for (Player player : Bukkit.getOnlinePlayers()) {
             UUID id = player.getUniqueId();

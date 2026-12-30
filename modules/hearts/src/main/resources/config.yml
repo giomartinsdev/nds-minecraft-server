@@ -87,6 +87,18 @@ storage:
   database-user: ""
   database-password: ""
 
+# Central domain rules (GET /v1/nds-domain/config). Optional dedicated
+# credentials; NDS_DOMAIN_API_* has priority, then NDS_HEARTS_API_*, then these
+# `domain.api-*` keys, then storage.api-* above.
+domain:
+  api-url: ""
+  api-key: ""
+  timeout-seconds: 5
+
+# How often (seconds) explicit panel overrides are reread. Absent rows keep
+# the config.yml values below.
+domain-sync-seconds: 30
+
 # ============================================================ coexistence
 #
 # The numbers below are the APPROVED defaults. If this file on the server is

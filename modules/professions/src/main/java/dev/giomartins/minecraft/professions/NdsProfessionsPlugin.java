@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -13,6 +14,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 /**
  * NDSProfessions — the profession system of Nascer do Sol.
@@ -67,18 +69,24 @@ public final class NdsProfessionsPlugin extends JavaPlugin {
             "§b✦ §f%profession% §8• §7Nível §f%level% §8• "
             + "§f%xp%§8/§f%required% §8• §7faltam §f%missing% §8(§e%percent%%§8)";
 
-    private int saveSeconds;
+    private volatile int saveSeconds;
     private String levelUpTemplate;
-    private boolean progressEnabled;
-    private int progressStep;
-    private String progressTemplate;
+    private volatile boolean progressEnabled;
+    private volatile int progressStep;
+    private volatile String progressTemplate;
+    private BukkitTask flushTask;
+
+    /** Explicit overrides from the central domain endpoint; empty = local only. */
+    private volatile Map<String, String> domainOverrides = Map.of();
+    private DomainConfigClient domainClient;
+    private final AtomicBoolean domainSyncing = new AtomicBoolean();
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        this.saveSeconds = Math.max(30, getConfig().getInt("save-seconds", 300));
         this.levelUpTemplate = getConfig().getString("messages.level-up",
                 "§6§lPARABÉNS! §eSua profissão %profession% chegou ao nível %level%!");
+        this.domainClient = buildDomainClient();
         loadProgressSettings();
 
         this.store = new ProfessionStore(getDataFolder().toPath());
@@ -137,8 +145,8 @@ public final class NdsProfessionsPlugin extends JavaPlugin {
         // The flush is not a "save interval" with a loss window on logout: quit,
         // disable and `/ndsa profissao recarregar` all write immediately. This
         // timer only bounds what a hard crash can cost.
-        long ticks = saveSeconds * 20L;
-        Bukkit.getScheduler().runTaskTimerAsynchronously(this, professions::flush, ticks, ticks);
+        startFlushTimer();
+        startDomainSync();
 
         getLogger().info("NDSProfessions ready: " + Catalog.mains().size()
                 + " professions, " + Catalog.TRAIL_LEVELS.length + " trail nodes each, max level "
@@ -232,12 +240,147 @@ public final class NdsProfessionsPlugin extends JavaPlugin {
      * values are cached instead of hitting the config on every block.
      */
     void loadProgressSettings() {
-        this.progressEnabled = getConfig().getBoolean("progress.enabled", true);
+        boolean localEnabled = getConfig().getBoolean("progress.enabled", true);
         int step = getConfig().getInt("progress.step", 10);
-        this.progressStep = Math.max(1, Math.min(100, step));
+        int localStep = Math.max(1, Math.min(100, step));
+        int localSave = Math.max(30, getConfig().getInt("save-seconds", 300));
+
+        this.progressEnabled = boolOverride(
+                "professions.progress_enabled", localEnabled);
+        this.progressStep = intOverride(
+                "professions.progress_step", localStep, 1, 100);
+        this.saveSeconds = intOverride(
+                "professions.save_seconds", localSave, 30, 3600);
         String template = getConfig().getString("progress.message", DEFAULT_PROGRESS);
         this.progressTemplate = template == null || template.isBlank()
                 ? DEFAULT_PROGRESS : template;
+    }
+
+    private boolean boolOverride(String key, boolean local) {
+        String raw = domainOverrides.get(key);
+        if (raw == null) {
+            return local;
+        }
+        return switch (raw.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "true" -> true;
+            case "false" -> false;
+            default -> local;
+        };
+    }
+
+    private int intOverride(String key, int local, int min, int max) {
+        String raw = domainOverrides.get(key);
+        if (raw != null) {
+            try {
+                return Math.max(min, Math.min(max, Integer.parseInt(raw.trim())));
+            } catch (NumberFormatException ignored) {
+                // Hand-edited invalid row: keep local config as fallback.
+            }
+        }
+        return Math.max(min, Math.min(max, local));
+    }
+
+    private void startFlushTimer() {
+        if (flushTask != null) {
+            flushTask.cancel();
+            flushTask = null;
+        }
+        if (professions == null) {
+            return;
+        }
+        long ticks = Math.max(1, saveSeconds) * 20L;
+        flushTask = Bukkit.getScheduler().runTaskTimerAsynchronously(
+                this, professions::flush, ticks, ticks);
+    }
+
+    // ------------------------------------------------------------ domain sync
+
+    private DomainConfigClient buildDomainClient() {
+        String url = firstNonBlank(
+                env("NDS_PROFESSIONS_API_URL"),
+                env("NDS_DOMAIN_API_URL"),
+                getConfig().getString("api-url", ""));
+        String key = firstNonBlank(
+                env("NDS_PROFESSIONS_API_KEY"),
+                env("NDS_DOMAIN_API_KEY"),
+                getConfig().getString("api-key", ""));
+        int timeout = Math.max(1, getConfig().getInt("timeout-seconds", 5));
+        return new DomainConfigClient(url, key, timeout);
+    }
+
+    private static String env(String name) {
+        String value = System.getenv(name);
+        return value == null ? "" : value.trim();
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value.trim();
+            }
+        }
+        return "";
+    }
+
+    private void startDomainSync() {
+        if (domainClient == null || !domainClient.configured()) {
+            getLogger().info("Domínio central não configurado; usando config.yml/SQLite locais.");
+            return;
+        }
+        Bukkit.getScheduler().runTaskAsynchronously(this, this::refreshDomainConfig);
+        long ticks = Math.max(3, getConfig().getInt("sync-seconds", 30)) * 20L;
+        Bukkit.getScheduler().runTaskTimerAsynchronously(
+                this, this::refreshDomainConfig, ticks, ticks);
+    }
+
+    void refreshDomainConfigNow() {
+        if (domainClient != null && domainClient.configured() && isEnabled()) {
+            Bukkit.getScheduler().runTaskAsynchronously(this, this::refreshDomainConfig);
+        }
+    }
+
+    private void refreshDomainConfig() {
+        if (!isEnabled() || domainClient == null || !domainClient.configured()) {
+            return;
+        }
+        if (!domainSyncing.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            Map<String, String> overrides = domainClient.fetchOverrides();
+            Map<String, String> snapshot = Map.copyOf(overrides);
+            if (!isEnabled()) {
+                domainSyncing.set(false);
+                return;
+            }
+            Bukkit.getScheduler().runTask(this, () -> {
+                try {
+                    applyDomainOverrides(snapshot);
+                } finally {
+                    domainSyncing.set(false);
+                }
+            });
+        } catch (Exception e) {
+            domainSyncing.set(false);
+            if (isEnabled()) {
+                getLogger().warning("não consegui ler a config de domínio da API: "
+                        + e.getMessage());
+            }
+        }
+    }
+
+    private void applyDomainOverrides(Map<String, String> overrides) {
+        if (overrides.equals(domainOverrides)) {
+            return;
+        }
+        domainOverrides = overrides;
+        if (professions != null) {
+            professions.applyDomainOverrides(overrides);
+        }
+        loadProgressSettings();
+        startFlushTimer();
+        getLogger().info("Configurações de domínio atualizadas pela API ("
+                + overrides.size() + " ajustes explícitos).");
     }
 
     /** 0 disables the line; otherwise the percentage between two messages. */

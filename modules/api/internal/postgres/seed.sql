@@ -1943,6 +1943,57 @@ FROM screens s, generate_series(0, 53) AS g(slot)
 WHERE s.id = 'admin_dimensions'
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
+-- ---------------------------------------------------------------------------
+-- Central domain editor: economy, currency, heart rules and profession rules in
+-- `server_settings`. The list is derived from the Go catalogue; the seed owns
+-- only the frame, the two cross-links and the door in /ndsa.
+INSERT INTO screens (id, title, size, renderer, config) VALUES
+    ('admin_domain', '&6&lDomínio &8› &c&lCentral', 54, 'admin_domain',
+     '{}'::jsonb)
+ON CONFLICT (id) DO NOTHING;
+
+-- Re-seeding replaces only this derived screen's seed-owned chrome. No player
+-- data lives here; renderer rows are never stored in screen_items.
+DELETE FROM screen_items WHERE screen_id = 'admin_domain';
+DELETE FROM screen_items WHERE screen_id = 'ndsa' AND key = 'ndsa.domain';
+-- The slot was glass in an older seed before the /ndsa frame stopped carrying
+-- generic panes; glass has no state, so the door owns the spot.
+DELETE FROM screen_items
+WHERE key LIKE '%.glass.%' AND screen_id = 'ndsa' AND slot = 12;
+
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+    ('ndsa', 12, 'ndsa.domain', 'COMPASS', '&6&lCentral de domínio',
+     '["&7Preços, impostos, moeda e regras","&7do servidor num só lugar.","","&7Taxa, bônus, corações e profissões.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_domain"}'::jsonb),
+    ('admin_domain', 4, 'admin_domain.info', 'COMPASS', '&6&lCentral de domínio',
+     '["&7Impostos, moeda, corações e regras","&7de profissões num só lugar.","","&7Tudo mora em &fserver_settings&7 e","&7os plugins aplicam em segundos.","","&8Sem valor = padrão do servidor."]'::jsonb, 1,
+     '{"type":"noop"}'::jsonb),
+    ('admin_domain', 48, 'domain.dimensions', 'ENDER_EYE', '&6&lDimensões',
+     '["&7Preços e duração dos ingressos","&7de Nether e The End.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_dimensions"}'::jsonb),
+    ('admin_domain', 50, 'domain.mounts', 'SADDLE', '&6&lMontarias',
+     '["&7Chances de doma, selas, velocidade,","&7fôlego e passivas das montarias.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_mounts"}'::jsonb),
+    ('admin_domain', 45, 'admin_domain.back', 'BLACK_BANNER', '&cVoltar',
+     '["&7Volta à central do admin."]'::jsonb, 1,
+     '{"type":"open","screen":"ndsa"}'::jsonb),
+    ('admin_domain', 53, 'admin_domain.close', 'BLACK_BANNER', '&cFechar',
+     '["&7Fecha o menu."]'::jsonb, 1,
+     '{"type":"close"}'::jsonb)
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
+       '{"type":"noop"}'::jsonb
+FROM screens s, generate_series(0, 53) AS g(slot)
+WHERE s.id = 'admin_domain'
+ON CONFLICT (screen_id, slot) DO NOTHING;
+
+-- /ndsa header refresh for databases seeded before the central domain page.
+UPDATE screen_items
+SET lore = '["&7Os controles do servidor,","&7sem sair do jogo.","","&8Domínio, módulos, enquetes e","&8ferramentas de staff."]'::jsonb
+WHERE screen_id = 'ndsa' AND key = 'ndsa.info';
+
 -- The canary home was promoted to `nds`; in a database that already ran the test
 -- seed, the temporary screen and its rows are removed.
 DELETE FROM screen_items WHERE screen_id = 'nds_canary';

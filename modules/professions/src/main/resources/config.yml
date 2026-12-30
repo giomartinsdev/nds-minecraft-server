@@ -12,6 +12,16 @@
 # Adjustments live in the plugin's professions.db (`settings` table), not in this
 # file: a hand-edited value would be overwritten by the command next time.
 
+# Central API credentials. The domain editor in /ndsa delivers explicit
+# overrides (professions.xp_cap, professions.progress_enabled,
+# professions.progress_step, professions.save_seconds) that win over the
+# local config/SQLite fallback. Blank api-key or the template placeholder
+# means the plugin stays local.
+api-url: "https://minecraft-api.giomartins.dev"
+api-key: "troque-me"
+timeout-seconds: 5
+sync-seconds: 30
+
 # How often (in seconds) changed rows are written to disk.
 # It is not a "save interval" in the risk sense: quitting the game and shutting down the
 # server always save. It is only the loss ceiling on a crash.

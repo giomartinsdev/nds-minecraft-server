@@ -44,9 +44,10 @@ database stays up.
 | NDSHearts code | `/plugman reload NDSHearts` | whole jar |
 | NDSProfessions code | `/plugman reload NDSProfessions` | whole jar |
 | NDSCommon code (mounts, saddles, taming) | `/plugman reload NDSCommon` | whole jar |
-| NascerDoSol `config.yml` | `/ndsa recarregar` | menu settings; modules enabled at boot (sidebar, anti-kick, hide-armor) require a jar reload |
+| NascerDoSol `config.yml` | `/ndsa recarregar` | menu settings; anti-kick interval is also live via the domain sync; modules enabled at boot (sidebar, hide-armor) require a jar reload |
 | NDSHearts `config.yml` (catalog, life, passives, prices, seals) | `/ndsa coracoes recarregar` | state reapplied to online players |
 | NDSProfessions `config.yml` | `/ndsa profissao recarregar` | HUD and messages (rates are from the database, via `/ndsa profissao xp`) |
+| Domain values (`shop.*`, `ndscoin.*`, `hearts.*`, `professions.*`, plugin switches) | `/ndsa` → Central de domínio (no command) | API-only deploy; the plugins reread `GET /v1/nds-domain/config` every 30 s, and the local reload commands force an immediate refresh |
 | mount chances/saddles/stamina | `/ndsa` → Montarias (no command) | the plugin rereads every 10 s; `/ndscommon recarregar` forces it immediately |
 | Geyser config | `/geyser reload` | **config only**; jar version requires restart |
 | TAB config | `/tab reload` | groups, header, scoreboard |

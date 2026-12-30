@@ -23,6 +23,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/changelog"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/contracts"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/dimensions"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/domainconfig"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/guilds"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/heartrank"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/hearts"
@@ -206,6 +207,10 @@ func TestChangelog(t *testing.T) { runFeature(t, "changelog.feature") }
 // server_settings, validation and the public contract the plugin reads.
 func TestDimensions(t *testing.T) { runFeature(t, "dimensions.feature") }
 
+// TestDomain covers the /ndsa domain screen: central settings in
+// server_settings, validation and the public contract the plugins read.
+func TestDomain(t *testing.T) { runFeature(t, "domain.feature") }
+
 // TestPollAnnounce is the END of a poll: the queue the plugin broadcasts and the
 // `announced_at` that makes it happen once.
 func TestPollAnnounce(t *testing.T) { runFeature(t, "poll_announce.feature") }
@@ -264,6 +269,7 @@ func runFeature(t *testing.T, file string) {
 			registerNotificationSteps(sc, w)
 			registerChangelogSteps(sc, w)
 			registerDimensionsSteps(sc, w)
+			registerDomainSteps(sc, w)
 		},
 		Options: &godog.Options{
 			Format:   "pretty",
@@ -505,6 +511,7 @@ func (w *world) reset() error {
 		Notifications: notify,
 		Changelog:     changelogModule,
 		Dimensions:    dimensions.NewRepo(pool),
+		Domain:        domainconfig.NewRepo(pool),
 		Balances: balance.New(
 			countingStore{inner: balance.NewRepo(pool), reads: w.balanceReads},
 			switchableCache{inner: w.cache, off: w.cacheOff},
@@ -584,6 +591,7 @@ func composeForTests(
 		voice.NewModule(),
 		icon.NewModule(iconsRepo),
 		dimensions.NewModule(dimensions.NewRepo(pool)),
+		domainconfig.NewModule(domainconfig.NewRepo(pool)),
 		petsModule,
 		changelogModule,
 	}

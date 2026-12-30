@@ -1,6 +1,8 @@
 package dev.giomartins.minecraft.nascerdosol;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -41,6 +43,9 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
 
     private volatile PluginSettings settings;
     private ApiClient api;
+    /** Explicit central-domain overrides; empty means local config only. */
+    private volatile Map<String, String> domainOverrides = Map.of();
+    private final AtomicBoolean domainSyncing = new AtomicBoolean();
     private MenuSession session;
     private ChestService chest;
     /** Temporary deposit chest for shop/order flows (in memory, no journal). */
@@ -216,6 +221,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // /craude: calls the API assistant, which reads the server's real sources.
         // Charges before generating and refunds the coin if the call fails.
         this.craude = new Craude(this, api);
+        startDomainSync();
 
         if (getCommand("nds") != null) {
             getCommand("nds").setExecutor(this);
@@ -383,7 +389,12 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
     /** Re-reads config.yml and applies what can be applied without a restart. */
     private void reloadSettings() {
         reloadConfig();
-        this.settings = PluginSettings.load(this);
+        this.settings = PluginSettings.load(this).withDomainOverrides(domainOverrides);
+        applySettings();
+        refreshDomainConfig();
+    }
+
+    private void applySettings() {
         if (session != null) {
             session.settings(settings);
         }
@@ -394,6 +405,67 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         if (changelogBoard != null) {
             changelogBoard.settings(settings);
         }
+        if (antiKick != null) {
+            antiKick.updateMinutes(settings.antiKickMinutes());
+        }
+    }
+
+    // ------------------------------------------------------------ domain sync
+
+    private void startDomainSync() {
+        if (api == null || !settings.hasApi()) {
+            return;
+        }
+        refreshDomainConfig();
+        long ticks = Math.max(3, getConfig().getInt("domain-sync-seconds", 30)) * 20L;
+        getServer().getScheduler().runTaskTimerAsynchronously(
+                this, this::refreshDomainConfig, ticks, ticks);
+    }
+
+    private void refreshDomainConfig() {
+        if (!isEnabled() || api == null || settings == null || !settings.hasApi()) {
+            return;
+        }
+        if (!domainSyncing.compareAndSet(false, true)) {
+            return;
+        }
+        api.domainOverrides().whenComplete((overrides, error) -> {
+            if (error != null) {
+                domainSyncing.set(false);
+                if (isEnabled()) {
+                    getLogger().warning("não consegui ler a config de domínio da API: "
+                            + error.getMessage());
+                }
+                return;
+            }
+            Map<String, String> snapshot = overrides == null ? Map.of() : Map.copyOf(overrides);
+            if (!isEnabled()) {
+                domainSyncing.set(false);
+                return;
+            }
+            try {
+                getServer().getScheduler().runTask(this, () -> {
+                    try {
+                        applyDomainOverrides(snapshot);
+                    } finally {
+                        domainSyncing.set(false);
+                    }
+                });
+            } catch (RuntimeException e) {
+                domainSyncing.set(false);
+            }
+        });
+    }
+
+    private void applyDomainOverrides(Map<String, String> overrides) {
+        if (overrides.equals(domainOverrides)) {
+            return;
+        }
+        domainOverrides = overrides;
+        this.settings = PluginSettings.load(this).withDomainOverrides(overrides);
+        applySettings();
+        getLogger().info("Configurações de domínio atualizadas pela API ("
+                + overrides.size() + " ajustes explícitos).");
     }
 
     /* ------------------------------------------------------------ commands */

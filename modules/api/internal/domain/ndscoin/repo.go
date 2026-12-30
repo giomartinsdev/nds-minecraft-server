@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/domainconfig"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
 
@@ -83,6 +84,13 @@ func NewRepo(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 // credit is in the SAME transaction, so a crash cannot leave a bonus row
 // without the coins (or the other way round).
 func (r *Repo) Welcome(ctx context.Context, player ui.Player) (Wallet, bool, int64, error) {
+	// The one-time bonus is a domain setting edited in the admin panel. A
+	// missing row or a read failure keeps the historical 100-coin default so a
+	// transient database error cannot block a first join.
+	amountToGrant := WelcomeAmount
+	if configured, err := domainconfig.NewRepo(r.db).IntValue(ctx, domainconfig.KeyWelcomeAmount); err == nil {
+		amountToGrant = configured
+	}
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return Wallet{}, false, 0, fmt.Errorf("begin welcome: %w", err)
@@ -94,7 +102,7 @@ func (r *Repo) Welcome(ctx context.Context, player ui.Player) (Wallet, bool, int
 		INSERT INTO welcome_bonuses (player_uuid, amount)
 		VALUES ($1, $2)
 		ON CONFLICT (player_uuid) DO NOTHING
-		RETURNING amount`, player.UUID, WelcomeAmount).Scan(&amount)
+		RETURNING amount`, player.UUID, amountToGrant).Scan(&amount)
 	if errors.Is(err, pgx.ErrNoRows) {
 		wallet, err := walletIn(ctx, tx, player.UUID)
 		return wallet, false, 0, err
