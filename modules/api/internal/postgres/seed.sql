@@ -190,8 +190,8 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
     -- The HEAD selectors that replaced "type the name in chat".
     ('guild_invite_pick', '&a&lConvidar &8› &e&lGuilda', 54, 'guild_invite_pick', '{}'::jsonb),
     ('guild_coleader_pick', '&b&lCo-líder &8› &e&lGuilda', 54, 'guild_coleader_pick', '{}'::jsonb),
-    ('guild_kick_confirm', '&c&lExpulsar &8› &f&lMembros', 54, 'guild_kick_confirm', '{}'::jsonb),
-    ('guild_transfer_confirm', '&e&lTransferir liderança &8› &e&lGuilda', 54, 'guild_transfer_confirm', '{}'::jsonb),
+    ('guild_kick_confirm', '&c&lExpulsar &8› &e&lGuilda', 54, 'guild_kick_confirm', '{}'::jsonb),
+    ('guild_transfer_confirm', '&e&lMembro &8› &e&lGuilda', 54, 'guild_transfer_confirm', '{}'::jsonb),
     ('guild_settings', '&e&lConfigurações &8› &e&lGuilda', 54, 'guild_settings', '{}'::jsonb),
     ('guild_invites', '&e&lConvites &8› &e&lGuildas', 54, 'guild_invites', '{}'::jsonb),
     ('tags', '&b&lTags &8› &f&lMeu perfil', 54, 'tags', '{}'::jsonb),
