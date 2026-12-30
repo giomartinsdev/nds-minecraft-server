@@ -79,7 +79,7 @@ spec:
               readOnly: true
 
         - name: ndsstats
-          image: registry.giomartins.dev:5000/ndsstats:latest
+          image: registry.giomartins.dev:5000/ndsstats@sha256:9482fa913d7f8832d0a3f808693b975361e9da07891c792165eb23089f30aeab
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
