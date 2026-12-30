@@ -159,7 +159,7 @@ spec:
               mountPath: /data
 
         - name: ndsstorage
-          image: registry.giomartins.dev:5000/ndsstorage:latest
+          image: registry.giomartins.dev:5000/ndsstorage@sha256:d0de87e7fb73661d2a2b6a7c7b8c75f964477ed4e8e06f21a7cd8b3f839670f0
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
