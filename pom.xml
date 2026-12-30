@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Aggregator for all Nascer do Sol Minecraft plugin modules.
+
+  Each module is a standalone Paper plugin jar. Runtime dependencies are
+  declared in plugin.yml and kept `provided` here: a plugin delegates to the
+  dependency plugin's classloader and never bundles a sibling copy of its
+  classes.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>dev.giomartins.minecraft</groupId>
+  <artifactId>nds-plugins</artifactId>
+  <version>1.0.0</version>
+  <packaging>pom</packaging>
+  <name>NDS Plugins</name>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <maven.compiler.release>25</maven.compiler.release>
+    <paper.version>26.3.build.248-stable</paper.version>
+    <voicechat.version>2.6.27</voicechat.version>
+    <placeholderapi.version>2.12.3</placeholderapi.version>
+  </properties>
+
+  <repositories>
+    <repository>
+      <id>papermc</id>
+      <url>https://repo.papermc.io/repository/maven-public/</url>
+    </repository>
+    <repository>
+      <id>henkelmax</id>
+      <url>https://maven.maxhenkel.de/repository/public/</url>
+    </repository>
+    <repository>
+      <id>opencollab</id>
+      <url>https://repo.opencollab.dev/main/</url>
+    </repository>
+    <repository>
+      <id>placeholderapi</id>
+      <url>https://repo.extendedclip.com/content/repositories/placeholderapi/</url>
+    </repository>
+  </repositories>
+
+  <modules>
+    <module>modules/nds-config</module>
+    <module>modules/nds-stats</module>
+    <module>modules/nds-pets</module>
+    <module>modules/nds-notify</module>
+    <module>modules/nds-guilds</module>
+    <module>modules/nds-storage</module>
+    <module>modules/nds-economy</module>
+    <module>modules/nds-worldmanagement</module>
+    <module>modules/nds-ai</module>
+    <module>modules/nds-ui</module>
+    <module>modules/nds-hearts</module>
+    <module>modules/nds-professions</module>
+    <module>modules/nds-dimensions</module>
+    <module>modules/nds-chestlock</module>
+  </modules>
+
+  <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+      </resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.14.0</version>
+      </plugin>
+    </plugins>
+  </build>
+</project>

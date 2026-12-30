@@ -34,80 +34,36 @@ spec:
       terminationGracePeriodSeconds: 120
 
       initContainers:
-        - name: ndshearts
-          image: registry.giomartins.dev:5000/ndshearts@sha256:3120cf10fcb8e4cee2c04d0de42a363d0332810ad9b0e3ac7a8a86d5a98fcec2
+        - name: ndsconfig
+          image: registry.giomartins.dev:5000/ndsconfig:latest
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
             - |
               set -eu
-              jar=/data/plugins/NDSHearts.jar
-              cfg=/data/plugins/NDSHearts/config.yml
-              mkdir -p /data/plugins/NDSHearts
-              cp -L /NDSHearts.jar "$jar.tmp"
-              mv "$jar.tmp" "$jar"
-              if [ -f /config.yml ]; then
-                cp -L /config.yml "$cfg.tmp"
-                mv "$cfg.tmp" "$cfg"
-              fi
-              rm -f /data/plugins/NascerDoSol.jar.old 2>/dev/null || true
-              chown 1000:1000 "$jar" 2>/dev/null || true
-              if [ -f "$cfg" ]; then chown 1000:1000 "$cfg" 2>/dev/null || true; fi
-              chown -R 1000:1000 /data/plugins/NDSHearts 2>/dev/null || true
-              chmod 640 "$jar"
-              if [ -f "$cfg" ]; then chmod 640 "$cfg"; fi
-              echo "NDSHearts ready: $(wc -c < "$jar") bytes, config $(wc -c < "$cfg" 2>/dev/null || echo 0) bytes"
-          volumeMounts:
-            - name: data
-              mountPath: /data
-
-        - name: nascerdosol
-          image: registry.giomartins.dev:5000/nascerdosol@sha256:b6511d2f66936cb01b5633ed7e9e48eba2dbcbb1be40dcf6069b2ed2e6558ecb
-          imagePullPolicy: IfNotPresent
-          command: ["/bin/sh", "-c"]
-          args:
-            - |
-              set -eu
-              jar=/data/plugins/NascerDoSol.jar
-              dir=/data/plugins/NascerDoSol
+              jar=/data/plugins/NDSConfig.jar
+              dir=/data/plugins/NDSConfig
               mkdir -p "$dir"
-              cp -L /NascerDoSol.jar "$jar.tmp"
+              cp -L /NDSConfig.jar "$jar.tmp"
               mv "$jar.tmp" "$jar"
+              # The template is the dev source of truth. Legacy plugins/NascerDoSol/config.yml
+              # is left untouched for the plugin's one-time import fallback and rollback.
               sed -e "s|__API_KEY__|$API_KEY|" \
                   /config-template/config.yml > "$dir/config.yml.tmp"
               mv "$dir/config.yml.tmp" "$dir/config.yml"
               rm -f "$dir"/config.yml.old "$dir"/config.yml.bak 2>/dev/null || true
-              chown 1000:1000 "$jar" "$dir/config.yml" 2>/dev/null || true
-              chown -R 1000:1000 "$dir" 2>/dev/null || true
-              chmod 640 "$jar" "$dir/config.yml"
-              echo "NascerDoSol ready: $(wc -c < "$jar") bytes, DEV api in config"
-
-              for stale in \
-                /data/plugins/PlasmoVoice*.jar \
-                /data/plugins/pv-addon-groups*.jar; do
-                if [ -e "$stale" ]; then
-                  rm -f "$stale" 2>/dev/null || true
-                  echo "removed (duplicate voice): $(basename "$stale")"
+              # Cutover from the monolith: preserve the previous jar as disabled.
+              for stale in /data/plugins/NascerDoSol.jar /data/plugins/NDSCommon.jar; do
+                if [ -f "$stale" ]; then
+                  mv "$stale" "$stale.disabled" 2>/dev/null || true
+                  echo "disabled old jar: $(basename "$stale")"
                 fi
               done
-              rm -rf /data/plugins/PlasmoVoice /data/plugins/pv-addon-groups 2>/dev/null || true
-
-              mkdir -p /data/plugins/voicechat-discord
-              if [ -f /voicechat-discord.jar ]; then
-                cp -L /voicechat-discord.jar /data/plugins/voicechat-discord.jar.tmp
-                mv /data/plugins/voicechat-discord.jar.tmp /data/plugins/voicechat-discord.jar
-
-                sed -e "s|__DVC_BOT_TOKEN__|${DVC_BOT_TOKEN:-}|" \
-                    -e "s|__DVC_VOICE_CHANNEL__|${DVC_VOICE_CHANNEL:-0}|" \
-                    /dvc-config-template/config.yml > /data/plugins/voicechat-discord/config.yml
-
-                chown 1000:1000 /data/plugins/voicechat-discord.jar 2>/dev/null || true
-                chown -R 1000:1000 /data/plugins/voicechat-discord 2>/dev/null || true
-                chmod 640 /data/plugins/voicechat-discord.jar /data/plugins/voicechat-discord/config.yml
-                echo "dvc ready: $(wc -c < /data/plugins/voicechat-discord.jar) bytes"
-              else
-                echo "WARNING: DVC missing from image; the Discord bridge is unavailable"
-              fi
+              chown 1000:1000 "$jar" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar"
+              if [ -f "$dir/config.yml" ]; then chown 1000:1000 "$dir/config.yml" 2>/dev/null || true; chmod 640 "$dir/config.yml"; fi
+              echo "NDSConfig ready: $(wc -c < "$jar") bytes"
           env:
             - name: API_KEY
               valueFrom:
@@ -115,6 +71,173 @@ spec:
                   name: nds-minecraft-api-dev
                   key: API_KEY
                   optional: true
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: nds-minecraft-server-ndsconfig-config
+              mountPath: /config-template
+              readOnly: true
+
+        - name: ndsstats
+          image: registry.giomartins.dev:5000/ndsstats:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              jar=/data/plugins/NDSStats.jar
+              dir=/data/plugins/NDSStats
+              cp -L /NDSStats.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+              chown 1000:1000 "$jar" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar"
+              if [ -f "$dir/config.yml" ]; then chown 1000:1000 "$dir/config.yml" 2>/dev/null || true; chmod 640 "$dir/config.yml"; fi
+              echo "NDSStats ready: $(wc -c < "$jar") bytes"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+
+        - name: ndspets
+          image: registry.giomartins.dev:5000/ndspets:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              jar=/data/plugins/NDSPets.jar
+              dir=/data/plugins/NDSPets
+              cp -L /NDSPets.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+              chown 1000:1000 "$jar" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar"
+              if [ -f "$dir/config.yml" ]; then chown 1000:1000 "$dir/config.yml" 2>/dev/null || true; chmod 640 "$dir/config.yml"; fi
+              echo "NDSPets ready: $(wc -c < "$jar") bytes"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+
+        - name: ndsnotify
+          image: registry.giomartins.dev:5000/ndsnotify:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              jar=/data/plugins/NDSNotify.jar
+              dir=/data/plugins/NDSNotify
+              cp -L /NDSNotify.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+              chown 1000:1000 "$jar" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar"
+              if [ -f "$dir/config.yml" ]; then chown 1000:1000 "$dir/config.yml" 2>/dev/null || true; chmod 640 "$dir/config.yml"; fi
+              echo "NDSNotify ready: $(wc -c < "$jar") bytes"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+
+        - name: ndsguilds
+          image: registry.giomartins.dev:5000/ndsguilds:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              jar=/data/plugins/NDSGuilds.jar
+              dir=/data/plugins/NDSGuilds
+              cp -L /NDSGuilds.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+              chown 1000:1000 "$jar" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar"
+              if [ -f "$dir/config.yml" ]; then chown 1000:1000 "$dir/config.yml" 2>/dev/null || true; chmod 640 "$dir/config.yml"; fi
+              echo "NDSGuilds ready: $(wc -c < "$jar") bytes"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+
+        - name: ndsstorage
+          image: registry.giomartins.dev:5000/ndsstorage:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              jar=/data/plugins/NDSStorage.jar
+              dir=/data/plugins/NDSStorage
+              cp -L /NDSStorage.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+              chown 1000:1000 "$jar" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar"
+              if [ -f "$dir/config.yml" ]; then chown 1000:1000 "$dir/config.yml" 2>/dev/null || true; chmod 640 "$dir/config.yml"; fi
+              echo "NDSStorage ready: $(wc -c < "$jar") bytes"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+
+        - name: ndseconomy
+          image: registry.giomartins.dev:5000/ndseconomy:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              jar=/data/plugins/NDSEconomy.jar
+              dir=/data/plugins/NDSEconomy
+              cp -L /NDSEconomy.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+              chown 1000:1000 "$jar" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar"
+              if [ -f "$dir/config.yml" ]; then chown 1000:1000 "$dir/config.yml" 2>/dev/null || true; chmod 640 "$dir/config.yml"; fi
+              echo "NDSEconomy ready: $(wc -c < "$jar") bytes"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+
+        - name: ndsworldmanagement
+          image: registry.giomartins.dev:5000/ndsworldmanagement:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              jar=/data/plugins/NDSWorldManagement.jar
+              dir=/data/plugins/NDSWorldManagement
+              cp -L /NDSWorldManagement.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+              for stale in \
+                /data/plugins/PlasmoVoice*.jar \
+                /data/plugins/pv-addon-groups*.jar; do
+                if [ -f "$stale" ]; then
+                  mv "$stale" "$stale.disabled" 2>/dev/null || true
+                  echo "disabled (duplicate voice): $(basename "$stale")"
+                fi
+              done
+
+              mkdir -p /data/plugins/voicechat-discord
+              if [ -f /voicechat-discord.jar ]; then
+                cp -L /voicechat-discord.jar /data/plugins/voicechat-discord.jar.tmp
+                mv /data/plugins/voicechat-discord.jar.tmp /data/plugins/voicechat-discord.jar
+                sed -e "s|__DVC_BOT_TOKEN__|${DVC_BOT_TOKEN:-}|" \
+                    -e "s|__DVC_VOICE_CHANNEL__|${DVC_VOICE_CHANNEL:-0}|" \
+                    /dvc-config-template/config.yml > /data/plugins/voicechat-discord/config.yml
+                chown 1000:1000 /data/plugins/voicechat-discord.jar 2>/dev/null || true
+                chown -R 1000:1000 /data/plugins/voicechat-discord 2>/dev/null || true
+                chmod 640 /data/plugins/voicechat-discord.jar /data/plugins/voicechat-discord/config.yml
+                echo "dvc ready: $(wc -c < /data/plugins/voicechat-discord.jar) bytes"
+              else
+                echo "WARNING: DVC missing from image; the Discord bridge is unavailable"
+              fi
+              chown 1000:1000 "$jar" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar"
+              if [ -f "$dir/config.yml" ]; then chown 1000:1000 "$dir/config.yml" 2>/dev/null || true; chmod 640 "$dir/config.yml"; fi
+              echo "NDSWorldManagement ready: $(wc -c < "$jar") bytes"
+          env:
             - name: DVC_BOT_TOKEN
               valueFrom:
                 secretKeyRef:
@@ -130,14 +253,56 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
-            - name: nds-minecraft-server-nascerdosol-config
-              mountPath: /config-template
-              readOnly: true
             - name: nds-minecraft-server-dvc-config
               mountPath: /dvc-config-template
               readOnly: true
 
-        - name: professions
+        - name: ndsai
+          image: registry.giomartins.dev:5000/ndsai:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              jar=/data/plugins/NDSAI.jar
+              dir=/data/plugins/NDSAI
+              cp -L /NDSAI.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+              chown 1000:1000 "$jar" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar"
+              if [ -f "$dir/config.yml" ]; then chown 1000:1000 "$dir/config.yml" 2>/dev/null || true; chmod 640 "$dir/config.yml"; fi
+              echo "NDSAI ready: $(wc -c < "$jar") bytes"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+
+        - name: ndshearts
+          image: registry.giomartins.dev:5000/ndshearts@sha256:3120cf10fcb8e4cee2c04d0de42a363d0332810ad9b0e3ac7a8a86d5a98fcec2
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              jar=/data/plugins/NDSHearts.jar
+              dir=/data/plugins/NDSHearts
+              mkdir -p "$dir"
+              cp -L /NDSHearts.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+              if [ -f /config.yml ]; then
+                cp -L /config.yml "$dir/config.yml.tmp"
+                mv "$dir/config.yml.tmp" "$dir/config.yml"
+              fi
+              chown 1000:1000 "$jar" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar"
+              if [ -f "$dir/config.yml" ]; then chown 1000:1000 "$dir/config.yml" 2>/dev/null || true; chmod 640 "$dir/config.yml"; fi
+              echo "NDSHearts ready: $(wc -c < "$jar") bytes"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+
+        - name: ndsprofessions
           image: registry.giomartins.dev:5000/ndsprofessions@sha256:0e022200ccf6b914307f71e4c1411b0fe26709155f579cf60aba60abf21d4074
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
@@ -147,27 +312,17 @@ spec:
               jar=/data/plugins/NDSProfessions.jar
               dir=/data/plugins/NDSProfessions
               mkdir -p "$dir"
-
               cp -L /NDSProfessions.jar "$jar.tmp"
               mv "$jar.tmp" "$jar"
-
               sed -e "s|__API_KEY__|$API_KEY|" \
                   /config-template/config.yml > "$dir/config.yml.tmp"
               mv "$dir/config.yml.tmp" "$dir/config.yml"
               rm -f "$dir"/config.yml.old "$dir"/config.yml.bak 2>/dev/null || true
-
-              chown 1000:1000 "$jar" "$dir/config.yml" 2>/dev/null || true
+              chown 1000:1000 "$jar" 2>/dev/null || true
               chown -R 1000:1000 "$dir" 2>/dev/null || true
-              chmod 640 "$jar" "$dir/config.yml"
-
-              echo "professions ready: $(wc -c < "$jar") bytes, DEV api in config"
-
-              for stale in /data/plugins/AdventureProfessions*.jar; do
-                if [ -e "$stale" ]; then
-                  mv "$stale" "$stale.disabled" 2>/dev/null || true
-                  echo "disabled (would grant double XP): $(basename "$stale")"
-                fi
-              done
+              chmod 640 "$jar"
+              if [ -f "$dir/config.yml" ]; then chown 1000:1000 "$dir/config.yml" 2>/dev/null || true; chmod 640 "$dir/config.yml"; fi
+              echo "NDSProfessions ready: $(wc -c < "$jar") bytes"
           env:
             - name: API_KEY
               valueFrom:
@@ -182,48 +337,6 @@ spec:
               mountPath: /config-template
               readOnly: true
 
-        - name: ndscommon
-          image: registry.giomartins.dev:5000/ndscommon@sha256:0e69ab516667ed6649c49337bfdcc34bbbb72e2ba63b2b92f851bb168574b822
-          imagePullPolicy: IfNotPresent
-          command: ["/bin/sh", "-c"]
-          args:
-            - |
-              set -eu
-              jar=/data/plugins/NDSCommon.jar
-              dir=/data/plugins/NDSCommon
-              mkdir -p "$dir"
-
-              cp -L /NDSCommon.jar "$jar.tmp"
-              mv "$jar.tmp" "$jar"
-
-              sed -e "s|__API_KEY__|$API_KEY|" \
-                  /config-template/config.yml > "$dir/config.yml.tmp"
-              mv "$dir/config.yml.tmp" "$dir/config.yml"
-              rm -f "$dir"/config.yml.old "$dir"/config.yml.bak 2>/dev/null || true
-
-              chown 1000:1000 "$jar" "$dir/config.yml" 2>/dev/null || true
-              chown -R 1000:1000 "$dir" 2>/dev/null || true
-              chmod 640 "$jar" "$dir/config.yml"
-              echo "NDSCommon ready: $(wc -c < "$jar") bytes, DEV api in config"
-          env:
-            - name: API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: nds-minecraft-api-dev
-                  key: API_KEY
-                  optional: true
-          volumeMounts:
-            - name: data
-              mountPath: /data
-            - name: nds-minecraft-server-ndscommon-config
-              mountPath: /config-template
-              readOnly: true
-
-        # ## NDSDimensions — temporary tickets for the Nether and The End.
-        #
-        # The jar is the executor (NPC, GUI, portal, countdown, scoreboard). The rules
-        # live in the API; the config.yml here only carries the DEV URL/key and the
-        # local fallback. The NPC spawn lives in /data/plugins/NDSDimensions.
         - name: ndsdimensions
           image: registry.giomartins.dev:5000/ndsdimensions@sha256:42b58b3c2727f16529176b57eb4594b2ab19abd8cc1bde1bc9c5ae0cdd34eb6d
           imagePullPolicy: IfNotPresent
@@ -234,19 +347,17 @@ spec:
               jar=/data/plugins/NDSDimensions.jar
               dir=/data/plugins/NDSDimensions
               mkdir -p "$dir"
-
               cp -L /NDSDimensions.jar "$jar.tmp"
               mv "$jar.tmp" "$jar"
-
               sed -e "s|__API_KEY__|$API_KEY|" \
                   /config-template/config.yml > "$dir/config.yml.tmp"
               mv "$dir/config.yml.tmp" "$dir/config.yml"
               rm -f "$dir"/config.yml.old "$dir"/config.yml.bak 2>/dev/null || true
-
-              chown 1000:1000 "$jar" "$dir/config.yml" 2>/dev/null || true
+              chown 1000:1000 "$jar" 2>/dev/null || true
               chown -R 1000:1000 "$dir" 2>/dev/null || true
-              chmod 640 "$jar" "$dir/config.yml"
-              echo "NDSDimensions installed: $(wc -c < "$jar") bytes, DEV api in config"
+              chmod 640 "$jar"
+              if [ -f "$dir/config.yml" ]; then chown 1000:1000 "$dir/config.yml" 2>/dev/null || true; chmod 640 "$dir/config.yml"; fi
+              echo "NDSDimensions ready: $(wc -c < "$jar") bytes"
           env:
             - name: API_KEY
               valueFrom:
@@ -260,6 +371,61 @@ spec:
             - name: nds-minecraft-server-ndsdimensions-config
               mountPath: /config-template
               readOnly: true
+
+        - name: ndschestlock
+          image: registry.giomartins.dev:5000/ndschestlock:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              jar=/data/plugins/NDSChestsImprovements.jar
+              dir=/data/plugins/NDSChestsImprovements
+              mkdir -p "$dir"
+              cp -L /NDSChestsImprovements.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+              sed -e "s|__API_KEY__|$API_KEY|" \
+                  /config-template/config.yml > "$dir/config.yml.tmp"
+              mv "$dir/config.yml.tmp" "$dir/config.yml"
+              rm -f "$dir"/config.yml.old "$dir"/config.yml.bak 2>/dev/null || true
+              chown 1000:1000 "$jar" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar"
+              if [ -f "$dir/config.yml" ]; then chown 1000:1000 "$dir/config.yml" 2>/dev/null || true; chmod 640 "$dir/config.yml"; fi
+              echo "NDSChestsImprovements ready: $(wc -c < "$jar") bytes"
+          env:
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: nds-minecraft-api-dev
+                  key: API_KEY
+                  optional: true
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: nds-minecraft-server-ndschestlock-config
+              mountPath: /config-template
+              readOnly: true
+
+        - name: ndsui
+          image: registry.giomartins.dev:5000/ndsui:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              jar=/data/plugins/NDSUI.jar
+              dir=/data/plugins/NDSUI
+              cp -L /NDSUI.jar "$jar.tmp"
+              mv "$jar.tmp" "$jar"
+              chown 1000:1000 "$jar" 2>/dev/null || true
+              chown -R 1000:1000 "$dir" 2>/dev/null || true
+              chmod 640 "$jar"
+              if [ -f "$dir/config.yml" ]; then chown 1000:1000 "$dir/config.yml" 2>/dev/null || true; chmod 640 "$dir/config.yml"; fi
+              echo "NDSUI ready: $(wc -c < "$jar") bytes"
+          volumeMounts:
+            - name: data
+              mountPath: /data
 
         - name: pack-config
           image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
@@ -315,27 +481,6 @@ spec:
               mountPath: /gui-pack
               readOnly: true
 
-        - name: mounts-pack
-          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
-          imagePullPolicy: IfNotPresent
-          command: ["/bin/sh", "-c"]
-          args:
-            - |
-              set -eu
-              dir=/data/plugins/CraftEngine/resources/nds-mounts
-              rm -rf "$dir"
-              mkdir -p "$dir/resourcepack"
-              cp -L /mounts-pack/pack.yml "$dir/pack.yml"
-              cp -RL /mounts-pack/assets "$dir/resourcepack/"
-              chown -R 1000:1000 "$dir" 2>/dev/null || true
-              echo "mounts pack ready: $(find "$dir" -type f | wc -l) files in $dir"
-          volumeMounts:
-            - name: data
-              mountPath: /data
-            - name: mounts-pack
-              mountPath: /mounts-pack
-              readOnly: true
-
         - name: bedrock-ui-pack
           image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
           imagePullPolicy: IfNotPresent
@@ -357,29 +502,6 @@ spec:
               mountPath: /data
             - name: bedrock-ui-pack
               mountPath: /bedrock-ui-pack
-              readOnly: true
-
-        - name: bedrock-mounts-pack
-          image: itzg/minecraft-server@sha256:e2fabc536673f8c6b343055c93f7a73e10caa79cd3368f645987593c65adf1e0
-          imagePullPolicy: IfNotPresent
-          command: ["/bin/sh", "-c"]
-          args:
-            - |
-              set -eu
-              packdir=/data/plugins/Geyser-Spigot/packs
-              mapdir=/data/plugins/Geyser-Spigot/custom_mappings
-              mkdir -p "$packdir" "$mapdir"
-              rm -f "$packdir/nds-mounts.mcpack" "$mapdir/nds-mounts.json"
-              cp -f /bedrock-mounts-pack/nds-mounts.mcpack "$packdir/nds-mounts.mcpack"
-              cp -f /bedrock-mounts-pack/nds-mounts.json "$mapdir/nds-mounts.json"
-              chown 1000:1000 "$packdir/nds-mounts.mcpack" "$mapdir/nds-mounts.json" 2>/dev/null || true
-              echo "bedrock mounts pack ready: $(wc -c < "$packdir/nds-mounts.mcpack") bytes"
-              echo "mounts mapping ready: $(wc -c < "$mapdir/nds-mounts.json") bytes"
-          volumeMounts:
-            - name: data
-              mountPath: /data
-            - name: bedrock-mounts-pack
-              mountPath: /bedrock-mounts-pack
               readOnly: true
 
         - name: dataprep
@@ -634,21 +756,21 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: nds-minecraft-data
-        - name: nds-minecraft-server-nascerdosol-config
+        - name: nds-minecraft-server-ndsconfig-config
           configMap:
-            name: nds-minecraft-server-nascerdosol-config
+            name: nds-minecraft-server-ndsconfig-config
         - name: nds-minecraft-server-dvc-config
           configMap:
             name: nds-minecraft-server-dvc-config
-        - name: nds-minecraft-server-ndscommon-config
-          configMap:
-            name: nds-minecraft-server-ndscommon-config
         - name: nds-minecraft-server-ndsdimensions-config
           configMap:
             name: nds-minecraft-server-ndsdimensions-config
         - name: nds-minecraft-server-professions-config
           configMap:
             name: nds-minecraft-server-professions-config
+        - name: nds-minecraft-server-ndschestlock-config
+          configMap:
+            name: nds-minecraft-server-ndschestlock-config
         - name: addons
           configMap:
             name: nds-minecraft-server-addons
@@ -928,69 +1050,6 @@ spec:
                 path: assets/nascerdosol/items/icons/voltar.json
               - key: icon-voltar.model
                 path: assets/nascerdosol/models/item/icons/voltar.json
-        - name: mounts-pack
-          configMap:
-            name: nds-minecraft-server-mounts-pack
-            items:
-              - key: pack.yml
-                path: pack.yml
-              - key: item-diamond_saddle.png
-                path: assets/ndscommon/textures/item/diamond_saddle.png
-              - key: item-diamond_saddle.item
-                path: assets/ndscommon/items/diamond_saddle.json
-              - key: item-diamond_saddle.model
-                path: assets/ndscommon/models/item/diamond_saddle.json
-              - key: item-gold_saddle.png
-                path: assets/ndscommon/textures/item/gold_saddle.png
-              - key: item-gold_saddle.item
-                path: assets/ndscommon/items/gold_saddle.json
-              - key: item-gold_saddle.model
-                path: assets/ndscommon/models/item/gold_saddle.json
-              - key: item-golden_bone.png
-                path: assets/ndscommon/textures/item/golden_bone.png
-              - key: item-golden_bone.item
-                path: assets/ndscommon/items/golden_bone.json
-              - key: item-golden_bone.model
-                path: assets/ndscommon/models/item/golden_bone.json
-              - key: item-golden_honeycomb.png
-                path: assets/ndscommon/textures/item/golden_honeycomb.png
-              - key: item-golden_honeycomb.item
-                path: assets/ndscommon/items/golden_honeycomb.json
-              - key: item-golden_honeycomb.model
-                path: assets/ndscommon/models/item/golden_honeycomb.json
-              - key: item-golden_kelp.png
-                path: assets/ndscommon/textures/item/golden_kelp.png
-              - key: item-golden_kelp.item
-                path: assets/ndscommon/items/golden_kelp.json
-              - key: item-golden_kelp.model
-                path: assets/ndscommon/models/item/golden_kelp.json
-              - key: item-golden_seed.png
-                path: assets/ndscommon/textures/item/golden_seed.png
-              - key: item-golden_seed.item
-                path: assets/ndscommon/items/golden_seed.json
-              - key: item-golden_seed.model
-                path: assets/ndscommon/models/item/golden_seed.json
-              - key: item-golden_wheat.png
-                path: assets/ndscommon/textures/item/golden_wheat.png
-              - key: item-golden_wheat.item
-                path: assets/ndscommon/items/golden_wheat.json
-              - key: item-golden_wheat.model
-                path: assets/ndscommon/models/item/golden_wheat.json
-              - key: item-star_membrane.png
-                path: assets/ndscommon/textures/item/star_membrane.png
-              - key: item-star_membrane.item
-                path: assets/ndscommon/items/star_membrane.json
-              - key: item-star_membrane.model
-                path: assets/ndscommon/models/item/star_membrane.json
-              - key: item-supreme_apple.png
-                path: assets/ndscommon/textures/item/supreme_apple.png
-              - key: item-supreme_apple.item
-                path: assets/ndscommon/items/supreme_apple.json
-              - key: item-supreme_apple.model
-                path: assets/ndscommon/models/item/supreme_apple.json
-        - name: bedrock-mounts-pack
-          configMap:
-            name: nds-minecraft-server-bedrock-mounts-pack
         - name: trim-packs
           configMap:
             name: nds-minecraft-server-trim-packs

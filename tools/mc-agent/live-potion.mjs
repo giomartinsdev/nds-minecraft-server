@@ -30,8 +30,8 @@
  *  - `data get block <pos> Items` is truncated by the command feedback, so each
  *    value is read by its own path:
  *    `Items[{Slot:2b}].components."minecraft:potion_contents".potion`;
- *  - the platform is built BEFORE the teleport (same reason as live-mounts:
- *    a player teleported into the air falls out of reach of everything).
+ *  - the platform is built BEFORE the teleport (a player teleported into the
+ *    air falls out of reach of everything).
  */
 import mineflayer from "mineflayer";
 import { execFileSync } from "node:child_process";

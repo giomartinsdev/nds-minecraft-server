@@ -48,7 +48,7 @@ func ToolDefinitions(withSettings bool) []Tool {
 			Type: "function",
 			Function: ToolFunction{
 				Name:        "consultar_configuracao_do_jogo",
-				Description: "Consulta regras e números de gameplay em server_settings pelo termo da chave ou do valor (ex.: montaria, doma, iron-golem, coracao, heart).",
+				Description: "Consulta regras e números de gameplay em server_settings pelo termo da chave ou do valor (ex.: iron-golem, coracao, heart, taxa de imposto).",
 				Parameters: map[string]any{
 					"type": "object",
 					"properties": map[string]any{

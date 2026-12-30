@@ -15,7 +15,6 @@ and item art is taken directly from the resource packs in this repository.
 | [`icons/hearts/`](icons/hearts/) | A selection of collectible heart icons | `gui-pack` item textures |
 | [`icons/level-30/`](icons/level-30/) | 15 profession level-30 ability icons (256×256 previews) | Design preview renders (local-only source) |
 | [`pets/`](pets/) | 16 pet render previews (`*.webp`) | Design preview renders (local-only source) |
-| [`mounts/`](mounts/) | Custom saddle and taming-item textures | `deploy/apps/dev/nds-minecraft-server/mounts-pack` |
 | [`screenshots/README.md`](screenshots/README.md) | Capture list and guidance for real in-game screenshots | — (captures still to be taken) |
 
 ## Design notes

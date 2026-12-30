@@ -1,0 +1,9 @@
+name: NDSWorldManagement
+version: ${project.version}
+main: dev.giomartins.minecraft.nascerdosol.NdsWorldManagementPlugin
+api-version: '26.3'
+description: World-side management - voice, NPCs, changelog board, anti-kick and golem control.
+author: gio
+website: https://github.com/giomartinsdev/nds-minecraft-server
+depend: [NDSConfig]
+loadbefore: [voicechat]

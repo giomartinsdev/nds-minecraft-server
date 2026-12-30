@@ -429,7 +429,7 @@ Next steps, in this order:
        kubectl -n $NS logs -f deploy/$DEPLOY -c minecraft
 
      What must appear: "Done (XX.XXXs)! For help, type help" and
-     NascerDoSol listed by \`/plugins\`.
+     NDSUI and NDSConfig listed by \`/plugins\`.
 
   3. Check the menu plugin from the game console:
 

@@ -22,7 +22,7 @@ data:
 
     paper:luckperms:b0mk8uS6                # 5.5.71
 
-    # HideArmor — replaces the /hidearmor built into NascerDoSol.
+    # HideArmor — replaces the /hidearmor that used to be built into the server.
     # The metadata lists up to 26.2; Modrinth's `version-id` installs 1.1.0
     # without rechecking compatibility. State lives in the player's PDC and on
     # the item (equippable model), not in hidearmor.json. Permissions are off by

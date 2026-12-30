@@ -10,7 +10,7 @@ The API is the source of truth for menus, rules and player-facing state. Read
   logging/metrics and JSON mapping. Keep business rules out of handlers.
 - `internal/domain/<name>` — domain models, renderers, repositories and
   mutation logic. One folder per bounded context (`menu`, `poll`, `shop`,
-  `storage`, `hearts`, `pets`, `guilds`, `dimensions`, `ndscommon`, ...).
+  `storage`, `hearts`, `pets`, `guilds`, `dimensions`, ...).
 - `internal/postgres` — embedded `schema.sql` and `seed.sql`, application and
   audit storage.
 - `internal/shared/cqrs` — in-process events and audit observer.

@@ -37,12 +37,12 @@ Feature: The guild tag in the TAB
     When the plugin fetches the guild tags
     Then the guild tags do not mention "Lobos"
 
-  Scenario: /guild completes with the tags of active guilds
+  Scenario: /nds guild completes with the tags of active guilds
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
     And the guild "Corvos" with the tag "COR" owned by "Caio"
     When the plugin fetches the guild tags
-    Then the autocomplete for "/guild" includes "LOB"
-    And the autocomplete for "/guild" includes "COR"
+    Then the autocomplete for "/nds guild" includes "LOB"
+    And the autocomplete for "/nds guild" includes "COR"
 
   Scenario: an inactive guild leaves autocomplete
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
@@ -51,7 +51,7 @@ Feature: The guild tag in the TAB
     And the player "Alex" clicks the item "Inativar guilda"
     And the player "Alex" types "INATIVAR" at the prompt "guild_deactivate"
     And the plugin fetches the guild tags
-    Then the autocomplete for "/guild" does not include "LOB"
+    Then the autocomplete for "/nds guild" does not include "LOB"
 
   # The tag color belongs to the GUILD, not the player: the owner (or a
   # co-leader) paints it, and every member who shows the tag sees the same color. The color travels in the TAB

@@ -1,6 +1,6 @@
 ---
 name: nds-api-first
-description: Use when a Nascer do Sol menu, screen, text, price, rule, poll, shop item, guild, notification, pet, dimension or mount setting needs to change. Decides whether the change is API/Postgres data or a plugin rebuild, then implements and tests it at the API layer without restarting the game server.
+description: Use when a Nascer do Sol menu, screen, text, price, rule, poll, shop item, guild, notification, pet or dimension setting needs to change. Decides whether the change is API/Postgres data or a plugin rebuild, then implements and tests it at the API layer without restarting the game server.
 ---
 
 # Skill: change menus and rules at the API layer
@@ -13,7 +13,7 @@ and [`docs/security.md`](../../../docs/security.md).
 ## Start by classifying the change
 
 - **Data/rule** (screen layout, text, icon, slot, price, toggle, poll, guild
-  tag palette, notification, dimension/mount setting, shop/rule value): change
+  tag palette, notification, dimension setting, shop/rule value): change
   `modules/api` — usually `internal/domain/<name>` and/or
   `internal/postgres/seed.sql`.
 - **Execution** (damage event, block break/place, chest inventory, sounds,

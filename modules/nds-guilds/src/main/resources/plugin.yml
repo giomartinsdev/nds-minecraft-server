@@ -1,0 +1,9 @@
+name: NDSGuilds
+version: ${project.version}
+main: dev.giomartins.minecraft.nascerdosol.NdsGuildsPlugin
+api-version: '26.3'
+description: Guild tag cache, PlaceholderAPI expansion and guild chat capability.
+author: gio
+website: https://github.com/giomartinsdev/nds-minecraft-server
+depend: [NDSConfig, NDSNotify]
+softdepend: [PlaceholderAPI]

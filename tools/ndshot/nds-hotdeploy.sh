@@ -32,12 +32,12 @@
 #   in a 2 min boot.
 #
 # Usage:
-#   tools/ndshot/nds-hotdeploy.sh --dev   nascerdosol
+#   tools/ndshot/nds-hotdeploy.sh --dev   ndsui
 #   tools/ndshot/nds-hotdeploy.sh --dev   ndshearts --loop 20
 #   tools/ndshot/nds-hotdeploy.sh --panel ndsprofessions --sim-eu-sei
-#   tools/ndshot/nds-hotdeploy.sh --panel nascerdosol --sim-eu-sei --upload-only
-#   tools/ndshot/nds-hotdeploy.sh --panel nascerdosol --sim-eu-sei --upload-only \
-#       --jar ~/Downloads/NascerDoSol.jar
+#   tools/ndshot/nds-hotdeploy.sh --panel ndsconfig --sim-eu-sei --upload-only
+#   tools/ndshot/nds-hotdeploy.sh --panel ndsui --sim-eu-sei --upload-only \
+#       --jar ~/Downloads/NDSUI.jar
 #   tools/ndshot/nds-hotdeploy.sh --list
 #
 #   `--upload-only` (only with `--panel`): backs up, uploads, checks `cmp` and stops.
@@ -60,43 +60,75 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 # plugin → module, final jar, Bukkit plugin name, success line in the log
 plugin_module() {
   case "$1" in
-    nascerdosol)    echo "plugin" ;;
-    ndshearts)      echo "hearts" ;;
-    ndsprofessions) echo "professions" ;;
-    ndscommon)      echo "common" ;;
-    ndschestsimprovements) echo "chestsimprovements" ;;
-    ndsdimensions)  echo "dimensions" ;;
+    ndsconfig)             echo "nds-config" ;;
+    ndsstats)              echo "nds-stats" ;;
+    ndspets)               echo "nds-pets" ;;
+    ndsnotify)             echo "nds-notify" ;;
+    ndsguilds)             echo "nds-guilds" ;;
+    ndsstorage)            echo "nds-storage" ;;
+    ndseconomy)            echo "nds-economy" ;;
+    ndsworldmanagement)    echo "nds-worldmanagement" ;;
+    ndsai)                 echo "nds-ai" ;;
+    ndsui)                 echo "nds-ui" ;;
+    ndshearts)             echo "nds-hearts" ;;
+    ndsprofessions)        echo "nds-professions" ;;
+    ndsdimensions)         echo "nds-dimensions" ;;
+    ndschestlock|ndschestsimprovements) echo "nds-chestlock" ;;
     *) return 1 ;;
   esac
 }
 plugin_jar() {
   case "$1" in
-    nascerdosol)    echo "NascerDoSol.jar" ;;
-    ndshearts)      echo "NDSHearts.jar" ;;
-    ndsprofessions) echo "NDSProfessions.jar" ;;
-    ndscommon)      echo "NDSCommon.jar" ;;
-    ndschestsimprovements) echo "NDSChestsImprovements.jar" ;;
-    ndsdimensions)  echo "NDSDimensions.jar" ;;
+    ndsconfig)             echo "NDSConfig.jar" ;;
+    ndsstats)              echo "NDSStats.jar" ;;
+    ndspets)               echo "NDSPets.jar" ;;
+    ndsnotify)             echo "NDSNotify.jar" ;;
+    ndsguilds)             echo "NDSGuilds.jar" ;;
+    ndsstorage)            echo "NDSStorage.jar" ;;
+    ndseconomy)            echo "NDSEconomy.jar" ;;
+    ndsworldmanagement)    echo "NDSWorldManagement.jar" ;;
+    ndsai)                 echo "NDSAI.jar" ;;
+    ndsui)                 echo "NDSUI.jar" ;;
+    ndshearts)             echo "NDSHearts.jar" ;;
+    ndsprofessions)        echo "NDSProfessions.jar" ;;
+    ndsdimensions)         echo "NDSDimensions.jar" ;;
+    ndschestlock|ndschestsimprovements) echo "NDSChestsImprovements.jar" ;;
   esac
 }
 plugin_bukkit_name() {
   case "$1" in
-    nascerdosol)    echo "NascerDoSol" ;;
-    ndshearts)      echo "NDSHearts" ;;
-    ndsprofessions) echo "NDSProfessions" ;;
-    ndscommon)      echo "NDSCommon" ;;
-    ndschestsimprovements) echo "NDSChestsImprovements" ;;
-    ndsdimensions)  echo "NDSDimensions" ;;
+    ndsconfig)             echo "NDSConfig" ;;
+    ndsstats)              echo "NDSStats" ;;
+    ndspets)               echo "NDSPets" ;;
+    ndsnotify)             echo "NDSNotify" ;;
+    ndsguilds)             echo "NDSGuilds" ;;
+    ndsstorage)            echo "NDSStorage" ;;
+    ndseconomy)            echo "NDSEconomy" ;;
+    ndsworldmanagement)    echo "NDSWorldManagement" ;;
+    ndsai)                 echo "NDSAI" ;;
+    ndsui)                 echo "NDSUI" ;;
+    ndshearts)             echo "NDSHearts" ;;
+    ndsprofessions)        echo "NDSProfessions" ;;
+    ndsdimensions)         echo "NDSDimensions" ;;
+    ndschestlock|ndschestsimprovements) echo "NDSChestsImprovements" ;;
   esac
 }
 plugin_ready_line() {
   case "$1" in
-    nascerdosol)    echo "NascerDoSol ready" ;;
-    ndshearts)      echo "NDSHearts pronto" ;;
-    ndsprofessions) echo "NDSProfessions ready" ;;
-    ndscommon)      echo "NDSCommon ready" ;;
-    ndschestsimprovements) echo "NDSChestsImprovements ready" ;;
-    ndsdimensions)  echo "NDSDimensions ready" ;;
+    ndsconfig)             echo "NDSConfig ready" ;;
+    ndsstats)              echo "NDSStats ready" ;;
+    ndspets)               echo "NDSPets ready" ;;
+    ndsnotify)             echo "NDSNotify ready" ;;
+    ndsguilds)             echo "NDSGuilds ready" ;;
+    ndsstorage)            echo "NDSStorage ready" ;;
+    ndseconomy)            echo "NDSEconomy ready" ;;
+    ndsworldmanagement)    echo "NDSWorldManagement ready" ;;
+    ndsai)                 echo "NDSAI ready" ;;
+    ndsui)                 echo "NDSUI ready" ;;
+    ndshearts)             echo "NDSHearts pronto" ;;
+    ndsprofessions)        echo "NDSProfessions ready" ;;
+    ndsdimensions)         echo "NDSDimensions ready" ;;
+    ndschestlock|ndschestsimprovements) echo "NDSChestsImprovements ready" ;;
   esac
 }
 
@@ -129,7 +161,7 @@ if [ "$UPLOAD_ONLY" = 1 ] && [ "$TARGET" != panel ]; then
 fi
 
 if [ "$TARGET" = list ]; then
-  echo "plugins: nascerdosol ndshearts ndsprofessions ndscommon ndschestsimprovements ndsdimensions"
+  echo "plugins: ndsconfig ndsstats ndspets ndsnotify ndsguilds ndsstorage ndseconomy ndsworldmanagement ndsai ndsui ndshearts ndsprofessions ndsdimensions ndschestlock"
   exit 0
 fi
 [ -n "$TARGET" ] || { usage; exit 1; }
@@ -181,7 +213,7 @@ if [ -n "$JAR_OVERRIDE" ]; then
   [ "$(basename "$LOCAL_JAR")" = "$JAR" ] || die "the file must be named $JAR"
 else
   echo "== build $MODULE =="
-  (cd "$ROOT/modules/$MODULE" && mvn -B -ntp -q package -DskipTests)
+  (cd "$ROOT" && mvn -B -ntp -q -pl "modules/$MODULE" -am package -DskipTests)
   LOCAL_JAR="$ROOT/modules/$MODULE/target/$JAR"
   [ -f "$LOCAL_JAR" ] || die "build did not produce $LOCAL_JAR"
 fi

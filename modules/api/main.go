@@ -66,7 +66,6 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/ledger"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/menu"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/ndscoin"
-	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/ndscommon"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/notifications"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/pets"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/pix"
@@ -187,7 +186,7 @@ func main() {
 		// the join and this route makes the 100 a one-time event.
 		Welcome: ndscoin.NewRepo(pool),
 		// The same stateless repo serves the signed wallet movement behind
-		// `/craude`: charge before the model call, refund when it fails.
+		// `/nds ai`: charge before the model call, refund when it fails.
 		Adjust: ndscoin.NewRepo(pool),
 
 		// The JSON feed behind the inbox: the same novidades the chest draws,
@@ -205,10 +204,6 @@ func main() {
 		// The most recent changelog entry, drawn on the world board.
 		Changelog: changelogModule,
 
-		// The mounts game config: the NDSCommon plugin reads this map on each
-		// sync. The repo is stateless, like the icons repo.
-		Mounts: ndscommon.NewRepo(pool),
-
 		// The dimension passes: config, atomic purchase and sessions. Same
 		// stateless repo; Postgres stores the session and the debit together.
 		Dimensions: dimensions.NewRepo(pool),
@@ -217,7 +212,7 @@ func main() {
 		// server_settings for API-native code and the Java plugins.
 		Domain: domainconfig.NewRepo(pool),
 
-		// The `/craude` assistant: only exists when the AI gateway and the
+		// The `/nds ai` assistant: only exists when the AI gateway and the
 		// panel read-only reader are configured. Without them the route disappears
 		// and the plugin refunds the NDSCoins.
 		Craude: craudeSvc,
@@ -233,7 +228,7 @@ func main() {
 		Handler:           httpapi.NewRouter(handlers),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
-		// The `/craude` route runs a bounded model tool-calling loop and may
+		// The `/nds ai` route runs a bounded model tool-calling loop and may
 		// take longer than a menu click. The plugin waits up to 90s.
 		WriteTimeout: 120 * time.Second,
 		IdleTimeout:  60 * time.Second,
@@ -385,10 +380,6 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 		switches,
 		voice.NewModule(),
 		icons,
-		// Mounts: the `admin_mounts` screen in `/ndsa` and the `ndscommon.*` rows.
-		// The same instance draws and writes; the handler's stateless repo reads
-		// what it wrote.
-		ndscommon.NewModule(ndscommon.NewRepo(pool)),
 		// The dimension passes: the `admin_dimensions` screen in `/ndsa` and the
 		// `ndsdimensions.*` rows the plugin reads at `/v1/nds-dimensions/config`.
 		dimensions.NewModule(dimensions.NewRepo(pool)),
@@ -415,7 +406,7 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 	cqrs.Observe(bus, "journal", journal.NewRecorder(pool).Record)
 	cqrs.Query(bus, kernel.Render)
 	cqrs.Command(bus, kernel.Click)
-	// The direct `/guild <tag> <message>` chat: one line without opening a menu,
+	// The direct `/nds guild <tag> <message>` chat: one line without opening a menu,
 	// publishing the same event as the chest flow.
 	cqrs.Command(bus, guildClans.Say)
 	cqrs.Command(bus, market.Refund)

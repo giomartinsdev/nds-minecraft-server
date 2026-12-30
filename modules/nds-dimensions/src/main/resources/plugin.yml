@@ -1,0 +1,18 @@
+name: NDSDimensions
+version: ${project.version}
+main: dev.giomartins.minecraft.ndsdimensions.NdsDimensionsPlugin
+api-version: '26.3'
+description: Ingressos temporários para Nether e The End pelo Guardião das Dimensões.
+author: gio
+website: https://github.com/giomartinsdev/nds-minecraft-server
+
+# Geyser/Floodgate are not a code dependency: the GUI is a plain chest, which
+# Geyser translates for mobile. The softdepend only ensures boot order when
+# present.
+depend: [NDSConfig]
+softdepend: [floodgate, Geyser-Spigot]
+
+permissions:
+  ndsdimensions.admin:
+    description: Reserved; administrative actions live in /ndsa dimensoes.
+    default: op

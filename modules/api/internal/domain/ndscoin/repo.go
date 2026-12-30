@@ -427,7 +427,7 @@ func (r *Repo) Claim(ctx context.Context, player ui.Player, mission Mission, day
 // Adjust moves a wallet by a SIGNED amount: positive credits, negative charges.
 //
 // One method for both directions is deliberate. The only caller today is
-// `/craude`: it charges before asking the model and refunds when the gateway
+// `/nds ai`: it charges before asking the model and refunds when the gateway
 // fails. Two methods would be two places to send the wrong sign, and a refund
 // that credits twice is worse than one that fails loudly.
 //

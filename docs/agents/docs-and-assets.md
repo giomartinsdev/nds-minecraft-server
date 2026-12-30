@@ -46,8 +46,8 @@ operational steps and safety rules.
 ## Assets
 
 - `docs/assets/` contains two hand-authored SVGs (`logo.svg`, `banner.svg`),
-  GUI/item textures copied from the repository resource packs, pet/ability
-  preview renders and mount textures.
+  GUI/item textures copied from the repository resource packs and pet/ability
+  preview renders.
 - Each asset must be documented in [`docs/assets/README.md`](../assets/README.md)
   with its source.
 - **Never fake gameplay screenshots.** Real captures belong in

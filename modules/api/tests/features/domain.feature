@@ -29,7 +29,6 @@ Feature: Central domain settings in /ndsa
     And the open menu has the item "Taxa de imposto"
     And the open menu has the item "Bônus de boas-vindas"
     And the open menu has the item "Dimensões"
-    And the open menu has the item "Montarias"
     And the lore of the item "Taxa de imposto" mentions "Hoje: 5%"
     And the lore of the item "Bônus de boas-vindas" mentions "Hoje: 100 NDSCoins"
     And the lore of the item "Taxa de imposto" mentions "Faixa: 0 a 100"
@@ -40,12 +39,6 @@ Feature: Central domain settings in /ndsa
     And the player "PedroDkk" clicks the item "Dimensões"
     Then the response is ok
     And the open menu is "admin_dimensions"
-
-  Scenario: the domain panel opens the mount settings
-    When the player "PedroDkk" opens the menu "admin_domain"
-    And the player "PedroDkk" clicks the item "Montarias"
-    Then the response is ok
-    And the open menu is "admin_mounts"
 
   Scenario: the admin changes the tax rate from the domain panel
     When the player "PedroDkk" opens the menu "admin_domain"

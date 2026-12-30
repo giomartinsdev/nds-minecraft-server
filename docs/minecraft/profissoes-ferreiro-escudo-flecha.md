@@ -72,7 +72,7 @@ what proves the menu shows what the plugin sends.
 ## Verification
 
 ```bash
-cd modules/professions && mvn -o test       # 38 tests, 1 skip
+cd modules/nds-professions && mvn -o test       # 38 tests, 1 skip
 cd modules/api && go test ./tests -run TestProfessions
 ```
 

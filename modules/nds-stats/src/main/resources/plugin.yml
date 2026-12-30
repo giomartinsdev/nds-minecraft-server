@@ -1,0 +1,8 @@
+name: NDSStats
+version: ${project.version}
+main: dev.giomartins.minecraft.nascerdosol.NdsStatsPlugin
+api-version: '26.3'
+description: Player statistics snapshots, play-time clock and ranking sweep.
+author: gio
+website: https://github.com/giomartinsdev/nds-minecraft-server
+depend: [NDSConfig]

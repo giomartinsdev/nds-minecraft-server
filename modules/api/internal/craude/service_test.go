@@ -132,12 +132,12 @@ func TestAskReadFileAndSettingsTools(t *testing.T) {
 	provider := &staticProvider{snap: testSnapshot()}
 	chat := &scriptedChat{responses: []Message{
 		toolCall("1", "ler_arquivo_do_servidor", `{"caminho":"/world/datapacks/Dungeons and Taverns v6.2.0.zip!/data/nova_structures/enchantment/photosynthesis.json"}`),
-		toolCall("2", "consultar_configuracao_do_jogo", `{"termo":"montaria"}`),
+		toolCall("2", "consultar_configuracao_do_jogo", `{"termo":"imposto"}`),
 		{Role: "assistant", Content: "Resposta baseada nas fontes."},
 	}}
-	settings := fakeSettings{items: []Setting{{Key: "ndscommon.mount.speed", Value: "1.2"}}}
+	settings := fakeSettings{items: []Setting{{Key: "shop.tax_percent", Value: "5"}}}
 	svc := NewService(provider, chat, settings, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	ans, err := svc.Ask(context.Background(), Ask{PlayerName: "Gio", Question: "Configuração da montaria e fotossíntese?"})
+	ans, err := svc.Ask(context.Background(), Ask{PlayerName: "Gio", Question: "Configuração do imposto e fotossíntese?"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,107 @@
+# NDSDimensions — temporary passes for the Nether and The End.
+#
+# ## What lives here and what lives in the API
+#
+# The API owns the rules and state: price, duration, texts, spawns and the
+# purchased session (the wallet debit happens in the SAME transaction that opens the
+# session). The plugin only executes: NPC, GUI, portal, countdown, scoreboard, teleport.
+#
+# This file is the API credential + the local fallback. If the API is
+# configured, `GET /v1/nds-dimensions/config` delivers the resolved configuration and
+# it wins over the values below. Without the API (or on the first boot before the first
+# sync) these defaults apply. Price and duration can also be edited in game
+# via `/ndsa -> Dimensões`; the plugin rereads the API every `sync-seconds`.
+#
+# The NPC position lives here and can be changed in game by `/ndsa dimensoes setnpc`
+# (persisted in the plugin's npc.yml file). Each dimension's spawn is defined
+# by `/ndsa dimensoes setspawn <main|nether|end>` and persists in the API.
+api-url: "https://minecraft-api.giomartins.dev"
+api-key: "troque-me"
+timeout-seconds: 5
+# Every how many seconds the plugin rereads the resolved config from the API. The panel
+# `/ndsa -> Dimensões` writes to server_settings; the next sync applies price,
+# duration, texts and spawns without deploy, restart or `/ndsa dimensoes reload`.
+sync-seconds: 10
+
+# Guardião das Dimensões: immortal villager, stationary, no AI, at -2.5 / 64 / 343,
+# facing north (yaw 180).
+npc:
+  world: "world"
+  x: -2.5
+  y: 64.0
+  z: 343.0
+  yaw: 180.0
+  pitch: 0.0
+  name: "&6&lGuardião das Dimensões"
+
+# Prices in NDSCoins. Production: 9999.
+prices:
+  nether: 9999
+  end: 9999
+
+# Duration of each pass, in seconds. 1800 = 30 minutes.
+durations:
+  nether-seconds: 1800
+  end-seconds: 1800
+
+# Title of the GUI opened on right-clicking the Guardião.
+gui:
+  title: "&8Guardião das Dimensões"
+
+# Messages (& codes). Placeholders: %player%, %dimension%, %price%,
+# %duration%, %time%.
+messages:
+  no_access: "&cO acesso ao %dimension% é exclusivo pelo Guardião das Dimensões no spawn."
+  purchase_success: "&aVocê comprou o ingresso para o %dimension%! Aproveite por %duration%."
+  enter_warning: "&c&lATENÇÃO: &cse você morrer no %dimension%, todos os seus itens e XP serão apagados para sempre. Não haverá baú de morte para recuperar."
+  insufficient_funds: "&cSaldo insuficiente. Você precisa de %price% NDSCoins."
+  already_active: "&eVocê já tem um ingresso ativo para o %dimension%."
+  api_error: "&cNão consegui falar com a API agora. Tente de novo."
+  unavailable: "&cO %dimension% está indisponível no momento. Tente novamente mais tarde."
+  warning_5m: "&eAtenção: faltam 5 minutos para o seu ingresso expirar."
+  warning_1m: "&eAtenção: falta 1 minuto para o seu ingresso expirar."
+  warning_10s: "&cAtenção: faltam 10 segundos para o seu ingresso expirar."
+  timeout: "&cSeu ingresso expirou. Você foi levado ao spawn."
+  death: "&cVocê morreu no %dimension%. Todos os seus itens e XP foram perdidos e seu ingresso foi encerrado."
+  quit: "&eVocê saiu do servidor. Seu ingresso foi encerrado."
+  kick: "&cSeu ingresso foi encerrado por um administrador."
+  travel_enter: "&6%player% viajou para o %dimension%!"
+  travel_return: "&6%player% retornou ao spawn."
+  nether_name: "Nether"
+  end_name: "The End"
+  main_name: "Spawn"
+  button_nether: "&cIngresso para o Nether"
+  button_end: "&5Ingresso para o The End"
+  gui_price_line: "&7Preço: &6%price% NDSCoins"
+  gui_duration_line: "&7Duração: &f%duration%"
+  gui_death_warning: "&cMorrer no %dimension% apaga todos os itens e XP para sempre (sem baú de morte)."
+  gui_status_active: "&aAcesso ativo: %time% restantes"
+  gui_status_none: "&7Sem acesso ativo"
+
+# Teleport points. The Nether/End spawn is the center of the area used to
+# choose a random safe point (no lava, fire, void or suffocation).
+# In the Nether the destination is rolled within a 5000-block radius around the center
+# so two passes do not land in the same place. Dying in the Nether/The End wipes
+# all of the player's items and XP (no death chest is generated).
+spawns:
+  main:
+    world: "world"
+    x: 0.5
+    y: 64.0
+    z: 0.5
+    yaw: 0.0
+    pitch: 0.0
+  nether:
+    world: "world_nether"
+    x: 0.0
+    y: 64.0
+    z: 0.0
+    yaw: 0.0
+    pitch: 0.0
+  end:
+    world: "world_the_end"
+    x: 0.0
+    y: 64.0
+    z: 0.0
+    yaw: 0.0
+    pitch: 0.0

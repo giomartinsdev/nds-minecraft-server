@@ -1,0 +1,34 @@
+name: NDSProfessions
+version: ${project.version}
+main: dev.giomartins.minecraft.professions.NdsProfessionsPlugin
+api-version: '26.3'
+description: Profissões do Nascer do Sol — XP, nível e ranking. Não desenha menu; o NDSUI desenha.
+author: gio
+website: https://github.com/giomartinsdev/nds-minecraft-server
+
+# The JDBC driver comes from Paper, not from the jar: `libraries` makes Paper download and
+# load the dependency in the plugin classloader. It is the native way to declare
+# a library that cannot be bundled (two driver copies in the JVM) — and it is the
+# same mechanism AdventureProfessions used, so the file is already in
+# `/data/libraries/org/xerial/` on this server.
+libraries:
+  - org.xerial:sqlite-jdbc:3.49.1.0
+
+# This plugin has NO command at all, and that is on purpose.
+#
+# It has no menu (the interface is `/nds`, which asks the API for the screen and sends
+# the portrait from here in the request body) and no command-line doorway: the menu
+# already chooses, changes and defines subprofessions by calling this jar directly through the bridge.
+#
+# Why `prof` is gone: every command registered in Bukkit appears as
+# `<plugin>:<label>` in tab-complete, so `prof` became `ndsprofessions:prof`
+# — a word nobody asked for and that appeared to every player. The command
+# was the only way to get here through typed input; the admin operation
+# (`definir`, `resetar`, `importar`, `recarregar`) lives in `/ndsa profissao`.
+permissions:
+  ndsprofessions.use:
+    description: Ver e escolher a própria profissão.
+    default: true
+  ndsprofessions.admin:
+    description: Definir e resetar profissões de qualquer jogador, e importar/recarregar.
+    default: op

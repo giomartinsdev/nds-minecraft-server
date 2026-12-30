@@ -105,7 +105,7 @@ func (m *Module) TagMap(ctx context.Context, colored bool) (map[string]string, e
 	return out, nil
 }
 
-// ActiveTags is the address book of the guild chat: the tags `/guild <tag> ...`
+// ActiveTags is the address book of the guild chat: the tags `/nds guild <tag> ...`
 // can reach, which is what the plugin offers in tab-completion. It is public on
 // purpose — the same tags already travel in the guild rankings — and it lists
 // only ACTIVE guilds.

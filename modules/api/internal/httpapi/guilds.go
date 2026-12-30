@@ -20,14 +20,14 @@ type GuildTagsSource interface {
 	// travels prefixed by its `&` color code; without it, the raw tag of every
 	// plugin before the palette existed.
 	TagMap(ctx context.Context, colored bool) (map[string]string, error)
-	// ActiveTags is the tag list `/guild <tag>` completes from. It is a second
+	// ActiveTags is the tag list `/nds guild <tag>` completes from. It is a second
 	// read on the same route so the plugin keeps ONE guild poll: the TAB map
 	// and the chat address book arrive together.
 	ActiveTags(ctx context.Context) ([]string, error)
 }
 
 // GuildTags is the uuid → displayed tag map behind `%ndsguilds_tag%`, plus the
-// tag list the `/guild` command completes from.
+// tag list the `/nds guild` command completes from.
 //
 // It exposes ONLY the tag the player chose to show — the public half of a guild
 // membership by definition — and the tags of the active guilds, which the guild
@@ -57,7 +57,7 @@ func (h *Handlers) GuildTags(w http.ResponseWriter, r *http.Request) {
 // Compile-time guard: the domain module is the implementation the router wires.
 var _ GuildTagsSource = (*guilds.Module)(nil)
 
-// GuildSay is the `/guild <tag> <mensagem>` door. The chat is the one guild
+// GuildSay is the `/nds guild <tag> <mensagem>` door. The chat is the one guild
 // action that does not fit a chest: the player types and expects the line to
 // leave. It is a bus command, not a click, so the journal and every event
 // subscriber see the same `guild.message_sent` the menu flow publishes.

@@ -47,9 +47,9 @@ execution that has to happen inside the game tick.
 - **Java + Bedrock parity:** Java clients get a custom chest GUI/skin; Bedrock
   players through Geyser/Floodgate get the same screens as native forms.
 - **Gameplay systems:** collectible hearts, 15 professions with XP/abilities,
-  mounts/saddles/taming, paid dimension tickets, container protection, virtual
-  chest/backpack, pets, guilds with colored tags, polls, NDSCoins economy/shop,
-  profiles/rankings and a source-backed `/craude` assistant.
+  paid dimension tickets, container protection, virtual chest/backpack, pets,
+  guilds with colored tags, polls, NDSCoins economy/shop, profiles/rankings and
+  a source-backed `/nds ai` assistant.
 - **Operations:** digest-pinned GitOps deployments, separate `dev`/`prd`
   workloads, backup CronJobs, CoreProtect auditing and documented hot-reload /
   offline-jar runbooks.
@@ -64,20 +64,17 @@ flowchart LR
     Bedrock[Bedrock / Geyser client] --> Plugin
 
     subgraph Paper["Paper 26.3 game server"]
-        Plugin["NascerDoSol + plugins<br/>menus, GUI/forms, bridges"]
-        Hearts[NDSHearts]
-        Prof[NDSProfessions]
-        Common[NDSCommon]
-        Dims[NDSDimensions]
-        Chests[NDSChestsImprovements]
+        Config[NDSConfig<br/>config, HTTP client, contracts]
+        UI[NDSUI<br/>/nds and /ndsa menus, GUI/forms]
+        Modules[Gameplay modules<br/>stats, notify, storage, economy,<br/>worldmanagement, guilds, pets, ai,<br/>hearts, professions, dimensions, chestlock]
         Packs[Resource packs / datapacks]
     end
 
-    Plugin -->|"X-Api-Key /v1/*"| API
-    Hearts -->|"mirror / direct DB"| API
-    Common -->|"settings sync"| API
-    Dims -->|"purchase / config"| API
-    Chests -->|"container state"| API
+    UI -->|"X-Api-Key /v1/*"| API
+    Config -->|"shared runtime"| Modules
+    Modules -->|"X-Api-Key /v1/*"| API
+    Modules -->|"mirror / direct DB"| API
+    UI --> Packs
 
     subgraph APIHost["Menu API (Go + Postgres)"]
         HTTP["HTTP boundary /v1/*<br/>/healthz public"]
@@ -109,11 +106,10 @@ topology.
 | Virtual chest | Whole-inventory sync with optimistic versions, crash journal, craftable backpack | [Features](docs/features.md#virtual-chest-and-backpack) |
 | Hearts | 33 catalog kinds, single ownership, PvE rolls, shinies, passives/actives, crafted hearts | [Features](docs/features.md#collectible-hearts-nds-hearts) |
 | Professions | 15 professions, real-action XP, levels, HUD, abilities, rankings, SQLite persistence | [Features](docs/features.md#professions) |
-| Mounts | 7 mounts, 3 saddle tiers, 7 taming items, passives, live `/ndsa` settings | [Features](docs/features.md#mounts-saddles-and-taming-ndscommon) |
 | Dimensions | Timed Nether/End tickets via NPC, portal blocking, live price/duration | [Features](docs/features.md#dimension-tickets-ndsdimensions) |
 | Container locks | Trusted players, passwords, per-face hopper control, ChestLockLite integration | [Features](docs/features.md#containers-and-chest-protection-ndschestsimprovements) |
-| Pets & guilds | Pet album/shop with FMM bridge; guild lifecycle, colored tags, `/guild` chat | [Features](docs/features.md#pets) · [Guilds](docs/features.md#guilds-tags-and-chat) |
-| Stats & assistant | Profile stats, rankings, inbox/notifications, changelog board, read-only source `/craude` | [Features](docs/features.md#profile-statistics-and-rankings) |
+| Pets & guilds | Pet album/shop with FMM bridge; guild lifecycle, colored tags, `/nds guild` chat | [Features](docs/features.md#pets) · [Guilds](docs/features.md#guilds-tags-and-chat) |
+| Stats & assistant | Profile stats, rankings, inbox/notifications, changelog board, read-only source `/nds ai` | [Features](docs/features.md#profile-statistics-and-rankings) |
 
 ## Visual assets
 
@@ -135,7 +131,7 @@ topology.
 
 All assets under [`docs/assets/`](docs/assets/) are **design/pack assets**, not
 fake gameplay screenshots: hand-authored SVG logo/banner, `gui-pack` menu
-textures, item/heart/mount textures from the resource packs, and pet/ability
+textures, item/heart textures from the resource packs, and pet/ability
 preview renders. Real in-game captures are still to be taken per the
 [screenshot capture list](docs/assets/screenshots/README.md).
 
@@ -144,12 +140,20 @@ preview renders. Real in-game captures are still to be taken per the
 ```text
 modules/
   api/                    Go menu API, embedded Postgres schema/seed, feature tests
-  plugin/                 NascerDoSol.jar — commands, menus, GUI/forms, bridges
-  hearts/                 NDSHearts.jar — hearts ownership/passives
-  professions/            NDSProfessions.jar — professions XP/levels/abilities
-  common/                 NDSCommon.jar — mounts, saddles, taming
-  dimensions/             NDSDimensions.jar — dimension tickets
-  chestsimprovements/     NDSChestsImprovements.jar — container protection
+  nds-config/             NDSConfig.jar — config, HTTP client, contracts, module registry
+  nds-stats/              NDSStats.jar — playtime, statistics, ranking sweep
+  nds-pets/               NDSPets.jar — FreeMinecraftModels pet bridge
+  nds-notify/             NDSNotify.jar — notices, announcements, live feed
+  nds-guilds/             NDSGuilds.jar — guild tags, PAPI expansion, guild chat
+  nds-storage/            NDSStorage.jar — virtual chest, shelf, backpack
+  nds-economy/            NDSEconomy.jar — wallet sidebar, temporary deposit chest
+  nds-worldmanagement/    NDSWorldManagement.jar — voice, NPCs, board, anti-kick, golems
+  nds-ai/                 NDSAI.jar — server-aware assistant (/nds ai)
+  nds-ui/                 NDSUI.jar — /nds and /ndsa menus, Java/Bedrock forms
+  nds-hearts/             NDSHearts.jar — hearts ownership/passives
+  nds-professions/        NDSProfessions.jar — professions XP/levels/abilities
+  nds-dimensions/         NDSDimensions.jar — dimension tickets
+  nds-chestlock/          NDSChestsImprovements.jar — container protection
   expansions/             PlaceholderAPI expansion reference (not built)
 deploy/
   bootstrap/              one-time ArgoCD/restore/secret helper scripts
@@ -173,8 +177,11 @@ Prerequisites: Go 1.25, Docker (for API testcontainers), JDK 25, Maven, Python 3
 # API tests (real Postgres via testcontainers)
 cd modules/api && go test ./... -count=1
 
-# Build a plugin jar (example: NascerDoSol)
-cd modules/plugin && mvn -q package       # target/NascerDoSol.jar
+# Build all 14 plugin jars from the root reactor
+cd /tmp  # from the repository root
+mvn -B -ntp package -DskipTests
+# or one module with its dependencies:
+mvn -B -ntp -pl modules/nds-ui -am package -DskipTests
 
 # Run the API locally (after starting a local Postgres)
 cd modules/api

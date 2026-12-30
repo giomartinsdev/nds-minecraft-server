@@ -1,0 +1,7 @@
+.git
+.github
+**/target
+modules/api
+modules/expansions
+deploy
+docs

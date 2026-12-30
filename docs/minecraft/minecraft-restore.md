@@ -9,7 +9,7 @@
 Single runbook: restore the world into the dev cluster PVC, bring the dev Paper
 server up, and verify that the menu plugin can talk to the dev API. Code
 references: [`modules/api`](../../modules/api/README.md) and
-[`modules/plugin`](../../modules/plugin/README.md); this page covers the
+[`modules/nds-ui`](../../modules/nds-ui) / [`modules/nds-config`](../../modules/nds-config); this page covers the
 operation only.
 
 ## What comes in a backup, and what that forces

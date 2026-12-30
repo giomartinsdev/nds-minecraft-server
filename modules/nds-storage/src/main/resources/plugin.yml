@@ -1,0 +1,8 @@
+name: NDSStorage
+version: ${project.version}
+main: dev.giomartins.minecraft.nascerdosol.NdsStoragePlugin
+api-version: '26.3'
+description: Virtual storage chest, selling shelf and backpack.
+author: gio
+website: https://github.com/giomartinsdev/nds-minecraft-server
+depend: [NDSConfig, NDSNotify]

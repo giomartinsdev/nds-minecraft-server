@@ -42,7 +42,7 @@ rather than posted publicly with exploit details or live secrets.
   config on the game server). The dev bootstrap script regenerates the API key
   and database role password while preserving the database; the Paper plugin
   must be updated too or it will receive `401`.
-- The `/craude` assistant's AI key and panel read token exist only in the API's
+- The `/nds ai` assistant's AI key and panel read token exist only in the API's
   environment/secrets. The plugin does not store or send any AI/panel token. If
   either optional piece is missing, `/v1/craude/ask` is not registered (404) and
   the API boots normally.
@@ -63,7 +63,7 @@ rather than posted publicly with exploit details or live secrets.
   before/after JSON including item payloads and is **not** a substitute for
   encrypted backups; access to the database is privileged.
 
-## Assistant (`/craude`) safeguards
+## Assistant (`/nds ai`) safeguards
 
 - The panel client used for source indexing has only `GET /files/list` and
   `GET /files/download` (following signed URLs). There is no code path to
@@ -77,7 +77,7 @@ rather than posted publicly with exploit details or live secrets.
   answering and returns a fixed "not found in current sources" message when
   there is no evidence. Audit logs record question, tools, sources and answer
   with redaction.
-- `/craude` charges NDSCoins before calling the API and refunds on API failure;
+- `/nds ai` charges NDSCoins before calling the API and refunds on API failure;
   cost/cooldown/balance/errors remain private to the caller.
 
 ## Uploads, backups and file operations

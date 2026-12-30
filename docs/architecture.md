@@ -18,10 +18,11 @@ flowchart LR
     end
 
     subgraph Game["Paper 26.3 game server"]
-        ND["NascerDoSol<br/>menus, screens, bridges"]
+        ND["NDSUI<br/>/nds and /ndsa menus, forms"]
+        CFG["NDSConfig<br/>config, HTTP, contracts"]
+        GAMEPLAY["Gameplay modules<br/>stats, notify, storage, economy,<br/>worldmanagement, guilds, pets, ai"]
         HP["NDSHearts<br/>ownership, passives"]
         PR["NDSProfessions<br/>XP, levels, abilities"]
-        CM["NDSCommon<br/>mounts, saddles, taming"]
         DM["NDSDimensions<br/>dimension tickets"]
         CS["NDSChestsImprovements<br/>container locks"]
         Packs["Resource packs<br/>Java + Bedrock"]
@@ -39,8 +40,9 @@ flowchart LR
     Java --> ND
     Bedrock --> ND
     ND -->|"GET /v1/screens, POST /v1/click"| HTTP
+    CFG --> GAMEPLAY
+    GAMEPLAY -->|"stats, storage, notifications, config"| HTTP
     HP -->|"state mirror / direct Postgres"| HTTP
-    CM -->|"settings sync"| HTTP
     DM -->|"config, purchase, sessions"| HTTP
     CS -->|"container state"| HTTP
     HTTP --> Domains
@@ -65,14 +67,13 @@ Hearts ownership tables have idempotent mirror routes in the API.
 - **One HTTP boundary** (`internal/httpapi`): `/healthz`, `/v1/screens/{id}`,
   `/v1/click`, and focused endpoints for wallets, storage, shelf, sales,
   listings, orders, pets, guild tags, announcements, inbox, notifications,
-  changelog, mounts, dimensions, domain settings, chest locks, hearts mirror
-  and `/v1/craude/ask`.
+  changelog, dimensions, domain settings, chest locks, hearts mirror and
+  `/v1/craude/ask`.
 - **Domain modules** (`internal/domain/*`): `menu`, `poll`, `shop`, `storage`,
   `shelf`, `guilds`, `hearts`, `heartstore`, `heartrank`, `inbox`,
   `notifications`, `pets`, `pix`, `ledger`, `ndscoin`, `statistics`,
-  `contracts`, `chestsim`, `dimensions`, `domainconfig`, `ndscommon`,
-  `professions`, `voice`, `icon`, `toggles`, `changelog`, `journal`,
-  `balance`.
+  `contracts`, `chestsim`, `dimensions`, `domainconfig`, `professions`, `voice`,
+  `icon`, `toggles`, `changelog`, `journal`, `balance`.
 - **Contracts stay small:** every screen response contains the whole menu (never
   just an id), so the plugin keeps no menu cache. A click sends the screen id,
   stable item key, player identity and optional admin flag; the API answers with
@@ -100,18 +101,29 @@ separate Maven modules:
 
 | Module | Jar | Responsibility |
 | --- | --- | --- |
-| `modules/plugin` | `NascerDoSol.jar` | Player/admin command surface (`/nds`, `/ndsa`, `/craude`, `/guild`), HTTP client, Java chest skin and Bedrock forms, inventory delivery/compensation, virtual chest sync, backpack, notifications feed, placeholders, bridges to the other jars |
-| `modules/hearts` | `NDSHearts.jar` | Heart catalog, single ownership, PvE rolls, shiny variants, passive/active abilities, craftable hearts, platform controls (Java swap-hand / Bedrock triple sneak) |
-| `modules/professions` | `NDSProfessions.jar` | 15 professions, XP activities, levels, ranking portraits, HUD, abilities, live-configurable XP rates stored in SQLite |
-| `modules/common` | `NDSCommon.jar` | Seven mounts, three saddle tiers, taming items, stamina, passives, movement, settings sync from the API |
-| `modules/dimensions` | `NDSDimensions.jar` | Dimension-ticket NPC, GUI, portal blocking, teleport and active-session countdown |
-| `modules/chestsimprovements` | `NDSChestsImprovements.jar` | Container lock/trust/password/hopper-face features backed by the API `chestsim` domain and ChestLockLite integration |
+| `modules/nds-config` | `NDSConfig.jar` | Bootstrap and infrastructure: config, authenticated HTTP client, versioned snapshot cache, diagnostics, shared DTO/contracts/ports and module registry |
+| `modules/nds-stats` | `NDSStats.jar` | Playtime clock, player statistics snapshots and ranking sweep |
+| `modules/nds-pets` | `NDSPets.jar` | FreeMinecraftModels pet bridge |
+| `modules/nds-notify` | `NDSNotify.jar` | Action-bar notices, announcements and live notification feed |
+| `modules/nds-guilds` | `NDSGuilds.jar` | Guild tag cache, `%ndsguilds_tag%` PlaceholderAPI expansion and `/nds guild` chat capability |
+| `modules/nds-storage` | `NDSStorage.jar` | Virtual storage chest, selling shelf and backpack |
+| `modules/nds-economy` | `NDSEconomy.jar` | Wallet sidebar and temporary deposit chest |
+| `modules/nds-worldmanagement` | `NDSWorldManagement.jar` | Voice groups, screen NPCs, changelog board, anti-kick and golem spawn control |
+| `modules/nds-ai` | `NDSAI.jar` | Server-aware assistant exposed through `/nds ai` |
+| `modules/nds-ui` | `NDSUI.jar` | Player/staff command surface (`/nds`, `/ndsa`), Java chest skin and Bedrock forms, menu sessions, inventory delivery and bridges |
+| `modules/nds-hearts` | `NDSHearts.jar` | Heart catalog, single ownership, PvE rolls, shiny variants, passive/active abilities, craftable hearts, platform controls (Java swap-hand / Bedrock triple sneak) |
+| `modules/nds-professions` | `NDSProfessions.jar` | 15 professions, XP activities, levels, ranking portraits, HUD, abilities, live-configurable XP rates stored in SQLite |
+| `modules/nds-dimensions` | `NDSDimensions.jar` | Dimension-ticket NPC, GUI, portal blocking, teleport and active-session countdown (`/ndsa dimensoes`) |
+| `modules/nds-chestlock` | `NDSChestsImprovements.jar` | Container lock/trust/password/hopper-face features backed by the API `chestsim` domain and ChestLockLite integration (`/ndsa baus`) |
 | `modules/expansions` | (reference) | PlaceholderAPI expansion reference sources, not built into the server jars |
 
-Bridges between plugins use reflection and JDK/Bukkit types only, so one jar can
-be reloaded without loading another jar's classes. Plugin state that is durable
-lives in PostgreSQL (via the API or direct connection for dev) or in the
-plugin's own SQLite/YAML files on the server volume.
+The 14 module jars load as standalone Paper plugins with runtime dependencies
+declared in `plugin.yml`. Maven sibling dependencies are `provided` so shared
+classes are not bundled and classloaders do not diverge. Shared ports/contracts
+live in `nds-config`; legacy bridges to `NDSHearts`/`NDSProfessions` use
+reflection and JDK/Bukkit types. Plugin state that is durable lives in
+PostgreSQL (via the API or direct connection for dev) or in the plugin's own
+SQLite/YAML files on the server volume.
 
 ### Resource packs and datapacks
 
@@ -119,8 +131,6 @@ plugin's own SQLite/YAML files on the server volume.
 | --- | --- | --- |
 | `deploy/apps/dev/nds-minecraft-server/gui-pack` | CraftEngine resource pack (`nds-gui`) | Java menu background font glyph + item-model icons |
 | `.../bedrock-ui-pack` | `nds-ui.mcpack` + Geyser mappings | Bedrock icons and item mappings |
-| `.../mounts-pack` | CraftEngine pack (`ndscommon`) | Java saddle/taming item textures/models |
-| `.../bedrock-mounts-pack` | `nds-mounts.mcpack` + mappings | Bedrock mount item art |
 | `.../balance-pack` | `nds_balance.zip` datapack | Villager trades and enchantment pool balancing |
 | `.../world-pack` | `nds_world.zip` datapack | Overworld border reapplied in every new world |
 | `.../trim-packs` | merged data + CraftEngine packs | Trimmable elytra, shields, swords and spears |
@@ -130,7 +140,7 @@ plugin's own SQLite/YAML files on the server volume.
 ### Opening and clicking a menu
 
 1. A player runs `/nds` (or `/ndsa` with `nascerdosol.admin`).
-2. `NascerDoSol` sends `GET /v1/screens/{id}?uuid=...&name=...` with `X-Api-Key`.
+2. `NDSUI` sends `GET /v1/screens/{id}?uuid=...&name=...` with `X-Api-Key`.
 3. The API composes the screen from `screens`/`screen_items` and the relevant
    domain renderer (polls, shop, profile, ranks, professions, guilds, ...), and
    returns the full slot list.
@@ -153,15 +163,15 @@ journalled on disk and locked until replayed, with `/nds refresh_chest` and
 
 ### Stats and mirrors
 
-- **Statistics:** Paper world stat files are the source of truth. `NascerDoSol`
+- **Statistics:** Paper world stat files are the source of truth. `NDSStats`
   reads them asynchronously (cached key lists, single pass per axis) and sends
   snapshots with the profile request or in clicks; a 15-minute sweep uploads the
   roster to `player_stats` for rankings/playtime without blocking the tick.
 - **Hearts:** `NDSHearts` decides ownership, progress and cooldowns. In API mode
   those writes go through the idempotent `/v1/nds-hearts/*` mirror; dev can use a
   direct Postgres connection instead.
-- **Mounts/dimensions/domain rules:** the API holds the editable numbers in
-  `server_settings` (`ndscommon.*`, `ndsdimensions.*`, and the central catalogue
+- **Dimensions/domain rules:** the API holds the editable numbers in
+  `server_settings` (`ndsdimensions.*`, and the central catalogue
   served by `GET /v1/nds-domain/config`); the plugins poll the resolved config
   and apply it without a jar rebuild or game restart.
 

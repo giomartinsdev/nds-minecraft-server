@@ -1,0 +1,14 @@
+name: NDSChestsImprovements
+version: ${project.version}
+main: dev.giomartins.minecraft.chestsimprovements.ChestSimPlugin
+api-version: '26.3'
+description: Locks de baús e containers do Nascer do Sol.
+author: gio
+website: https://github.com/giomartinsdev/nds-minecraft-server
+depend: [NDSConfig]
+softdepend: [Geyser-Spigot, floodgate, PlugManX]
+
+permissions:
+  ndschestsim.admin:
+    description: Reserved; administrative actions live in /ndsa baus.
+    default: op

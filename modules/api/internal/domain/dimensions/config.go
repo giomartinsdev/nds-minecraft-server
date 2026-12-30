@@ -272,7 +272,7 @@ func formatFloat(f float64) string {
 }
 
 // SetSpawn stores one spawn point atomically. The plugin calls this from
-// `/ndsdim setspawn`, and the next config/reload reads it back.
+// `/ndsa dimensoes setspawn`, and the next config/reload reads it back.
 func (r *Repo) SetSpawn(ctx context.Context, dim string, spawn Spawn) error {
 	if dim != "main" && dim != DimNether && dim != DimEnd {
 		return ErrUnknownDimension

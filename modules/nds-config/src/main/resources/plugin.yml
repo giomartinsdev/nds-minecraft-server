@@ -1,0 +1,7 @@
+name: NDSConfig
+version: ${project.version}
+main: dev.giomartins.minecraft.nascerdosol.NdsConfigPlugin
+api-version: '26.3'
+description: Shared configuration, HTTP client and module registry for the Nascer do Sol plugins.
+author: gio
+website: https://github.com/giomartinsdev/nds-minecraft-server

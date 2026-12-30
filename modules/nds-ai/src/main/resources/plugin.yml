@@ -1,0 +1,8 @@
+name: NDSAI
+version: ${project.version}
+main: dev.giomartins.minecraft.nascerdosol.NdsAiPlugin
+api-version: '26.3'
+description: Server-aware assistant exposed through /nds ai.
+author: gio
+website: https://github.com/giomartinsdev/nds-minecraft-server
+depend: [NDSConfig]

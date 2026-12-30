@@ -55,6 +55,14 @@ DELETE FROM screen_items WHERE key LIKE '%.filler.%' OR key LIKE '%.glass.%';
 DELETE FROM screen_items WHERE screen_id IN ('shop_buy', 'hearts_price', 'shop_order_qty');
 DELETE FROM screens WHERE id IN ('shop_buy', 'hearts_price', 'shop_order_qty');
 
+-- The NDSCommon mounts panel was retired. Remove the screen and the door rows
+-- from databases seeded before the removal so no old id opens an empty grid or
+-- links to a dead screen, and drop its feature-owned settings so stale rows do
+-- not leak to `/nds ai`.
+DELETE FROM screen_items WHERE screen_id = 'admin_mounts' OR key IN ('ndsa.mounts', 'domain.mounts');
+DELETE FROM screens WHERE id = 'admin_mounts';
+DELETE FROM server_settings WHERE key LIKE 'ndscommon.%';
+
 INSERT INTO screens (id, title, size, renderer, config) VALUES
     ('polls', '&e&lEnquetes', 54, 'polls',
      '{}'::jsonb),
@@ -74,11 +82,6 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
     -- item per swappable id, drawn in the same look it currently renders. The
     -- skeleton here is only the header and the navigation.
     ('admin_icons', '&6&lÍcones do sistema', 54, 'admin_icons', '{}'::jsonb),
-    -- The mounts editor: the catalog is DERIVED (renderer `admin_mounts`),
-    -- one row per game number in `server_settings`. The frame here is only the
-    -- header and navigation.
-    ('admin_mounts', '&6&lMontarias &8› &c&lCentral', 54, 'admin_mounts',
-     '{}'::jsonb),
     ('profile', '&f&lMeu perfil', 54, 'profile', '{"head_slot": 27}'::jsonb),
     ('profile_mobs', '&c&lMobs mortos &8› &f&lMeu perfil', 54, 'profile_mobs',
      '{}'::jsonb),
@@ -552,25 +555,6 @@ DELETE FROM screen_items
 WHERE screen_id = 'admin_icons'
   AND key LIKE 'admin_icons.filler.%'
   AND slot IN (33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 49);
-
-
-/* ------------------------------------------------------------ admin_mounts */
-
--- The mounts editor. The LIST is derived (renderer `admin_mounts`): one
--- row per catalog number, in two pages; the seed only guarantees the header,
--- the exit and the glass. A new number in the plugin/API is born visible without migration,
--- for the same reason as the icon editor.
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
-    ('admin_mounts', 4, 'admin_mounts.info', 'SADDLE', '&6&lMontarias',
-     '["&7Doma, selas, velocidade, fôlego","&7e passivas das sete montarias.","","&7Tudo mora em &fserver_settings&7 e o","&7plugin aplica em segundos, sem","&7deploy e sem reiniciar.","","&8Sem valor = padrão do servidor."]'::jsonb, 1,
-     '{"type":"noop"}'::jsonb),
-    ('admin_mounts', 45, 'admin_mounts.back', 'BLACK_BANNER', '&cVoltar',
-     '["&7Volta à central do admin."]'::jsonb, 1,
-     '{"type":"open","screen":"ndsa"}'::jsonb),
-    ('admin_mounts', 53, 'admin_mounts.close', 'BLACK_BANNER', '&cFechar',
-     '["&7Fecha o menu."]'::jsonb, 1,
-     '{"type":"close"}'::jsonb)
-ON CONFLICT (screen_id, slot) DO NOTHING;
 
 
 /* ------------------------------------------------------------------ voice */
@@ -1515,12 +1499,6 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('ndsa', 34, 'ndsa.notices', 'BELL', '&e&lAvisos',
      '["&7Mande um recado para todos","&7ou para um jogador só.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_notices"}'::jsonb),
-    -- Mounts: taming chances, saddle multiplier, speed,
-    -- stamina and passives. All in `server_settings`, applied by the plugin without
-    -- deploy and without restart — the same pace as the other panels.
-    ('ndsa', 38, 'ndsa.mounts', 'SADDLE', '&6&lMontarias',
-     '["&7Chances de doma, selas,","&7velocidade, fôlego e passivas.","","&7O plugin aplica em segundos.","","&eClique para abrir."]'::jsonb, 1,
-     '{"type":"open","screen":"admin_mounts"}'::jsonb),
     ('ndsa', 45, 'ndsa.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta ao menu do jogador."]'::jsonb, 1,
      '{"type":"open","screen":"nds"}'::jsonb),
@@ -1971,9 +1949,6 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
     ('admin_domain', 48, 'domain.dimensions', 'ENDER_EYE', '&6&lDimensões',
      '["&7Preços e duração dos ingressos","&7de Nether e The End.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_dimensions"}'::jsonb),
-    ('admin_domain', 50, 'domain.mounts', 'SADDLE', '&6&lMontarias',
-     '["&7Chances de doma, selas, velocidade,","&7fôlego e passivas das montarias.","","&eClique para abrir."]'::jsonb, 1,
-     '{"type":"open","screen":"admin_mounts"}'::jsonb),
     ('admin_domain', 45, 'admin_domain.back', 'BLACK_BANNER', '&cVoltar',
      '["&7Volta à central do admin."]'::jsonb, 1,
      '{"type":"open","screen":"ndsa"}'::jsonb),

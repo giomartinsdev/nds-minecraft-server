@@ -1,0 +1,238 @@
+# NDSConfig configuration.
+#
+# `api-key` must be exactly the `API_KEY` from the minecraft-api Deployment.
+# The repository is public: the key lives here because the file is generated on
+# the server from the cluster Secret, and a real value is never committed.
+
+# API URL. This file is the template shipped in the .zip delivered to the server
+# owner, and the common case is the game server running OUTSIDE the cluster —
+# where a Service name (`*.svc.cluster.local`) does not resolve. That is why the
+# default is the public host.
+#
+# If the game server is INSIDE the cluster, use the ClusterIP: one fewer hop
+# (it does not go out to Cloudflare and back) and it does not depend on the edge
+# being up. That is what the `minecraft` Deployment does — see
+# `deploy/apps/dev/nds-minecraft-server/configmap-ndsconfig.yaml`.
+#
+# To TEST against the dev environment, switch to
+# `https://minecraft-api-dev.giomartins.dev` and the dev key. See
+# `docs/development.md` — database and key are separate, so the dev key does
+# not open the production API (nor the reverse).
+api-url: "https://minecraft-api.giomartins.dev"
+api-key: "troque-me"
+
+# Screen that /nds opens. The rest (title, items, actions) comes from the API
+# database — changing the menu does NOT require recompiling the plugin.
+root-screen: "nds"
+
+# Seconds to wait on any API call before giving up.
+timeout-seconds: 5
+
+# Central domain switches from GET /v1/nds-domain/config (shop, iron golem,
+# anti-kick, AI assistant) are reread this often. Rows never edited in /ndsa keep
+# the local values below as fallback.
+domain-sync-seconds: 30
+
+# Message when the API is down. It lives in config so the admin can adjust it
+# without a rebuild.
+error-message: "&cO menu está indisponível agora. Tente de novo em instantes."
+
+# Message when the API answers 403 (the requested screen is admin-only and the
+# clicker does not have `nascerdosol.admin`). Kept separate from `error-message`
+# on purpose: "unavailable now" would send the player to retry forever, when the
+# problem is permission and it will not go away.
+permission-message: "&cVocê não tem permissão para isso."
+
+# Shop open or closed on THIS server.
+#
+# `false` closes the shop: the item stays in the menu (like the virtual chest) and any
+# shop click or screen answers with `shop-closed-message`. The file DEFAULT is
+# `false` on purpose: the shop is the only part of the menu that moves items and money,
+# and a config.yml generated before this key existed must not open it by itself on a
+# live server. The production configmap (`minecraft-live`) says `true`.
+shop-enabled: false
+
+# Message when the shop is closed. It explicitly says that NDSCoins stay safe:
+# without that the player thinks they lost their balance.
+shop-closed-message: "&eA loja está fechada agora. Os NDSCoins estão guardados."
+
+# Sidebar with the player's OWN NDSCoins, `.wallet` style: one line
+# with the balance of whoever is looking, redrawn every second.
+#
+# The request is ONE for everyone (`GET /v1/wallets` with the aggregate for
+# online players), so the feed already has everyone's balance even if the scoreboard draws
+# only yours. The API caches the aggregate and drops it on every coin movement,
+# so the number never arrives stale after a purchase.
+#
+# `false` turns off the scoreboard and stops the requests: nothing else is queried.
+#
+# Left `false` on purpose: calling `setScoreboard()` replaces the TAB board,
+# and with it the sidebar (time/RAM/TPS) and the belowname (tag, balance,
+# life) disappear. Enable it only on a server that does not use TAB.
+sidebar-enabled: false
+sidebar-title: "&6☀ &e&lNDSCoins"
+
+# Every how many minutes the plugin sends the portrait of ALL players to the
+# ranking. `0` disables it.
+#
+# The board (`player_stats` in the API) only learns about a player when THEY open
+# their own profile, so anyone who never opens it stays out of the ranking. This sweep
+# reads the files Paper itself already saves (`world/players/stats/*.json`) and sends
+# everyone at once — including offline players.
+#
+# It runs on an ASYNCHRONOUS thread and only reads files: it does not touch the tick, does not
+# open menus and does not call the game API. Players in game feel nothing; if it fails,
+# the worst case is a ranking from 15 minutes ago.
+#
+# 15 minutes is the interval where "now" and the real number still tell the same
+# story. Running it more often would only rewrite the same lines.
+stats-sweep-minutes: 15
+
+# ## Iron golem
+#
+# Paper has no golem spawn rate; Purpur does, and the `purpur.yml` from the
+# backup is inert on this server. These three keys are the portable
+# equivalent, applied only to VILLAGE_DEFENSE (a golem spawned by the village). A golem made
+# by the player (pumpkin + 4 iron blocks), spawn egg and command do NOT go through
+# here.
+#
+#   iron-golem-spawn-chance: fraction of village attempts that become a golem.
+#                            1.0 = vanilla; 0.0 = none.
+#   iron-golem-limit:        cap of village golems within the radius. 0 disables it.
+#   iron-golem-radius:       radius in blocks used by the cap.
+#
+# The DEFAULT is vanilla (1.0 / 0): deploying the jar on a server that did not edit the
+# config does not change the game. The dev/production configs are what enable the nerf.
+balance:
+  iron-golem-spawn-chance: 1.0
+  iron-golem-limit: 0
+  iron-golem-radius: 16
+
+# ## Anti-kick
+#
+# Every N minutes, a player who has been STILL for more than a minute receives a
+# 0.02° rotation — invisible on screen and enough for the server to keep
+# receiving movement from that session. It is the answer to
+# "<player> was kicked due to keepalive timeout!" that appears in the log.
+#
+# It only touches those who do not move: someone playing is never affected. `0` disables it.
+anti-kick:
+  minutes: 5
+
+# ## AI assistant (/nds ai)
+#
+# Server assistant. The player types `/nds ai <question>`; the plugin charges
+# `cost` NDSCoins BEFORE calling the API and refunds the coins if the call fails.
+#
+# The API reads the server's current configs and datapacks, queries the model with
+# read-only tools and returns a neutral answer with the sources.
+# The plugin stores NO AI key nor panel token.
+craude:
+  enabled: false
+  cost: 2
+  cooldown-seconds: 12
+
+# ## Daily village contracts
+#
+# A fixed villager that opens the `contracts` screen on right click. The screen has NO
+# entry in `/nds`: the NPC is the only entrance. The villager is tagged with PDC and stays
+# persistent in the world; on plugin reload it is found and reused,
+# never duplicated.
+#
+# Off by default: a server that deploys the jar without touching the config does not get
+# an NPC at an arbitrary coordinate. Enable it in the real config with the chosen position.
+contracts:
+  npc:
+    enabled: false
+    world: "world"
+    x: 0.0
+    y: 64.0
+    z: 0.0
+    yaw: 0.0
+    pitch: 0.0
+    name: "&e&lContratos"
+
+# ## Guild villager
+#
+# Same rule as contracts: the NPC opens the `guilds` screen on right click and is
+# its entrance in the world. Off by default.
+guilds:
+  npc:
+    enabled: false
+    world: "world"
+    x: 0.0
+    y: 64.0
+    z: 0.0
+    yaw: 0.0
+    pitch: 0.0
+    name: "&e&lGuildas"
+
+# ## Professions villager
+#
+# Same rule: the NPC opens the `professions` screen on right click. Off by
+# default.
+professions:
+  npc:
+    enabled: false
+    world: "world"
+    x: 0.0
+    y: 64.0
+    z: 0.0
+    yaw: 0.0
+    pitch: 0.0
+    name: "&b&lProfissões"
+
+# ## Pets villager
+#
+# Same rule as the others: the NPC opens the `pets` screen on right click and is
+# its entrance in the world. Off by default.
+pets:
+  npc:
+    enabled: false
+    world: "world"
+    x: 0.0
+    y: 64.0
+    z: 0.0
+    yaw: 0.0
+    pitch: 0.0
+    name: "&a&lPets"
+
+  # ## Example pets
+  #
+  # A live showcase next to the villager: FreeMinecraftModels catalog models
+  # created as static props (no owner, no AI), just to show the look.
+  # FMM persists the prop in the chunk; on reload the plugin recognizes the prop of
+  # the same model in the same block and does not create another. Off by default.
+  examples:
+    enabled: false
+    world: "world"
+    entities: []
+    #  - species: "capivara"
+    #    x: 0.0
+    #    y: 64.0
+    #    z: 0.0
+    #  - species: "corvo"
+    #    x: 0.0
+    #    y: 64.0
+    #    z: 0.0
+
+# ## Notice board (changelog)
+#
+# A fixed TextDisplay in the world that always shows the MOST RECENT ENTRY
+# published by the admin in `/ndsa` (Notice board). The plugin asks
+# `GET /v1/changelog` every minute and rewrites the same PDC-tagged entity:
+# plugin reload does not duplicate the board, and publishing a new notice appears within
+# a minute, without a restart.
+#
+# Off by default: a server that deploys the jar without touching the config creates no
+# entity and makes no requests. Enable it in the real config with the chosen
+# position (yaw 0 faces south, +Z). `pitch` 0 keeps the text upright.
+changelog:
+  board:
+    enabled: false
+    world: "world"
+    x: -13.0
+    y: 67.0
+    z: 319.0
+    yaw: 0.0
+    pitch: 0.0

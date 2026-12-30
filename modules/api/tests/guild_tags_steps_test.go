@@ -45,7 +45,7 @@ func registerGuildTagsSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^the autocomplete for "/guild" includes "([^"]*)"$`, func(tag string) error {
+	sc.Step(`^the autocomplete for "/nds guild" includes "([^"]*)"$`, func(tag string) error {
 		for _, got := range w.guildTagList {
 			if got == tag {
 				return nil
@@ -54,7 +54,7 @@ func registerGuildTagsSteps(sc *godog.ScenarioContext, w *world) {
 		return fmt.Errorf("autocomplete does not include %q: %+v", tag, w.guildTagList)
 	})
 
-	sc.Step(`^the autocomplete for "/guild" does not include "([^"]*)"$`, func(tag string) error {
+	sc.Step(`^the autocomplete for "/nds guild" does not include "([^"]*)"$`, func(tag string) error {
 		for _, got := range w.guildTagList {
 			if got == tag {
 				return fmt.Errorf("autocomplete includes %q, expected it to be absent: %+v", tag, w.guildTagList)

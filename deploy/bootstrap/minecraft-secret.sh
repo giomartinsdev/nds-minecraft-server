@@ -7,7 +7,7 @@
 # The production Paper runs outside the cluster (EnxadaHost panel); the API_KEY
 # must be copied to the plugin in the panel when this script rotates it.
 #
-# `/craude` reads two OPTIONAL keys in the API Secret, which this script does NOT
+# `/nds ai` reads two OPTIONAL keys in the API Secret, which this script does NOT
 # generate (they are external):
 #
 #   AI_KEY       OpenAI-compatible gateway key (9router)
@@ -84,7 +84,7 @@ $K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" \
     -c "GRANT ALL ON DATABASE $DB TO $ROLE"
 
 # Preserves the existing external keys (AI_KEY, PANEL_TOKEN, REDIS_URL,
-# CRAUDE_API_KEY) so /craude and the gio-redis integration are not disabled.
+# CRAUDE_API_KEY) so the AI assistant and the gio-redis integration are not disabled.
 EXTRA_ARGS=()
 HAS_REDIS=0
 for key in AI_KEY PANEL_TOKEN REDIS_URL CRAUDE_API_KEY; do

@@ -1,4 +1,4 @@
-// Package craude implements the server-aware assistant behind `/craude`.
+// Package craude implements the server-aware assistant behind `/nds ai`.
 //
 // The model never receives a generic "you are a Minecraft helper" prompt. It
 // receives read-only tools backed by a snapshot of the real server: plugin

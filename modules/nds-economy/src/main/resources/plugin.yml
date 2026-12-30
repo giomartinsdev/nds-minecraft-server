@@ -1,0 +1,8 @@
+name: NDSEconomy
+version: ${project.version}
+main: dev.giomartins.minecraft.nascerdosol.NdsEconomyPlugin
+api-version: '26.3'
+description: Wallet sidebar and temporary deposit chest for economy flows.
+author: gio
+website: https://github.com/giomartinsdev/nds-minecraft-server
+depend: [NDSConfig, NDSNotify, NDSPets]

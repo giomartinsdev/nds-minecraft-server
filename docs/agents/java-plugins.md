@@ -8,12 +8,26 @@ before changing plugin code.
 
 | Module | Jar | Scope |
 | --- | --- | --- |
-| `modules/plugin` | `NascerDoSol.jar` | Commands/menus, HTTP client, Java GUI/Bedrock forms, inventory delivery, backpack/virtual chest, sidebar, bridges |
-| `modules/hearts` | `NDSHearts.jar` | Heart catalog, ownership, drops, passives/actives, recipes, mirror API |
-| `modules/professions` | `NDSProfessions.jar` | Professions, XP/levels, HUD, abilities, SQLite store, rankings data |
-| `modules/common` | `NDSCommon.jar` | Mounts, saddles, taming items, stamina, passives, settings sync |
-| `modules/dimensions` | `NDSDimensions.jar` | Dimension ticket NPC, GUI, portal blocking, sessions |
-| `modules/chestsimprovements` | `NDSChestsImprovements.jar` | Container locks/trust/passwords/hopper faces backed by the API |
+| `modules/nds-config` | `NDSConfig.jar` | Bootstrap/infrastructure: config, HTTP client, versioned snapshots, diagnostics, shared DTO/contracts/ports, module registry |
+| `modules/nds-stats` | `NDSStats.jar` | Playtime clock, statistics snapshots, ranking sweep |
+| `modules/nds-pets` | `NDSPets.jar` | FreeMinecraftModels pet bridge |
+| `modules/nds-notify` | `NDSNotify.jar` | Action-bar notices, announcements, notification feed |
+| `modules/nds-guilds` | `NDSGuilds.jar` | Guild tag cache, PlaceholderAPI expansion, guild chat capability |
+| `modules/nds-storage` | `NDSStorage.jar` | Virtual chest, selling shelf, backpack |
+| `modules/nds-economy` | `NDSEconomy.jar` | Wallet sidebar, temporary deposit chest |
+| `modules/nds-worldmanagement` | `NDSWorldManagement.jar` | Voice groups, screen NPCs, changelog board, anti-kick, golem control |
+| `modules/nds-ai` | `NDSAI.jar` | Server-aware assistant (`/nds ai`) |
+| `modules/nds-ui` | `NDSUI.jar` | `/nds` and `/ndsa` command surface, Java GUI/Bedrock forms, menu sessions, delivery, bridges |
+| `modules/nds-hearts` | `NDSHearts.jar` | Heart catalog, ownership, drops, passives/actives, recipes, mirror API |
+| `modules/nds-professions` | `NDSProfessions.jar` | Professions, XP/levels, HUD, abilities, SQLite store, rankings data |
+| `modules/nds-dimensions` | `NDSDimensions.jar` | Dimension ticket NPC, GUI, portal blocking, sessions (`/ndsa dimensoes`) |
+| `modules/nds-chestlock` | `NDSChestsImprovements.jar` | Container locks/trust/passwords/hopper faces backed by the API (`/ndsa baus`) |
+
+New split modules declare runtime dependencies in `plugin.yml` (`NDSUI` is the
+top composite plugin; `NDSConfig` has no module dependencies). Maven dependencies
+on `nds-config` and sibling modules are `provided` so shared classes are never
+bundled. Provider jars keep their legacy plugin names and data folders:
+`NDSHearts`, `NDSProfessions`, `NDSDimensions` and `NDSChestsImprovements`.
 
 `modules/expansions` is reference source material only and is not built into a
 production jar.
@@ -32,8 +46,9 @@ production jar.
 
 ## Lifecycle and reload safety
 
-Reload via PlugManX is only supported for the documented reload-safe jars
-(`NascerDoSol`, `NDSHearts`, `NDSProfessions`, `NDSCommon`). For any of them:
+Reload via PlugManX is supported for the documented reload-safe jars
+(`NDSConfig`, `NDSUI`, the split gameplay modules, `NDSHearts` and
+`NDSProfessions`). For any of them:
 
 - `onDisable` must flush state (playtime, pending chest, SQLite DB, price/seal
   files), cancel owned tasks (`Scheduler.cancelTasks(this)`), close owned
@@ -41,9 +56,10 @@ Reload via PlugManX is only supported for the documented reload-safe jars
   PlaceholderAPI expansions, `ServicesManager` registrations and recipes.
 - Do not rely on PAPI `persist=true` to remove itself on reload — call
   `unregister()`.
-- Remove mutable statics or clear them on disable. Avoid keeping a reference to
-  another plugin's class/instance; bridge via reflection and JDK/Bukkit types,
-  resolving on each call.
+- Remove mutable statics or clear them on disable. Use shared `nds-config`
+  ports/contracts for new module communication and register capabilities with
+  `NdsServices`. Legacy bridges to `NDSHearts`/`NDSProfessions` stay reflection +
+  JDK/Bukkit types, resolving the object on each call.
 - Avoid destructive boot-only operations on reload (for example heart
   normalization); guard them with the documented JVM marker/flag and document
   restart-only config changes.
@@ -67,13 +83,17 @@ Reload via PlugManX is only supported for the documented reload-safe jars
 
 ## Builds
 
-Build in the changed module using Java 25/Maven:
+Build with Java 25/Maven from the repository root; sibling modules resolve as
+`provided`:
 
 ```bash
-cd modules/<module>
-mvn -q test
-mvn -q package
+mvn -B -ntp package                         # all 14 jars
+mvn -B -ntp -pl modules/nds-ui -am package  # one module + dependencies
 ```
+
+Legacy provider modules (`nds-hearts`, `nds-professions`, `nds-dimensions`,
+`nds-chestlock`) can also be built from their directory with `mvn -q test` and
+`mvn -q package`.
 
 Do not commit locally built jars; CI images and production releases are built
 from source.

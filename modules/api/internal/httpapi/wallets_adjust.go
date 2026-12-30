@@ -35,7 +35,7 @@ const maxAdjust = 1000
 //
 // ## Why the reason is logged
 //
-// Every /craude question is a coin movement with a reason string. When somebody
+// Every /nds ai question is a coin movement with a reason string. When somebody
 // asks why the wallet was empty, the log answers with who, how much and why —
 // without needing the model's side.
 func (h *Handlers) AdjustWallet(w http.ResponseWriter, r *http.Request) {

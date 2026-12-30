@@ -47,7 +47,7 @@ measurement account), not in public docs.
 
 New staff: `lp user <name> permission set essentials.afk.kickexempt true`.
 
-The `NascerDoSol` plugin (`anti-kick.minutes: 5`) is still active: it gives a
+The `NDSWorldManagement` module (`anti-kick.minutes: 5`) is still active: it gives a
 nudge to idle players to reduce kicks for **keepalive timeout** — which is
 something else (the client stopped responding) and is unrelated to this rule.
 

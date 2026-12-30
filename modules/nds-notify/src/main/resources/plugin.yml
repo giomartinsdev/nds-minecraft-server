@@ -1,0 +1,8 @@
+name: NDSNotify
+version: ${project.version}
+main: dev.giomartins.minecraft.nascerdosol.NdsNotifyPlugin
+api-version: '26.3'
+description: Action-bar notices, announcements and live notification feed.
+author: gio
+website: https://github.com/giomartinsdev/nds-minecraft-server
+depend: [NDSConfig, NDSStats]

@@ -1,7 +1,7 @@
 Feature: Signed wallet movement (charge and refund)
 
   The `POST /v1/wallets/adjust` route is the only path through which the plugin moves
-  currency without being a purchase. `/craude` charges before calling the model and refunds
+  currency without being a purchase. `/nds ai` charges before calling the model and refunds
   when the gateway fails — and the two operations must be atomic and safe
   at the same time.
 

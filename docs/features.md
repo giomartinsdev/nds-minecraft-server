@@ -13,7 +13,7 @@ of what exists in the codebase.
   `gui-pack` server-resource skin (font glyph background + `item_model` icons);
   Bedrock/Floodgate players get the same content as native Cumulus forms.
 - **Admin hub (`/ndsa`)** for `nascerdosol.admin`: modules, polls, icons,
-  notices, rates, mounts, dimensions, the dedicated domain-settings editor
+  notices, rates, dimensions, the dedicated domain-settings editor
   (economy, currency, hearts and profession rules), hearts/professions actions
   and diagnostics (`/ndsa teste`, `/ndsa stats`, `/ndsa codec`).
 - **Data-driven screens:** `screens` + `screen_items` store title, size,
@@ -122,31 +122,13 @@ of what exists in the codebase.
   save interval are editable in `/ndsa` → Central de domínio (`professions.*`),
   with SQLite/config fallback for unedited rows.
 
-## Mounts, saddles and taming (`NDSCommon`)
-
-- **Seven mounts:** horse, chicken, cow, wolf, bee, turtle, phantom, each with
-  movement tuning and a passive (trample, feather wings, purifying aura, hunting
-  instinct, vital buzz, submarine shell, dark flight).
-- **Saddle tiers:** vanilla/normal (75% speed/jump, no ability), gold (reference
-  100%, ability 1), diamond (225%, ability 2); crafted as 8 border material + 1
-  center item, discovered in the recipe book on join.
-- **Taming items:** eight crafted golden items (supreme apple, golden seed,
-  wheat, bone, honeycomb, kelp, star membrane) with configurable per-mount
-  chance, cooldown and golden/common table.
-- **Live settings in `/ndsa` → Mounts:** taming, saddles, movement, stamina,
-  passives stored in `server_settings` under `ndscommon.*`; plugin rereads every
-  10 s, `/ndscommon recarregar` forces it, `/ndscommon` shows sync state.
-- **Server-aware mechanics:** thawing `NoAI` mounts, persistent tamed mobs,
-  phantom sun exception while taming and sun damage when mounted, horse
-  movement fallback for bots/no-input clients, PDC item identity.
-
 ## Dimension tickets (`NDSDimensions`)
 
 - NPC **Guardião das Dimensões** (Guardian of Dimensions) sells temporary
   Nether/The End passes from `server_settings` keys `ndsdimensions.*`.
 - Admin panel `/ndsa` → Dimensions edits price (0–1,000,000,000 NDSCoins) and
   duration (1–86,400 s; defaults 9999 / 1800 s) via prompts; plugin syncs every
-  10 s or `/ndsdim reload`.
+  10 s or `/ndsa dimensoes reload`.
 - Purchase debits wallet and creates the session in one API transaction, reads
   price/duration from the database at purchase time, supports active/ended/return
   claim routes; portal blocking applies to everyone including OPs until an active
@@ -175,8 +157,9 @@ of what exists in the codebase.
 - **Visual previews:** 16 pet renders are shown in `docs/assets/pets/` and the
   README gallery.
 - Optional NPC entry and static example pets are configured in
-  `plugins/NascerDoSol/config.yml` (`pets.npc`, `pets.examples`) and are off by
-  default.
+  `plugins/NDSConfig/config.yml` (`pets.npc`, `pets.examples`) and are off by
+  default; an existing `plugins/NascerDoSol/config.yml` is imported once when
+  the new config does not exist yet.
 
 ## Guilds, tags and chat
 
@@ -187,7 +170,7 @@ of what exists in the codebase.
   light purple, dark purple) in `guilds/tags.go`; owner/co-leader paints, admin
   tag is always white; `guild_tag_choices.color` is backfilled idempotently on
   boot into `guilds.color`.
-- `/guild <tag> <message>` sends guild chat; `/v1/guilds/tags?colors=1` feeds
+- `/nds guild <tag> <message>` sends guild chat; `/v1/guilds/tags?colors=1` feeds
   TAB via `%ndsguilds_tag%` PlaceholderAPI expansion (colour translated `&`→`§`);
   raw tags for older consumers without `colors=1`.
 - Audit event `guild.tag_color_chosen` published on painting.
@@ -229,9 +212,9 @@ of what exists in the codebase.
   the request; the database stores no voice state (a copy would lie after
   restart). The API returns the command and the plugin dispatches it.
 
-## `/craude` server assistant
+## `/nds ai` server assistant
 
-- `/craude <question>` charges `craude.cost` NDSCoins (refunded if the API
+- `/nds ai <question>` charges `craude.cost` NDSCoins (refunded if the API
   call fails), posts a neutral broadcast line with player/question/answer and
   sends periodic private "still thinking" messages while awaiting the model.
 - The API reads only current configs and world datapack files through a
@@ -244,13 +227,12 @@ of what exists in the codebase.
 
 ## Resource packs, datapacks and world rules
 
-- **Java pack via CraftEngine:** merges `gui-pack` (menu skin + icons),
-  `mounts-pack` and trim packs; item models for hearts, controls, hearts,
-  professions ability icons and mounts.
+- **Java pack via CraftEngine:** merges `gui-pack` (menu skin + icons) and trim
+  packs; item models for hearts, controls, hearts and professions ability icons.
 - **Bedrock packs:** `bedrock-ui-pack/` converts the same icon PNGs into a
   `.mcpack` + Geyser `custom_mappings` for items whose Java `item_model` doesn't
-  exist on Bedrock; `bedrock-mounts-pack/` does the same for mount items. Pack
-  versions must be bumped on content changes (client caches by UUID+version).
+  exist on Bedrock. Pack versions must be bumped on content changes (client
+  caches by UUID+version).
 - **Balancing datapack (`nds_balance`):** higher emerald buy trades for villagers,
   diamond gear priced as an investment with 1 use, no Mending/Silk Touch/Fortune
   or level III+ villager books, enchant pool limited to non-rare entries max II;
@@ -272,6 +254,7 @@ of what exists in the codebase.
   runbooks.
 - CoreProtect block/chest/chat/command audit runbook with SQLite chosen for the
   panel memory limit, retention schedule and rollback guidance.
-- Hot-reload-safe lifecycle contracts for `NascerDoSol`, `NDSHearts`,
-  `NDSProfessions` and `NDSCommon`; platform pieces require a restart window.
+- Hot-reload-safe lifecycle contracts for the split module jars (`NDSConfig`,
+  `NDSUI`, gameplay modules, `NDSHearts` and `NDSProfessions`); platform pieces
+  require a restart window.
 - Detailed runbooks in [`docs/minecraft/`](minecraft/).

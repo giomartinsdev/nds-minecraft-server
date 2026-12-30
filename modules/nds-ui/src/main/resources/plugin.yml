@@ -1,0 +1,29 @@
+name: NDSUI
+version: ${project.version}
+main: dev.giomartins.minecraft.nascerdosol.NdsUiPlugin
+api-version: '26.3'
+description: Player and staff menu doors (/nds and /ndsa) served by the API.
+author: gio
+website: https://github.com/giomartinsdev/nds-minecraft-server
+depend: [NDSConfig, NDSStats, NDSNotify, NDSPets, NDSStorage, NDSEconomy, NDSWorldManagement, NDSGuilds, NDSAI]
+softdepend: [NDSProfessions, NDSHearts, floodgate, PlaceholderAPI]
+commands:
+  nds:
+    description: Abre o menu do Nascer do Sol.
+    usage: /nds [ai <pergunta>|guild <tag> <mensagem>|refresh_chest|refresh_shelf]
+    permission: nascerdosol.use
+  ndsa:
+    description: Abre a central do admin (enquetes, ícones, módulos e corações).
+    usage: /ndsa [recarregar|stats|teste|pendentes|destravar|coracoes|pets|codec|profissao|dimensoes|baus]
+    permission: nascerdosol.admin
+    permission-message: §cO painel de admin é só para admins. Use /nds para o menu.
+permissions:
+  nascerdosol.use:
+    description: Abre o menu.
+    default: true
+  nascerdosol.craude:
+    description: Permite usar /nds ai.
+    default: true
+  nascerdosol.admin:
+    description: "Abre a central do admin (/ndsa): enquetes, ícones, módulos ligados/desligados, os diagnósticos, as profissões (/ndsa profissao), as dimensões (/ndsa dimensoes) e os baús (/ndsa baus)."
+    default: op

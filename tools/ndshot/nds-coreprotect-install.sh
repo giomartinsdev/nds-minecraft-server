@@ -4,7 +4,8 @@
 # ## Why this script exists
 #
 # CoreProtect is a NEW plugin: it does not go through the hot reload of
-# `nds-hotdeploy.sh` (which covers only NascerDoSol/NDSHearts/NDSProfessions).
+# `nds-hotdeploy.sh` (which covers the reload-safe split module jars, NDSHearts
+# and NDSProfessions).
 # A new plugin requires the server stopped. What this script protects is precisely the
 # window: checks for a recent backup, stops the server, uploads the jar and config with
 # byte-for-byte `cmp`, brings it back up, waits for "Done" and only then says ok.

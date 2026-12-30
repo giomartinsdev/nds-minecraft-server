@@ -1,6 +1,6 @@
 ---
 name: nds-hot-reload
-description: Use BEFORE changing anything on the NDS Minecraft server (menu, rules, plugin code, config, restart). Decides which layer a change belongs to — API/Postgres, config reload, hot reload of the reload-safe plugin jars, or a real restart — and walks the safe path with backup, verification and rollback. Load it when the user asks to change the game without kicking players, to hot reload a plugin, to edit heart/profession/mount config, to deploy a jar, or to restart the game server.
+description: Use BEFORE changing anything on the NDS Minecraft server (menu, rules, plugin code, config, restart). Decides which layer a change belongs to — API/Postgres, config reload, hot reload of the reload-safe plugin jars, or a real restart — and walks the safe path with backup, verification and rollback. Load it when the user asks to change the game without kicking players, to hot reload a plugin, to edit heart/profession config, to deploy a jar, or to restart the game server.
 ---
 
 # Skill: change NDS without bringing it down
@@ -23,13 +23,12 @@ and you report it.
 
 | The change is… | Layer | Path |
 |---|---|---|
-| text, icon, slot, order, lore, screen, button, toggle, poll, notification, guild, seed, dimension/mount settings | **1 — API** | SQL/domain/seed in `modules/api`, test, deploy `dev → main` |
-| NascerDoSol `config.yml` | **2a — config** | edit YAML and `/ndsa recarregar` (sidebar/anti-kick options enabled at boot require a jar reload) |
+| text, icon, slot, order, lore, screen, button, toggle, poll, notification, guild, seed, dimension settings | **1 — API** | SQL/domain/seed in `modules/api`, test, deploy `dev → main` |
+| NDSConfig `config.yml` (`/plugins/NDSConfig`; legacy `/plugins/NascerDoSol/config.yml` is imported once if the new file is missing) | **2a — config** | edit YAML and `/ndsa recarregar` (sidebar/anti-kick options enabled at boot require a jar reload) |
 | NDSHearts catalog/life/passives/prices/seals | **2a — config** | edit YAML and `/ndsa coracoes recarregar` |
 | NDSProfessions HUD/messages | **2a — config** | edit YAML and `/ndsa profissao recarregar` (XP rates live in the DB) |
-| Mount settings (`ndscommon.*`) | **2a — config** | `/ndsa` → Mounts; plugin rereads every 10 s, `/ndscommon recarregar` forces it |
-| Dimension ticket price/duration (`ndsdimensions.*`) | **2a — config** | `/ndsa` → Dimensions; plugin rereads every 10 s, `/ndsdim reload` forces it |
-| `NascerDoSol` / `NDSHearts` / `NDSProfessions` / `NDSCommon` code | **2b — jar** | build + `tools/ndshot/nds-hotdeploy.sh` |
+| Dimension ticket price/duration (`ndsdimensions.*`) | **2a — config** | `/ndsa` → Dimensions or `/ndsa dimensoes ...`; plugin rereads every 10 s, `/ndsa dimensoes reload` forces it |
+| `NDSConfig` / `NDSUI` / gameplay module jars / `NDSHearts` / `NDSProfessions` code | **2b — jar** | build + `tools/ndshot/nds-hotdeploy.sh --dev <app>` |
 | `NDSDimensions` / `NDSChestsImprovements` code, new plugin, Paper, Geyser, Floodgate, ViaVersion, datapack, world | **3 — restart** | restart window or proxy |
 
 Unsure between 1 and 2b? If it can be described as data (number, text, list,
@@ -48,7 +47,7 @@ sidebar, voice), it is 2b.
 ## Layer 2a — config without jar
 
 ```text
-/ndsa recarregar              # NascerDoSol
+/ndsa recarregar              # NDSConfig
 /ndsa coracoes recarregar     # NDSHearts (reapplies life/passives to online players)
 /ndsa profissao recarregar    # NDSProfessions
 /geyser reload                # Geyser config only
@@ -63,7 +62,7 @@ you lower `pvp.max-hearts`? That is a restart.
 ## Layer 2b — jar without restart
 
 ```bash
-tools/ndshot/nds-hotdeploy.sh --dev nascerdosol
+tools/ndshot/nds-hotdeploy.sh --dev ndsui
 tools/ndshot/nds-hotdeploy.sh --dev ndshearts --loop 20     # leak test
 ```
 
@@ -83,8 +82,10 @@ The jar **must** be reload-safe. When touching lifecycle:
 - `persist=true` in PAPI does not go away by itself: keep the expansion and call
   `unregister()`.
 - No mutable `static` without cleanup on disable.
-- Bridge between jars is by reflection + JDK/Bukkit types (never a type from the
-  other jar); resolve the object on every call, do not keep the instance.
+- Shared ports/contracts live in `nds-config`; new module jars declare runtime
+  dependencies in `plugin.yml` and compile against siblings as `provided`.
+- Legacy bridges to `NDSHearts`/`NDSProfessions` are by reflection + JDK/Bukkit
+  types; resolve the object on every call, do not keep the instance.
 
 ## Never
 

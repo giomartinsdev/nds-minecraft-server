@@ -1,0 +1,8 @@
+name: NDSPets
+version: ${project.version}
+main: dev.giomartins.minecraft.nascerdosol.NdsPetsPlugin
+api-version: '26.3'
+description: FreeMinecraftModels pet bridge for the Nascer do Sol menu.
+author: gio
+website: https://github.com/giomartinsdev/nds-minecraft-server
+depend: [NDSConfig]

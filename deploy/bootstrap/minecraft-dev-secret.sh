@@ -29,7 +29,7 @@
 # database is up; creating the Secret first gives a pod that comes up, tries to migrate and fails
 # with a connection error — which looks like a network problem.
 #
-# ## Optional Craude keys
+# ## Optional AI assistant keys
 #
 # The `minecraft-api-dev` Secret also accepts `AI_KEY` (gateway) and
 # `PANEL_TOKEN` (Enxada panel, read-only). This script does NOT generate them; it
@@ -140,7 +140,7 @@ echo "=== dev API Secret ==="
 # `X-Api-Key`. Regenerated on every run — that is the rotation.
 API_KEY=$(openssl rand -hex 32)
 # Preserves the existing external keys (AI_KEY, PANEL_TOKEN, REDIS_URL,
-# CRAUDE_API_KEY) so /craude and the gio-redis integration are not disabled.
+# CRAUDE_API_KEY) so the AI assistant and the gio-redis integration are not disabled.
 EXTRA_ARGS=()
 HAS_REDIS=0
 for key in AI_KEY PANEL_TOKEN REDIS_URL CRAUDE_API_KEY; do

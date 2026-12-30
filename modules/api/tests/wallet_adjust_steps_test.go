@@ -21,7 +21,7 @@ type walletAdjust struct {
 	Message string `json:"message"`
 }
 
-// registerWalletAdjustSteps wires the signed movement behind `/craude`.
+// registerWalletAdjustSteps wires the signed movement behind `/nds ai`.
 func registerWalletAdjustSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the plugin charges (\d+) coins from "([^"]*)" for reason "([^"]*)"$`,
 		func(amount int64, player, reason string) error {

@@ -10,8 +10,8 @@ plugin only handles the NPC, GUI, portal blocking, teleporting and countdown.
 | --- | --- | --- |
 | Ticket price and duration | `server_settings`, keys `ndsdimensions.*` | `/ndsa` → **Dimensions** → click the value → enter the number; the plugin rereads every `sync-seconds` (10 s by default) |
 | Panel catalog (name, icon, range, default) | `modules/api/internal/domain/dimensions/admin.go` | API deploy (`main`) |
-| Texts, GUI title and spawns | `server_settings` / `config.yml` / `/ndsdim setspawn` | API + plugin reload/sync |
-| Java code (NPC, portal, sessions) | `modules/dimensions/` | jar release + documented hot reload / restart window |
+| Texts, GUI title and spawns | `server_settings` / `config.yml` / `/ndsa dimensoes setspawn` | API + plugin reload/sync |
+| Java code (NPC, portal, sessions) | `modules/nds-dimensions/` | jar release + restart window |
 
 The admin panel writes to `server_settings`, and the public route
 `GET /v1/nds-dimensions/config` returns the resolved configuration that the
@@ -33,7 +33,7 @@ Out-of-range or non-numeric input is rejected by the prompt without saving.
 2. Click **Nether Price**, **The End Price**, **Nether Duration** or **The End
    Duration**.
 3. Enter the new number at the prompt; the panel re-renders with the new value.
-4. Within 10 s the plugin applies it to the NPC GUI (`/ndsdim reload` forces it
+4. Within 10 s the plugin applies it to the NPC GUI (`/ndsa dimensoes reload` forces it
    immediately).
 
 Portal blocking still applies to everyone, including OPs: only an active

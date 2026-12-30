@@ -1,0 +1,19 @@
+# Template for NDSChestsImprovements' `config.yml` on the TEST server.
+#
+# The initContainer replaces `__API_KEY__` and writes the file to the PVC on every boot.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nds-minecraft-server-ndschestlock-config
+  labels:
+    app.kubernetes.io/name: nds-minecraft-server
+data:
+  config.yml: |
+    # NDSChestsImprovements — only the credential and timings live here.
+    # All state (locks, trust, password, hopper faces) lives in
+    # Postgres and is decided by the Go API; the plugin is I/O.
+
+    api-url: "http://nds-minecraft-api.dev.svc.cluster.local:8099"
+    api-key: "__API_KEY__"
+    timeout-seconds: 5
+    sync-seconds: 10

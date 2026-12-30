@@ -30,7 +30,7 @@ infrastructure details.
 | Change | Layer | Typical location |
 | --- | --- | --- |
 | Menu text, icon, slot, lore, poll/shop/guild data, rules rendered by the API | API/Postgres | `modules/api/internal/postgres/seed.sql`, domain code, feature tests |
-| Gameplay execution in Paper (damage, blocks, chests, inventory, voice, HUD) | Plugin jar | `modules/plugin`, `modules/hearts`, `modules/professions`, `modules/common`, etc. |
+| Gameplay execution in Paper (damage, blocks, chests, inventory, voice, HUD) | Plugin jar | `modules/nds-*` (one module per jar; see [Java plugin standards](agents/java-plugins.md)) |
 | Resource-pack art / item models / datapacks | Packs | `deploy/apps/dev/nds-minecraft-server/*-pack/` |
 | Documentation, guides, public assets | Docs | `README.md`, `AGENTS.md`, `docs/` |
 | CI/CD, Kubernetes workloads | GitOps | `deploy/`, `.github/` (only when the task requires it) |

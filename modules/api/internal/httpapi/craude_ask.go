@@ -11,7 +11,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/craude"
 )
 
-// CraudeAnswerer is the server-aware assistant behind `/craude`. Structural so
+// CraudeAnswerer is the server-aware assistant behind `/nds ai`. Structural so
 // the HTTP layer only sees Ask and tests can plug a fake.
 type CraudeAnswerer interface {
 	Ask(ctx context.Context, ask craude.Ask) (craude.Answer, error)

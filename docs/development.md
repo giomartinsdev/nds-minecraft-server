@@ -24,12 +24,20 @@ development. Never run production operations outside the rules in
 ```text
 modules/
   api/                    Go menu API + embedded Postgres schema/seed/tests
-  plugin/                 NascerDoSol.jar
-  hearts/                 NDSHearts.jar
-  professions/            NDSProfessions.jar
-  common/                 NDSCommon.jar
-  dimensions/             NDSDimensions.jar
-  chestsimprovements/     NDSChestsImprovements.jar
+  nds-config/             NDSConfig.jar — config, HTTP client, contracts, registry
+  nds-stats/              NDSStats.jar
+  nds-pets/               NDSPets.jar
+  nds-notify/             NDSNotify.jar
+  nds-guilds/             NDSGuilds.jar
+  nds-storage/            NDSStorage.jar
+  nds-economy/            NDSEconomy.jar
+  nds-worldmanagement/    NDSWorldManagement.jar
+  nds-ai/                 NDSAI.jar
+  nds-ui/                 NDSUI.jar
+  nds-hearts/             NDSHearts.jar
+  nds-professions/        NDSProfessions.jar
+  nds-dimensions/         NDSDimensions.jar
+  nds-chestlock/          NDSChestsImprovements.jar
   expansions/             PlaceholderAPI expansion reference (not built)
 deploy/
   bootstrap/              one-time ArgoCD/move/restore/secret helper scripts
@@ -65,8 +73,8 @@ Environment variables read at boot (`internal/config`):
 | `METRICS_ADDR` | no | `:9090` | Prometheus listener; empty disables |
 | `REDIS_URL` | no | empty | Optional wallet aggregate cache; empty reads Postgres |
 | `DEV_SEED_BALANCE` | no | empty | Dev-only one-time wallet seed; must stay empty in production |
-| `AI_URL`, `AI_KEY`, `AI_MODEL`, `AI_MAX_TOKENS`, `AI_TIMEOUT_SECONDS` | no | see `config.go` | Optional OpenAI-compatible gateway for `/craude` |
-| `PANEL_URL`, `PANEL_TOKEN` | no | empty | Optional read-only game-panel client for `/craude` |
+| `AI_URL`, `AI_KEY`, `AI_MODEL`, `AI_MAX_TOKENS`, `AI_TIMEOUT_SECONDS` | no | see `config.go` | Optional OpenAI-compatible gateway for `/nds ai` |
+| `PANEL_URL`, `PANEL_TOKEN` | no | empty | Optional read-only game-panel client for `/nds ai` |
 | `CRAUDE_SNAPSHOT_TTL_SECONDS` | no | `600` | In-memory source snapshot validity |
 
 ### Tests
@@ -86,23 +94,30 @@ go test ./tests/ -count=1
 
 ## Paper plugins (Java 25 / Maven)
 
-Each module builds its own jar. From a module directory:
+All 14 plugin jars build from the root Maven reactor (new modules inherit the
+parent and declare sibling jars as `provided` so shared classes are not bundled):
 
 ```bash
-cd modules/plugin       && mvn -q package   # target/NascerDoSol.jar
-cd modules/hearts       && mvn -q package   # target/NDSHearts.jar
-cd modules/professions  && mvn -q package   # target/NDSProfessions.jar
-cd modules/common       && mvn -q package   # target/NDSCommon.jar
-cd modules/dimensions   && mvn -q package   # target/NDSDimensions.jar
-cd modules/chestsimprovements && mvn -q package  # target/NDSChestsImprovements.jar
+mvn -B -ntp package                          # all 14 jars
+mvn -B -ntp -pl modules/nds-ui -am package   # one module + its dependencies
+```
+
+Legacy provider modules (`nds-hearts`, `nds-professions`, `nds-dimensions`,
+`nds-chestlock`) still work standalone from their directory too:
+
+```bash
+cd modules/nds-hearts     && mvn -q package   # target/NDSHearts.jar
+cd modules/nds-professions && mvn -q package  # target/NDSProfessions.jar
+cd modules/nds-dimensions && mvn -q package   # target/NDSDimensions.jar
+cd modules/nds-chestlock  && mvn -q package   # target/NDSChestsImprovements.jar
 ```
 
 Tests are JUnit 5:
 
 ```bash
-cd modules/professions && mvn -q test
-cd modules/hearts && mvn -o test
-cd modules/common && mvn test
+cd modules/nds-professions && mvn -q test
+cd modules/nds-hearts && mvn -o test
+mvn -B -ntp test                            # reactor tests
 ```
 
 The plugin modules use Paper API `26.3` and Java 25 release settings; the
@@ -111,7 +126,7 @@ entry so it is downloaded by Paper rather than shaded into the jar.
 
 ### Plugin-specific checks
 
-`modules/plugin` also ships small standalone contract check programs (run after
+The owning modules ship small standalone contract check programs (run after
 `mvn -q -o test-compile` + `mvn -q -o dependency:build-classpath
 -Dmdep.outputFile=/tmp/cp.txt`):
 
@@ -128,7 +143,7 @@ java -cp "target/test-classes:target/classes:$(cat /tmp/cp.txt)" \
   dev.giomartins.minecraft.nascerdosol.CraudeBroadcastCheck
 ```
 
-`modules/hearts` has `StarCraftCheck` (see
+`modules/nds-hearts` has `StarCraftCheck` (see
 [docs/minecraft/hearts-estrela-beacon.md](minecraft/hearts-estrela-beacon.md)).
 
 ## Resource packs and datapacks
@@ -140,10 +155,6 @@ All generators live with the dev game-server manifests under
 # Java menu skin (writes 176x222 PNGs; preview composes icons/title)
 python3 deploy/apps/dev/nds-minecraft-server/gui-pack/make_gui.py
 python3 deploy/apps/dev/nds-minecraft-server/gui-pack/preview.py
-
-# Mounts packs (Java CraftEngine + Bedrock .mcpack/mapping)
-python3 deploy/apps/dev/nds-minecraft-server/mounts-pack/build.py
-python3 deploy/apps/dev/nds-minecraft-server/bedrock-mounts-pack/build.py
 
 # Bedrock UI pack from the same PNGs used by gui-pack
 python3 deploy/apps/dev/nds-minecraft-server/bedrock-ui-pack/build_bedrock_ui_pack.py \

@@ -44,11 +44,11 @@ Security and public-repository hygiene:
 ## Changing without downtime (read before touching plugins/menus)
 
 NDS is API-first: menu, screens, texts and rules deploy through the API with no
-restart. The reload-safe plugin jars (`NascerDoSol`, `NDSHearts`,
-`NDSProfessions`, `NDSCommon`) enter via hot reload (`/plugman reload`, ~1 s, no
-kick). `NDSDimensions`, `NDSChestsImprovements`, newly installed plugins,
-Paper, Geyser, Floodgate, ViaVersion, datapacks and worlds require a restart
-window.
+restart. The reload-safe module jars (`NDSConfig`, `NDSUI`, the gameplay
+modules and `NDSHearts`/`NDSProfessions`) enter via hot reload (`/plugman reload`,
+~1 s, no kick) through `tools/ndshot/nds-hotdeploy.sh`. `NDSDimensions`,
+`NDSChestsImprovements`, newly installed plugins, Paper, Geyser, Floodgate,
+ViaVersion, datapacks and worlds require a restart window.
 
 - Runbook: [`docs/minecraft/minecraft-hot-reload.md`](docs/minecraft/minecraft-hot-reload.md)
 - Agent skill: [`.claude/skills/nds-hot-reload/SKILL.md`](.claude/skills/nds-hot-reload/SKILL.md)

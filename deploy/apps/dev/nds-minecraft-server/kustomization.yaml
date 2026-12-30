@@ -5,10 +5,10 @@ namespace: dev
 
 resources:
   - deployment.yaml
-  - configmap-nascerdosol.yaml
-  - configmap-ndscommon.yaml
+  - configmap-ndsconfig.yaml
   - configmap-ndsdimensions.yaml
   - configmap-professions.yaml
+  - configmap-ndschestlock.yaml
   - configmap-addons.yaml
   - configmap-paper-config.yaml
   - configmap-dvc.yaml
@@ -210,42 +210,6 @@ configMapGenerator:
     files:
       - nds-ui.mcpack=bedrock-ui-pack/dist/nds-ui.mcpack
       - nds-ui.json=bedrock-ui-pack/dist/nds-ui.json
-
-  - name: nds-minecraft-server-mounts-pack
-    files:
-      - pack.yml=mounts-pack/pack.yml
-      - item-diamond_saddle.png=mounts-pack/assets/ndscommon/textures/item/diamond_saddle.png
-      - item-diamond_saddle.item=mounts-pack/assets/ndscommon/items/diamond_saddle.json
-      - item-diamond_saddle.model=mounts-pack/assets/ndscommon/models/item/diamond_saddle.json
-      - item-gold_saddle.png=mounts-pack/assets/ndscommon/textures/item/gold_saddle.png
-      - item-gold_saddle.item=mounts-pack/assets/ndscommon/items/gold_saddle.json
-      - item-gold_saddle.model=mounts-pack/assets/ndscommon/models/item/gold_saddle.json
-      - item-golden_bone.png=mounts-pack/assets/ndscommon/textures/item/golden_bone.png
-      - item-golden_bone.item=mounts-pack/assets/ndscommon/items/golden_bone.json
-      - item-golden_bone.model=mounts-pack/assets/ndscommon/models/item/golden_bone.json
-      - item-golden_honeycomb.png=mounts-pack/assets/ndscommon/textures/item/golden_honeycomb.png
-      - item-golden_honeycomb.item=mounts-pack/assets/ndscommon/items/golden_honeycomb.json
-      - item-golden_honeycomb.model=mounts-pack/assets/ndscommon/models/item/golden_honeycomb.json
-      - item-golden_kelp.png=mounts-pack/assets/ndscommon/textures/item/golden_kelp.png
-      - item-golden_kelp.item=mounts-pack/assets/ndscommon/items/golden_kelp.json
-      - item-golden_kelp.model=mounts-pack/assets/ndscommon/models/item/golden_kelp.json
-      - item-golden_seed.png=mounts-pack/assets/ndscommon/textures/item/golden_seed.png
-      - item-golden_seed.item=mounts-pack/assets/ndscommon/items/golden_seed.json
-      - item-golden_seed.model=mounts-pack/assets/ndscommon/models/item/golden_seed.json
-      - item-golden_wheat.png=mounts-pack/assets/ndscommon/textures/item/golden_wheat.png
-      - item-golden_wheat.item=mounts-pack/assets/ndscommon/items/golden_wheat.json
-      - item-golden_wheat.model=mounts-pack/assets/ndscommon/models/item/golden_wheat.json
-      - item-star_membrane.png=mounts-pack/assets/ndscommon/textures/item/star_membrane.png
-      - item-star_membrane.item=mounts-pack/assets/ndscommon/items/star_membrane.json
-      - item-star_membrane.model=mounts-pack/assets/ndscommon/models/item/star_membrane.json
-      - item-supreme_apple.png=mounts-pack/assets/ndscommon/textures/item/supreme_apple.png
-      - item-supreme_apple.item=mounts-pack/assets/ndscommon/items/supreme_apple.json
-      - item-supreme_apple.model=mounts-pack/assets/ndscommon/models/item/supreme_apple.json
-
-  - name: nds-minecraft-server-bedrock-mounts-pack
-    files:
-      - nds-mounts.mcpack=bedrock-mounts-pack/dist/nds-mounts.mcpack
-      - nds-mounts.json=bedrock-mounts-pack/dist/nds-mounts.json
 
 commonLabels:
   app.kubernetes.io/part-of: giomartins

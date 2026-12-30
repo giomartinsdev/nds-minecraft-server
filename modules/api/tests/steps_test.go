@@ -303,7 +303,7 @@ type world struct {
 	// The tag map behind `%ndsguilds_tag%`, read from the only guild route
 	// that is not a screen in `/nds`.
 	guildTags map[string]string
-	// guildTagList is the address book `/guild <tag>` completes from, on the
+	// guildTagList is the address book `/nds guild <tag>` completes from, on the
 	// same response as the map.
 	guildTagList []string
 
@@ -355,7 +355,7 @@ type world struct {
 	body   []byte
 	render ui.Render
 	result ui.Result
-	// adjust is the answer of the signed wallet movement (`/craude`).
+	// adjust is the answer of the signed wallet movement (`/nds ai`).
 	adjust walletAdjust
 	// announcements is the poll-result queue the plugin drains, in the shape the
 	// route returns it.
@@ -603,7 +603,7 @@ func composeForTests(
 	cqrs.Observe(bus, "journal", journal.NewRecorder(pool).Record)
 	cqrs.Query(bus, kernel.Render)
 	cqrs.Command(bus, kernel.Click)
-	// The direct `/guild <tag> <message>` chat, outside the menu.
+	// The direct `/nds guild <tag> <message>` chat, outside the menu.
 	cqrs.Command(bus, clans.Say)
 	// One module instance, used for both commands: `Restore` and `Refund` are
 	// handlers on the same object, and a second `NewModule` would work but makes

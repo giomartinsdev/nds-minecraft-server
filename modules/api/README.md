@@ -4,7 +4,7 @@ A Go + Postgres service that serves **inventory menus** to a Minecraft plugin.
 The plugin is a dumb renderer; this is where the menu exists.
 
 ```
-/nascerdosol  ──▶  plugin  ──▶  GET  /v1/screens/main?uuid=…&name=…
+/nds          ──▶  plugin  ──▶  GET  /v1/screens/main?uuid=…&name=…
                                     └─▶ plugin draws the slots
                   click   ──▶  POST /v1/click  {screen, slot, key, player}
                                     └─▶ result: message, close, or another menu
@@ -435,7 +435,7 @@ always able to talk to it; the server simply never had it, so the screen sat on
   CDN file must fail the build, not the voice server.
 - The initContainer copies it to `plugins/voicechat-discord.jar` and rewrites
   `plugins/voicechat-discord/config.yml` from the `dvc-config` ConfigMap every
-  boot, the same way it rewrites the NascerDoSol config.
+  boot, the same way it rewrites the NDSConfig config.
 - `DVC_BOT_TOKEN` and `DVC_VOICE_CHANNEL` come from the `minecraft` Secret
   (`optional: true`), so the pod boots before they exist and the DVC logs
   "missing token property" instead of taking the game down. Fill them with

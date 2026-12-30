@@ -35,7 +35,7 @@ Written after the 2026-12-10 incident (see the end of the document).
 6. **Do not follow redirects from the panel routes.** The panel is behind
    edge protection: `-L` on an API route lands on an HTML challenge. Use `-L` only
    on the signed URL (object storage) that the API returns.
-7. **Secrets do not go to stdout.** An API/Craude key is read from a file
+7. **Secrets do not go to stdout.** An API/AI assistant key is read from a file
    (`chmod 600`) and compared by `sha256`; never `print` the value.
 8. **Restoring SQLite is a maintenance window.** Stop, delete the `-wal`/`-shm`
    of the old database (otherwise SQLite tries to reapply the journal from another
@@ -64,18 +64,18 @@ curl -sS -X POST "$B/command" -H "Authorization: Bearer $PANEL_TOKEN" \
 U=$(curl -sS "$B/files/upload" -H "Authorization: Bearer $PANEL_TOKEN" \
       -H "User-Agent: Mozilla/5.0" | jq -r .attributes.url)
 # 2. the upload lands in the ROOT "/", ?directory= is ignored
-curl -sS -X POST "$U" -H "User-Agent: Mozilla/5.0" -F "files=@NascerDoSol.jar"
+curl -sS -X POST "$U" -H "User-Agent: Mozilla/5.0" -F "files=@NDSUI.jar"
 # 3. move to /plugins (the list is of OBJECTS, not strings)
 curl -sS -X PUT "$B/files/rename" -H "Authorization: Bearer $PANEL_TOKEN" \
   -H "Content-Type: application/json" -H "User-Agent: Mozilla/5.0" \
-  --data '{"root":"/","files":[{"from":"NascerDoSol.jar","to":"/plugins/NascerDoSol.jar"}]}'
+  --data '{"root":"/","files":[{"from":"NDSUI.jar","to":"/plugins/NDSUI.jar"}]}'
 ```
 
 ### Writing text (config, yml, json)
 
 ```bash
 curl -sS -X POST \
-  "$B/files/write?file=%2Fplugins%2FNascerDoSol%2Fconfig.yml" \
+  "$B/files/write?file=%2Fplugins%2FNDSConfig%2Fconfig.yml" \
   -H "Authorization: Bearer $PANEL_TOKEN" \
   -H "Content-Type: application/octet-stream" -H "User-Agent: Mozilla/5.0" \
   --data-binary @config.yml
@@ -99,7 +99,7 @@ UUID=... # only from a backup with is_successful: true
 URL=$(curl -sS "$B/backups/$UUID/download" -H "Authorization: Bearer $PANEL_TOKEN" \
         -H "User-Agent: Mozilla/5.0" | jq -r .attributes.url)
 curl -sSL "$URL" | tar -xzf - -C /tmp/recover --fast-read \
-  plugins/NDSProfessions/professions.db plugins/NascerDoSol/config.yml
+  plugins/NDSProfessions/professions.db plugins/NDSConfig/config.yml
 ```
 
 `--fast-read` stops at the first hit; you can interrupt `curl` (SIGTERM) as soon
@@ -110,10 +110,11 @@ as `tar` finishes — the pipe does not need to download the rest.
 | path | contents | losing it means |
 |---|---|---|
 | `/plugins/NDSProfessions/professions.db` | everyone's level/XP | **profession progress wiped** |
-| `/plugins/NascerDoSol/config.yml` | `api-key`, shop, sidebar, Craude | menus stop (401) until reconfigured |
-| `/plugins/NascerDoSol/playtime.json` | playtime | hours leaderboard wiped |
+| `/plugins/NDSConfig/config.yml` | active `api-key`, shop, sidebar, AI assistant settings | menus stop (401) until reconfigured |
+| `/plugins/NascerDoSol/config.yml` | legacy pre-split config imported once if the new config is missing | rollback/import reference; never delete |
+| `/plugins/NascerDoSol/playtime.json` | playtime (legacy path preserved by `NDSStats`) | hours leaderboard wiped |
 | `/plugins/NascerDoSol/hidearmor.json` | legacy hide armor state (the `HideArmor` plugin stores it in playerdata/PDC) | each player runs `/hidearmor` again |
-| `/plugins/NascerDoSol/pending_storage/` | chest journal | pending save from that instant is lost |
+| `/plugins/NascerDoSol/pending_storage/` | chest journal (legacy path preserved by `NDSStorage`) | pending save from that instant is lost |
 | `/plugins/CoreProtect/database.db` | history of blocks, chests, deaths, and chat | old investigations and rollback remain only in the backup |
 | `/plugins/CoreProtect/config.yml` | block log config | reverts to default on next boot |
 | `/plugins/*/` in general | each plugin's config and data | treat as player data |

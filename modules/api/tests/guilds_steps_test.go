@@ -97,7 +97,7 @@ func (w *world) guildNamed(name string) (guilds.Guild, error) {
 	return guilds.Guild{}, fmt.Errorf("no guild named %q", name)
 }
 
-// guildSay posts to the direct chat door used by `/guild <tag> <mensagem>`.
+// guildSay posts to the direct chat door used by `/nds guild <tag> <mensagem>`.
 // It is NOT a click: the command runs with no screen open, and the player
 // expects the line to leave the moment they press enter.
 func (w *world) guildSay(player, text, tag string) error {

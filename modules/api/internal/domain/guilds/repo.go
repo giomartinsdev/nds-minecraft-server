@@ -100,7 +100,7 @@ func (r *Repo) ListForPlayer(ctx context.Context, playerUUID string) ([]Guild, e
 }
 
 // ByTag finds the guild that owns a tag. The lookup ignores case because the
-// tag is TYPED by humans in `/guild <tag> <mensagem>`: refusing `lob` because
+// tag is TYPED by humans in `/nds guild <tag> <mensagem>`: refusing `lob` because
 // the row says `LOB` would be a shift-key bug, not a rule.
 func (r *Repo) ByTag(ctx context.Context, tag string) (Guild, error) {
 	row := r.db.QueryRow(ctx,
@@ -707,7 +707,7 @@ func (r *Repo) TagColors(ctx context.Context) (map[string]string, error) {
 
 // ActiveTags lists the tags of the ACTIVE guilds, sorted for a TAB line.
 //
-// It is the public address book of `/guild <tag>`: the same tags the guild
+// It is the public address book of `/nds guild <tag>`: the same tags the guild
 // rankings already show. Inactive guilds stay out — they vanished from the
 // lists by choice, and a suggestion is a list.
 func (r *Repo) ActiveTags(ctx context.Context) ([]string, error) {

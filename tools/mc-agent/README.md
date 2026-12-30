@@ -75,35 +75,6 @@ command was player-only (log in as op and run it in game).
 The arena floats at `y=250`, one column per scenario, and is cleaned with `/fill …
 air` at the start of each one. The test world stays as it was.
 
-## Mounts (`live-mounts.mjs`)
-
-End-to-end test of `NDSCommon` (taming by item, saddles, riding). It runs separately
-from `agent.mjs` because it needs another protocol:
-
-```bash
-node live-mounts.mjs   # 54 assertions; exits != 0 on failure
-```
-
-- **`26.1` client, not `1.21.4`.** ViaVersion swallows a 1.21.4 client's
-  `use_entity`: neither the plugin nor vanilla sees the right-click (milking,
-  shearing and taming go silent; attacking continues). From 26.1 up the click
-  arrives.
-- **Platform before teleport.** `waitForChunksToLoad` takes more than a second and
-  a player teleported into the air falls ~34 blocks in that time, ending up out of
-  reach of everything summoned at `y=121`.
-- **`data get entity <e>` in full comes back truncated** (~130 chars) by the command
-  feedback: read one path per query (`... Tame`, `... BukkitValues`) and the speed
-  with `attribute <e> minecraft:movement_speed base get`.
-- **`bot.dismount()` does not dismount on 26.x** (sends `player_input{jump}`, the
-  horse jumps) and `bot.vehicle` is not cleared when the server sends
-  `set_passengers: []`. The test checks dismounting on the server (`RootVehicle`)
-  and triggers it through the plugin path (saddle leaves the slot → "A sela saiu:
-  desmontando") or by killing the mount (`stopForMount`).
-- **Synthetic sneak does not mark `isSneaking()`** on the server, so "remove saddle
-  while sneaking" stays as N/A; removing the saddle itself is covered by the slot.
-- In creative the plugin's `consume` does not lower the stack; taming is proven by
-  the message + owner in the PDC.
-
 ## Powerful Potion (`live-potion.mjs`)
 
 End-to-end test of the Alchemist's brew ability (level 15). The bot only **stands

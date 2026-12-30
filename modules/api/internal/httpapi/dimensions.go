@@ -194,7 +194,7 @@ func (h *Handlers) DimensionsActive(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// DimensionsSetSpawn persists one spawn point configured by `/ndsdim setspawn`.
+// DimensionsSetSpawn persists one spawn point configured by `/ndsa dimensoes setspawn`.
 func (h *Handlers) DimensionsSetSpawn(w http.ResponseWriter, r *http.Request) {
 	if h.Dimensions == nil {
 		writeErr(w, http.StatusInternalServerError, "dimensões não configuradas")

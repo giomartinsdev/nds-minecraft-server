@@ -35,12 +35,20 @@ image digest.
 | --- | --- | --- |
 | `api-dev.yml` | push to `dev` touching `modules/api/**` | tests → build/push dev API image → commit digest to `deploy/apps/dev/nds-minecraft-api-dev/deployment.yaml` |
 | `api-prod.yml` | push to `main` touching `modules/api/**` | tests → build/push production API image → commit digest to `deploy/apps/prd/nds-minecraft-api/deployment.yaml` |
-| `plugin.yml` | push to `dev`/`main`, `modules/plugin/**` | build image `nascerdosol`; on `dev` commit digest to `deploy/apps/dev/nds-minecraft-server/deployment.yaml`; on `main` publish `NascerDoSol.jar` release/artifact |
-| `professions.yml` | push to `dev`/`main`, `modules/professions/**` | build `ndsprofessions`; on `dev` digest in dev server manifest; on `main` publish `NDSProfessions.jar` |
-| `hearts.yml` | push to `dev`/`main`, `modules/hearts/**` | build `ndshearts`; on `dev` digest; on `main` publish `NDSHearts.jar` |
-| `common.yml` | push to `dev`/`main`, `modules/common/**` | build `ndscommon`; on `dev` digest; on `main` publish `NDSCommon.jar` |
-| `dimensions.yml` | push to `dev`/`main`, `modules/dimensions/**` | build `ndsdimensions`; on `dev` digest; on `main` publish `NDSDimensions.jar` |
-| `chestsimprovements.yml` | push to `dev`/`main`, `modules/chestsimprovements/**` | build `ndschestsimprovements`; on `dev` digest; on `main` publish `NDSChestsImprovements.jar` |
+| `nds-config.yml` | push to `dev`/`main`, `modules/nds-config/**`, `pom.xml` | build image `ndsconfig`; on `dev` commit digest to `deploy/apps/dev/nds-minecraft-server/deployment.yaml`; on `main` publish `NDSConfig.jar` release/artifact |
+| `nds-stats.yml` | push to `dev`/`main`, `modules/nds-stats/**`, `pom.xml` | build `ndsstats`; on `dev` digest; on `main` publish `NDSStats.jar` |
+| `nds-pets.yml` | push to `dev`/`main`, `modules/nds-pets/**`, `pom.xml` | build `ndspets`; on `dev` digest; on `main` publish `NDSPets.jar` |
+| `nds-notify.yml` | push to `dev`/`main`, `modules/nds-notify/**`, `pom.xml` | build `ndsnotify`; on `dev` digest; on `main` publish `NDSNotify.jar` |
+| `nds-guilds.yml` | push to `dev`/`main`, `modules/nds-guilds/**`, `pom.xml` | build `ndsguilds`; on `dev` digest; on `main` publish `NDSGuilds.jar` |
+| `nds-storage.yml` | push to `dev`/`main`, `modules/nds-storage/**`, `pom.xml` | build `ndsstorage`; on `dev` digest; on `main` publish `NDSStorage.jar` |
+| `nds-economy.yml` | push to `dev`/`main`, `modules/nds-economy/**`, `pom.xml` | build `ndseconomy`; on `dev` digest; on `main` publish `NDSEconomy.jar` |
+| `nds-worldmanagement.yml` | push to `dev`/`main`, `modules/nds-worldmanagement/**`, `pom.xml` | build `ndsworldmanagement`; on `dev` digest; on `main` publish `NDSWorldManagement.jar` |
+| `nds-ai.yml` | push to `dev`/`main`, `modules/nds-ai/**`, `pom.xml` | build `ndsai`; on `dev` digest; on `main` publish `NDSAI.jar` |
+| `nds-ui.yml` | push to `dev`/`main`, `modules/nds-ui/**`, `pom.xml` | build `ndsui`; on `dev` digest; on `main` publish `NDSUI.jar` |
+| `nds-hearts.yml` | push to `dev`/`main`, `modules/nds-hearts/**` | build `ndshearts`; on `dev` digest; on `main` publish `NDSHearts.jar` |
+| `nds-professions.yml` | push to `dev`/`main`, `modules/nds-professions/**` | build `ndsprofessions`; on `dev` digest; on `main` publish `NDSProfessions.jar` |
+| `nds-dimensions.yml` | push to `dev`/`main`, `modules/nds-dimensions/**`, `pom.xml` | build `ndsdimensions`; on `dev` digest; on `main` publish `NDSDimensions.jar` |
+| `nds-chestlock.yml` | push to `dev`/`main`, `modules/nds-chestlock/**`, `pom.xml` | build `ndschestlock`; on `dev` digest; on `main` publish `NDSChestsImprovements.jar` |
 | `gitops-validate.yml` | PR/push touching `deploy/**`, `.github/**` | render every kustomization and validate Kubernetes YAML with kubeconform |
 
 Notes:
@@ -59,14 +67,20 @@ Notes:
 `deploy/apps/dev/nds-minecraft-server/deployment.yaml` runs Paper via the
 `itzg/minecraft-server` image with a data PVC and a set of **initContainers**:
 
-- Plugin jars (`NascerDoSol`, `NDSHearts`, `NDSProfessions`, `NDSCommon`,
-  `NDSDimensions`, and `NDSChestsImprovements` where present) are copied from
-  their digest-pinned images into `/data/plugins/*.jar` on every pod boot.
+- Plugin jars (all 14 split module jars: `NDSConfig`, `NDSStats`, `NDSPets`,
+  `NDSNotify`, `NDSGuilds`, `NDSStorage`, `NDSEconomy`, `NDSWorldManagement`,
+  `NDSAI`, `NDSUI`, `NDSHearts`, `NDSProfessions`, `NDSDimensions` and
+  `NDSChestsImprovements`) are copied from their images into `/data/plugins/*.jar`
+  on every pod boot. Legacy `NascerDoSol.jar`/`NDSCommon.jar` are kept disabled
+  on the PVC for rollback, and existing player data folders are never removed.
 - ConfigMaps inject plugin `config.yml` templates (with `__API_KEY__` replaced
-  from the dev API runtime Secret at boot) and paper/addons/DVC configs.
-- Pack initContainers copy/merge the GUI skin, mounts packs, Bedrock packs, UI
-  pack mappings, balance datapack, world datapack and trim packs into the PVC;
-  the server configures CraftEngine/Geyser to serve the merged pack.
+  from the dev API runtime Secret at boot) and paper/addons/DVC configs. The
+  `NDSConfig` template lands at `/data/plugins/NDSConfig/config.yml`; legacy
+  `/data/plugins/NascerDoSol/config.yml` remains on the PVC and is imported once
+  by the plugin only when the new config does not exist yet.
+- Pack initContainers copy/merge the GUI skin, Bedrock packs, UI pack mappings,
+  balance datapack, world datapack and trim packs into the PVC; the server
+  configures CraftEngine/Geyser to serve the merged pack.
 - The `dataprep` initContainer handles world reset markers/backups, writes the
   seed, restores stashed datapacks, and cleans duplicate third-party jars.
 - The server listens on port `25566` for Java, `26600` for Geyser TCP+UDP and
@@ -105,8 +119,9 @@ The live Paper server runs on a third-party game panel. After merging to
 4. Restart only in an authorized window with zero players (checked through the
    console); failing any step leaves the server stopped and is reported.
 
-For supported jars (`NascerDoSol`, `NDSHearts`, `NDSProfessions`, `NDSCommon`)
-there is a documented no-restart path: `tools/ndshot/nds-hotdeploy.sh` builds,
+For supported jars (the split module jars including `NDSConfig`, `NDSUI`,
+gameplay modules, `NDSHearts` and `NDSProfessions`) there is a
+documented no-restart path: `tools/ndshot/nds-hotdeploy.sh` builds,
 backs up the current jar, verifies by `sha256`/`cmp` inside the server, runs
 `/plugman reload`, waits for the ready line and rolls back automatically on
 failure. Paper, Geyser, Floodgate, ViaVersion, datapacks and worlds still require

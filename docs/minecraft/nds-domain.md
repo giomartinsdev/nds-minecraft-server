@@ -35,9 +35,8 @@ range. Prompts canonicalize values before writing:
 | Professions | `professions.xp_cap`, `professions.progress_enabled`, `professions.progress_step`, `professions.save_seconds` |
 | Server | `shop.enabled`, `balance.iron_golem_spawn_chance`, `balance.iron_golem_limit`, `balance.iron_golem_radius`, `anti_kick.minutes`, `craude.enabled`, `craude.cost`, `craude.cooldown_seconds` |
 
-The page also links to the specialist screens that already own their own
-catalogues: **Dimensões** (`admin_dimensions`) and **Montarias**
-(`admin_mounts`).
+The page also links to the specialist screen that already owns its own
+catalogue: **Dimensões** (`admin_dimensions`).
 
 ## Defaults, overrides and fallbacks
 
@@ -71,7 +70,7 @@ row in `/ndsa` keeps its existing `config.yml` or SQLite value:
 
 | Plugin | Poll key | Consumed keys | Local fallback |
 | --- | --- | --- | --- |
-| `NascerDoSol` | `domain-sync-seconds` | `shop.enabled`, `balance.iron_golem_*`, `anti_kick.minutes`, `craude.*` | `config.yml` (`shop-enabled`, `balance.*`, `anti-kick.minutes`, `craude.*`) |
+| `NDSConfig` | `domain-sync-seconds` | `shop.enabled`, `balance.iron_golem_*`, `anti_kick.minutes`, `craude.*` (shared through `NdsRuntime` to the other modules) | `config.yml` (`shop-enabled`, `balance.*`, `anti-kick.minutes`, `craude.*`) |
 | `NDSHearts` | `domain-sync-seconds` | `hearts.*` | `config.yml` (`pvp.*`, `death.*`, `guard.*`, `inactivity.*`, `price.*`, `seal.*`, `shiny.*`, `board.*`) |
 | `NDSProfessions` | `sync-seconds` | `professions.*` | `config.yml` (`save-seconds`, `progress.*`) and SQLite `xp_cap_level` |
 
@@ -79,7 +78,7 @@ Plugins poll the endpoint in the background (30 s by default), apply results on
 the main thread, and keep the previous snapshot if the API fails. The local
 `/ndsa` reload commands trigger an immediate refresh:
 
-- `/ndsa recarregar` for `NascerDoSol`;
+- `/ndsa recarregar` for `NDSConfig`;
 - `/ndsa coracoes recarregar` for `NDSHearts`;
 - `/ndsa profissao recarregar` for `NDSProfessions`.
 
@@ -93,8 +92,8 @@ supported as fallbacks:
   `domain.api-*`, then `storage.api-*`.
 - `NDSProfessions`: `NDS_PROFESSIONS_API_*`, then `NDS_DOMAIN_API_*`, then
   `api-url`/`api-key` in its `config.yml`.
-- `NascerDoSol`: uses its existing `api-url`/`api-key` (same route as the rest of
-  the menu).
+- `NDSConfig`: uses its existing `api-url`/`api-key` (same route as the rest of
+  the menu) and is shared by every split module.
 
 In the dev deployment, the `nds-minecraft` container receives
 `NDS_DOMAIN_API_*` from the `nds-minecraft-api-dev` secret, and the professions

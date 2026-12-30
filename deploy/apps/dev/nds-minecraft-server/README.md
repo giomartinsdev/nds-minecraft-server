@@ -320,8 +320,8 @@ stitch the other packs into its own.
 The jar is **not** provisioned by the deploy: if the PVC doesn't have
 `plugins/CraftEngine-*.jar`, `postStart` (`ce reload all`) fails silently and
 nobody gets the pack. Install it hot with `/plugman load CraftEngine` (no
-restart needed) and check `plugins` + `Loaded pack: nds-mounts. Default
-namespace: ndscommon`.
+restart needed) and check `plugins` + `Loaded pack: nds-gui. Default
+namespace: nascerdosol`.
 
 Config (once, on the PVC; doesn't come from git):
 

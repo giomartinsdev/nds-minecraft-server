@@ -284,7 +284,7 @@ Feature: Guilds (clans) of Nascer do Sol
     And the open menu has the item "[LOB] Alex"
     And the open menu does not have the item "Chat da guilda"
 
-  Scenario: /guild sends the message by tag, without opening a menu
+  Scenario: /nds guild sends the message by tag, without opening a menu
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
     And "Bia" is a member of the guild "Lobos"
     When the player "Alex" sends "oi time" to the guild "LOB"
@@ -292,7 +292,7 @@ Feature: Guilds (clans) of Nascer do Sol
     And the notification feed of "Bia" has the guild message "oi time" from "Alex"
     And the notification feed of "Alex" does not have an event of type "guild_chat"
 
-  Scenario: /guild goes only to the guild of the tag, even with the player in two
+  Scenario: /nds guild goes only to the guild of the tag, even with the player in two
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
     And the guild "Corvos" with the tag "COR" owned by "Caio"
     And "Bia" is a member of the guild "Lobos"
@@ -302,25 +302,25 @@ Feature: Guilds (clans) of Nascer do Sol
     And the notification feed of "Alex" has the guild message "só lobos" from "Bia"
     And the notification feed of "Caio" does not have an event of type "guild_chat"
 
-  Scenario: /guild refuses non-members
+  Scenario: /nds guild refuses non-members
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
     When the player "Caio" sends "oi" to the guild "LOB"
     Then the response is not ok
     And the message mentions "membro"
     And the notification feed of "Alex" does not have an event of type "guild_chat"
 
-  Scenario: /guild refuses a tag that does not exist
+  Scenario: /nds guild refuses a tag that does not exist
     When the player "Alex" sends "oi" to the guild "XXX"
     Then the response is not ok
     And the message mentions "guilda"
 
-  Scenario: /guild refuses an empty message
+  Scenario: /nds guild refuses an empty message
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
     When the player "Alex" sends "" to the guild "LOB"
     Then the response is not ok
     And the message mentions "mensagem"
 
-  Scenario: /guild refuses a message that is too long
+  Scenario: /nds guild refuses a message that is too long
     Given the guild "Lobos" with the tag "LOB" owned by "Alex"
     When the player "Alex" sends a message of 200 letters to the guild "LOB"
     Then the response is not ok

@@ -1222,7 +1222,7 @@ func (m *Module) sayFromText(ctx context.Context, req menu.Request, action ui.Ac
 }
 
 // SayCommand sends one line to the guild chat by TAG. It is the
-// `/guild <tag> <mensagem>` door: the one guild action that cannot wait for a
+// `/nds guild <tag> <mensagem>` door: the one guild action that cannot wait for a
 // chest to be opened and clicked through.
 type SayCommand struct {
 	Tag        string

@@ -1,13 +1,13 @@
-# `/craude` — assistant with real server sources
+# `/nds ai` — assistant with real server sources
 
-`/craude` answers questions about the server using **only** what is in the
+`/nds ai` answers questions about the server using **only** what is in the
 server's current files: plugin configs and the world's datapacks. The model is
 not given a persona and must not invent chances, recipes, or rules.
 
 ## Flow
 
 ```
-player: /craude <question>
+player: /nds ai <question>
   → plugin charges `craude.cost` NDSCoins
   → POST /v1/craude/ask  (X-Api-Key)
   → API reads the game panel (read-only)
@@ -109,7 +109,9 @@ environment's runtime secret, without putting the value in a repository file.
 
 ## Plugin configuration
 
-Only three keys, in `plugins/NascerDoSol/config.yml`:
+Only three keys, in `plugins/NDSConfig/config.yml` (the legacy
+`craude.*` keys keep working; legacy `plugins/NascerDoSol/config.yml` is
+imported once when the new config does not exist yet):
 
 ```yaml
 craude:
@@ -122,7 +124,7 @@ craude:
 
 ```bash
 cd modules/api && go test ./...
-cd modules/plugin && mvn -q -o test-compile
+cd modules/nds-ai && mvn -q -o test-compile
 # chat contract self-check:
 mvn -q -o dependency:build-classpath -Dmdep.outputFile=/tmp/cp.txt
 java -cp "target/test-classes:target/classes:$(cat /tmp/cp.txt)" \

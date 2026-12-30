@@ -24,9 +24,9 @@ data:
     # it wins over the values below. Without the API (or on first boot before the first
     # sync) these defaults apply.
     #
-    # The NPC location lives here and can be changed in game with `/ndsdim setnpc`
+    # The NPC location lives here and can be changed in game with `/ndsa dimensoes setnpc`
     # (persisted in the plugin's npc.yml file). Each dimension's spawn is defined
-    # by `/ndsdim setspawn <main|nether|end>` and persists in the API.
+    # by `/ndsa dimensoes setspawn <main|nether|end>` and persists in the API.
     api-url: "http://nds-minecraft-api.dev.svc.cluster.local:8099"
     api-key: "__API_KEY__"
     timeout-seconds: 5

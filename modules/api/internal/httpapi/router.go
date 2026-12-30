@@ -114,7 +114,7 @@ type Handlers struct {
 	// Welcome grants the one-time first-join bonus. Nil disables the route.
 	Welcome WelcomeSink
 	// Adjust moves a wallet by a signed amount (charge/refund). Nil disables
-	// the route, and `/craude` answers "não configurado" instead of charging.
+	// the route, and `/nds ai` answers "não configurado" instead of charging.
 	Adjust WalletAdjuster
 	// Inbox serves the structured novidades (JSON). Nil disables the route; the
 	// chest keeps drawing the same data through the menu renderer.
@@ -130,10 +130,6 @@ type Handlers struct {
 	// Changelog serves the newest published entry to the world board. Nil
 	// disables the route; the admin screen still works through the bus.
 	Changelog ChangelogSource
-	// Mounts serves the gameplay numbers of the NDSCommon plugin: the rows
-	// `ndscommon.*` of `server_settings`, already resolved to defaults. Nil
-	// disables the route and the plugin falls back to its local config.yml.
-	Mounts MountsConfigSource
 	// Dimensions owns the paid Nether/The End passes: resolved config, atomic
 	// purchase, session lifecycle and the next-login return marker. Nil
 	// disables the routes.
@@ -141,7 +137,7 @@ type Handlers struct {
 	// Domain serves the central economy/currency/rule catalogue resolved from
 	// `server_settings`. Nil disables the route.
 	Domain DomainConfigSource
-	// Craude answers `/craude` questions from the current server sources. Nil
+	// Craude answers `/nds ai` questions from the current server sources. Nil
 	// disables the route; the plugin sees a failed call and refunds the coins.
 	Craude CraudeAnswerer
 	// ChestSim owns locks and migration.
@@ -202,7 +198,7 @@ func NewRouter(h *Handlers) http.Handler {
 		// The sidebar's aggregate: every coin balance of the players on screen,
 		// in one request. The plugin redraws it once a second.
 		router.Get("/v1/wallets", h.Wallets)
-		// Signed wallet movement: `/craude` charges before the model call and
+		// Signed wallet movement: `/nds ai` charges before the model call and
 		// refunds when the gateway fails. One route for both directions.
 		if h.Adjust != nil {
 			router.Post("/v1/wallets/adjust", h.AdjustWallet)
@@ -219,7 +215,7 @@ func NewRouter(h *Handlers) http.Handler {
 		// `/nds` screen. Guild, role, members and chat never come through here.
 		if h.Guilds != nil {
 			router.Get("/v1/guilds/tags", h.GuildTags)
-			// The direct `/guild <tag> <message>` chat: one line, without opening
+			// The direct `/nds guild <tag> <message>` chat: one line, without opening
 			// a chest. The message enters the SAME table the feed reads.
 			router.Post("/v1/guilds/say", h.GuildSay)
 		}
@@ -257,12 +253,6 @@ func NewRouter(h *Handlers) http.Handler {
 		if h.Changelog != nil {
 			router.Get("/v1/changelog", h.ChangelogLatest)
 		}
-		// The mounts game config: the plugin reads the whole map on each sync.
-		// Editing in `/ndsa` writes to `server_settings`; this route is the only
-		// bridge between the database and the game server.
-		if h.Mounts != nil {
-			router.Get("/v1/ndscommon/config", h.NDSCommonConfig)
-		}
 		// Central domain settings: the resolved catalogue for API-native code and
 		// the Java plugins. Editing lives in the admin panel, never on this route.
 		if h.Domain != nil {
@@ -294,7 +284,7 @@ func NewRouter(h *Handlers) http.Handler {
 			router.Post("/v1/chestsim/migrate", h.ChestSimMigrate)
 			router.Get("/v1/chestsim/stats", h.ChestSimStats)
 		}
-		// `/craude`: a question answered only from the server's real sources
+		// `/nds ai`: a question answered only from the server's real sources
 		// (configs and datapacks read from the panel), with read-only tools. The AI
 		// key and the panel token stay only in the API.
 		if h.Craude != nil {
