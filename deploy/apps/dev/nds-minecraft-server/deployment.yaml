@@ -199,7 +199,7 @@ spec:
               mountPath: /data
 
         - name: ndsworldmanagement
-          image: registry.giomartins.dev:5000/ndsworldmanagement:latest
+          image: registry.giomartins.dev:5000/ndsworldmanagement@sha256:efd624a609d1bb32e34db73f346378bffe84beffa367fb5f1c697d07e4cebab1
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
