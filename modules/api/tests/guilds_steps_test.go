@@ -66,6 +66,41 @@ func registerGuildsSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
+	// The guild invite picker reads the persistent player directory, not the
+	// online roster: these players exist offline in `player_stats`.
+	sc.Step(`^the players "([^"]*)" are known$`, func(list string) error {
+		for _, name := range strings.Split(list, ",") {
+			name = strings.TrimSpace(name)
+			if name == "" {
+				continue
+			}
+			if err := w.putStatsRow(name, 0, 0, 0, 0, 0, 0, 0); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+
+	sc.Step(`^there are (\d+) known players named "([^"]*)"$`, func(count int, prefix string) error {
+		for i := 1; i <= count; i++ {
+			name := fmt.Sprintf("%s%02d", prefix, i)
+			uuid := fmt.Sprintf("00000000-0000-0000-0000-%012d", 9000+i)
+			if _, err := pool.Exec(context.Background(), `
+				INSERT INTO player_stats (player_uuid, player_name)
+				VALUES ($1, $2)
+				ON CONFLICT (player_uuid) DO UPDATE SET player_name = EXCLUDED.player_name`,
+				uuid, name); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+
+	sc.Step(`^the player "([^"]*)" tries to click the key "([^"]*)" of the open menu$`,
+		func(player, key string) error {
+			return w.click(w.render.Screen, player, nil, key)
+		})
+
 	// The online roster the plugin sends on click. Without it, a head selector
 	// would have nobody to draw — the GET does not carry the portrait.
 	sc.Step(`^the players "([^"]*)" are online$`, func(list string) error {

@@ -17,6 +17,10 @@ import (
 // into a sentence; the caller must always get a refusal, never a raw 500.
 var ErrTagTaken = errors.New("guild tag already taken")
 
+// ErrOwnerChanged means the guild changed owner between the screen render and
+// the confirmation click. The service refuses the stale click cleanly.
+var ErrOwnerChanged = errors.New("guild owner changed")
+
 // Repo is the guilds persistence.
 type Repo struct {
 	db *pgxpool.Pool
@@ -246,6 +250,47 @@ func (r *Repo) RemoveMember(ctx context.Context, guildID, playerUUID string) err
 	return nil
 }
 
+// TransferOwnership moves leadership to another member in ONE transaction:
+// the guild row and both member roles agree, or nothing changes.
+func (r *Repo) TransferOwnership(ctx context.Context, guildID, oldOwnerUUID, newOwnerUUID, newOwnerName string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin guild transfer: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	tag, err := tx.Exec(ctx, `
+		UPDATE guilds SET owner_uuid = $2, owner_name = $3, updated_at = now()
+		WHERE id = $1 AND owner_uuid = $4`,
+		guildID, newOwnerUUID, newOwnerName, oldOwnerUUID)
+	if err != nil {
+		return fmt.Errorf("transfer guild owner: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrOwnerChanged
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE guild_members SET role = 'member'
+		WHERE guild_id = $1 AND role = 'owner' AND player_uuid <> $2`,
+		guildID, newOwnerUUID); err != nil {
+		return fmt.Errorf("demote old guild owner: %w", err)
+	}
+	tag, err = tx.Exec(ctx, `
+		UPDATE guild_members SET role = 'owner', player_name = $3
+		WHERE guild_id = $1 AND player_uuid = $2`,
+		guildID, newOwnerUUID, newOwnerName)
+	if err != nil {
+		return fmt.Errorf("promote new guild owner: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return errs.ErrNotFound
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit guild transfer: %w", err)
+	}
+	return nil
+}
+
 // Rename changes the display name.
 func (r *Repo) Rename(ctx context.Context, guildID, name string) error {
 	_, err := r.db.Exec(ctx, `UPDATE guilds SET name = $2, updated_at = now() WHERE id = $1`,
@@ -289,6 +334,86 @@ func (r *Repo) SetGuildTagColor(ctx context.Context, guildID, color string) erro
 		return fmt.Errorf("set guild tag color: %w", err)
 	}
 	return nil
+}
+
+/* --------------------------------------------------------------- directory */
+
+// DirectoryPlayer is one known player that can be invited. The directory is
+// persistent: stats and wallets both remember players who are offline.
+type DirectoryPlayer struct {
+	PlayerUUID string
+	PlayerName string
+}
+
+// directoryCTE deduplicates the two persistent player sources by UUID. A
+// player may appear in both after opening the profile and using the economy;
+// the invite picker must show them once.
+const directoryCTE = `
+	WITH directory AS (
+		SELECT player_uuid, player_name FROM player_stats WHERE btrim(player_name) <> ''
+		UNION
+		SELECT player_uuid, player_name FROM wallets WHERE btrim(player_name) <> ''
+	),
+	people AS (
+		SELECT DISTINCT ON (player_uuid) player_uuid, player_name
+		FROM directory
+		WHERE player_uuid <> ''
+		ORDER BY player_uuid, player_name
+	)`
+
+func directoryFilter() string {
+	return `
+		WHERE ($1 = '' OR strpos(lower(p.player_name), lower($1)) > 0)
+		  AND p.player_uuid <> $3
+		  AND lower(p.player_name) <> lower($4)
+		  AND NOT EXISTS (
+			SELECT 1 FROM guild_members m
+			WHERE m.guild_id = $2
+			  AND (m.player_uuid = p.player_uuid OR lower(m.player_name) = lower(p.player_name))
+		  )`
+}
+
+// CountInviteCandidates counts every known player who is not already in the
+// guild and is not the viewer, optionally filtered by a name fragment.
+func (r *Repo) CountInviteCandidates(ctx context.Context, guildID, query, viewerUUID, viewerName string) (int, error) {
+	var total int
+	err := r.db.QueryRow(ctx, directoryCTE+`
+		SELECT count(*) FROM people p`+directoryFilter(),
+		query, guildID, viewerUUID, viewerName).Scan(&total)
+	if err != nil {
+		return 0, fmt.Errorf("count invite candidates: %w", err)
+	}
+	return total, nil
+}
+
+// InviteCandidates returns one page of the persistent player directory for the
+// invite picker.
+func (r *Repo) InviteCandidates(ctx context.Context, guildID, query, viewerUUID, viewerName string, limit, offset int) ([]DirectoryPlayer, error) {
+	if limit < 1 {
+		return nil, nil
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	rows, err := r.db.Query(ctx, directoryCTE+`
+		SELECT p.player_uuid, p.player_name
+		FROM people p`+directoryFilter()+`
+		ORDER BY lower(p.player_name), p.player_name, p.player_uuid
+		LIMIT $5 OFFSET $6`,
+		query, guildID, viewerUUID, viewerName, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("list invite candidates: %w", err)
+	}
+	defer rows.Close()
+	var out []DirectoryPlayer
+	for rows.Next() {
+		var p DirectoryPlayer
+		if err := rows.Scan(&p.PlayerUUID, &p.PlayerName); err != nil {
+			return nil, fmt.Errorf("scan invite candidate: %w", err)
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
 }
 
 /* ----------------------------------------------------------------- invites */
@@ -488,6 +613,22 @@ func (r *Repo) SetTagChoice(ctx context.Context, playerUUID, tag string) error {
 		ON CONFLICT (player_uuid) DO UPDATE SET tag = EXCLUDED.tag`, playerUUID, tag)
 	if err != nil {
 		return fmt.Errorf("choose tag: %w", err)
+	}
+	return nil
+}
+
+// ClearTagChoiceIf removes the player's displayed tag when it still belongs to
+// the guild they just left. A tag from another guild or an admin grant stays.
+func (r *Repo) ClearTagChoiceIf(ctx context.Context, playerUUID, tag string) error {
+	tag = strings.TrimSpace(tag)
+	if tag == "" {
+		return nil
+	}
+	_, err := r.db.Exec(ctx, `
+		DELETE FROM guild_tag_choices
+		WHERE player_uuid = $1 AND upper(tag) = upper($2)`, playerUUID, tag)
+	if err != nil {
+		return fmt.Errorf("clear guild tag choice: %w", err)
 	}
 	return nil
 }
