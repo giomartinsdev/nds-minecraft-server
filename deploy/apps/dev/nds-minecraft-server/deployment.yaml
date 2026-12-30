@@ -278,7 +278,7 @@ spec:
               mountPath: /data
 
         - name: ndshearts
-          image: registry.giomartins.dev:5000/ndshearts@sha256:3120cf10fcb8e4cee2c04d0de42a363d0332810ad9b0e3ac7a8a86d5a98fcec2
+          image: registry.giomartins.dev:5000/ndshearts@sha256:8e6344eb38eafcfa75d01424c44b13c3bdf169c2d91a235fd3fd70cda4b1fe71
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
