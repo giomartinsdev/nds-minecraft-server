@@ -104,7 +104,7 @@ final class ThirdAbilityEngine implements Listener {
     private final NdsProfessionsPlugin plugin;
     private final Professions professions;
     private final ThirdAbilityItems items;
-    private final ProfessionStore store;
+    private final ProfessionBackend store;
     private final Map<AbilityBlock.Key, AbilityBlock> blocks = new LinkedHashMap<>();
     private final Map<UUID, NobleCutPending> noblePending = new HashMap<>();
     private final Map<UUID, List<BlockDisplay>> oreGlow = new HashMap<>();
@@ -114,7 +114,7 @@ final class ThirdAbilityEngine implements Listener {
     private final NamespacedKey menuOptionKey;
 
     ThirdAbilityEngine(NdsProfessionsPlugin plugin, Professions professions,
-            ThirdAbilityItems items, ProfessionStore store) {
+            ThirdAbilityItems items, ProfessionBackend store) {
         this.plugin = plugin;
         this.professions = professions;
         this.items = items;

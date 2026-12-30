@@ -122,7 +122,9 @@ mvn -B -ntp test                            # reactor tests
 
 The plugin modules use Paper API `26.3` and Java 25 release settings; the
 professions module declares `org.xerial:sqlite-jdbc` as a Paper `libraries`
-entry so it is downloaded by Paper rather than shaded into the jar.
+entry so it is downloaded by Paper rather than shaded into the jar; production
+persists through the API/Postgres, and SQLite stays as the offline fallback and
+one-time legacy import source.
 
 ### Plugin-specific checks
 

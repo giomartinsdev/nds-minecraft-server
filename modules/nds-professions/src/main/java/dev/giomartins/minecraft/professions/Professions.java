@@ -39,27 +39,29 @@ import org.bukkit.entity.Player;
  *
  * <p>Each profession has several activities, each with its own default XP
  * ({@link XpTable}). The admin can change one number without recompiling; the
- * override lives in the plugin's SQLite ({@code settings}, key
- * {@code xp.<profession>.<activity>}). The resolved value is cached so a block
- * break never waits for a disk read after the first one.
+ * override lives in the API/Postgres store ({@code settings}, key
+ * {@code xp.<profession>.<activity>}) or the offline SQLite fallback. The
+ * resolved value is cached so a block break never waits for a read after the
+ * first one.
  */
 final class Professions implements ProfessionService {
 
     private final NdsProfessionsPlugin plugin;
-    private final ProfessionStore store;
+    private final ProfessionBackend store;
     private final Logger log;
     private final Map<UUID, PlayerData> cache = new ConcurrentHashMap<>();
     /** Players already reminded that they have no trade, once per session. */
     private final java.util.Set<UUID> nudged = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Object lock = new Object();
     /**
-     * Local level ceiling stored in SQLite. 0 means off. Volatile because the
-     * admin writes it from the command thread and every grant reads it.
+     * Local level ceiling stored in the API/Postgres settings (or the offline
+     * SQLite fallback). 0 means off. Volatile because the admin writes it from
+     * the command thread and every grant reads it.
      */
     private volatile int localCapLevel;
     /**
      * Explicit central-domain ceiling from {@code professions.xp_cap}; null
-     * keeps the SQLite value as fallback until the panel sets a row.
+     * keeps the stored cap as fallback until the panel sets a row.
      */
     private volatile Integer domainCapLevel;
     /** Resolved rates, keyed {@code xp.<profession>.<activity>}. */
@@ -72,9 +74,9 @@ final class Professions implements ProfessionService {
     private volatile List<Map<String, Object>> catalogCache;
     /**
      * Saves of players who QUIT. A quit must not make the main thread wait for
-     * SQLite; the row is snapshotted and written by this single writer. The
+     * the API; the row is snapshotted and written by this single writer. The
      * periodic flush uses its own async scheduler task, so two writers only
-     * contend on the store's internal monitor.
+     * contend on the backend's serialization.
      */
     private final ExecutorService saver = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "NDSProfessions-save");
@@ -82,7 +84,7 @@ final class Professions implements ProfessionService {
         return thread;
     });
 
-    Professions(NdsProfessionsPlugin plugin, ProfessionStore store) {
+    Professions(NdsProfessionsPlugin plugin, ProfessionBackend store) {
         this.plugin = plugin;
         this.store = store;
         this.log = plugin.getLogger();
@@ -93,7 +95,7 @@ final class Professions implements ProfessionService {
     /**
      * Reads every XP override once, on enable.
      *
-     * <p>Without this the first block of each activity pays for a SQLite read on
+     * <p>Without this the first block of each activity pays for a store read on
      * the main thread; with two thousand players that is a hundred cold reads in
      * the first minute of the server.
      */
@@ -213,7 +215,7 @@ final class Professions implements ProfessionService {
 
     /* --------------------------------------------------------------- the cap */
 
-    /** Applies explicit central-domain overrides; absent rows keep local SQLite. */
+    /** Applies explicit central-domain overrides; absent rows keep stored cap. */
     void applyDomainOverrides(Map<String, String> overrides) {
         String raw = overrides == null ? null : overrides.get("professions.xp_cap");
         if (raw == null || raw.isBlank()) {
@@ -228,7 +230,7 @@ final class Professions implements ProfessionService {
         }
     }
 
-    /** True when an explicit central-domain row overrides the local SQLite cap. */
+    /** True when an explicit central-domain row overrides the stored SQLite/API cap. */
     boolean hasDomainCapOverride() {
         return domainCapLevel != null;
     }
@@ -434,10 +436,10 @@ final class Professions implements ProfessionService {
             }
             return existing;
         }
-        // The disk read happens OUTSIDE the game lock. Holding it here meant a
-        // player connecting made every miner wait for SQLite; the putIfAbsent
-        // below already resolves the race when the pre-login preload and the
-        // join event load the same row twice.
+        // The store read happens OUTSIDE the game lock. Holding it here meant a
+        // player connecting made every miner wait for persistence; the
+        // putIfAbsent below already resolves the race when the pre-login
+        // preload and the join event load the same row twice.
         PlayerData loaded = loadFresh(uuid, name);
         PlayerData raced = cache.putIfAbsent(uuid, loaded);
         if (raced != null) {
@@ -768,7 +770,7 @@ final class Professions implements ProfessionService {
      *
      * <p>Two phases, and the split is the whole point at scale: under the game
      * lock the rows are SNAPSHOTTED (a few field reads each), then the lock is
-     * released before the disk write. The old version did SQLite INSIDE the
+     * released before the persistence write. The old version wrote inside the
      * lock, so a five-minute flush of two thousand builders froze every block
      * break for seconds.
      */
@@ -829,10 +831,10 @@ final class Professions implements ProfessionService {
     /**
      * Drops one player from the cache (on quit), saving the row off-thread.
      *
-     * <p>The snapshot is taken under the lock and the disk write happens in the
+     * <p>The snapshot is taken under the lock and the write happens in the
      * quit executor. On a restart two thousand players leave at once; doing two
-     * thousand synchronous SQLite writes on the main thread was the longest
-     * freeze in the old code.
+     * thousand synchronous writes on the main thread was the longest freeze in
+     * the old code.
      */
     void unload(UUID uuid) {
         PlayerData data;

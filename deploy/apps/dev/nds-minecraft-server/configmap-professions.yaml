@@ -1,9 +1,10 @@
 # Template for NDSProfessions' `config.yml` on the TEST server.
 #
 # The initContainer replaces `__API_KEY__` and writes the file to the PVC on
-# every boot, matching the other plugins. The API URL connects the plugin to
-# explicit central-domain overrides; without it the local values below are the
-# fallback.
+# every boot, matching the other plugins. The API persists profession player
+# rows, settings and ability blocks in Postgres and serves the explicit
+# central-domain overrides; without credentials the plugin falls back to the
+# local professions.db (legacy import source).
 apiVersion: v1
 kind: ConfigMap
 metadata:

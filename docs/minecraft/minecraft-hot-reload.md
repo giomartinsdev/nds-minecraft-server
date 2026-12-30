@@ -47,7 +47,7 @@ database stays up.
 | NDSProfessions code | `/plugman reload NDSProfessions` | whole jar |
 | NDSConfig `config.yml` | `/ndsa recarregar` | menu settings; anti-kick interval is also live via the domain sync; modules enabled at boot (sidebar, hide-armor) require a jar reload |
 | NDSHearts `config.yml` (catalog, life, passives, prices, seals) | `/ndsa coracoes recarregar` | state reapplied to online players |
-| NDSProfessions `config.yml` | `/ndsa profissao recarregar` | HUD and messages (rates are from the database, via `/ndsa profissao xp`) |
+| NDSProfessions `config.yml` | `/ndsa profissao recarregar` | HUD and messages (rates/settings and blocks live in API/Postgres via `/ndsa profissao xp`; API credentials are boot-only) |
 | Domain values (`shop.*`, `ndscoin.*`, `hearts.*`, `professions.*`, plugin switches) | `/ndsa` → Central de domínio (no command) | API-only deploy; the plugins reread `GET /v1/nds-domain/config` every 30 s, and the local reload commands force an immediate refresh |
 | Geyser config | `/geyser reload` | **config only**; jar version requires restart |
 | TAB config | `/tab reload` | groups, header, scoreboard |
@@ -55,9 +55,11 @@ database stays up.
 | datapack | restart (or `/minecraft:reload`, carefully — see below) | recipes/loot tables |
 | **new** plugin (a jar that did not exist yet, e.g. CoreProtect) | restart (`nds-coreprotect-install.sh`) | jar + data folder; not hot reload |
 
-NDSHearts' `api-url`/database credentials and the path to `professions.db` are
-only opened at boot: changing the connection is a restart, not a reload. Catalog,
-prices, and rules are reload; infrastructure is not.
+NDSHearts' `api-url`/database credentials and NDSProfessions'
+`api-url`/`api-key` (which select API persistence vs the offline
+`professions.db` fallback) are only opened at boot: changing the connection is a
+restart or jar reload, not `/ndsa` config reload. Catalog, prices, and rules are
+reload; infrastructure is not.
 
 ### The disable contract that makes reload work
 
@@ -65,8 +67,9 @@ A reload is `onDisable()` → old classloader goes out → new jar → `onEnable
 Bukkit does **not** cancel tasks or remove everything on its own, so each jar now
 does, on disable:
 
-- **flush** of what is state: playtime, pending chest, `professions.db`,
-  `prices.yml`, `sealed.yml`;
+- **flush** of what is state: playtime, pending chest, the profession API mirror
+  queue (player rows, settings, placed blocks; local `professions.db` only in
+  offline mode), `prices.yml`, `sealed.yml`;
 - **cancels its own tasks** (`Scheduler.cancelTasks(this)`) — feeds, sidebar,
   scans, anti-kick, hide-armor, passives;
 - **closes its own executors** (NDSHearts' `Store` has two threads,

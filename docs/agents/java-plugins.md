@@ -19,7 +19,7 @@ before changing plugin code.
 | `modules/nds-ai` | `NDSAI.jar` | Server-aware assistant (`/nds ai`) |
 | `modules/nds-ui` | `NDSUI.jar` | `/nds` and `/ndsa` command surface, Java GUI/Bedrock forms, menu sessions, delivery, bridges |
 | `modules/nds-hearts` | `NDSHearts.jar` | Heart catalog, ownership, drops, passives/actives, recipes, mirror API |
-| `modules/nds-professions` | `NDSProfessions.jar` | Professions, XP/levels, HUD, abilities, SQLite store, rankings data |
+| `modules/nds-professions` | `NDSProfessions.jar` | Professions, XP/levels, HUD, abilities, API/Postgres mirror store, rankings data |
 | `modules/nds-dimensions` | `NDSDimensions.jar` | Dimension ticket NPC, GUI, portal blocking, sessions (`/ndsa dimensoes`) |
 | `modules/nds-chestlock` | `NDSChestsImprovements.jar` | Container locks/trust/passwords/hopper faces backed by the API (`/ndsa baus`) |
 
@@ -50,9 +50,10 @@ Reload via PlugManX is supported for the documented reload-safe jars
 (`NDSConfig`, `NDSUI`, the split gameplay modules, `NDSHearts` and
 `NDSProfessions`). For any of them:
 
-- `onDisable` must flush state (playtime, pending chest, SQLite DB, price/seal
-  files), cancel owned tasks (`Scheduler.cancelTasks(this)`), close owned
-  executors, close only owned inventories, unregister commands/listeners,
+- `onDisable` must flush state (playtime, pending chest, API mirror queue,
+  legacy SQLite fallback, price/seal files), cancel owned tasks
+  (`Scheduler.cancelTasks(this)`), close owned executors, close only owned
+  inventories, unregister commands/listeners,
   PlaceholderAPI expansions, `ServicesManager` registrations and recipes.
 - Do not rely on PAPI `persist=true` to remove itself on reload — call
   `unregister()`.

@@ -2,6 +2,7 @@ package dev.giomartins.minecraft.professions;
 
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -59,7 +60,7 @@ public final class NdsProfessionsPlugin extends JavaPlugin {
      */
     public static final int MAX_LEVEL = 30;
 
-    private ProfessionStore store;
+    private ProfessionBackend store;
     private Professions professions;
     private ProfActions actions;
     private AbilityEngine engine;
@@ -89,14 +90,11 @@ public final class NdsProfessionsPlugin extends JavaPlugin {
         this.domainClient = buildDomainClient();
         loadProgressSettings();
 
-        this.store = new ProfessionStore(getDataFolder().toPath());
-        try {
-            store.open();
-        } catch (SQLException e) {
+        this.store = openStore();
+        if (store == null) {
             // A server without professions still has a working menu, a market and
             // a chest. Refusing to enable would remove all of that because of one
             // feature, which is the wrong trade.
-            getLogger().log(Level.SEVERE, "cannot open professions.db; professions disabled", e);
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
@@ -280,6 +278,109 @@ public final class NdsProfessionsPlugin extends JavaPlugin {
         return Math.max(min, Math.min(max, local));
     }
 
+    // ------------------------------------------------------------ persistence
+
+    /**
+     * Opens the durable backend: the public API when credentials are configured,
+     * otherwise the local SQLite file (offline fallback).
+     *
+     * <p>On the first boot after the migration the local {@code professions.db}
+     * is read once and POSTed to the API import route, which writes a marker and
+     * uses ON CONFLICT DO NOTHING. Later boots see the marker, skip the local
+     * file entirely and load the API snapshot; the local file stays untouched on
+     * disk.
+     *
+     * <p>When the API is configured but unreachable the plugin does NOT fall
+     * back to {@code professions.db}: that file is frozen at the migration and
+     * playing on it would silently diverge from Postgres. The feature disables
+     * itself with a loud log instead; the rest of the server keeps working.
+     */
+    private ProfessionBackend openStore() {
+        Path dataFolder = getDataFolder().toPath();
+        String url = apiUrl();
+        String key = apiKey();
+        HttpBackend http = (url.isBlank() || key.isBlank())
+                ? null
+                : new HttpBackend(getLogger(), url, key);
+        if (http == null || !http.configured()) {
+            try {
+                ProfessionStore local = new ProfessionStore(dataFolder);
+                local.open();
+                getLogger().info("NDSProfessions: API não configurada; usando professions.db local.");
+                return local;
+            } catch (SQLException e) {
+                getLogger().log(Level.SEVERE, "cannot open professions.db; professions disabled", e);
+                return null;
+            }
+        }
+
+        Map<String, String> settings = http.loadSettings();
+        if (settings == null) {
+            getLogger().severe("API de profissões indisponível na inicialização;"
+                    + " professions.db não é usado como fallback com API configurada;"
+                    + " profissões desativadas.");
+            return null;
+        }
+
+        if (!settings.containsKey(HttpBackend.LEGACY_MARKER)) {
+            java.nio.file.Path legacyFile = dataFolder.resolve("professions.db");
+            if (java.nio.file.Files.isRegularFile(legacyFile)) {
+                ProfessionStore legacy = new ProfessionStore(dataFolder);
+                try {
+                    legacy.open();
+                    List<ProfessionStore.Row> rows = legacy.allRows();
+                    Map<String, String> legacySettings = new HashMap<>(legacy.settingsWithPrefix(""));
+                    List<ProfessionStore.BlockRow> legacyBlocks = legacy.loadAbilityBlocks();
+                    HttpBackend.ImportOutcome outcome =
+                            http.importLegacy(rows, legacySettings, legacyBlocks);
+                    if (outcome == null) {
+                        getLogger().severe("não consegui importar professions.db para a API;"
+                                + " profissões desativadas para não divergir da API.");
+                        return null;
+                    }
+                    if (outcome.imported()) {
+                        getLogger().info("NDSProfessions: importados " + outcome.players()
+                                + " jogador(es), " + outcome.settings() + " configuração(ões) e "
+                                + outcome.blocks() + " bloco(s) de professions.db para a API.");
+                    } else {
+                        getLogger().info("NDSProfessions: professions.db já foi importado"
+                                + " anteriormente; usando o estado da API.");
+                    }
+                } catch (SQLException e) {
+                    getLogger().log(Level.SEVERE, "falha ao ler professions.db para a importação;"
+                            + " profissões desativadas para não divergir da API", e);
+                    return null;
+                } finally {
+                    legacy.close();
+                }
+                settings = http.loadSettings();
+                if (settings == null) {
+                    getLogger().severe("API de profissões indisponível após a importação;"
+                            + " profissões desativadas.");
+                    return null;
+                }
+            } else {
+                getLogger().info("NDSProfessions: professions.db local ausente;"
+                        + " usando somente o estado da API.");
+            }
+        }
+
+        Map<String, String> settingsSnapshot = settings;
+        List<ProfessionStore.Row> players = http.loadPlayers();
+        List<ProfessionStore.BlockRow> blocks = http.loadBlocks();
+        if (players == null || blocks == null) {
+            getLogger().severe("API de profissões indisponível ao carregar o estado;"
+                    + " profissões desativadas.");
+            return null;
+        }
+        ApiProfessionStore remote = new ApiProfessionStore(
+                getLogger(), http, players, settingsSnapshot, blocks);
+        getLogger().info("NDSProfessions persistindo pela API " + url
+                + " (" + players.size() + " jogador(es), " + settingsSnapshot.size()
+                + " configuração(ões), " + blocks.size() + " bloco(s)).");
+        return remote;
+    }
+
     private void startFlushTimer() {
         if (flushTask != null) {
             flushTask.cancel();
@@ -296,16 +397,24 @@ public final class NdsProfessionsPlugin extends JavaPlugin {
     // ------------------------------------------------------------ domain sync
 
     private DomainConfigClient buildDomainClient() {
-        String url = firstNonBlank(
+        String url = apiUrl();
+        String key = apiKey();
+        int timeout = Math.max(1, getConfig().getInt("timeout-seconds", 5));
+        return new DomainConfigClient(url, key, timeout);
+    }
+
+    private String apiUrl() {
+        return firstNonBlank(
                 env("NDS_PROFESSIONS_API_URL"),
                 env("NDS_DOMAIN_API_URL"),
                 getConfig().getString("api-url", ""));
-        String key = firstNonBlank(
+    }
+
+    private String apiKey() {
+        return firstNonBlank(
                 env("NDS_PROFESSIONS_API_KEY"),
                 env("NDS_DOMAIN_API_KEY"),
                 getConfig().getString("api-key", ""));
-        int timeout = Math.max(1, getConfig().getInt("timeout-seconds", 5));
-        return new DomainConfigClient(url, key, timeout);
     }
 
     private static String env(String name) {
@@ -487,7 +596,7 @@ public final class NdsProfessionsPlugin extends JavaPlugin {
                 .resolve("adventureprofessions.db");
     }
 
-    ProfessionStore store() {
+    ProfessionBackend store() {
         return store;
     }
 }

@@ -477,9 +477,9 @@ final class ProfActions {
                 ? professions.grantMainXp(uuid, name, amount)
                 : professions.takeMainXp(uuid, name, amount);
         // The admin just moved the level: an attribute effect must follow now,
-        // not on the next held-item change. The disk write happens in the
-        // background; blocking the tick to wait for SQLite is what the batched
-        // flush exists to avoid.
+        // not on the next held-item change. The persistence write happens in
+        // the background; blocking the tick to wait for the API/SQLite is what
+        // the batched flush exists to avoid.
         Player online = Bukkit.getPlayer(uuid);
         if (online != null) {
             plugin.refreshAbilities(online);

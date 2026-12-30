@@ -109,7 +109,8 @@ as `tar` finishes — the pipe does not need to download the rest.
 
 | path | contents | losing it means |
 |---|---|---|
-| `/plugins/NDSProfessions/professions.db` | everyone's level/XP | **profession progress wiped** |
+| Postgres `nds_professions_players` / `_settings` / `_blocks` (via API) | current profession levels/XP, rates/settings and placed ability blocks | **profession progress wiped** — restore from database backup |
+| `/plugins/NDSProfessions/professions.db` | offline fallback and one-time legacy import source (never deleted) | local server loses offline fallback; migration reference gone after API cutover |
 | `/plugins/NDSConfig/config.yml` | active `api-key`, shop, sidebar, AI assistant settings | menus stop (401) until reconfigured |
 | `/plugins/NascerDoSol/config.yml` | legacy pre-split config imported once if the new config is missing | rollback/import reference; never delete |
 | `/plugins/NascerDoSol/playtime.json` | playtime (legacy path preserved by `NDSStats`) | hours leaderboard wiped |

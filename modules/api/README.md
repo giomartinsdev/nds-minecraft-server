@@ -343,8 +343,9 @@ fact, not a profile snapshot, so a player who never opened the profile still
 counts. `rank_professions` is the exception below.
 
 `rank_professions` is the exception: level and XP live in the `NDSProfessions`
-plugin, and the ranking (up to 180 rows) does not fit in a GET query. It rides the
-BODY of the click, exactly like the detail lists — so the screen opens from the
+plugin (persisted in Postgres via the `/v1/nds-professions/*` mirror routes),
+and the ranking (up to 180 rows) does not fit in a GET query. It rides the BODY
+of the click, exactly like the detail lists — so the screen opens from the
 Placar hub's button and shows the honest empty notice when opened straight from a
 URL. It is the only place a player can see everyone's profession: the professions
 hub no longer has that list.

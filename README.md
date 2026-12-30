@@ -105,7 +105,7 @@ topology.
 | NDSCoins & shop | Wallets, configurable welcome bonus, daily/weekly missions, Pix transfers, configurable tax, custody/refund, Forbes | [Features](docs/features.md#ndscoins-economy-and-market) |
 | Virtual chest | Whole-inventory sync with optimistic versions, crash journal, craftable backpack | [Features](docs/features.md#virtual-chest-and-backpack) |
 | Hearts | 33 catalog kinds, single ownership, PvE rolls, shinies, passives/actives, crafted hearts | [Features](docs/features.md#collectible-hearts-nds-hearts) |
-| Professions | 15 professions, real-action XP, levels, HUD, abilities, rankings, SQLite persistence | [Features](docs/features.md#professions) |
+| Professions | 15 professions, real-action XP, levels, HUD, abilities, rankings, API/Postgres persistence | [Features](docs/features.md#professions) |
 | Dimensions | Timed Nether/End tickets via NPC, portal blocking, live price/duration | [Features](docs/features.md#dimension-tickets-ndsdimensions) |
 | Container locks | Trusted players, passwords, per-face hopper control, ChestLockLite integration | [Features](docs/features.md#containers-and-chest-protection-ndschestsimprovements) |
 | Pets & guilds | Pet album/shop with FMM bridge; guild lifecycle, colored tags, `/nds guild` chat | [Features](docs/features.md#pets) · [Guilds](docs/features.md#guilds-tags-and-chat) |

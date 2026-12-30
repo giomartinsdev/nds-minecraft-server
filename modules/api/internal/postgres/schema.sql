@@ -1092,6 +1092,44 @@ CREATE TABLE IF NOT EXISTS nds_hearts_cooldowns (
 );
 
 -- ---------------------------------------------------------------------------
+-- NDSProfessions persistence
+--
+-- A dumb mirror of what the NDSProfessions plugin owns: the plugin decides XP,
+-- levels and abilities, and these tables are the durable copy behind the public
+-- API (the game server may run outside the cluster and cannot reach Postgres).
+-- The player row is keyed by UUID; settings keep the live XP overrides and the
+-- level cap; blocks keep the state of placed third-ability blocks.
+CREATE TABLE IF NOT EXISTS nds_professions_players (
+  uuid       uuid primary key,
+  name       text not null default '',
+  main_prof  text not null default '',
+  main_level integer not null default 1,
+  main_xp    integer not null default 0,
+  updated_at timestamptz not null default now()
+);
+
+CREATE INDEX IF NOT EXISTS nds_professions_players_rank
+  ON nds_professions_players (main_level DESC, main_xp DESC, lower(name));
+
+CREATE TABLE IF NOT EXISTS nds_professions_settings (
+  key        text primary key,
+  value      text not null default '',
+  updated_at timestamptz not null default now()
+);
+
+CREATE TABLE IF NOT EXISTS nds_professions_blocks (
+  world      text not null,
+  x          integer not null,
+  y          integer not null,
+  z          integer not null,
+  kind       text not null,
+  owner      text not null,
+  data       text not null default '',
+  updated_at timestamptz not null default now(),
+  primary key (world, x, y, z)
+);
+
+-- ---------------------------------------------------------------------------
 -- Guilds (clans)
 --
 -- A guild is a group with a name and tag. `guild_members` is the only source of

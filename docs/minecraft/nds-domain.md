@@ -66,13 +66,14 @@ same row the market uses for the next sale, and `ndscoin.welcome_amount` is read
 by `POST /v1/players/joined` for the one-time first-join bonus (default `100`).
 
 The Java plugins consume **overrides only**, so a server that never edited a
-row in `/ndsa` keeps its existing `config.yml` or SQLite value:
+row in `/ndsa` keeps its existing `config.yml`, API/Postgres state or offline
+SQLite fallback:
 
 | Plugin | Poll key | Consumed keys | Local fallback |
 | --- | --- | --- | --- |
 | `NDSConfig` | `domain-sync-seconds` | `shop.enabled`, `balance.iron_golem_*`, `anti_kick.minutes`, `craude.*` (shared through `NdsRuntime` to the other modules) | `config.yml` (`shop-enabled`, `balance.*`, `anti-kick.minutes`, `craude.*`) |
 | `NDSHearts` | `domain-sync-seconds` | `hearts.*` | `config.yml` (`pvp.*`, `death.*`, `guard.*`, `inactivity.*`, `price.*`, `seal.*`, `shiny.*`, `board.*`) |
-| `NDSProfessions` | `sync-seconds` | `professions.*` | `config.yml` (`save-seconds`, `progress.*`) and SQLite `xp_cap_level` |
+| `NDSProfessions` | `sync-seconds` | `professions.*` | `config.yml` (`save-seconds`, `progress.*`) and API/Postgres `nds_professions_settings` (`xp_cap_level`; offline SQLite fallback) |
 
 Plugins poll the endpoint in the background (30 s by default), apply results on
 the main thread, and keep the previous snapshot if the API fails. The local
@@ -91,7 +92,10 @@ supported as fallbacks:
 - `NDSHearts`: `NDS_DOMAIN_API_*`, then `NDS_HEARTS_API_*`, then
   `domain.api-*`, then `storage.api-*`.
 - `NDSProfessions`: `NDS_PROFESSIONS_API_*`, then `NDS_DOMAIN_API_*`, then
-  `api-url`/`api-key` in its `config.yml`.
+  `api-url`/`api-key` in its `config.yml`. The same credentials persist
+  profession player rows, settings and placed ability blocks through
+  `/v1/nds-professions/*`; without them the plugin runs on local
+  `professions.db`.
 - `NDSConfig`: uses its existing `api-url`/`api-key` (same route as the rest of
   the menu) and is shared by every split module.
 

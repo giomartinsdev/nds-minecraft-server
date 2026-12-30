@@ -8,10 +8,11 @@ import org.bukkit.inventory.ItemStack;
 /**
  * One placed third-ability block and its small state.
  *
- * <p>The state is persisted as a tiny key=value text in SQLite so a reload or a
- * server restart never eats a stable's wool or a trap's captures. Inventories
- * are encoded with Paper's own item serializer and Base64, so the same codec
- * covers every slot and every item component.
+ * <p>The state is persisted as a tiny key=value text (API/Postgres online,
+ * SQLite offline fallback) so a reload or a server restart never eats a stable's
+ * wool or a trap's captures. Inventories are encoded with Paper's own item
+ * serializer and Base64, so the same codec covers every slot and every item
+ * component.
  */
 final class AbilityBlock {
 

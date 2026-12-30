@@ -13,9 +13,18 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The SQLite file where progress lives.
+ * The local SQLite file used when the API is not configured and as the one-time
+ * source of the legacy import.
  *
- * <p>## Why SQLite and not YAML
+ * <p>## Why SQLite is no longer the durable production store
+ *
+ * <p>Production now keeps profession rows, settings and placed blocks in
+ * Postgres behind the public API ({@link ApiProfessionStore}). This file stays
+ * on disk as the offline fallback for a local/test server without API
+ * credentials, and as the snapshot read once to seed the API. It is never
+ * deleted by the migration.
+ *
+ * <p>## Why SQLite and not YAML for the local mode
  *
  * <p>XP arrives dozens of times per minute. A YAML file would be rewritten whole
  * on every save, which is exactly the shape that truncates a file when the
@@ -36,7 +45,7 @@ import java.util.UUID;
  * thread and the flush on an async one, and one JDBC connection is not
  * concurrent.
  */
-final class ProfessionStore {
+final class ProfessionStore implements ProfessionBackend {
 
     private final Path file;
     private Connection connection;
@@ -46,7 +55,8 @@ final class ProfessionStore {
     }
 
     /** Opens (or creates) the database and runs the one-time migrations. */
-    synchronized void open() throws SQLException {
+    @Override
+    public synchronized void open() throws SQLException {
         try {
             Files.createDirectories(file.getParent());
         } catch (Exception e) {
@@ -239,7 +249,8 @@ final class ProfessionStore {
     }
 
     /** Reads one setting, or {@code null} when it was never written. */
-    synchronized String setting(String key) {
+    @Override
+    public synchronized String setting(String key) {
         if (connection == null) {
             return null;
         }
@@ -255,7 +266,8 @@ final class ProfessionStore {
     }
 
     /** Writes one setting. The caller already owns the in-memory copy. */
-    synchronized void setting(String key, String value) {
+    @Override
+    public synchronized void setting(String key, String value) {
         if (connection == null) {
             return;
         }
@@ -271,7 +283,8 @@ final class ProfessionStore {
     }
 
     /** Removes one setting. Missing is not an error: reset is idempotent. */
-    synchronized void deleteSetting(String key) {
+    @Override
+    public synchronized void deleteSetting(String key) {
         if (connection == null) {
             return;
         }
@@ -288,7 +301,8 @@ final class ProfessionStore {
      * Removes every setting whose key starts with {@code prefix}. Returns how
      * many rows were deleted, so the admin answer can say "3 voltaram ao padrão".
      */
-    synchronized int deleteSettingsPrefix(String prefix) {
+    @Override
+    public synchronized int deleteSettingsPrefix(String prefix) {
         if (connection == null) {
             return 0;
         }
@@ -308,7 +322,8 @@ final class ProfessionStore {
      * them in one query here keeps the first break of each activity from paying
      * for a disk read on the main thread.
      */
-    synchronized java.util.Map<String, String> settingsWithPrefix(String prefix) {
+    @Override
+    public synchronized java.util.Map<String, String> settingsWithPrefix(String prefix) {
         java.util.Map<String, String> out = new java.util.HashMap<>();
         if (connection == null) {
             return out;
@@ -332,7 +347,8 @@ final class ProfessionStore {
     record BlockRow(String world, int x, int y, int z, String kind, String owner, String data) {
     }
 
-    synchronized List<BlockRow> loadAbilityBlocks() {
+    @Override
+    public synchronized List<BlockRow> loadAbilityBlocks() {
         List<BlockRow> out = new ArrayList<>();
         if (connection == null) {
             return out;
@@ -350,7 +366,8 @@ final class ProfessionStore {
         return out;
     }
 
-    synchronized void saveAbilityBlock(BlockRow row) {
+    @Override
+    public synchronized void saveAbilityBlock(BlockRow row) {
         if (connection == null) {
             return;
         }
@@ -372,7 +389,8 @@ final class ProfessionStore {
         }
     }
 
-    synchronized void deleteAbilityBlock(String world, int x, int y, int z) {
+    @Override
+    public synchronized void deleteAbilityBlock(String world, int x, int y, int z) {
         if (connection == null) {
             return;
         }
@@ -388,7 +406,8 @@ final class ProfessionStore {
         }
     }
 
-    synchronized void close() {
+    @Override
+    public synchronized void close() {
         try {
             if (connection != null) {
                 connection.close();
@@ -400,7 +419,8 @@ final class ProfessionStore {
     }
 
     /** One player's row, or {@code null} for someone who never played. */
-    synchronized PlayerData load(UUID uuid, String name) throws SQLException {
+    @Override
+    public synchronized PlayerData load(UUID uuid, String name) throws SQLException {
         if (connection == null) {
             return null;
         }
@@ -428,7 +448,8 @@ final class ProfessionStore {
      * a hundred thousand builders to print the first 180 would turn one click
      * into a full table scan.
      */
-    synchronized List<PlayerData> all(int limit) throws SQLException {
+    @Override
+    public synchronized List<PlayerData> all(int limit) throws SQLException {
         List<PlayerData> out = new ArrayList<>();
         if (connection == null) {
             return out;
@@ -452,8 +473,31 @@ final class ProfessionStore {
     }
 
     /** Kept for the admin lookups that do not care about the screen's cap. */
-    synchronized List<PlayerData> all() throws SQLException {
+    @Override
+    public synchronized List<PlayerData> all() throws SQLException {
         return all(Integer.MAX_VALUE);
+    }
+
+    /**
+     * Every stored row, including players with no profession, for the one-time
+     * legacy import into the API. Unlike {@link #all(int)}, the empty rows are
+     * kept so the mirror can preserve them.
+     */
+    synchronized List<Row> allRows() throws SQLException {
+        List<Row> out = new ArrayList<>();
+        if (connection == null) {
+            return out;
+        }
+        try (Statement st = connection.createStatement();
+             ResultSet rs = st.executeQuery(
+                     "SELECT uuid, name, main_prof, main_level, main_xp FROM player_data"
+                             + " ORDER BY uuid")) {
+            while (rs.next()) {
+                out.add(new Row(UUID.fromString(rs.getString(1)), rs.getString(2),
+                        rs.getString(3), rs.getInt(4), rs.getInt(5), 0L));
+            }
+        }
+        return out;
     }
 
     /**
@@ -463,7 +507,8 @@ final class ProfessionStore {
      * whole time; one transaction takes milliseconds. Called outside the game
      * lock, from the async flush or the quit executor.
      */
-    synchronized void saveAll(List<Row> rows) throws SQLException {
+    @Override
+    public synchronized void saveAll(List<Row> rows) throws SQLException {
         if (connection == null || rows.isEmpty()) {
             return;
         }
@@ -498,7 +543,8 @@ final class ProfessionStore {
     }
 
     /** One row, used by the quit executor and the legacy import. */
-    synchronized void save(Row row) throws SQLException {
+    @Override
+    public synchronized void save(Row row) throws SQLException {
         saveAll(List.of(row));
     }
 
@@ -510,7 +556,8 @@ final class ProfessionStore {
      * the same block doubles the rate and makes every level meaningless. One
      * owner, one curve.
      */
-    synchronized int importFrom(Path oldDatabase) throws SQLException {
+    @Override
+    public synchronized int importFrom(Path oldDatabase) throws SQLException {
         int imported = 0;
         try (Connection old = DriverManager.getConnection("jdbc:sqlite:" + oldDatabase);
              Statement st = old.createStatement();

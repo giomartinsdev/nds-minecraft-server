@@ -71,6 +71,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/pix"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/poll"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/professions"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/professionstore"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shelf"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shop"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/statistics"
@@ -182,6 +183,9 @@ func main() {
 		// The NDSHearts mirror: the plugin keeps deciding, the API only
 		// persists. The game server outside the cluster reaches it here.
 		Hearts: heartstore.NewRepo(pool),
+		// The NDSProfessions mirror: player rows, server settings and placed
+		// ability blocks. Same bridge for the game server outside the cluster.
+		Professions: professionstore.NewRepo(pool),
 		// The first-join bonus writes the wallet directly: the plugin reports
 		// the join and this route makes the 100 a one-time event.
 		Welcome: ndscoin.NewRepo(pool),

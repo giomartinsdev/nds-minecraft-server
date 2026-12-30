@@ -15,8 +15,8 @@ import java.util.Map;
  * Reads explicit central-domain overrides from {@code GET /v1/nds-domain/config}.
  *
  * <p>Only the {@code overrides} map is consumed: a row that was never edited in
- * {@code /ndsa} keeps falling back to local {@code config.yml}/SQLite. The
- * request blocks, so callers always invoke {@link #fetchOverrides()} on an
+ * {@code /ndsa} keeps falling back to local {@code config.yml}/stored state.
+ * The request blocks, so callers always invoke {@link #fetchOverrides()} on an
  * asynchronous scheduler thread and keep the previous snapshot on failure.
  *
  * <p>The API is optional: blank credentials (or the template placeholder) leave

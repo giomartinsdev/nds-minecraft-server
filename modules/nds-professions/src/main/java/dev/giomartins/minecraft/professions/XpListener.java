@@ -106,9 +106,9 @@ final class XpListener implements Listener {
     /**
      * Reads the row BEFORE the player reaches the world.
      *
-     * <p>This event fires on an async thread, so the SQLite read stays off the
+     * <p>This event fires on an async thread, so the store read stays off the
      * tick. With two thousand players reconnecting after a restart, loading on
-     * {@code PlayerJoinEvent} meant two thousand seeks on the main thread.
+     * {@code PlayerJoinEvent} meant two thousand reads on the main thread.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPreLogin(AsyncPlayerPreLoginEvent event) {

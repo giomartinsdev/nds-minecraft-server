@@ -112,7 +112,7 @@ separate Maven modules:
 | `modules/nds-ai` | `NDSAI.jar` | Server-aware assistant exposed through `/nds ai` |
 | `modules/nds-ui` | `NDSUI.jar` | Player/staff command surface (`/nds`, `/ndsa`), Java chest skin and Bedrock forms, menu sessions, inventory delivery and bridges |
 | `modules/nds-hearts` | `NDSHearts.jar` | Heart catalog, single ownership, PvE rolls, shiny variants, passive/active abilities, craftable hearts, platform controls (Java swap-hand / Bedrock triple sneak) |
-| `modules/nds-professions` | `NDSProfessions.jar` | 15 professions, XP activities, levels, ranking portraits, HUD, abilities, live-configurable XP rates stored in SQLite |
+| `modules/nds-professions` | `NDSProfessions.jar` | 15 professions, XP activities, levels, ranking portraits, HUD, abilities, live-configurable XP rates persisted through the API/Postgres (`professions.db` is offline fallback/import source) |
 | `modules/nds-dimensions` | `NDSDimensions.jar` | Dimension-ticket NPC, GUI, portal blocking, teleport and active-session countdown (`/ndsa dimensoes`) |
 | `modules/nds-chestlock` | `NDSChestsImprovements.jar` | Container lock/trust/password/hopper-face features backed by the API `chestsim` domain and ChestLockLite integration (`/ndsa baus`) |
 | `modules/expansions` | (reference) | PlaceholderAPI expansion reference sources, not built into the server jars |
@@ -122,8 +122,9 @@ declared in `plugin.yml`. Maven sibling dependencies are `provided` so shared
 classes are not bundled and classloaders do not diverge. Shared ports/contracts
 live in `nds-config`; legacy bridges to `NDSHearts`/`NDSProfessions` use
 reflection and JDK/Bukkit types. Plugin state that is durable lives in
-PostgreSQL (via the API or direct connection for dev) or in the plugin's own
-SQLite/YAML files on the server volume.
+PostgreSQL behind the public API (the hearts and professions mirrors, and the
+chestsim/domain tables); SQLite/YAML files on the server volume remain only for
+offline fallback or unedited local config.
 
 ### Resource packs and datapacks
 

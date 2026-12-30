@@ -39,6 +39,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/pix"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/poll"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/professions"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/professionstore"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shelf"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shop"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/statistics"
@@ -128,6 +129,9 @@ func TestPortal(t *testing.T)     { runFeature(t, "portal.feature") }
 func TestEnquetes(t *testing.T)   { runFeature(t, "enquetes.feature") }
 func TestHearts(t *testing.T)     { runFeature(t, "hearts.feature") }
 func TestHeartStore(t *testing.T) { runFeature(t, "heart_store.feature") }
+func TestProfessionStore(t *testing.T) {
+	runFeature(t, "profession_store.feature")
+}
 func TestHeartMarket(t *testing.T) {
 	runFeature(t, "heart_market.feature")
 }
@@ -256,6 +260,7 @@ func runFeature(t *testing.T, file string) {
 			registerPetsSteps(sc, w)
 			registerHeartsSteps(sc, w)
 			registerHeartStoreSteps(sc, w)
+			registerProfessionStoreSteps(sc, w)
 			registerAnnounceSteps(sc, w)
 			registerBalanceSteps(sc, w)
 			registerWalletAdjustSteps(sc, w)
@@ -439,6 +444,8 @@ func (w *world) reset() error {
 		          guild_tag_choices, guild_creations, guilds,
 		          nds_hearts_owners, nds_hearts_transfers, nds_hearts_progress,
 		          nds_hearts_cooldowns,
+		          nds_professions_players, nds_professions_settings,
+		          nds_professions_blocks,
 		          pet_purchases, pet_species,
 		          screen_items, screens CASCADE`); err != nil {
 		return fmt.Errorf("clean database: %w", err)
@@ -504,6 +511,7 @@ func (w *world) reset() error {
 		Metrics:       w.metrics,
 		Stats:         statistics.NewRepo(pool),
 		Hearts:        heartstore.NewRepo(pool),
+		Professions:   professionstore.NewRepo(pool),
 		Welcome:       ndscoin.NewRepo(pool),
 		Adjust:        ndscoin.NewRepo(pool),
 		Inbox:         w.inbox,

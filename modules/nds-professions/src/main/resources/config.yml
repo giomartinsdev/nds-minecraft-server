@@ -9,20 +9,21 @@
 #   /ndsa profissao xp <profession> <activity> reset        returns it to default
 #   /ndsa profissao xp reset                                returns everything to default
 #
-# Adjustments live in the plugin's professions.db (`settings` table), not in this
-# file: a hand-edited value would be overwritten by the command next time.
+# Adjustments live in Postgres behind the public API (nds_professions_settings),
+# not in this file: a hand-edited value would be overwritten by the command next
+# time. The same API stores player rows and placed third-ability blocks.
 
-# Central API credentials. The domain editor in /ndsa delivers explicit
-# overrides (professions.xp_cap, professions.progress_enabled,
-# professions.progress_step, professions.save_seconds) that win over the
-# local config/SQLite fallback. Blank api-key or the template placeholder
-# means the plugin stays local.
+# Central API credentials. The API is both the durable store for profession
+# player rows, settings and placed ability blocks and the source of the domain
+# editor overrides (professions.xp_cap, professions.progress_enabled,
+# professions.progress_step, professions.save_seconds). Blank api-key or the
+# template placeholder keeps the plugin on the local professions.db fallback.
 api-url: "https://minecraft-api.giomartins.dev"
 api-key: "troque-me"
 timeout-seconds: 5
 sync-seconds: 30
 
-# How often (in seconds) changed rows are written to disk.
+# How often (in seconds) changed rows are written to the API.
 # It is not a "save interval" in the risk sense: quitting the game and shutting down the
 # server always save. It is only the loss ceiling on a crash.
 save-seconds: 300

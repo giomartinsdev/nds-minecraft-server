@@ -39,6 +39,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/menu"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/notifications"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/pets"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/professionstore"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shelf"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shop"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/statistics"
@@ -111,6 +112,10 @@ type Handlers struct {
 	// disables the persistence routes: the menu keeps rendering the portrait
 	// the plugin sends, which never reads these tables.
 	Hearts *heartstore.Repo
+	// Professions is the dumb mirror of the NDSProfessions plugin's player rows,
+	// settings and ability blocks. Nil disables the persistence routes; the
+	// profession portrait keeps coming from the plugin in every request.
+	Professions *professionstore.Repo
 	// Welcome grants the one-time first-join bonus. Nil disables the route.
 	Welcome WelcomeSink
 	// Adjust moves a wallet by a signed amount (charge/refund). Nil disables
@@ -316,6 +321,25 @@ func NewRouter(h *Handlers) http.Handler {
 			router.Get("/v1/nds-hearts/cooldowns/{uuid}", h.GetHeartCooldowns)
 			router.Get("/v1/nds-hearts/cooldowns/{uuid}/{ability}", h.GetHeartCooldown)
 			router.Put("/v1/nds-hearts/cooldowns/{uuid}/{ability}", h.PutHeartCooldown)
+		}
+
+		// NDSProfessions persistence: a dumb mirror of the plugin's player rows,
+		// server settings and placed ability blocks. The plugin loads its snapshot
+		// on boot and writes asynchronously; the menu keeps reading the portrait
+		// the plugin sends in every request.
+		if h.Professions != nil {
+			router.Get("/v1/nds-professions/players", h.ListProfessionPlayers)
+			router.Get("/v1/nds-professions/players/{uuid}", h.GetProfessionPlayer)
+			router.Put("/v1/nds-professions/players", h.PutProfessionPlayers)
+			router.Put("/v1/nds-professions/players/{uuid}", h.PutProfessionPlayer)
+			router.Get("/v1/nds-professions/settings", h.ListProfessionSettings)
+			router.Put("/v1/nds-professions/settings/{key}", h.PutProfessionSetting)
+			router.Delete("/v1/nds-professions/settings/{key}", h.DeleteProfessionSetting)
+			router.Delete("/v1/nds-professions/settings", h.DeleteProfessionSettingsPrefix)
+			router.Get("/v1/nds-professions/blocks", h.ListProfessionBlocks)
+			router.Put("/v1/nds-professions/blocks", h.PutProfessionBlock)
+			router.Delete("/v1/nds-professions/blocks/{world}/{x}/{y}/{z}", h.DeleteProfessionBlock)
+			router.Post("/v1/nds-professions/import", h.ImportProfessionLegacy)
 		}
 	})
 	return router

@@ -109,18 +109,25 @@ of what exists in the codebase.
 - **XP from real game actions:** breaking/placing-aware activities, crafting
   (including batch shift-click and netherite smithing), combat, fishing,
   brewing, farming, breeding, shearing, milking, flowers, honey and mushrooms.
-  Rates are live-adjustable via `/ndsa profissao xp ...` stored in SQLite.
+  Rates are live-adjustable via `/ndsa profissao xp ...` and stored in Postgres
+  through the public API (`nds_professions_settings`).
 - **Progression:** levels with a configured curve, HUD progress line and
   level-up messages; passive/active abilities at level 10 and 15 (the second
   ability moved to 15) and level-30 ability tools/Icons previewed in
   `docs/assets/icons/level-30/`.
 - **Social:** profession portrait sent with menu requests for rankings/compare
   screens, API mirror tests and rendering.
-- **Data ownership:** `professions.db` on the server volume; save interval
-  configurable (`save-seconds`), `/ndsa profissao` admin commands for level/XP
-  adjustments, import/reload. The level cap, progress bar, progress step and
-  save interval are editable in `/ndsa` → Central de domínio (`professions.*`),
-  with SQLite/config fallback for unedited rows.
+- **Data ownership:** Postgres behind the public API (`/v1/nds-professions/*`:
+  `nds_professions_players`, `nds_professions_settings`,
+  `nds_professions_blocks`). The plugin loads a snapshot at boot and writes
+  asynchronously, same contract as the hearts mirror; save interval configurable
+  (`save-seconds`), `/ndsa profissao` admin commands for level/XP adjustments,
+  import/reload. The local `professions.db` remains on disk as an offline
+  fallback when the API is not configured and as the one-time import source
+  (guarded by `migration.sqlite_imported`), never deleted. The level cap,
+  progress bar, progress step and save interval are editable in `/ndsa` →
+  Central de domínio (`professions.*`), with API/Postgres and `config.yml`
+  fallbacks for unedited rows.
 
 ## Dimension tickets (`NDSDimensions`)
 

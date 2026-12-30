@@ -19,8 +19,9 @@ import java.util.Map;
  * <p>## Why the admin can change it
  *
  * <p>The owner asked for the ability to NERF a trade without recompiling. Every
- * row below is only the DEFAULT: an override is stored in the plugin's SQLite
- * ({@code settings}, key {@code xp.<profession>.<activity>}) and read through
+ * row below is only the DEFAULT: an override is stored in API/Postgres
+ * ({@code xp.<profession>.<activity>}) and falls back to the offline SQLite
+ * file only when no API is configured; it is read through
  * {@link Professions#xp}. The admin verbs are in {@link ProfActions}
  * ({@code /ndsa profissao xp ...}).
  *
