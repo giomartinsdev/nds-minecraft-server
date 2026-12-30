@@ -1,184 +1,183 @@
-# language: pt
-Funcionalidade: A tag de guilda no TAB
+Feature: The guild tag in the TAB
 
-  Tudo sobre guildas mora nas telas do /nds: criar, convidar, conversar, escolher
-  a tag, o painel do admin e o ranking. A única coisa que um baú não desenha é a
-  linha do TAB — o PlaceholderAPI pergunta por UUID, e a API responde com o mapa
-  de tags.
+  Everything about guilds lives in the /nds screens: creating, inviting, chatting, choosing
+  the tag, the admin panel, and the ranking. The only thing a chest does not draw is the
+  TAB line — PlaceholderAPI asks by UUID, and the API replies with the tag
+  map.
 
-  Só a tag que o jogador decidiu mostrar sai por aqui: sem guilda, sem cargo,
-  sem membros, sem conversa.
+  Only the tag the player decided to show goes out through here: no guild, no role,
+  no members, no conversation.
 
-  Contexto:
-    Dado um servidor de teste com o seed aplicado
+  Background:
+    Given a test server with the seed applied
 
-  Cenario: o mapa traz só quem escolheu mostrar
-    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
-    E "Bia" é membro da guilda "Lobos"
-    E "Bia" recebeu a tag de admin "VIP"
-    E "Bia" escolheu a tag "VIP"
-    Quando o plugin busca as tags de guilda
-    Então as tags de guilda trazem "Bia" com "VIP"
-    E as tags de guilda não trazem "Alex"
+  Scenario: the map includes only those who chose to show it
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And "Bia" is a member of the guild "Lobos"
+    And "Bia" received the admin tag "VIP"
+    And "Bia" chose the tag "VIP"
+    When the plugin fetches the guild tags
+    Then the guild tags include "Bia" with "VIP"
+    And the guild tags do not include "Alex"
 
-  Cenario: quem removeu a tag some do mapa
-    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
-    E "Bia" é membro da guilda "Lobos"
-    E "Bia" recebeu a tag de admin "VIP"
-    E "Bia" escolheu a tag "VIP"
-    E "Bia" escolheu a tag ""
-    Quando o plugin busca as tags de guilda
-    Então as tags de guilda não trazem "Bia"
+  Scenario: whoever removed the tag disappears from the map
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And "Bia" is a member of the guild "Lobos"
+    And "Bia" received the admin tag "VIP"
+    And "Bia" chose the tag "VIP"
+    And "Bia" chose the tag ""
+    When the plugin fetches the guild tags
+    Then the guild tags do not include "Bia"
 
-  Cenario: o mapa não expõe guilda nem membros
-    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
-    E "Bia" é membro da guilda "Lobos"
-    E "Bia" recebeu a tag de admin "VIP"
-    E "Bia" escolheu a tag "VIP"
-    Quando o plugin busca as tags de guilda
-    Então as tags de guilda não mencionam "Lobos"
+  Scenario: the map does not expose guild or members
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And "Bia" is a member of the guild "Lobos"
+    And "Bia" received the admin tag "VIP"
+    And "Bia" chose the tag "VIP"
+    When the plugin fetches the guild tags
+    Then the guild tags do not mention "Lobos"
 
-  Cenario: o /guild completa com as tags das guildas ativas
-    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
-    E a guilda "Corvos" com a tag "COR" do dono "Caio"
-    Quando o plugin busca as tags de guilda
-    Então o autocompletar de "/guild" traz "LOB"
-    E o autocompletar de "/guild" traz "COR"
+  Scenario: /guild completes with the tags of active guilds
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And the guild "Corvos" with the tag "COR" owned by "Caio"
+    When the plugin fetches the guild tags
+    Then the autocomplete for "/guild" includes "LOB"
+    And the autocomplete for "/guild" includes "COR"
 
-  Cenario: guilda inativa sai do autocompletar
-    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
-    Quando o jogador "Alex" abre o menu "guilds"
-    E o jogador "Alex" clica no item "Lobos"
-    E o jogador "Alex" clica no item "Inativar guilda"
-    E o jogador "Alex" digita "INATIVAR" na pergunta "guild_deactivate"
-    E o plugin busca as tags de guilda
-    Então o autocompletar de "/guild" não traz "LOB"
+  Scenario: an inactive guild leaves autocomplete
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    When the player "Alex" opens the menu "guilds"
+    And the player "Alex" clicks the item "Lobos"
+    And the player "Alex" clicks the item "Inativar guilda"
+    And the player "Alex" types "INATIVAR" at the prompt "guild_deactivate"
+    And the plugin fetches the guild tags
+    Then the autocomplete for "/guild" does not include "LOB"
 
-  # A cor da tag é da GUILDA, não do jogador: quem pinta é o dono (ou um
-  # co-líder), e todo membro que mostra a tag vê a mesma cor. A cor viaja no mapa
-  # do TAB só quando o plugin PEDE (`colors=1`) — um plugin antigo continua
-  # recebendo a tag crua, em vez de desenhar "&c" na lista.
-  Cenario: o dono pinta a tag e todos os membros veem a mesma cor
-    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
-    E "Bia" é membro da guilda "Lobos"
-    E "Alex" escolheu a tag "LOB"
-    E "Bia" escolheu a tag "LOB"
-    Quando o jogador "Alex" abre o menu "guilds"
-    E o jogador "Alex" clica no item "Tags"
-    E o jogador "Alex" clica no item "Cor da tag"
-    Então o menu aberto é "tag_colors"
-    E o menu aberto tem o item "Vermelho"
-    Quando o jogador "Alex" clica no item "Vermelho"
-    Então a resposta é ok
-    E a mensagem menciona "da guilda"
-    Quando o jogador "Alex" abre o menu "guilds"
-    E o jogador "Alex" clica no item "Tags"
-    Então o lore do item "Cor da tag" menciona "Vermelho"
-    Quando o jogador "Alex" clica no item "Cor da tag"
-    Então o lore do item "Vermelho" menciona "em uso"
-    Quando o plugin busca as tags de guilda coloridas
-    Então as tags de guilda trazem "Alex" com "&cLOB"
-    E as tags de guilda trazem "Bia" com "&cLOB"
+  # The tag color belongs to the GUILD, not the player: the owner (or a
+  # co-leader) paints it, and every member who shows the tag sees the same color. The color travels in the TAB
+  # map only when the plugin ASKS for it (`colors=1`) — an old plugin keeps
+  # receiving the raw tag instead of drawing "&c" in the list.
+  Scenario: the owner paints the tag and all members see the same color
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And "Bia" is a member of the guild "Lobos"
+    And "Alex" chose the tag "LOB"
+    And "Bia" chose the tag "LOB"
+    When the player "Alex" opens the menu "guilds"
+    And the player "Alex" clicks the item "Tags"
+    And the player "Alex" clicks the item "Cor da tag"
+    Then the open menu is "tag_colors"
+    And the open menu has the item "Vermelho"
+    When the player "Alex" clicks the item "Vermelho"
+    Then the response is ok
+    And the message mentions "da guilda"
+    When the player "Alex" opens the menu "guilds"
+    And the player "Alex" clicks the item "Tags"
+    Then the lore of the item "Cor da tag" mentions "Vermelho"
+    When the player "Alex" clicks the item "Cor da tag"
+    Then the lore of the item "Vermelho" mentions "em uso"
+    When the plugin fetches the colored guild tags
+    Then the guild tags include "Alex" with "&cLOB"
+    And the guild tags include "Bia" with "&cLOB"
 
-  Cenario: o co-líder pinta a tag da guilda
-    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
-    E "Bia" é co-líder da guilda "Lobos"
-    E "Bia" escolheu a tag "LOB"
-    Quando o jogador "Bia" abre o menu "guilds"
-    E o jogador "Bia" clica no item "Tags"
-    E o jogador "Bia" clica no item "Cor da tag"
-    E o jogador "Bia" clica no item "Dourado"
-    Então a resposta é ok
-    Quando o plugin busca as tags de guilda coloridas
-    Então as tags de guilda trazem "Bia" com "&6LOB"
+  Scenario: the co-leader paints the guild tag
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And "Bia" is a co-leader of the guild "Lobos"
+    And "Bia" chose the tag "LOB"
+    When the player "Bia" opens the menu "guilds"
+    And the player "Bia" clicks the item "Tags"
+    And the player "Bia" clicks the item "Cor da tag"
+    And the player "Bia" clicks the item "Dourado"
+    Then the response is ok
+    When the plugin fetches the colored guild tags
+    Then the guild tags include "Bia" with "&6LOB"
 
-  Cenario: membro comum não pinta a tag da guilda
-    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
-    E "Bia" é membro da guilda "Lobos"
-    E "Bia" escolheu a tag "LOB"
-    Quando o jogador "Bia" abre o menu "guilds"
-    E o jogador "Bia" clica no item "Tags"
-    E o jogador "Bia" clica no item "Cor da tag"
-    Então o menu aberto tem o item "Sem permissão"
-    E o lore do item "Sem permissão" menciona "co-líder"
-    Quando o jogador "Bia" tenta clicar na chave "tags.color.red" do menu "tag_colors"
-    Então a resposta não é ok
-    E a mensagem menciona "co-líder"
+  Scenario: a regular member does not paint the guild tag
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And "Bia" is a member of the guild "Lobos"
+    And "Bia" chose the tag "LOB"
+    When the player "Bia" opens the menu "guilds"
+    And the player "Bia" clicks the item "Tags"
+    And the player "Bia" clicks the item "Cor da tag"
+    Then the open menu has the item "Sem permissão"
+    And the lore of the item "Sem permissão" mentions "co-líder"
+    When the player "Bia" tries to click the key "tags.color.red" of the menu "tag_colors"
+    Then the response is not ok
+    And the message mentions "co-líder"
 
-  # A cor antiga, por jogador, não manda mais: o mapa pinta a tag de admin de
-  # branco mesmo que a linha histórica do jogador diga "red".
-  Cenario: tag de admin é sempre branca
-    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
-    E "Alex" escolheu a tag "LOB"
-    E "Alex" pintou a tag de "red"
-    E "Alex" recebeu a tag de admin "VIP"
-    E "Alex" escolheu a tag "VIP"
-    Quando o jogador "Alex" abre o menu "guilds"
-    E o jogador "Alex" clica no item "Tags"
-    E o jogador "Alex" clica no item "Cor da tag"
-    Então o menu aberto tem o item "Tag de admin"
-    E o lore do item "Tag de admin" menciona "sempre branca"
-    Quando o jogador "Alex" tenta clicar na chave "tags.color.red" do menu "tag_colors"
-    Então a resposta não é ok
-    E a guilda "Lobos" tem a cor ""
-    Quando o plugin busca as tags de guilda coloridas
-    Então as tags de guilda trazem "Alex" com "&fVIP"
+  # The old per-player color no longer rules: the map paints the admin tag
+  # white even if the player's historical row says "red".
+  Scenario: the admin tag is always white
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And "Alex" chose the tag "LOB"
+    And "Alex" painted the tag "red"
+    And "Alex" received the admin tag "VIP"
+    And "Alex" chose the tag "VIP"
+    When the player "Alex" opens the menu "guilds"
+    And the player "Alex" clicks the item "Tags"
+    And the player "Alex" clicks the item "Cor da tag"
+    Then the open menu has the item "Tag de admin"
+    And the lore of the item "Tag de admin" mentions "sempre branca"
+    When the player "Alex" tries to click the key "tags.color.red" of the menu "tag_colors"
+    Then the response is not ok
+    And the guild "Lobos" has the color ""
+    When the plugin fetches the colored guild tags
+    Then the guild tags include "Alex" with "&fVIP"
 
-  Cenario: o plugin antigo continua recebendo a tag crua
-    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
-    E "Alex" escolheu a tag "LOB"
-    Quando o jogador "Alex" abre o menu "guilds"
-    E o jogador "Alex" clica no item "Tags"
-    E o jogador "Alex" clica no item "Cor da tag"
-    E o jogador "Alex" clica no item "Vermelho"
-    Quando o plugin busca as tags de guilda
-    Então as tags de guilda trazem "Alex" com "LOB"
+  Scenario: the old plugin keeps receiving the raw tag
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And "Alex" chose the tag "LOB"
+    When the player "Alex" opens the menu "guilds"
+    And the player "Alex" clicks the item "Tags"
+    And the player "Alex" clicks the item "Cor da tag"
+    And the player "Alex" clicks the item "Vermelho"
+    When the plugin fetches the guild tags
+    Then the guild tags include "Alex" with "LOB"
 
-  Cenario: sem tag escolhida o botão de cor explica em vez de pintar
-    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
-    Quando o jogador "Alex" abre o menu "guilds"
-    E o jogador "Alex" clica no item "Tags"
-    E o jogador "Alex" clica no item "Cor da tag"
-    Então o menu aberto tem o item "Nenhuma tag escolhida"
+  Scenario: with no tag chosen the color button explains instead of painting
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    When the player "Alex" opens the menu "guilds"
+    And the player "Alex" clicks the item "Tags"
+    And the player "Alex" clicks the item "Cor da tag"
+    Then the open menu has the item "Nenhuma tag escolhida"
 
-  Cenario: trocar de tag mostra a cor da guilda da tag nova
-    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
-    E a guilda "Corvos" com a tag "COR" do dono "Caio"
-    E "Alex" é membro da guilda "Corvos"
-    E "Alex" escolheu a tag "LOB"
-    Quando o jogador "Alex" abre o menu "guilds"
-    E o jogador "Alex" clica no item "Tags"
-    E o jogador "Alex" clica no item "Cor da tag"
-    E o jogador "Alex" clica no item "Vermelho"
-    Então a resposta é ok
-    Quando o jogador "Alex" abre o menu "guilds"
-    E o jogador "Alex" clica no item "Tags"
-    E o jogador "Alex" clica no item "[COR]"
-    Então a resposta é ok
-    Quando o plugin busca as tags de guilda coloridas
-    Então as tags de guilda trazem "Alex" com "&fCOR"
+  Scenario: switching tags shows the new tag's guild color
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And the guild "Corvos" with the tag "COR" owned by "Caio"
+    And "Alex" is a member of the guild "Corvos"
+    And "Alex" chose the tag "LOB"
+    When the player "Alex" opens the menu "guilds"
+    And the player "Alex" clicks the item "Tags"
+    And the player "Alex" clicks the item "Cor da tag"
+    And the player "Alex" clicks the item "Vermelho"
+    Then the response is ok
+    When the player "Alex" opens the menu "guilds"
+    And the player "Alex" clicks the item "Tags"
+    And the player "Alex" clicks the item "[COR]"
+    Then the response is ok
+    When the plugin fetches the colored guild tags
+    Then the guild tags include "Alex" with "&fCOR"
 
-  # A cor por jogador fica no banco como histórico: no boot, a guilda sem cor
-  # herda a cor MAIS USADA pelos membros ativos que mostram a tag dela. Quem já
-  # tem cor nunca é sobrescrito.
-  Cenario: a cor antiga por jogador migra para a guilda
-    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
-    E "Bia" é membro da guilda "Lobos"
-    E "Caio" é membro da guilda "Lobos"
-    E "Alex" escolheu a tag "LOB"
-    E "Bia" escolheu a tag "LOB"
-    E "Caio" escolheu a tag "LOB"
-    E "Alex" pintou a tag de "gold"
-    E "Bia" pintou a tag de "red"
-    E "Caio" pintou a tag de "red"
-    Quando o schema do banco é aplicado de novo
-    Então a guilda "Lobos" tem a cor "red"
+  # The per-player color stays in the database as history: on boot, a guild without a color
+  # inherits the MOST USED color among active members who show its tag. Whoever already
+  # has a color is never overwritten.
+  Scenario: the old per-player color migrates to the guild
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And "Bia" is a member of the guild "Lobos"
+    And "Caio" is a member of the guild "Lobos"
+    And "Alex" chose the tag "LOB"
+    And "Bia" chose the tag "LOB"
+    And "Caio" chose the tag "LOB"
+    And "Alex" painted the tag "gold"
+    And "Bia" painted the tag "red"
+    And "Caio" painted the tag "red"
+    When the database schema is applied again
+    Then the guild "Lobos" has the color "red"
 
-  Cenario: o backfill não sobrescreve a guilda que já tem cor
-    Dado a guilda "Lobos" com a tag "LOB" do dono "Alex"
-    E "Bia" é membro da guilda "Lobos"
-    E "Bia" escolheu a tag "LOB"
-    E "Bia" pintou a tag de "red"
-    E a guilda "Lobos" é pintada de "blue"
-    Quando o schema do banco é aplicado de novo
-    Então a guilda "Lobos" tem a cor "blue"
+  Scenario: backfill does not overwrite a guild that already has a color
+    Given the guild "Lobos" with the tag "LOB" owned by "Alex"
+    And "Bia" is a member of the guild "Lobos"
+    And "Bia" chose the tag "LOB"
+    And "Bia" painted the tag "red"
+    And the guild "Lobos" is painted with "blue"
+    When the database schema is applied again
+    Then the guild "Lobos" has the color "blue"

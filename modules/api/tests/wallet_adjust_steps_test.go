@@ -23,38 +23,38 @@ type walletAdjust struct {
 
 // registerWalletAdjustSteps wires the signed movement behind `/craude`.
 func registerWalletAdjustSteps(sc *godog.ScenarioContext, w *world) {
-	sc.Step(`^o plugin cobra (\d+) coins de "([^"]*)" pelo motivo "([^"]*)"$`,
+	sc.Step(`^the plugin charges (\d+) coins from "([^"]*)" for reason "([^"]*)"$`,
 		func(amount int64, player, reason string) error {
 			return w.postAdjust(uuidOf(player), player, -amount, reason, true)
 		})
 
-	sc.Step(`^o plugin estorna (\d+) coins de "([^"]*)" pelo motivo "([^"]*)"$`,
+	sc.Step(`^the plugin refunds (\d+) coins to "([^"]*)" for reason "([^"]*)"$`,
 		func(amount int64, player, reason string) error {
 			return w.postAdjust(uuidOf(player), player, amount, reason, true)
 		})
 
-	sc.Step(`^o plugin cobra (\d+) coins de "([^"]*)" sem a chave$`,
+	sc.Step(`^the plugin charges (\d+) coins from "([^"]*)" without the key$`,
 		func(amount int64, player string) error {
 			return w.postAdjust(uuidOf(player), player, -amount, "craude", false)
 		})
 
 	/* ---------------------------------------------------------- assertions */
 
-	sc.Step(`^o ajuste foi aceito$`, func() error {
+	sc.Step(`^the adjustment was accepted$`, func() error {
 		if !w.adjust.OK {
 			return fmt.Errorf("adjust was refused: %+v (body %s)", w.adjust, w.body)
 		}
 		return nil
 	})
 
-	sc.Step(`^o ajuste foi recusado por saldo$`, func() error {
+	sc.Step(`^the adjustment was refused for insufficient balance$`, func() error {
 		if w.adjust.OK {
 			return fmt.Errorf("adjust was accepted, expected a refusal: %+v", w.adjust)
 		}
 		return nil
 	})
 
-	sc.Step(`^o saldo na resposta do ajuste é (-?\d+)$`, func(want int64) error {
+	sc.Step(`^the balance in the adjustment response is (-?\d+)$`, func(want int64) error {
 		if w.adjust.Balance != want {
 			return fmt.Errorf("adjust balance is %d, expected %d", w.adjust.Balance, want)
 		}

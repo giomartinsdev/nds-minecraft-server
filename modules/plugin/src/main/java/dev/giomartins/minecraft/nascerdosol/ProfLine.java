@@ -5,13 +5,13 @@ import java.util.Locale;
 /**
  * A {@code prof <verb> <id>} line from the API, parsed.
  *
- * <p>The menções a profissão viajam como TEXTO, não como comando Bukkit: o jar de
- * profissões não registra comando nenhum (um comando registrado aparece como
- * {@code ndsprofessions:prof} no tab-complete, que é o que este código existe
- * para matar). O plugin reconhece a linha e entrega o verbo ao jar.
+ * <p>Profession mentions travel as TEXT, not as a Bukkit command: the professions
+ * jar registers no command at all (a registered command appears as
+ * {@code ndsprofessions:prof} in tab-complete, which is what this code exists
+ * to kill). The plugin recognizes the line and hands the verb to the jar.
  *
- * <p>Esta classe não conhece Bukkit de propósito: é a parte que dá para testar
- * sem servidor.
+ * <p>This class deliberately does not know Bukkit: it is the part that can be tested
+ * without a server.
  */
 record ProfLine(String verb, String ref) {
 

@@ -3,7 +3,7 @@ package dev.giomartins.minecraft.ndshearts;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 /**
- * Self-check das regras anti-monopólio (HE1–HE8), sem servidor e sem rede.
+ * Self-check of the anti-monopoly rules (HE1–HE8), without a server and without network.
  *
  * <pre>
  *   mvn -q test-compile
@@ -12,9 +12,9 @@ import org.bukkit.configuration.file.YamlConfiguration;
  *       dev.giomartins.minecraft.ndshearts.RulesCheck
  * </pre>
  *
- * <p>O que ele protege é o número que não pode escorregar: a chance de morte
- * natural, o teto de posse e o preço de reconquista. Um erro aqui não derruba o
- * servidor — ele só deixa o monopólio voltar em silêncio.
+ * <p>What it protects is the number that cannot slip: natural death chance,
+ * ownership cap and reclaim price. An error here does not bring down the
+ * server — it just lets the monopoly return silently.
  */
 public final class RulesCheck {
 
@@ -57,9 +57,9 @@ public final class RulesCheck {
     }
 
     /**
-     * HE9: morte "sem assassino" só perde coração se a vítima estava sozinha.
-     * O raio padrão é 10 — empurrar para a lava exige estar perto; 11 blocos
-     * já não conta.
+     * HE9: "killerless" death only loses a heart if the victim was alone.
+     * The default radius is 10 — pushing into lava requires being close; 11 blocks
+     * no longer counts.
      */
     private static void guardDefaults() {
         Rules r = Rules.of(new YamlConfiguration());
@@ -118,8 +118,8 @@ public final class RulesCheck {
     }
 
     /**
-     * HE2: a normalização mantém o maior bônus de vida e, no empate, a ordem do
-     * catálogo. O excedente é o resto da lista.
+     * HE2: normalization keeps the highest health bonus and, on ties, catalog
+     * order. The excess is the rest of the list.
      */
     private static void normalizeKeepsTheMostValuableFirst() {
         java.util.List<String> kinds = java.util.List.of("a", "b", "c", "d");
@@ -133,8 +133,8 @@ public final class RulesCheck {
     }
 
     /**
-     * HE2 (selo): a escolha do jogador manda; o resto completa pela ordem
-     * determinística. Coleção dentro do teto não tem selo.
+     * HE2 (seal): the player's choice wins; the rest is filled by deterministic
+     * order. A collection within the cap has no seal.
      */
     private static void activeSetKeepsThePlayersChoice() {
         java.util.List<String> owned =
@@ -144,31 +144,31 @@ public final class RulesCheck {
         java.util.Map<String, Integer> order = java.util.Map.of(
                 "a", 1, "b", 2, "c", 3, "d", 4, "e", 5, "f", 6, "g", 7, "h", 8, "i", 9);
 
-        // Sem escolha: os 3 de maior bônus (g=3, d=2) e o primeiro do catálogo.
+        // No choice: the 3 highest bonuses (g=3, d=2) and the first from the catalog.
         java.util.List<String> active = Rules.activeSet(owned, null, 3, hp::get, order::get);
         ok(active.size() == 3, "HE2: o teto ativo é 3");
         ok(active.get(0).equals("g") && active.get(1).equals("d") && active.get(2).equals("a"),
                 "HE2: ativo padrão = maior bônus, empate pela ordem");
 
-        // A escolha do jogador é respeitada, mesmo trocando um de bônus maior.
+        // The player's choice is respected, even swapping one with a higher bonus.
         java.util.List<String> chosen = java.util.List.of("i", "h", "g");
         active = Rules.activeSet(owned, chosen, 3, hp::get, order::get);
         ok(active.equals(java.util.List.of("i", "h", "g")),
                 "HE2: a escolha do jogador manda, na ordem em que veio");
 
-        // Escolha inválida (kind que saiu) é descartada e o resto completa.
+        // Invalid choice (kind that left) is discarded and the rest fills in.
         active = Rules.activeSet(owned, java.util.List.of("sumiu", "i"), 3, hp::get, order::get);
         ok(active.size() == 3 && active.contains("i") && active.contains("g"),
                 "HE2: kind doado sai da escolha sem furar o teto");
 
-        // Dentro do teto não há selo.
+        // Within the cap there is no seal.
         ok(Rules.activeSet(java.util.List.of("a", "b"), chosen, 3, hp::get, order::get)
                 .equals(java.util.List.of("a", "b")), "HE2: dentro do teto tudo ativo");
         ok(Rules.activeSet(owned, null, 0, hp::get, order::get).size() == owned.size(),
                 "HE2: teto 0 desliga o selo");
     }
 
-    /** HE2 (selo): o prazo é absoluto — alternar ativo/selado não dá 3 dias novos. */
+    /** HE2 (seal): the deadline is absolute — toggling active/sealed does not give 3 new days. */
     private static void sealDeadlineIsAbsolute() {
         long now = 1_000_000_000_000L;
         long deadline = Rules.sealDeadline(now, 3);

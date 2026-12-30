@@ -47,9 +47,9 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
     private TempChestService tempChest;
     /** A nudge for players who stopped moving, so a keepalive hiccup does not kick them. */
     private AntiKick antiKick;
-    /** Aldeões que abrem telas do menu pelo mundo (contratos, guildas, profissões). */
+    /** Villagers that open menu screens in the world (contracts, guilds, professions). */
     private ScreenNpcs screenNpcs;
-    /** O mural de avisos do mundo (TextDisplay com o changelog mais recente). */
+    /** The world notice board (TextDisplay with the latest changelog). */
     private ChangelogBoard changelogBoard;
     /** The AI bridge ({@code /craude}). */
     private Craude craude;
@@ -80,19 +80,19 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
     private VoiceSource voice = VoiceSource.none();
 
     /**
-     * A expansão {@code %ndsguilds_tag%} registrada NESTA carga.
+     * The {@code %ndsguilds_tag%} expansion registered in THIS load.
      *
-     * <p>O PlaceholderAPI a mantém com {@code persist=true}, então ela NÃO sai
-     * sozinha no disable. Guardar a instância é o que permite desregistrá-la no
-     * {@code /plugman reload}: sem isso a expansão velha (classloader morto)
-     * responderia pelo resto da vida do servidor e a nova não entraria.
+     * <p>PlaceholderAPI keeps it with {@code persist=true}, so it does NOT leave
+     * on its own at disable. Keeping the instance is what allows unregistering it on
+     * {@code /plugman reload}: without that the old expansion (dead classloader)
+     * would answer for the rest of the server's life and the new one would not enter.
      */
     private GuildTagExpansion guildTags;
 
     /**
-     * O cache do mapa de tags. Guardado porque o autocompletar do {@code /guild}
-     * lê a MESMA resposta do TAB: uma atualização de tag aparece nos dois de uma
-     * vez, sem uma segunda rota.
+     * The tag map cache. Kept because {@code /guild} autocomplete reads the
+     * SAME response as TAB: a tag update appears in both at once, without a second
+     * route.
      */
     private GuildTagCache guildTagCache;
 
@@ -128,10 +128,10 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // somebody holding a menu open.
         new AnnouncementFeed(this, api).start();
 
-        // A tag do TAB: o único dado de guilda fora das telas do `/nds`. O
-        // cache busca o mapa inteiro a cada minuto; o placeholder responde da
-        // memória. Sem API configurada não há o que consultar e a expansão nem
-        // é registrada — o menu continua igual.
+        // The TAB tag: the only guild datum outside the {@code /nds} screens. The
+        // cache fetches the whole map every minute; the placeholder answers from
+        // memory. Without a configured API there is nothing to query and the expansion is not
+        // even registered — the menu stays the same.
         if (settings.hasApi()) {
             GuildTagCache tagCache = new GuildTagCache(this, api);
             this.guildTagCache = tagCache;
@@ -148,9 +148,9 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             }
         }
 
-        // As notificações ao vivo: o único caminho que leva uma novidade à tela
-        // de quem está jogando sem abrir o `/nds`. O feed roda SEMPRE (com API
-        // configurada), mesmo com a sidebar desligada: a barra de ação é a UI.
+        // Live notifications: the only path that brings a novelty to the screen
+        // of someone playing without opening {@code /nds}. The feed runs ALWAYS (with API
+        // configured), even with the sidebar off: the action bar is the UI.
         if (settings.hasApi()) {
             this.notifications = new NotificationFeed(this, api, session.stats());
             notifications.start();
@@ -179,7 +179,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         // the plugin folder and replayed on the next open or restart.
         this.chest = new ChestService(this, api, getDataFolder().toPath().resolve("pending_storage"), icons);
         this.session.chest(chest);
-        // "Voltar" dentro do baú/prateleira volta ao menu: the chest does not
+        // "Voltar" inside the chest/shelf goes back to the menu: the chest does not
         // own the session, so the opener is wired in as a callback.
         this.chest.backOpener(session::open);
 
@@ -188,33 +188,33 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         this.tempChest = new TempChestService(this, api, session);
         this.session.tempChest(tempChest);
 
-        // A mochila: craft próprio (8 couros + 1 baú) e clique direito abre o
-        // baú virtual. A receita é registrada aqui para sobreviver a reset de
-        // mundo; o item é marcado por PDC, nunca pelo nome.
+        // The backpack: its own craft (8 leather + 1 chest) and right-click opens the
+        // virtual chest. The recipe is registered here to survive a world reset;
+        // the item is tagged by PDC, never by name.
         new Backpack(this, chest).register();
 
-        // Os aldeões-porta (contratos, guildas, profissões, pets): cada um só
-        // aparece quando o config real liga e diz onde. O NPC é a entrada dessas
-        // telas; ao lado do de pets podem ficar exemplares do catálogo do FMM.
+        // The door villagers (contracts, guilds, professions, pets): each one only
+        // appears when the real config enables it and says where. The NPC is the entry point for those
+        // screens; next to the pets one there may be examples from the FMM catalog.
         this.screenNpcs = new ScreenNpcs(this, session, settings);
         screenNpcs.start();
 
-        // O mural de avisos: lê GET /v1/changelog periodicamente e desenha a
-        // entrada mais recente num TextDisplay fixo. Desligado no config = sem
-        // request e sem entidade.
+        // The notice board: periodically reads GET /v1/changelog and draws the
+        // latest entry on a fixed TextDisplay. Disabled in config = no
+        // request and no entity.
         if (settings.hasApi()) {
             this.changelogBoard = new ChangelogBoard(this, api, settings);
             changelogBoard.start();
         }
 
-        // Anti-kick: um empurrão mínimo de rotação para quem parou de mandar
-        // movimento. Só toca em quem está parado há mais de um minuto, e no
-        // máximo uma vez por `anti-kick.minutes`. 0 desliga.
+        // Anti-kick: a minimal rotation nudge for whoever stopped sending
+        // movement. It only touches whoever has been still for over a minute, and
+        // at most once per `anti-kick.minutes`. 0 disables.
         this.antiKick = new AntiKick(this, settings.antiKickMinutes());
         antiKick.start();
 
-        // /craude: chama o assistente da API, que lê as fontes reais do
-        // servidor. Cobra antes de gerar e devolve a moeda se a chamada falhar.
+        // /craude: calls the API assistant, which reads the server's real sources.
+        // Charges before generating and refunds the coin if the call fails.
         this.craude = new Craude(this, api);
 
         if (getCommand("nds") != null) {
@@ -228,22 +228,22 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
         if (getCommand("craude") != null) {
             PluginCommand craudeCommand = getCommand("craude");
             craudeCommand.setExecutor(this);
-            // A pergunta é texto livre: sem isto o Bukkit sugere a lista de
-            // jogadores online como primeiro argumento.
+            // The question is free text: without this Bukkit suggests the list of
+            // online players as the first argument.
             craudeCommand.setTabCompleter((sender, command, alias, args) -> List.of());
         }
-        // O chat da guilda pelo tag: o jogador digita, a linha sai.
+        // Guild chat by tag: the player types, the line goes out.
         //
-        // `/guild` é um nome genérico: se outro plugin já o registrou, o
-        // comando devolvido não é NOSSO, e trocar o executor dele seria
-        // sequestrar a feature de outro. Só assume quando o dono é este plugin.
+        // `/guild` is a generic name: if another plugin already registered it, the
+        // returned command is not OURS, and replacing its executor would
+        // hijack the other's feature. It only takes over when the owner is this plugin.
         PluginCommand guildCommand = getCommand("guild");
         if (guildCommand != null && guildCommand.getPlugin() == this) {
             guildCommand.setExecutor(this);
-            // O TAB completa com TAG de guilda, nunca com nome de jogador: o
-            // primeiro argumento é o endereço do chat, e o Bukkit sugere a lista
-            // de online por padrão quando ninguém responde. Argumento a mais
-            // (a mensagem) não tem sugestão.
+            // TAB completes with guild TAG, never with player name: the
+            // first argument is the chat address, and Bukkit suggests the
+            // online list by default when nobody answers. An extra argument
+            // (the message) has no suggestion.
             guildCommand.setTabCompleter((sender, command, alias, args) -> {
                 if (args.length != 1 || guildTagCache == null) {
                     return List.of();
@@ -323,27 +323,27 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             }
         }
 
-        // Feeds, sweep e sidebar são tasks agendadas. O Paper NÃO as cancela no
-        // disable — no `/plugman reload` elas continuariam rodando no
-        // classloader velho, batendo na API e desenhando na sidebar com o objeto
-        // morto. Cancelar por dono cobre todas de uma vez.
+        // Feeds, sweep and sidebar are scheduled tasks. Paper does NOT cancel them on
+        // disable — on `/plugman reload` they would keep running in the
+        // old classloader, hitting the API and drawing on the sidebar with the dead
+        // object. Canceling by owner covers all of them at once.
         getServer().getScheduler().cancelTasks(this);
 
-        // `persist=true` mantém a expansão do PAPI registrada; no reload ela
-        // precisa sair para a nova poder entrar com o mesmo identificador.
+        // `persist=true` keeps the PAPI expansion registered; on reload it
+        // must leave so the new one can enter with the same identifier.
         if (guildTags != null) {
             try {
                 guildTags.unregister();
             } catch (Throwable e) {
-                // LinkageError também: se o PlaceholderAPI saiu do ar no meio da
-                // sessão, desregistrar não pode derrubar o disable.
+                // LinkageError too: if PlaceholderAPI went down mid-
+                // session, unregistering must not break disable.
                 getLogger().warning("não consegui desregistrar a expansão de guildas: " + e);
             }
             guildTags = null;
         }
 
-        // Bukkit remove listeners e serviços do plugin no disable, mas deixar a
-        // intenção explícita aqui é o que documenta o contrato de reload.
+        // Bukkit removes listeners and plugin services on disable, but making the
+        // intention explicit here is what documents the reload contract.
         getServer().getServicesManager().unregisterAll(this);
         org.bukkit.event.HandlerList.unregisterAll(this);
     }
@@ -437,11 +437,11 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             return runAdmin(sender, args);
         }
 
-        // A porta v2 virou a única: formulário nativo (Bedrock) ou diálogo
-        // (Java), lendo a MESMA tela da API. O `/ndsa` é o painel de staff.
+        // The v2 door became the only one: native form (Bedrock) or dialog
+        // (Java), reading the SAME API screen. `/ndsa` is the staff panel.
 
-        // /craude: o assistente da API. O custo e o cooldown são lidos da config
-        // a cada chamada, então um /ndsa recarregar já os aplica.
+        // /craude: the API assistant. Cost and cooldown are read from config
+        // on every call, so a /ndsa reload already applies them.
         if (commandName.equals("craude")) {
             if (!(sender instanceof Player player)) {
                 reply(sender, Component.text("O /craude responde no chat: use dentro do jogo."));
@@ -451,13 +451,13 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             return true;
         }
 
-        // /guild <tag> <mensagem>: o chat da guilda direto do chat. O menu tem a
-        // mesma ação (baú → Chat), mas digitar no chat é o caminho natural de
-        // quem está conversando — e não sequestra o `!` de ninguém.
+        // /guild <tag> <message>: guild chat straight from chat. The menu has the
+        // same action (chest → Chat), but typing in chat is the natural path for
+        // someone who is talking — and it does not hijack anyone's `!`.
         //
-        // O tag é o endereço: o jogador pode estar em mais de uma guilda, e a
-        // API valida a associação antes de gravar. O eco vem na resposta (o
-        // autor vê a própria linha); os outros membros recebem pelo feed.
+        // The tag is the address: the player may be in more than one guild, and the
+        // API validates the association before storing. The echo comes back in the response (the
+        // author sees their own line); other members receive it through the feed.
         if (commandName.equals("guild")) {
             if (!(sender instanceof Player player)) {
                 reply(sender, Component.text(
@@ -481,8 +481,8 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
                             }
                             return;
                         }
-                        // A recusa (não é membro, tag inexistente, mensagem
-                        // vazia) vem como ok:false com a frase pronta.
+                        // The refusal (not a member, unknown tag, empty
+                        // message) comes as ok:false with the ready-made sentence.
                         if (player.isOnline()
                                 && result != null
                                 && result.message() != null
@@ -569,9 +569,9 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             return true;
         }
 
-        // A coleção de corações: a MECÂNICA é do NDSHearts, mas as telas são da
-        // API (o jar manda o retrato no clique). "Dar coração" continua aqui,
-        // porque é ato de admin e o NDSHearts não tem comando nenhum.
+        // The hearts collection: the MECHANIC is NDSHearts', but the screens are the
+        // API's (the jar sends the portrait on click). "Give heart" stays here,
+        // because it is an admin action and NDSHearts has no command at all.
         if (sub.equals("coracoes") || sub.equals("hearts")) {
             heartsCommand(sender, args);
             return true;
@@ -609,17 +609,17 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
                     "Só um jogador abre o painel. Do console: /ndsa teste"));
             return true;
         }
-        // A central do staff usa a MESMA superfície do /nds: formulário
-        // nativo no Bedrock, baú com a skin no Java. As telas de admin são
-        // botões dela, não um segundo menu em paralelo.
+        // The staff hub uses the SAME surface as /nds: native form
+        // on Bedrock, chest with the skin on Java. The admin screens are
+        // its buttons, not a second menu in parallel.
         session.openPortal(player, Portal.ADMIN);
         return true;
     }
 
     /**
-     * {@code /ndsa pets listar <jogador>} e {@code /ndsa pets soltar <jogador> <petID>}:
-     * o painel de pets abre no jogo, mas o console/admin também precisa enxergar e
-     * soltar um pet de quem está online sem depender de clique.
+     * {@code /ndsa pets listar <player>} and {@code /ndsa pets soltar <player> <petID>}:
+     * the pets panel opens in game, but the console/admin also needs to see and
+     * release an online player's pet without clicking.
      */
     private void petsCommand(CommandSender sender, String[] args) {
         if (args.length < 3) {
@@ -654,23 +654,23 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
     }
 
     /**
-     * {@code /ndsa coracoes ...} — o lado de admin dos corações.
+     * {@code /ndsa coracoes ...} — the admin side of hearts.
      *
-     * <p>## Por que aqui e não no NDSHearts
+     * <p>## Why here and not in NDSHearts
      *
-     * O NDSHearts não tem comando NENHUM: ele é o mecanismo (usar, colecionar,
-     * equipar, morrer). A porta do jogador é o botão do menu {@code /nds}; a do
-     * admin é este verbo, que vive no mesmo jar do {@code /ndsa} — quem é staff
-     * já tem o comando decorado, e não existe um segundo caminho com outra
-     * permissão para manter em dia.
+     * <p>NDSHearts has NO command at all: it is the mechanism (use, collect,
+     * equip, die). The player door is the {@code /nds} menu button; the admin door
+     * is this verb, which lives in the same jar as {@code /ndsa} — staff already
+     * have the command memorized, and there is no second path with another
+     * permission to keep up to date.
      *
      * <pre>
-     *   /ndsa coracoes                          — abre a grade do admin (v2)
-     *   /ndsa coracoes dar &lt;jogador&gt; &lt;kind&gt;     — dá o coração
-     *   /ndsa coracoes tirar &lt;jogador&gt; &lt;kind&gt;   — tira um coração
-     *   /ndsa coracoes tirar &lt;jogador&gt; tudo     — tira todos
-     *   /ndsa coracoes abrir &lt;jogador&gt;          — abre a grade daquele jogador
-     *   /ndsa coracoes recarregar                — relê o config.yml sem restart
+     *   /ndsa coracoes                          — opens the admin grid (v2)
+     *   /ndsa coracoes dar &lt;player&gt; &lt;kind&gt;       — gives the heart
+     *   /ndsa coracoes tirar &lt;player&gt; &lt;kind&gt;     — removes one heart
+     *   /ndsa coracoes tirar &lt;player&gt; tudo       — removes all
+     *   /ndsa coracoes abrir &lt;player&gt;            — opens that player's grid
+     *   /ndsa coracoes recarregar                — re-reads config.yml without restart
      * </pre>
      */
     private void heartsCommand(CommandSender sender, String[] args) {
@@ -681,9 +681,9 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             return;
         }
         String verb = args.length > 1 ? args[1].toLowerCase(java.util.Locale.ROOT) : "";
-        // Reload de catálogo: o jar do NDSHearts não tem comando próprio, e o
-        // número/texto de um coração é a coisa que mais muda. Sem isto, ajustar
-        // o YAML exigiria derrubar o servidor.
+        // Catalog reload: the NDSHearts jar has no command of its own, and the
+        // number/text of a heart is the thing that changes most. Without this, adjusting
+        // the YAML would require taking down the server.
         if (verb.equals("recarregar") || verb.equals("reload")) {
             if (hearts.reload()) {
                 reply(sender, Component.text(
@@ -694,7 +694,7 @@ public final class NascerDoSolPlugin extends JavaPlugin implements CommandExecut
             }
             return;
         }
-        // Sem verbo: a aba, que é o jeito de dar/tirar sem decorar kind.
+        // No verb: the tab, which is how to give/take without memorizing kind.
         if (verb.isEmpty()) {
             if (!(sender instanceof Player player)) {
                 reply(sender, Component.text(

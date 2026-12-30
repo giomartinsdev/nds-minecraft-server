@@ -43,12 +43,12 @@ final class MenuSession {
      */
     private final ProfessionsBridge professions;
     /**
-     * A coleção de corações, servida pelo jar do NDSHearts quando ele existe.
-     * Null-safe pela mesma razão da ponte de profissões: sem o jar, o botão
-     * avisa "indisponível" em vez de derrubar o menu.
+     * The hearts collection, served by the NDSHearts jar when it exists.
+     * Null-safe for the same reason as the professions bridge: without the jar, the button
+     * says "unavailable" instead of breaking the menu.
      */
     private final HeartsBridge hearts;
-    /** A ponte de pets: retrato do FreeMinecraftModels e verbos `pets ...`. */
+    /** The pets bridge: FreeMinecraftModels portrait and `pets ...` verbs. */
     private final PetsBridge pets;
     private final Pending pending = new Pending();
     /** Native chest: null keeps the old menu behaviour (nothing native opens). */
@@ -174,10 +174,10 @@ final class MenuSession {
      * rule and opens.
      */
     void open(Player player, String screen) {
-        // As telas de corações são desenhadas a partir do RETRATO que o jar
-        // manda, e o catálogo (30 corações de lore) não cabe num GET. Abrir,
-        // então, é um clique de "re-render": o corpo leva o retrato inteiro,
-        // como qualquer clique que abre uma tela.
+        // Hearts screens are drawn from the PORTRAIT that the jar
+        // sends, and the catalog (30 hearts with lore) does not fit in a GET. Opening,
+        // then, is a "re-render" click: the body carries the whole portrait,
+        // like any click that opens a screen.
         if (isHeartsScreen(screen)) {
             refreshHearts(player, screen);
             return;
@@ -186,10 +186,10 @@ final class MenuSession {
             refreshPets(player, screen);
             return;
         }
-        // O retrato de profissões (catálogo + ranking) não cabe na URL do GET:
-        // o ingress/Cloudflare corta com 414. A porta do NPC abre o hub pelo
-        // mesmo caminho de clique usado depois de escolher uma profissão, com o
-        // retrato no corpo.
+        // The professions portrait (catalog + ranking) does not fit in the GET URL:
+        // the ingress/Cloudflare cuts it with 414. The NPC door opens the hub through the
+        // same click path used after choosing a profession, with the
+        // portrait in the body.
         if ("professions".equals(screen)) {
             refresh(player, screen, "profession.refresh");
             return;
@@ -309,16 +309,16 @@ final class MenuSession {
     }
 
     /**
-     * Abre a aba “Corações” do admin (escolher jogador, dar/tirar).
+     * Opens the admin "Corações" tab (choose player, give/take).
      *
-     * <p>É uma tela do NDSHearts, aberta pelo botão do {@code /ndsa}. A
-     * permissão é a do painel: quem chegou até aqui já passou por ela.
+     * <p>It is an NDSHearts screen, opened by the {@code /ndsa} button. The
+     * permission is the panel's: whoever got here already passed it.
      */
     void openAdminHearts(Player player) {
         open(player, "hearts_admin");
     }
 
-    /** As telas que o jar de corações desenha via API. */
+    /** The screens that the hearts jar draws through the API. */
     static boolean isHeartsScreen(String screen) {
         if (screen == null) {
             return false;
@@ -333,13 +333,13 @@ final class MenuSession {
     }
 
     /**
-     * Abre uma tela de corações com um retrato NOVO.
+     * Opens a hearts screen with a NEW portrait.
      *
-     * <p>Um clique normal carrega o retrato do instante do clique. Depois de
-     * aplicar uma mudança (dar, tirar, doar), esse retrato é o de ANTES — a tela
-     * reaberta mostraria o mundo velho. Este "clique" não muda nada: a chave
-     * {@code hearts.refresh} a API resolve como "abre a mesma tela", e o corpo
-     * leva o retrato que o jar acabou de montar.
+     * <p>A normal click carries the portrait from the instant of the click. After
+     * applying a change (give, take, donate), that portrait is the one from BEFORE — the reopened
+     * screen would show the old world. This "click" changes nothing: the key
+     * {@code hearts.refresh} is resolved by the API as "opens the same screen", and the body
+     * carries the portrait the jar just built.
      */
     void refreshHearts(Player player, String screen) {
         if (!hearts.available()) {
@@ -350,7 +350,7 @@ final class MenuSession {
         refresh(player, screen, "hearts.refresh");
     }
 
-    /** Telas desenhadas com o retrato de pets (a API resolve `pets.refresh`). */
+    /** Screens drawn with the pets portrait (the API resolves `pets.refresh`). */
     static boolean isPetsScreen(String screen) {
         if (screen == null) {
             return false;
@@ -365,9 +365,9 @@ final class MenuSession {
     }
 
     /**
-     * Reabre uma tela de pets com retrato NOVO. Mesmo quando o FMM está
-     * ausente, o refresh renderiza a tela com "indisponível" em vez de deixar
-     * o jogador sem resposta.
+     * Reopens a pets screen with a NEW portrait. Even when FMM is
+     * missing, refresh renders the screen with "unavailable" instead of leaving
+     * the player without an answer.
      */
     void refreshPets(Player player, String screen) {
         if (player == null || !player.isOnline() || screen == null) {
@@ -377,12 +377,12 @@ final class MenuSession {
     }
 
     /**
-     * Reabre uma tela com um retrato NOVO depois de aplicar um comando.
+     * Reopens a screen with a NEW portrait after applying a command.
      *
-     * <p>O comando muda a verdade do jar, não a API: o render que veio com a
-     * resposta foi feito ANTES dele. Desenhar esse render mostraria o mundo
-     * velho — a profissão antiga, o nível antigo. A chave {@code <feature>.refresh}
-     * a API resolve como "abre a tela", e o corpo leva o retrato deste instante.
+     * <p>The command changes the jar's truth, not the API's: the render that came with the
+     * response was made BEFORE it. Drawing that render would show the old world
+     * — the old profession, the old level. The key {@code <feature>.refresh}
+     * is resolved by the API as "opens the screen", and the body carries the portrait from this instant.
      */
     private void refresh(Player player, String screen, String key) {
         long token = pending.begin(player.getUniqueId());
@@ -1347,9 +1347,9 @@ final class MenuSession {
      */
     private void dispatch(Player player, String command) {
         String line = command.startsWith("/") ? command.substring(1) : command;
-        // Os verbos de corações voltam da API como uma LINHA, e o jar dono da
-        // posse é quem a aplica. Depois de aplicar, a tela atual é reaberta com
-        // um retrato novo.
+        // Hearts verbs come back from the API as a LINE, and the jar that owns
+        // ownership is the one that applies it. After applying, the current screen is reopened with
+        // a new portrait.
         if (applyHearts(player, line)) {
             return;
         }
@@ -1408,14 +1408,14 @@ final class MenuSession {
         for (String message : messages) {
             ActionBar.send(plugin, player, Renderer.text(message));
         }
-        // Doar muda a POSSE: a lista "para quem?" perdeu o objeto. As demais
-        // telas (coleção, grade do admin) se redesenham com o retrato novo.
+        // Donating changes OWNERSHIP: the "to whom?" list lost its object. The other
+        // screens (collection, admin grid) are redrawn with the new portrait.
         String screen = pending.lastScreen(player.getUniqueId());
         if (screen == null) {
             return true;
         }
-        // Abrir mão devolve o coração: a tela de doação não tem mais objeto e
-        // abriria "esse coração não está com você". Volta para a coleção.
+        // Letting go returns the heart: the donation screen no longer has an object and
+        // would show "this heart is not with you". Go back to the collection.
         String target = screen.startsWith("hearts_transfer") || args.startsWith("abrirmao")
                 ? HeartsBridge.SCREEN
                 : screen.startsWith("hearts_price") ? HeartsBridge.SCREEN : screen;
@@ -1424,13 +1424,13 @@ final class MenuSession {
     }
 
     /**
-     * Aplica uma linha {@code pets ...} decidida pela API.
+     * Applies a {@code pets ...} line decided by the API.
      *
-     * <p>As compras passam por aqui como {@code pets entregar <purchaseID>
-     * <species>}: o FMM é quem entrega de fato, e por isso a resposta desta
-     * ponte decide entre confirmar a entrega ou estornar a compra na API.
-     * Os demais verbos (equipar, desequipar, renomear, admin dar/soltar) são
-     * aplicados direto no FMM e a tela atual é reaberta com retrato novo.
+     * <p>Purchases go through here as {@code pets entregar <purchaseID>
+     * <species>}: FMM is who actually delivers, and therefore the response of this
+     * bridge decides between confirming the delivery or refunding the purchase on the API.
+     * The other verbs (equip, unequip, rename, admin give/release) are
+     * applied directly in FMM and the current screen is reopened with a new portrait.
      */
     private boolean applyPets(Player player, String line) {
         if (!line.equals("pets") && !line.startsWith("pets ")) {
@@ -1458,7 +1458,7 @@ final class MenuSession {
         return true;
     }
 
-    /** Reconoce a resposta de uma compra de pet que precisa entregar/estornar. */
+    /** Recognizes the answer to a pet purchase that needs delivery/refund. */
     private static boolean isPetPurchase(Dto.Result result) {
         if (result.petPurchaseId() != null && !result.petPurchaseId().isBlank()) {
             return true;
@@ -1467,7 +1467,7 @@ final class MenuSession {
         return command != null && command.startsWith("pets entregar ");
     }
 
-    /** Aplica a entrega de uma compra de pet (ou estorna se o FMM recusar). */
+    /** Applies the delivery of a pet purchase (or refunds if FMM refuses). */
     private void applyPetPurchase(Player player, Dto.Result result) {
         String command = result.command() == null ? "" : result.command().trim();
         String[] parts = command.isEmpty() ? new String[0] : command.split("\\s+");
@@ -1495,7 +1495,7 @@ final class MenuSession {
         }
     }
 
-    /** Confirma a entrega na API e redesenha a tela de pets com o retrato novo. */
+    /** Confirms delivery on the API and redraws the pets screen with the new portrait. */
     private void confirmPetPurchase(Player player, String purchaseId) {
         api.petPurchaseDeliver(purchaseId).whenComplete((answer, error) -> {
             if (error != null) {
@@ -1513,7 +1513,7 @@ final class MenuSession {
         });
     }
 
-    /** Estorna a compra quando o FMM recusou a entrega. Idempotente. */
+    /** Refunds the purchase when FMM refused delivery. Idempotent. */
     private void refundPetPurchase(Player player, String purchaseId) {
         api.petPurchaseRefund(purchaseId).whenComplete((answer, error) -> {
             if (error != null) {
@@ -1544,7 +1544,7 @@ final class MenuSession {
      * the admin panel turns into chat prompts (darxp, tirarxp, cap).
      *
      * <p>The permission check lives in the professions jar, which answers
-     * "só para admins" to anyone without it — this method only routes. That
+     * "admins only" to anyone without it — this method only routes. That
      * matters because the line comes from the API, and a stale screen must not
      * outlive the permission.
      */
@@ -1572,8 +1572,8 @@ final class MenuSession {
      * Applies a {@code prof <verb> <id>} line through the professions jar.
      *
      * <p>Returns true when the line WAS a profession command — even when the jar
-     * is missing, so the player gets a clear message instead of "comando não
-     * existe". The old {@code /prof trocar X confirmar} carries the trailing
+     * is missing, so the player gets a clear message instead of "command does not
+     * exist". The old {@code /prof trocar X confirmar} carries the trailing
      * {@code confirmar}: the menu already asked in chat, so the extra word is
      * dropped and the change applies.
      */
@@ -1591,9 +1591,9 @@ final class MenuSession {
         for (String text : lines) {
             ActionBar.send(plugin, player, Renderer.text(text));
         }
-        // A escolha mudou a ficha no jar, e o render que veio com o comando é o
-        // de antes: reabrir o hub com um retrato novo é o que mostra a escolha
-        // salva. Sem isso o jogador fica sem menu e no escuro sobre o resultado.
+        // The choice changed the record in the jar, and the render that came with the command is the
+        // one from before: reopening the hub with a new portrait is what shows the choice
+        // saved. Without that the player is left without a menu and in the dark about the result.
         Bukkit.getScheduler().runTask(plugin,
                 () -> refresh(player, "professions", "profession.refresh"));
         return true;
@@ -1731,12 +1731,12 @@ final class MenuSession {
         return hearts.payload(player, screen);
     }
 
-    /** O retrato de pets para o GET, só nas telas que podem desenhar pets. */
+    /** The pets portrait for the GET, only on screens that can draw pets. */
     java.util.Map<String, Object> petsIfNeeded(Player player, String screen) {
         return pets.payload(player, screen, false);
     }
 
-    /** O retrato de pets do clique (carrega o roster admin no corpo). */
+    /** The pets portrait of the click (carries the admin roster in the body). */
     java.util.Map<String, Object> petsClickPayload(Player player, String screen) {
         return pets.payload(player, screen, true);
     }

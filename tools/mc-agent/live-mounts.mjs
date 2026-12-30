@@ -116,7 +116,7 @@ await agent.command("minecraft:weather clear", { settle: 200 });
 await agent.command("minecraft:clear nds-agent", { settle: 250 });
 await wipe();
 
-/* 1. os nove itens chegam ao cliente com item_model próprio --------------- */
+/* 1. the nine items reach the client with their own item_model -------------- */
 const items = [
   ["gold_saddle", "saddle"], ["diamond_saddle", "saddle"], ["supreme_apple", "apple"],
   ["golden_seed", "wheat_seeds"], ["golden_wheat", "wheat"], ["golden_bone", "bone"],
@@ -126,7 +126,7 @@ for (const [id, material] of items) {
   await agent.command(`ndsgive nds-agent ${id} 1`, { settle: 200 });
   await sleep(200);
   const item = bot.inventory.items().find((i) => i.name === material);
-  if (!item) { record("item", id, false, `material ${material} não chegou`); continue; }
+  if (!item) { record("item", id, false, `material ${material} did not arrive`); continue; }
   await bot.equip(item, "hand");
   await sleep(200);
   const model = itemModel(bot.heldItem);
@@ -134,10 +134,10 @@ for (const [id, material] of items) {
   await agent.command("minecraft:clear nds-agent", { settle: 160 });
 }
 
-/* 1b. sela numa montaria selvagem é recusada ------------------------------ */
+/* 1b. saddle on a wild mount is refused ----------------------------------- */
 {
   const { tag, entity } = await summon("horse", "target", "Tame:0b");
-  if (!entity) record("sela", "sela em montaria selvagem", false, "cavalo não apareceu");
+  if (!entity) record("saddle", "saddle on a wild mount", false, "horse did not appear");
   else {
     const mark = seq;
     await agent.command("ndsgive nds-agent gold_saddle 1", { settle: 200 });
@@ -147,14 +147,14 @@ for (const [id, material] of items) {
     await bot.lookAt(entity.position.offset(0, 1, 0), true);
     await bot.activateEntity(entity);
     await sleep(700);
-    record("sela", "sela em montaria selvagem", said("Dome a montaria antes", mark) && !riding(),
+    record("saddle", "saddle on a wild mount", said("Dome a montaria antes", mark) && !riding(),
       `msg=${said("Dome a montaria antes", mark)}`);
     await bot.unequip("hand").catch(() => {});
     await agent.command("minecraft:clear nds-agent", { settle: 160 });
   }
 }
 
-/* 2. doma + sela + montaria das sete -------------------------------------- */
+/* 2. taming + saddle + riding of the seven ------------------------------- */
 const mounts = [
   { key: "horse", entity: "horse", item: "supreme_apple", material: "apple", extra: "Tame:0b", tameKey: "Tame", ground: null },
   { key: "chicken", entity: "chicken", item: "golden_seed", material: "wheat_seeds", extra: "", tameKey: null, ground: 0.28 },
@@ -167,16 +167,16 @@ const mounts = [
 
 for (const mount of mounts) {
   const { tag, entity } = await summon(mount.entity, mount.key, mount.extra);
-  if (!entity) { record("doma", mount.key, false, "entidade não apareceu para o bot"); continue; }
+  if (!entity) { record("tame", mount.key, false, "entity did not appear for the bot"); continue; }
   const ownBase = baseSpeed(tag);
 
-  /* doma */
+  /* taming */
   const mark = seq;
   await agent.command(`ndsgive nds-agent ${mount.item} 2`, { settle: 200 });
   await sleep(220);
   const item = bot.inventory.items().find((i) => i.name === mount.material);
   if (!item) {
-    record("doma", mount.key, false, `item ${mount.material} ausente`);
+    record("tame", mount.key, false, `item ${mount.material} missing`);
   } else {
     await bot.equip(item, "hand");
     await sleep(200);
@@ -188,25 +188,25 @@ for (const mount of mounts) {
       : mount.tameKey === "wolf" ? (path(tag, "Owner").length > 8 && path(tag, "Sitting") === "1b")
         : null;
     const message = said("Você domou", mark);
-    record("doma", mount.key, owner && message && (tame === null || tame === true),
-      `dono=${owner} tame=${tame ?? "n/a"} msg=${message}`);
+    record("tame", mount.key, owner && message && (tame === null || tame === true),
+      `owner=${owner} tame=${tame ?? "n/a"} msg=${message}`);
     await bot.unequip("hand").catch(() => {});
   }
 
-  /* sela */
+  /* saddle */
   const saddleMark = seq;
   await agent.command("ndsgive nds-agent gold_saddle 1", { settle: 200 });
   await sleep(220);
   const saddle = bot.inventory.items().find((i) => i.name === "saddle");
-  if (!saddle) { record("sela", mount.key, false, "gold_saddle não chegou"); continue; }
+  if (!saddle) { record("saddle", mount.key, false, "gold_saddle did not arrive"); continue; }
   await bot.equip(saddle, "hand");
   await sleep(200);
   await bot.lookAt(entity.position.offset(0, 1, 0), true);
   await bot.activateEntity(entity);
   await sleep(800);
-  record("sela", mount.key, said("equipada", saddleMark), `msg=${said("equipada", saddleMark)}`);
+  record("saddle", mount.key, said("equipada", saddleMark), `msg=${said("equipada", saddleMark)}`);
 
-  /* montaria + velocidade */
+  /* riding + speed */
   await bot.unequip("hand").catch(() => {});
   await sleep(220);
   await bot.lookAt(entity.position.offset(0, 1, 0), true);
@@ -214,42 +214,42 @@ for (const mount of mounts) {
   await sleep(1300);
   const mounted = riding() && bot.vehicle?.id === entity.id;
   const speed = baseSpeed(tag);
-  record("montaria", mount.key, mounted, `vehicle=${bot.vehicle?.name ?? "nenhum"} montado=${riding()} speed=${speed}`);
+  record("riding", mount.key, mounted, `vehicle=${bot.vehicle?.name ?? "none"} mounted=${riding()} speed=${speed}`);
 
   if (mounted) {
     const expected = mount.key === "horse" ? ownBase : mount.ground;
-    record("velocidade", mount.key, Math.abs(speed - expected) < 0.005,
-      `esperado=${expected} (${mount.key === "horse" ? "atributo do próprio cavalo" : `movement.${mount.key === "turtle" ? "turtle-land" : mount.key === "bee" ? "bee-flight" : mount.key === "phantom" ? "phantom-flight" : mount.key + "-ground"}`} x1.0) obtido=${speed}`);
-    // a sela desaparece do inventário/slot: o plugin tem de desmontar sozinho
+    record("speed", mount.key, Math.abs(speed - expected) < 0.005,
+      `expected=${expected} (${mount.key === "horse" ? "the horse's own attribute" : `movement.${mount.key === "turtle" ? "turtle-land" : mount.key === "bee" ? "bee-flight" : mount.key === "phantom" ? "phantom-flight" : mount.key + "-ground"}`} x1.0) got=${speed}`);
+    // the saddle disappears from the inventory/slot: the plugin has to dismount on its own
     const dropMark = seq;
     if (mount.key === "horse") {
-      // caminho real do plugin: a sela sai do slot do cavalo -> "A sela saiu: desmontando."
+      // plugin-wide path: the saddle leaves the horse slot -> "A sela saiu: desmontando."
       await agent.command(`minecraft:item replace entity @e[tag=${tag},limit=1] saddle with air`, { settle: 200 });
       await sleep(2400);
       const released = !riding();
-      record("montaria", `${mount.key} desmonta`, released && said("desmontando", dropMark),
-        `RootVehicle livre=${released} msg=${said("desmontando", dropMark)}`);
+      record("riding", `${mount.key} dismounts`, released && said("desmontando", dropMark),
+        `RootVehicle free=${released} msg=${said("desmontando", dropMark)}`);
     } else {
-      // PDC não é editável por /data; matar a montaria exercita o stopForMount
-      // (o vanilla desmonta o passageiro e o plugin encerra a sessão).
+      // PDC is not editable via /data; killing the mount exercises stopForMount
+      // (vanilla dismounts the passenger and the plugin ends the session).
       await agent.command(`minecraft:kill @e[tag=${tag}]`, { settle: 250 });
       await sleep(2400);
       const released = !riding();
-      record("montaria", `${mount.key} desmonta`, released, `RootVehicle livre=${released} (montaria morta)`);
+      record("riding", `${mount.key} dismounts`, released, `RootVehicle free=${released} (mount killed)`);
     }
-    // limpa o estado para o próximo
+    // clears the state for the next one
     await agent.command(`minecraft:kill @e[tag=${tag}]`, { settle: 200 }).catch(() => {});
     await agent.command("minecraft:clear nds-agent", { settle: 160 }).catch(() => {});
   }
 }
 
-/* 3. selas do cavalo: ouro 1.0x, diamante 2.25x, vanilla 0.75x ------------ */
+/* 3. horse saddles: gold 1.0x, diamond 2.25x, vanilla 0.75x --------------- */
 {
   const { tag, entity } = await summon("horse", "horse2", "Tame:0b");
   if (!entity) {
-    record("sela", "cavalo de teste", false, "não apareceu");
+    record("saddle", "test horse", false, "did not appear");
   } else {
-    // doma pelo item, como um jogador faria (o plugin grava o dono no PDC)
+    // tame with the item, as a player would (the plugin writes the owner to PDC)
     await agent.command("ndsgive nds-agent supreme_apple 1", { settle: 200 });
     await sleep(220);
     await bot.equip(bot.inventory.items().find((i) => i.name === "apple"), "hand");
@@ -261,7 +261,7 @@ for (const mount of mounts) {
     await sleep(250);
 
     const base = baseSpeed(tag);
-    record("sela", "velocidade base do cavalo", Number.isFinite(base) && base > 0, `base=${base}`);
+    record("saddle", "horse base speed", Number.isFinite(base) && base > 0, `base=${base}`);
 
     const ride = async (itemId, label, factor) => {
       await agent.command("minecraft:clear nds-agent", { settle: 160 });
@@ -284,23 +284,23 @@ for (const mount of mounts) {
       await sleep(1200);
       const speed = baseSpeed(tag);
       const expected = base * factor;
-      record("sela", label, equipped && riding() && Math.abs(speed - expected) < 0.004,
-        `equipada=${equipped} montado=${riding()} base=${base} esperado=${expected.toFixed(4)} obtido=${speed}`);
+      record("saddle", label, equipped && riding() && Math.abs(speed - expected) < 0.004,
+        `equipped=${equipped} mounted=${riding()} base=${base} expected=${expected.toFixed(4)} got=${speed}`);
 
-      // desmonta pelo caminho do plugin (sela sai do slot)
+      // dismounts through the plugin path (saddle leaves the slot)
       const dropMark = seq;
       await agent.command(`minecraft:item replace entity @e[tag=${tag},limit=1] saddle with air`, { settle: 200 });
       await sleep(2400);
       const restored = baseSpeed(tag);
-      record("sela", `${label} desmonta e restaura`, !riding() && Math.abs(restored - base) < 0.004,
-        `RootVehicle livre=${!riding()} depois=${restored} base=${base}`);
+      record("saddle", `${label} dismounts and restores`, !riding() && Math.abs(restored - base) < 0.004,
+        `RootVehicle free=${!riding()} after=${restored} base=${base}`);
     };
 
-    await ride("gold_saddle", "ouro 1.00x", 1.0);
-    await ride("diamond_saddle", "diamante 2.25x", 2.25);
+    await ride("gold_saddle", "gold 1.00x", 1.0);
+    await ride("diamond_saddle", "diamond 2.25x", 2.25);
     await ride(null, "vanilla 0.75x", 0.75);
 
-    /* remover a sela agachado, sem estar montado */
+    /* remove the saddle while sneaking, without being mounted */
     await agent.command("minecraft:clear nds-agent", { settle: 160 });
     await sleep(200);
     await agent.command("ndsgive nds-agent diamond_saddle 1", { settle: 200 });
@@ -322,9 +322,9 @@ for (const mount of mounts) {
     await bot.setControlState("sneak", false);
     const slotNow = q(`data get entity @e[tag=${tag},limit=1] equipment`)[0] ?? "";
     const removed = said("removida", backMark) && !/ndscommon:diamond_saddle/.test(slotNow);
-    record("sela", "remover agachado devolve a sela", removed ? true : null,
-      removed ? "sela devolvida ao inventário"
-        : `NÃO OBSERVÁVEL: o servidor não marcou isSneaking() com o player_input sintético do mineflayer 26.x; o clique vazio montou (msg=${said("removida", backMark)})`);
+    record("saddle", "sneak-remove returns the saddle", removed ? true : null,
+      removed ? "saddle returned to the inventory"
+        : `NOT OBSERVABLE: the server did not set isSneaking() with mineflayer 26.x synthetic player_input; the empty click mounted (msg=${said("removida", backMark)})`);
   }
 }
 
@@ -335,17 +335,17 @@ for (const mount of mounts) {
   const mark = seq;
   await agent.command("ndscommon montarias", { settle: 600 });
   record("reload", "plugman reload NDSCommon", !/error|exception|fail/i.test(reload.replace(/no error/gi, "")),
-    `saida="${reload.slice(0, 140)}"`);
-  record("reload", "comando responde após reload", said("Cavalo", mark) && said("cooldown", mark),
-    `cavalo=${said("Cavalo", mark)} cooldown=${said("cooldown", mark)}`);
+    `output="${reload.slice(0, 140)}"`);
+  record("reload", "command answers after reload", said("Cavalo", mark) && said("cooldown", mark),
+    `horse=${said("Cavalo", mark)} cooldown=${said("cooldown", mark)}`);
 }
 
-console.log("\nRESUMO", JSON.stringify(results.reduce((acc, r) => {
+console.log("\nSUMMARY", JSON.stringify(results.reduce((acc, r) => {
   const key = r.ok === true ? "pass" : r.ok === false ? "fail" : "na";
   acc[key] = (acc[key] ?? 0) + 1;
   return acc;
 }, {})));
-console.log("falhas:", JSON.stringify(results.filter((r) => r.ok === false).map((r) => `${r.area}/${r.name}`)));
+console.log("failures:", JSON.stringify(results.filter((r) => r.ok === false).map((r) => `${r.area}/${r.name}`)));
 
 await wipe();
 await agent.command("minecraft:clear nds-agent", { settle: 200 }).catch(() => {});

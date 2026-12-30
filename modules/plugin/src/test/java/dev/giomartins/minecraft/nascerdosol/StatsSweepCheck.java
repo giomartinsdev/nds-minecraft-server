@@ -15,7 +15,7 @@ import java.util.stream.Stream;
  *   mvn -q -o test-compile
  *   mvn -q -o dependency:build-classpath -Dmdep.outputFile=/tmp/cp.txt
  *   java -cp "target/test-classes:target/classes:$(cat /tmp/cp.txt)" \
- *       dev.giomartins.minecraft.nascerdosol.StatsSweepCheck /caminho/do/mundo
+ *       dev.giomartins.minecraft.nascerdosol.StatsSweepCheck /path/to/world
  * </pre>
  *
  * <p>What is at risk: the whole ranking. The sweep does not ask Paper for a

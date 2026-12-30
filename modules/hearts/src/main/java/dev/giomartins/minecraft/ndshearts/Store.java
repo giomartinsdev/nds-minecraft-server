@@ -15,53 +15,53 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
 /**
- * A posse dos corações, no Postgres.
+ * Heart ownership, in Postgres.
  *
- * <p>## Três tabelas e uma regra
+ * <p>## Three tables and one rule
  *
  * <pre>
- *   nds_hearts_owners    (kind pk, owner, acquired_at)  — “este coração é de quem”
- *   nds_hearts_transfers (kind pk, transfers)           — “quantas vezes já trocou”
- *   nds_hearts_progress  (uuid, kind, progress)         — “quanto falta para conquistar”
+ *   nds_hearts_owners    (kind pk, owner, acquired_at)  — "who owns this heart"
+ *   nds_hearts_transfers (kind pk, transfers)           — "how many times it has traded"
+ *   nds_hearts_progress  (uuid, kind, progress)         — "how much is left to acquire"
  * </pre>
  *
- * {@code kind} é chave primária: um coração pertence a UM jogador no mundo
- * inteiro. Não existe linha para “dois donos”, não existe item no chão, não
- * existe duplicata. Matar outro jogador é um {@code update ... where owner = vezima}
- * e a exclusividade fica no banco, não numa checagem.
+ * {@code kind} is the primary key: a heart belongs to ONE player in the entire
+ * world. There is no row for "two owners", no item on the ground, no
+ * duplicate. Killing another player is an {@code update ... where owner = vezima}
+ * and exclusivity lives in the database, not in a check.
  *
- * <p>O contador fica em tabela própria porque a posse e a vida útil têm ciclos
- * diferentes: a posse volta ao pool, o contador não. Ver {@link #transfers}.
+ * <p>The counter lives in its own table because ownership and lifetime have different
+ * cycles: ownership returns to the pool, the counter does not. See {@link #transfers}.
  *
- * <p>## Por que o cache é autoritativo e a escrita é assíncrona
+ * <p>## Why the cache is authoritative and writes are asynchronous
  *
- * A GUI e a reaplicação de vida leem no mesmo tick do clique. Um SELECT por
- * abertura de tela seria latência na cara do jogador; um INSERT no meio de um
- * {@code EntityDeathEvent} bloquearia a thread do jogo. Então a memória é o
- * retrato do momento e um escritor único persiste em ordem. {@link #flush()}
- * fecha a fila no desligamento.
+ * The GUI and health reapplication read on the same tick as the click. A SELECT per
+ * screen open would be latency in the player's face; an INSERT in the middle of an
+ * {@code EntityDeathEvent} would block the game thread. So memory is the
+ * snapshot of the moment and a single writer persists in order. {@link #flush()}
+ * closes the queue on shutdown.
  *
- * <p>Single-server por enquanto: o cache carrega a tabela inteira no boot. Se
- * dois servidores compartilharem o banco, a constraint ainda impede posse dupla,
- * mas cada cache precisaria recarregar — está anotado aqui para não ser surpresa.
+ * <p>Single-server for now: the cache loads the entire table at boot. If
+ * two servers shared the database, the constraint would still prevent double ownership,
+ * but each cache would need to reload — noted here so it is not a surprise.
  */
 final class Store {
 
     /**
-     * Quantas vezes um coração pode trocar de dono antes de virar intocável.
+     * How many times a heart can change owner before becoming untouchable.
      *
-     * <p>É regra do mecanismo, não configuração: a API desenha o mesmo número no
-     * botão ("Trocas: 2/5"), então mudar aqui exige mudar o contrato com ela.
+     * <p>It is a mechanic rule, not configuration: the API draws the same number on the
+     * button ("Trocas: 2/5"), so changing it here requires changing the contract with it.
      */
     static final int MAX_TRADES = 5;
 
-    /** Resultado de uma troca de dono pedida pelo jogo (doação ou venda). */
+    /** Result of an ownership change requested by the game (donation or sale). */
     enum Trade {
-        /** A posse passou para o novo dono. */
+        /** Ownership passed to the new owner. */
         OK,
-        /** O coração não está mais com quem pediu a troca. */
+        /** The heart is no longer with whoever requested the change. */
         NOT_OWNER,
-        /** O coração já gastou todas as trocas: só abrir mão. */
+        /** The heart has already spent all trades: only letting go. */
         RETIRED
     }
 
@@ -69,10 +69,10 @@ final class Store {
     private final String url;
     private final String user;
     private final String password;
-    /** Espelho HTTP; {@code null} quando o Postgres direto (ou a memória) é o backend. */
+    /** HTTP mirror; {@code null} when direct Postgres (or memory) is the backend. */
     private final HttpBackend http;
 
-    /** Um escritor só: as escritas chegam em ordem, e a última a chegar vence. */
+    /** A single writer: writes arrive in order, and the last to arrive wins. */
     private final java.util.concurrent.ExecutorService writer =
             java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
                 Thread t = new Thread(r, "NDSHearts-store");
@@ -81,9 +81,9 @@ final class Store {
             });
 
     /**
-     * Leitor de fundo: um join não pode pagar uma ida HTTP na thread do jogo.
-     * Separado do {@link #writer} para que um GET lento não atrase a gravação
-     * de um roubo que está na fila.
+     * Background reader: a join cannot pay for an HTTP round trip on the game thread.
+     * Separate from {@link #writer} so a slow GET does not delay the writing
+     * of a theft that is in the queue.
      */
     private final java.util.concurrent.ExecutorService loader =
             java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
@@ -92,28 +92,28 @@ final class Store {
                 return t;
             });
 
-    /** kind -> dono. A verdade em memória, espelho de {@code nds_hearts_owners}. */
+    /** kind -> owner. The in-memory truth, mirror of {@code nds_hearts_owners}. */
     private final Map<String, UUID> owners = new ConcurrentHashMap<>();
     /**
-     * kind -> quantas vezes a posse já trocou de dono.
+     * kind -> how many times ownership has changed owner.
      *
-     * <p>O limite de trocas é regra do mecanismo: depois de {@link #MAX_TRADES}
-     * o coração não é mais doado nem vendido, só devolvido ao mundo
-     * ({@link #release}). O contador é do CORAÇÃO, não da posse: ele NÃO zera
-     * quando o coração volta ao pool. Sem isso, um coração craftável teria a
-     * volta mais óbvia do mundo — guardar os ingredientes, bater o limite,
-     * abrir mão e recraftar. O espelho durável é {@code nds_hearts_transfers}.
+     * <p>The trade limit is a mechanic rule: after {@link #MAX_TRADES}
+     * the heart is no longer donated or sold, only returned to the world
+     * ({@link #release}). The counter belongs to the HEART, not to ownership: it does NOT reset
+     * when the heart returns to the pool. Without that, a craftable heart would have the most
+     * obvious return in the world — keep the ingredients, hit the limit,
+     * let go and recraft. The durable mirror is {@code nds_hearts_transfers}.
      */
     private final Map<String, Integer> transfers = new ConcurrentHashMap<>();
-    /** dono -> kinds. Índice reverso para aplicar vida sem varrer a tabela. */
+    /** owner -> kinds. Reverse index to apply health without scanning the table. */
     private final Map<UUID, Set<String>> byOwner = new ConcurrentHashMap<>();
-    /** (jogador, kind) -> progresso. Só de quem está online; carregado no join. */
+    /** (player, kind) -> progress. Only for online players; loaded on join. */
     private final Map<UUID, Map<String, Integer>> progress = new ConcurrentHashMap<>();
-    /** "uuid|habilidade" -> instante (ms) em que a recarga termina. */
+    /** "uuid|ability" -> instant (ms) when the cooldown ends. */
     private final Map<String, Long> cooldowns = new ConcurrentHashMap<>();
     /**
-     * A tabela de donos veio inteira? Um {@code grant} com isto falso viraria
-     * transferência silenciosa em cima de quem já tinha o coração.
+     * Did the owner table arrive in full? A {@code grant} with this false would become
+     * a silent transfer on top of whoever already had the heart.
      */
     private volatile boolean ownersLoaded;
 
@@ -122,15 +122,15 @@ final class Store {
     }
 
     /**
-     * @param config o {@code config.yml} do plugin, ou {@code null} para ler só
-     *               as variáveis de ambiente (o self-check usa assim)
+     * @param config the plugin's {@code config.yml}, or {@code null} to read only
+     *               environment variables (the self-check uses it this way)
      */
     Store(java.util.logging.Logger log, org.bukkit.configuration.file.FileConfiguration config) {
         this.log = log;
 
-        // Precedência: ambiente > config.yml > memória. O dev no Kubernetes
-        // continua usando `NDS_HEARTS_DATABASE_URL`; o servidor restaurado, que
-        // não consegue exportar env, aponta para a API pelo arquivo.
+        // Precedence: environment > config.yml > memory. Dev in Kubernetes
+        // keeps using `NDS_HEARTS_DATABASE_URL`; the restored server, which
+        // cannot export env, points to the API through the file.
         String apiUrl = setting("NDS_HEARTS_API_URL", config, "storage.api-url");
         String apiKey = setting("NDS_HEARTS_API_KEY", config, "storage.api-key");
         if (!apiUrl.isBlank() && apiKey.isBlank()) {
@@ -170,7 +170,7 @@ final class Store {
         return http != null || (url != null && !url.isBlank());
     }
 
-    /** Cria o schema. Idempotente; roda uma vez no boot. */
+    /** Creates the schema. Idempotent; runs once at boot. */
     void migrate() {
         if (http != null) {
             http.migrate();
@@ -231,24 +231,24 @@ final class Store {
             }
             log.info("schema de posse do NDSHearts pronto");
         } catch (SQLException e) {
-            // Banco fora não pode impedir o jogo de subir. O cache da sessão
-            // continua valendo; a persistência fica para quando o banco voltar.
+            // An external database cannot stop the game from booting. The session cache
+            // keeps applying; persistence waits for when the database returns.
             log.log(Level.SEVERE, "falha ao migrar o schema do NDSHearts", e);
         }
     }
 
-    // ------------------------------------------------------------------ leitura
+    // ------------------------------------------------------------------ read
 
-    /** Carrega a tabela de donos inteira. Uma vez no boot; barata por definição. */
+    /** Loads the entire owner table. Once at boot; cheap by definition. */
     void loadOwners() {
         owners.clear();
         byOwner.clear();
         transfers.clear();
 
         if (http != null) {
-            // Sem a tabela, "livre" é mentira: um `grant` passaria por cima do
-            // dono de verdade. Tenta três vezes e, se não vier, deixa
-            // `ownersLoaded` falso — aí só o admin (`assign`) escreve.
+            // Without the table, "free" is a lie: a `grant` would pass over the
+            // real owner. Tries three times and, if it does not arrive, leaves
+            // `ownersLoaded` false — then only admin (`assign`) writes.
             HttpBackend.Snapshot loaded = null;
             for (int attempt = 1; attempt <= 3 && loaded == null; attempt++) {
                 loaded = http.loadOwners();
@@ -270,8 +270,8 @@ final class Store {
                 index(kind, row.owner());
                 transfers.put(kind, row.transfers());
             });
-            // Contadores de corações no pool: sem eles, craftar um coração que
-            // bateu o limite o faria parecer novo.
+            // Heart counters in the pool: without them, crafting a heart that
+            // hit the cap would make it look new.
             loaded.transfers().forEach((kind, count) -> transfers.merge(kind, count, Math::max));
             ownersLoaded = true;
             return;
@@ -305,11 +305,11 @@ final class Store {
     }
 
     /**
-     * Carrega o progresso de um jogador. Chamado no join.
+     * Loads a player's progress. Called on join.
      *
-     * <p>No modo JDBC é síncrono: uma ida ao banco local é barata e já era o
-     * comportamento antes. No modo API enfileira no {@link #loader}, porque uma
-     * requisição HTTP na thread do jogo congelaria o servidor inteiro no join.
+     * <p>In JDBC mode it is synchronous: a trip to the local database is cheap and was already the
+     * behavior before. In API mode it queues in {@link #loader}, because an
+     * HTTP request on the game thread would freeze the entire server on join.
      */
     void loadProgress(UUID id) {
         if (http != null) {
@@ -320,12 +320,12 @@ final class Store {
     }
 
     /**
-     * Variante que nunca bloqueia a thread do jogo.
+     * Variant that never blocks the game thread.
      *
-     * <p>O merge é {@code max}, não substituição: se o jogador matou um mob
-     * enquanto o GET ainda voava, o incremento em memória é mais novo que a
-     * resposta e não pode ser sobrescrito por ela. O mesmo vale para a recarga:
-     * usar a habilidade durante o pré-carregamento grava um instante maior.
+     * <p>The merge is {@code max}, not replacement: if the player killed a mob
+     * while the GET was still in flight, the in-memory increment is newer than the
+     * response and cannot be overwritten by it. The same goes for cooldown:
+     * using the ability during preloading records a later instant.
      */
     private void loadProgressAsync(UUID id) {
         loader.execute(() -> {
@@ -374,12 +374,12 @@ final class Store {
         return owners.get(kind);
     }
 
-    /** Quantas vezes a posse deste coração já trocou de dono (0 = novo). */
+    /** How many times this heart's ownership has changed owner (0 = new). */
     int transfers(String kind) {
         return transfers.getOrDefault(kind, 0);
     }
 
-    /** O jogador é dono deste kind? Checagem por posse, não por progresso. */
+    /** Does the player own this kind? Check by ownership, not by progress. */
     boolean owns(String kind, UUID id) {
         return id != null && id.equals(owners.get(kind));
     }
@@ -389,13 +389,13 @@ final class Store {
         return map == null ? 0 : map.getOrDefault(kind, 0);
     }
 
-    // ------------------------------------------------------------------ escrita
+    // ------------------------------------------------------------------ write
 
     /**
-     * Concede o coração se ele estiver livre.
+     * Grants the heart if it is free.
      *
-     * @return {@code true} se o jogador passou a ser o dono (ou já era);
-     *         {@code false} se o coração pertence a outra pessoa
+     * @return {@code true} if the player became the owner (or already was);
+     *         {@code false} if the heart belongs to someone else
      */
     synchronized boolean grant(String kind, UUID owner) {
         UUID current = owners.get(kind);
@@ -403,23 +403,23 @@ final class Store {
             return current.equals(owner);
         }
         if (configured() && !ownersLoaded) {
-            // Cache vazio por falha de leitura não é "coração livre". Deixar
-            // gravar aqui transferiria a posse de quem está offline.
+            // An empty cache due to a read failure is not a "free heart". Writing
+            // here would transfer ownership from whoever is offline.
             return false;
         }
         index(kind, owner);
-        // Conquista NÃO zera o contador: se o coração já bateu o limite e voltou
-        // ao pool, quem o conquista de novo recebe um coração aposentado. É o
-        // que impede "abrir mão e recraftar" de virar troca infinita.
+        // Acquiring does NOT reset the counter: if the heart already hit the limit and returned
+        // to the pool, whoever acquires it again gets a retired heart. That is
+        // what prevents "let go and recraft" from becoming infinite trading.
         writeOwnerAsync(kind, owner);
         return true;
     }
 
     /**
-     * Entrega o coração a um jogador, tirando de quem tinha — o `/ndsa dar`.
+     * Delivers the heart to a player, taking it from whoever had it — `/ndsa dar`.
      *
-     * <p>Diferente de {@link #grant}, que respeita a posse: aqui é ato de admin,
-     * e a intenção explícita é transferir.
+     * <p>Unlike {@link #grant}, which respects ownership: here it is an admin act,
+     * and the explicit intention is to transfer.
      */
     synchronized UUID assign(String kind, UUID owner) {
         UUID previous = owners.get(kind);
@@ -438,15 +438,15 @@ final class Store {
     }
 
     /**
-     * Passa a posse de um coração e gasta uma das trocas dele.
+     * Transfers ownership of a heart and spends one of its trades.
      *
-     * <p>É o caminho do JOGO (doação e venda), diferente de {@link #assign}, que
-     * é ato de admin e não cobra troca: uma correção de staff não pode queimar a
-     * vida útil de um coração.
+     * <p>It is the GAME path (donation and sale), different from {@link #assign}, which
+     * is an admin act and does not charge a trade: a staff correction cannot burn the
+     * lifetime of a heart.
      *
-     * @return {@link Trade#NOT_OWNER} se {@code from} já não é o dono,
-     *         {@link Trade#RETIRED} se o coração já gastou as
-     *         {@link #MAX_TRADES} trocas, {@link Trade#OK} se a posse passou
+     * @return {@link Trade#NOT_OWNER} if {@code from} is no longer the owner,
+     *         {@link Trade#RETIRED} if the heart already spent all
+     *         {@link #MAX_TRADES} trades, {@link Trade#OK} if ownership passed
      */
     synchronized Trade trade(String kind, UUID from, UUID to) {
         UUID current = owners.get(kind);
@@ -471,12 +471,12 @@ final class Store {
     }
 
     /**
-     * Remove um coração de um jogador, se ele for o dono.
+     * Removes a heart from a player, if they are the owner.
      *
-     * <p>É o "tirar" da aba de admin do {@code /ndsa}: só apaga a posse de quem
-     * realmente a tem, então um clique repetido não mexe no coração de outro.
+     * <p>It is the "take" from the admin tab of {@code /ndsa}: only deletes ownership from whoever
+     * really has it, so a repeated click does not touch another player's heart.
      *
-     * @return {@code true} se o jogador tinha o coração e ele foi removido
+     * @return {@code true} if the player had the heart and it was removed
      */
     synchronized boolean revoke(UUID owner, String kind) {
         UUID current = owners.get(kind);
@@ -493,11 +493,11 @@ final class Store {
     }
 
     /**
-     * Remove TODOS os corações de um jogador — o botão "Tirar todos" da aba de
-     * admin.
+     * Removes ALL hearts from a player — the "Tirar todos" button of the admin
+     * tab.
      *
-     * <p>Não é um caminho de jogo: no jogo, coração só sai por PvP. A exclusão é
-     * de propósito, e por isso mora atrás do {@code /ndsa}.
+     * <p>It is not a game path: in the game, a heart only leaves through PvP. Deletion is
+     * intentional, and that is why it lives behind {@code /ndsa}.
      */
     synchronized void revokeAll(UUID owner) {
         Set<String> owned = byOwner.remove(owner);
@@ -511,11 +511,11 @@ final class Store {
     }
 
     /**
-     * Quando a habilidade fica pronta de novo (epoch ms; 0 = pronta).
+     * When the ability is ready again (epoch ms; 0 = ready).
      *
-     * <p>Recarga é do JOGADOR + habilidade, não do coração: doar e receber de
-     * volta não zera a espera. Fica no Postgres para um restart não virar
-     * exploit — a leitura é síncrona porque só acontece no uso (raro).
+     * <p>Cooldown belongs to the PLAYER + ability, not the heart: donating and receiving it
+     * back does not reset the wait. It lives in Postgres so a restart does not become an
+     * exploit — reading is synchronous because it only happens on use (rare).
      */
     long cooldownReady(UUID id, String ability) {
         String key = id + "|" + ability;
@@ -524,10 +524,10 @@ final class Store {
             return memory;
         }
         if (http != null) {
-            // O join já copiou a tabela do jogador para a memória. Um miss aqui
-            // significa que a linha não existe — ou que o pré-carregamento
-            // falhou porque a API estava fora, e nesse caso a escrita também
-            // falha. Pagar um GET na thread do jogo por causa disso não se paga.
+            // Join already copied the player's table into memory. A miss here
+            // means the row does not exist — or that preloading
+            // failed because the API was down, and in that case the write also
+            // fails. Paying a GET on the game thread for that does not pay off.
             return 0;
         }
         if (!configured()) {
@@ -549,14 +549,14 @@ final class Store {
         }
     }
 
-    /** Grava a recarga — memória na hora, banco/API na fila. */
+    /** Writes the cooldown — memory immediately, database/API queued. */
     void setCooldown(UUID id, String ability, long readyAt) {
         String key = id + "|" + ability;
         cooldowns.put(key, readyAt);
         writeCooldownAsync(id, ability, readyAt);
     }
 
-    /** Progresso de conquista; devolve o valor novo. */
+    /** Acquisition progress; returns the new value. */
     int addProgress(UUID id, String kind, int delta) {
         Map<String, Integer> map =
                 progress.computeIfAbsent(id, k -> new ConcurrentHashMap<>());
@@ -573,26 +573,26 @@ final class Store {
         deleteProgressAsync(id, kind);
     }
 
-    /** Solta o progresso e as recargas da memória (não do banco) de quem saiu. */
+    /** Releases progress and cooldowns from memory (not the database) for whoever left. */
     void forget(UUID id) {
         progress.remove(id);
         cooldowns.keySet().removeIf(key -> key.startsWith(id + "|"));
     }
 
     /**
-     * Remove a posse e devolve o coração ao pool.
+     * Removes ownership and returns the heart to the pool.
      *
-     * <p>Usado pela inatividade e pela morte natural, além do self-check.
+     * <p>Used by inactivity and natural death, besides the self-check.
      *
-     * @return o dono anterior, ou {@code null} se o coração já estava livre
+     * @return the previous owner, or {@code null} if the heart was already free
      */
     synchronized UUID release(String kind) {
         UUID previous = owners.remove(kind);
         if (previous == null) {
             return null;
         }
-        // O contador FICA. O coração pode voltar a ser conquistado/craftado, mas
-        // não volta a ser negociável: 5 trocas é o fim da vida dele no mercado.
+        // The counter STAYS. The heart can be acquired/crafted again, but
+        // does not become tradable again: 5 trades is the end of its market life.
         Set<String> set = byOwner.get(previous);
         if (set != null) {
             set.remove(kind);
@@ -601,7 +601,7 @@ final class Store {
         return previous;
     }
 
-    /** Foto da tabela de donos (kind -> dono), para a varredura de inatividade. */
+    /** Snapshot of the owner table (kind -> owner), for the inactivity sweep. */
     Map<String, UUID> allOwners() {
         return Map.copyOf(owners);
     }
@@ -612,8 +612,8 @@ final class Store {
     }
 
     /**
-     * Espera a fila esvaziar. Chamado no {@code onDisable}: sem isto um restart
-     * com uma gravação pendente perderia a última mudança.
+     * Waits for the queue to empty. Called in {@code onDisable}: without this a restart
+     * with a pending write would lose the last change.
      */
     void flush() {
         if (!configured()) {
@@ -628,15 +628,15 @@ final class Store {
     }
 
     /**
-     * Flush + fim dos dois executores.
+     * Flush + shutdown of both executors.
      *
-     * <p>## Por que shutdown, e não só flush
+     * <p>## Why shutdown, and not just flush
      *
-     * {@code writer} e {@code loader} são threads PRÓPRIAS (para não pagar HTTP
-     * na thread do jogo). Um {@code /plugman reload} desliga o plugin mas não
-     * mata thread: sem shutdown, cada reload deixaria duas threads vivas
-     * segurando o {@code Store} e, por consequência, o classloader inteiro. É o
-     * vazamento clássico de reload — invisível em 1, óbvio em 50.
+     * {@code writer} and {@code loader} are their OWN threads (to avoid paying HTTP
+     * on the game thread). A {@code /plugman reload} disables the plugin but does not
+     * kill threads: without shutdown, each reload would leave two live threads
+     * holding the {@code Store} and, consequently, the entire classloader. It is the
+     * classic reload leak — invisible in 1, obvious in 50.
      */
     void close() {
         flush();
@@ -656,7 +656,7 @@ final class Store {
         }
     }
 
-    // ------------------------------------------------------------------ escrita
+    // ------------------------------------------------------------------ write
 
     private void writeOwnerAsync(String kind, UUID owner) {
         int count = transfers.getOrDefault(kind, 0);
@@ -764,8 +764,8 @@ final class Store {
                     ps.setInt(3, count);
                     ps.executeUpdate();
                 }
-                // O contador nunca desce: um jar antigo (ou uma escrita
-                // atrasada) com 0 não pode "desaposentar" um coração.
+                // The counter never decreases: an old jar (or a delayed
+                // write) with 0 cannot "unretire" a heart.
                 try (PreparedStatement ps = c.prepareStatement("""
                         insert into nds_hearts_transfers (kind, transfers)
                         values (?, ?)
@@ -837,13 +837,13 @@ final class Store {
         }
     }
 
-    // ------------------------------------------------------------------ conexão
+    // ------------------------------------------------------------------ connection
 
     private Connection connect() throws SQLException {
-        // `Class.forName` NÃO é redundante com o `libraries:` do plugin.yml: o
-        // Paper carrega a lib no classloader DESTE plugin, e o `DriverManager`
-        // só aceita um driver cuja classe seja carregável pelo classloader de
-        // quem chamou.
+        // `Class.forName` is NOT redundant with the `libraries:` in plugin.yml: the
+        // Paper loads the lib in THIS plugin's classloader, and `DriverManager`
+        // only accepts a driver whose class is loadable by the classloader of
+        // whoever called it.
         try {
             Class.forName("org.postgresql.Driver");
         } catch (ClassNotFoundException e) {
@@ -866,7 +866,7 @@ final class Store {
         return raw;
     }
 
-    /** Separa usuário e senha quando vieram embutidos na URL. */
+    /** Splits user and password when they came embedded in the URL. */
     static String[] credentials(String raw) {
         if (raw == null || !(raw.startsWith("postgres://") || raw.startsWith("postgresql://"))) {
             return null;

@@ -8,8 +8,8 @@ needs no deploy, no restart, no kick.
 ```
 jar  modules/common/            → NDSCommon.jar
 API  modules/api/internal/domain/ndscommon/  → admin_mounts screen + GET /v1/ndscommon/config
-pack mounts-pack/               → Java art (CraftEngine, item_model)
-pack bedrock-mounts-pack/       → Bedrock art + Geyser mapping
+pack deploy/apps/dev/nds-minecraft-server/mounts-pack/          → Java art (CraftEngine, item_model)
+pack deploy/apps/dev/nds-minecraft-server/bedrock-mounts-pack/  → Bedrock art + Geyser mapping
 ```
 
 ## The two sources of truth
@@ -147,8 +147,8 @@ tools/ndshot/nds-hotdeploy.sh --dev ndscommon
 Regenerating the art after swapping a PNG:
 
 ```bash
-python3 deploy/apps/applications-dev/minecraft-nds-dev/mounts-pack/build.py
-python3 deploy/apps/applications-dev/minecraft-nds-dev/bedrock-mounts-pack/build.py
+python3 deploy/apps/dev/nds-minecraft-server/mounts-pack/build.py
+python3 deploy/apps/dev/nds-minecraft-server/bedrock-mounts-pack/build.py
 ```
 
 **Bump `PACK_VERSION` in `bedrock-mounts-pack/build.py` on every content change**:
@@ -190,8 +190,7 @@ is).
 ```
 
 Minimal flow: give a gold saddle + Maçã Dourada Suprema, tame a horse (mount and
-test mount (mount and test
-Trample), open `/ndsa` → Mounts and change `taming.horse.golden` to
+test Trample), open `/ndsa` → Mounts and change `taming.horse.golden` to
 `100`; within 10 s the next item tames on the first attempt — with no restart.
 
 ## PC and phone

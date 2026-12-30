@@ -53,8 +53,8 @@ final class NotificationFeed {
     private static final int LINE_LIMIT = 64;
 
     /**
-     * O tipo do chat de guilda. Ele também é entrega na Action Bar, no mesmo
-     * formato de conversa, e só para quem é membro (o API já filtrou).
+     * The guild chat type. It is also delivered on the Action Bar, in the same
+     * conversation format, and only to members (the API already filtered).
      */
     static final String KIND_GUILD_CHAT = "guild_chat";
 
@@ -168,9 +168,9 @@ final class NotificationFeed {
             if (now != null && !now.isBlank()) {
                 cursors.put(uuid, now);
             }
-            // Toda comunicação do plugin vai para a Action Bar, inclusive o
-            // chat de guilda. O tickQueue mostra um aviso por vez, respeitando
-            // a fila e a duração de 2,5s de cada um.
+            // All plugin communication goes to the Action Bar, including
+            // guild chat. tickQueue shows one notice at a time, respecting
+            // the queue and the 2.5s duration of each.
         }
     }
 
@@ -264,10 +264,10 @@ final class NotificationFeed {
     }
 
     /**
-     * A linha do chat de guilda: {@code [LOB] Alex: oi time}.
+     * The guild chat line: {@code [LOB] Alex: oi time}.
      *
-     * <p>Sem o marcador de aviso: a mensagem mantém o formato de conversa,
-     * apenas entregue na Action Bar como todo o restante.
+     * <p>Without the notice marker: the message keeps the conversation format,
+     * just delivered on the Action Bar like everything else.
      */
     static String chatLine(Dto.NotificationEvent event) {
         if (event == null) {

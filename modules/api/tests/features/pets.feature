@@ -1,62 +1,62 @@
-Feature: Pets no /nds sem porta para a loja
+Feature: Pets in /nds without a door to the shop
 
-  O jogador troca, ativa, desativa e renomeia os pets que já tem pelo /nds.
-  A compra de pets permanece exclusiva do aldeão no spawn: no álbum aberto
-  pelo /nds o antigo botão "Loja de Pets" vira um aviso apontando para o NPC,
-  e clicar nele não abre a loja.
+  The player swaps, activates, deactivates, and renames pets they already have through /nds.
+  Buying pets remains exclusive to the villager at spawn: in the album opened
+  by /nds the old "Loja de Pets" button becomes a warning pointing to the NPC,
+  and clicking it does not open the shop.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  Scenario: o /nds tem a porta de Pets que abre o álbum em modo gerenciamento
-    Given o jogador "Alex" tem um pet "capivara" chamado "Capy" ativo
-    When o jogador "Alex" abre o menu "nds"
-    Then o item do slot 43 é "Pets"
-    When o jogador "Alex" clica no item "Pets"
-    Then o menu aberto é "pets:@nds"
-    And o menu aberto tem o item "Capy"
-    And o menu aberto tem o item "Loja no spawn"
-    And o menu aberto não tem o item "Loja de Pets"
-    And o menu aberto tem o item "Voltar"
+  Scenario: /nds has the Pets door that opens the album in management mode
+    Given the player "Alex" has a pet "capivara" named "Capy" active
+    When the player "Alex" opens the menu "nds"
+    Then the item in slot 43 is "Pets"
+    When the player "Alex" clicks the item "Pets"
+    Then the open menu is "pets:@nds"
+    And the open menu has the item "Capy"
+    And the open menu has the item "Loja no spawn"
+    And the open menu does not have the item "Loja de Pets"
+    And the open menu has the item "Voltar"
 
-  Scenario: clicar no aviso da loja dentro do álbum do /nds não abre a loja
-    Given o jogador "Alex" tem um pet "capivara" chamado "Capy" ativo
-    When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "Pets"
-    And o jogador "Alex" clica no item "Loja no spawn"
-    Then o menu aberto não é "pets_shop"
-    And a mensagem menciona "spawn"
+  Scenario: clicking the shop warning inside the /nds album does not open the shop
+    Given the player "Alex" has a pet "capivara" named "Capy" active
+    When the player "Alex" opens the menu "nds"
+    And the player "Alex" clicks the item "Pets"
+    And the player "Alex" clicks the item "Loja no spawn"
+    Then the open menu is not "pets_shop"
+    And the message mentions "spawn"
 
-  Scenario: o pet aberto pelo /nds troca e volta para o álbum do /nds
-    Given o jogador "Alex" tem um pet "capivara" chamado "Capy" ativo
-    When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "Pets"
-    And o jogador "Alex" clica no item "Capy"
-    Then o menu aberto é "pets_manage:@nds:pet-1"
-    And o menu aberto tem o item "Desativar pet"
-    When o jogador "Alex" clica no item "Desativar pet"
-    Then a resposta devolve o comando "pets desequipar pet-1"
-    And o jogador "Alex" clica no item "Voltar"
-    Then o menu aberto é "pets:@nds"
+  Scenario: the pet opened via /nds swaps and returns to the /nds album
+    Given the player "Alex" has a pet "capivara" named "Capy" active
+    When the player "Alex" opens the menu "nds"
+    And the player "Alex" clicks the item "Pets"
+    And the player "Alex" clicks the item "Capy"
+    Then the open menu is "pets_manage:@nds:pet-1"
+    And the open menu has the item "Desativar pet"
+    When the player "Alex" clicks the item "Desativar pet"
+    Then the response returns the command "pets desequipar pet-1"
+    And the player "Alex" clicks the item "Voltar"
+    Then the open menu is "pets:@nds"
 
-  Scenario: a paginação do álbum aberto pelo /nds preserva a origem
-    Given o jogador "Alex" tem 46 pets no retrato
-    When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "Pets"
-    Then o menu aberto é "pets:@nds"
-    And o menu aberto tem o item "Pet 01"
-    And o menu aberto não tem o item "Loja de Pets"
-    When o jogador "Alex" clica no item "Próxima página"
-    Then o menu aberto é "pets:@nds:2"
-    And o menu aberto tem o item "Pet 46"
-    And o menu aberto não tem o item "Loja de Pets"
-    When o jogador "Alex" clica no item "Página anterior"
-    Then o menu aberto é "pets:@nds"
-    And o menu aberto tem o item "Pet 01"
+  Scenario: pagination of the album opened via /nds preserves the origin
+    Given the player "Alex" has 46 pets in the portrait
+    When the player "Alex" opens the menu "nds"
+    And the player "Alex" clicks the item "Pets"
+    Then the open menu is "pets:@nds"
+    And the open menu has the item "Pet 01"
+    And the open menu does not have the item "Loja de Pets"
+    When the player "Alex" clicks the item "Próxima página"
+    Then the open menu is "pets:@nds:2"
+    And the open menu has the item "Pet 46"
+    And the open menu does not have the item "Loja de Pets"
+    When the player "Alex" clicks the item "Página anterior"
+    Then the open menu is "pets:@nds"
+    And the open menu has the item "Pet 01"
 
-  Scenario: a tela do NPC mantém a loja de pets
-    Given o jogador "Alex" tem um pet "capivara" chamado "Capy" ativo
-    When o jogador "Alex" abre o menu "pets"
-    Then o menu aberto tem o item "Loja de Pets"
-    When o jogador "Alex" clica no item "Loja de Pets"
-    Then o menu aberto é "pets_shop"
+  Scenario: the NPC screen keeps the pet shop
+    Given the player "Alex" has a pet "capivara" named "Capy" active
+    When the player "Alex" opens the menu "pets"
+    Then the open menu has the item "Loja de Pets"
+    When the player "Alex" clicks the item "Loja de Pets"
+    Then the open menu is "pets_shop"

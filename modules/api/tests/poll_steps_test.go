@@ -10,7 +10,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/poll"
 )
 
-// The poll steps speak the player's language ("a opção de Zumbi tem 1 voto"),
+// The poll steps speak the player's language ("the option for Zumbi has 1 vote"),
 // and every assertion reads the RENDER — never the table. What must be true is
 // what the plugin draws: a correct count in the database that never reaches the
 // option resolves nothing.
@@ -22,12 +22,12 @@ const defaultPoll = "mayor"
 func screenOfPoll(slug string) string { return "poll:" + slug }
 
 func registerPollSteps(sc *godog.ScenarioContext, w *world) {
-	sc.Step(`^a enquete "([^"]*)" tem a opção "([^"]*)"$`, func(slug, label string) error {
+	sc.Step(`^the poll "([^"]*)" has the option "([^"]*)"$`, func(slug, label string) error {
 		_, _, err := w.polls.AddOption(context.Background(), slug, label)
 		return err
 	})
 
-	sc.Step(`^"([^"]*)" já votou na opção "([^"]*)" da enquete "([^"]*)"$`,
+	sc.Step(`^"([^"]*)" has already voted for the option "([^"]*)" of the poll "([^"]*)"$`,
 		func(player, label, slug string) error {
 			option, err := w.optionOf(slug, label)
 			if err != nil {
@@ -37,7 +37,7 @@ func registerPollSteps(sc *godog.ScenarioContext, w *world) {
 			return err
 		})
 
-	sc.Step(`^(\d+) jogadores já votaram na opção "([^"]*)" da enquete "([^"]*)"$`,
+	sc.Step(`^(\d+) players have already voted for the option "([^"]*)" of the poll "([^"]*)"$`,
 		func(n int, label, slug string) error {
 			// Names are zero-padded so the alphabetical order the render uses is
 			// the numeric one: the cap of the lore is about the tenth NAME, not
@@ -59,7 +59,7 @@ func registerPollSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o jogador "([^"]*)" vota em "([^"]*)"$`, func(player, label string) error {
+	sc.Step(`^the player "([^"]*)" votes for "([^"]*)"$`, func(player, label string) error {
 		// The menu must be reopened as THIS player: the render in memory may have
 		// been built for somebody else (the glow and the lore are per player).
 		screen := screenOfPoll(defaultPoll)
@@ -79,7 +79,7 @@ func registerPollSteps(sc *godog.ScenarioContext, w *world) {
 		return w.click(screen, player, nil, it.Key)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" clica na opção "([^"]*)"$`, func(player, label string) error {
+	sc.Step(`^the player "([^"]*)" clicks the option "([^"]*)"$`, func(player, label string) error {
 		it, ok := w.itemNamed(label)
 		if !ok {
 			return fmt.Errorf("menu %q has no option %q", w.render.Screen, label)
@@ -87,14 +87,14 @@ func registerPollSteps(sc *godog.ScenarioContext, w *world) {
 		return w.click(w.render.Screen, player, nil, it.Key)
 	})
 
-	sc.Step(`^o menu aberto tem a opção de "([^"]*)"$`, func(label string) error {
+	sc.Step(`^the open menu has the option for "([^"]*)"$`, func(label string) error {
 		if _, ok := w.itemNamed(label); !ok {
 			return fmt.Errorf("menu %q has no option %q", w.render.Screen, label)
 		}
 		return nil
 	})
 
-	sc.Step(`^o menu aberto tem só uma opção de "([^"]*)"$`, func(label string) error {
+	sc.Step(`^the open menu has only one option for "([^"]*)"$`, func(label string) error {
 		n := 0
 		for _, it := range w.render.Items {
 			if strings.HasPrefix(it.Key, "poll.opt.") && strings.EqualFold(stripColors(it.Name), label) {
@@ -107,7 +107,7 @@ func registerPollSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a opção de "([^"]*)" tem (\d+) votos?$`, func(label string, want int) error {
+	sc.Step(`^the option for "([^"]*)" has (\d+) votes?$`, func(label string, want int) error {
 		it, ok := w.itemNamed(label)
 		if !ok {
 			return fmt.Errorf("no option %q in the open menu", label)
@@ -124,7 +124,7 @@ func registerPollSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a opção de "([^"]*)" não mostra a contagem$`, func(label string) error {
+	sc.Step(`^the option for "([^"]*)" does not show the count$`, func(label string) error {
 		it, ok := w.itemNamed(label)
 		if !ok {
 			return fmt.Errorf("no option %q in the open menu", label)
@@ -137,7 +137,7 @@ func registerPollSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a opção de "([^"]*)" está brilhando$`, func(label string) error {
+	sc.Step(`^the option for "([^"]*)" is glowing$`, func(label string) error {
 		it, ok := w.itemNamed(label)
 		if !ok {
 			return fmt.Errorf("no option %q", label)
@@ -148,7 +148,7 @@ func registerPollSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a opção de "([^"]*)" não está brilhando$`, func(label string) error {
+	sc.Step(`^the option for "([^"]*)" is not glowing$`, func(label string) error {
 		it, ok := w.itemNamed(label)
 		if !ok {
 			return fmt.Errorf("no option %q", label)
@@ -159,7 +159,7 @@ func registerPollSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^"([^"]*)" aparece antes de "([^"]*)"$`, func(first, second string) error {
+	sc.Step(`^"([^"]*)" appears before "([^"]*)"$`, func(first, second string) error {
 		pos := func(name string) int {
 			for i, it := range w.render.Items {
 				if strings.HasPrefix(it.Key, "poll.opt.") && strings.EqualFold(stripColors(it.Name), name) {
@@ -181,14 +181,14 @@ func registerPollSteps(sc *godog.ScenarioContext, w *world) {
 	// The adversarial step: a stale option id that survived in the client. The
 	// action carries the id; the handler must refuse instead of voting in
 	// another poll.
-	sc.Step(`^um menu "([^"]*)" com o item do slot (\d+) votando na opção (\d+)$`,
+	sc.Step(`^a menu "([^"]*)" with the item in slot (\d+) voting for the option (\d+)$`,
 		func(screen string, slot, _ int) error {
 			return w.insertScreen(screen, "&aBroken", map[int]string{
 				slot: `{"type":"poll_vote","ref":"opt_does_not_exist"}`,
 			})
 		})
 
-	sc.Step(`^a tabela de votos tem (\d+) linha de "([^"]*)"$`, func(want int, player string) error {
+	sc.Step(`^the votes table has (\d+) row of "([^"]*)"$`, func(want int, player string) error {
 		var got int
 		err := pool.QueryRow(context.Background(),
 			`SELECT count(*) FROM poll_votes WHERE voter_uuid = $1`, uuidOf(player)).Scan(&got)
@@ -202,7 +202,7 @@ func registerPollSteps(sc *godog.ScenarioContext, w *world) {
 	})
 
 	// Owner controls are DERIVED: a non-owner must see glass, not the controls.
-	sc.Step(`^o menu aberto não tem o controle de dono$`, func() error {
+	sc.Step(`^the open menu does not have the owner control$`, func() error {
 		for _, it := range w.render.Items {
 			for _, control := range []string{"Adicionar opção", "Contagem", "Prazo"} {
 				if strings.Contains(stripColors(it.Name), control) {

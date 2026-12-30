@@ -229,9 +229,9 @@ def book_trade(level: int, ench: str, ench_level: int) -> str:
         "gives": {
             "id": "minecraft:enchanted_book",
             "components": {
-                # Em 26.3 o componente é um mapa direto encantamento→nível.
-                # `{"levels": {...}}` (o formato antigo de ItemEnchantments) faz
-                # o registry abortar o boot: "Not a number".
+                # In 26.3 the component is a direct enchantment→level map.
+                # `{"levels": {...}}` (the old ItemEnchantments format) makes
+                # the registry abort boot: "Not a number".
                 "minecraft:stored_enchantments": {
                     f"minecraft:{ench}": ench_level
                 }
@@ -288,10 +288,10 @@ tag("villager_trade/librarian/level_5.json", [
 
 (ROOT / "pack.mcmeta").write_text(json.dumps({
     "pack": {
-        "description": "NDS balance: villager trades, libros e economia",
-        # Em 26.3 o `pack_format` escalar foi substituído por
-        # `min_format`/`max_format` (o parser recusa um pack_format > 81 sem
-        # eles). Os packs do servidor usam exatamente este par.
+        "description": "NDS balance: villager trades, books and economy",
+        # In 26.3 scalar `pack_format` was replaced by
+        # `min_format`/`max_format` (the parser rejects a pack_format > 81
+        # without them). The server packs use exactly this pair.
         "min_format": 121,
         "max_format": 121,
     }

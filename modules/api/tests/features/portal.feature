@@ -1,54 +1,54 @@
-Feature: O menu v2 é a mesma tela servida em outra superfície
-  O /nds não inventa uma segunda fonte de verdade: ele lê `nds`/`ndsa`
-  das mesmas tabelas do menu de baú e devolve o clique no mesmo /v1/click. O
-  plugin só troca a superfície (formulário no Bedrock, diálogo no Java).
+Feature: The v2 menu is the same screen served on another surface
+  /nds does not invent a second source of truth: it reads `nds`/`ndsa`
+  from the same chest menu tables and returns the click on the same /v1/click. The
+  plugin only swaps the surface (form on Bedrock, dialog on Java).
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  Scenario: a porta do jogador tem a grade 3x3 de cards
-    When o jogador "Alex" abre o menu "nds"
-    Then a resposta é 200
-    And o menu aberto é "nds"
-    And o menu aberto tem o item "Perfil"
-    And o menu aberto tem o item "Placar"
-    And o menu aberto tem o item "Loja"
-    And o menu aberto tem o item "Coins"
-    And o menu aberto tem o item "Baú Virtual"
+  Scenario: the player entry has the 3x3 grid of cards
+    When the player "Alex" opens the menu "nds"
+    Then the response is 200
+    And the open menu is "nds"
+    And the open menu has the item "Perfil"
+    And the open menu has the item "Placar"
+    And the open menu has the item "Loja"
+    And the open menu has the item "Coins"
+    And the open menu has the item "Baú Virtual"
 
-  Scenario: Rankings abre o placar que já existe
-    When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "Placar"
-    Then a resposta é ok
-    And o menu aberto é "ranks"
+  Scenario: Rankings opens the scoreboard that already exists
+    When the player "Alex" opens the menu "nds"
+    And the player "Alex" clicks the item "Placar"
+    Then the response is ok
+    And the open menu is "ranks"
 
-  Scenario: Loja abre o submenu com "Minha Loja" e "Demais Lojas"
-    When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "Loja"
-    Then a resposta é ok
-    And o menu aberto é "nds_shop"
-    And o menu aberto tem o item "Minha Loja"
-    And o menu aberto tem o item "Demais Lojas"
+  Scenario: "Loja" opens the submenu with "Minha Loja" and "Demais Lojas"
+    When the player "Alex" opens the menu "nds"
+    And the player "Alex" clicks the item "Loja"
+    Then the response is ok
+    And the open menu is "nds_shop"
+    And the open menu has the item "Minha Loja"
+    And the open menu has the item "Demais Lojas"
 
-  Scenario: a central do admin v2 tem os três controles pedidos
-    When o admin "PedroDkk" abre o menu "ndsa"
-    Then a resposta é 200
-    And o menu aberto é "ndsa"
-    And o menu aberto tem o item "Módulos ativos"
-    And o menu aberto tem o item "Enquetes"
-    # O módulo `hearts` nasce desligado: a linha existe no banco, mas o kernel
-    # esconde a chave — e o v2 usa a MESMA chave do v1.
-    And o menu aberto não tem a chave "admin.hearts"
+  Scenario: the v2 admin central has the three requested controls
+    When the admin "PedroDkk" opens the menu "ndsa"
+    Then the response is 200
+    And the open menu is "ndsa"
+    And the open menu has the item "Módulos ativos"
+    And the open menu has the item "Enquetes"
+    # The `hearts` module is born disabled: the row exists in the database, but the kernel
+    # hides the key — and v2 uses the SAME key as v1.
+    And the open menu does not have the key "admin.hearts"
 
-  # O portão do /ndsa está no Paper, mas a API não confia nisso: o cliente
-  # pode pedir a tela direto. Fechar aqui é o que torna o painel de staff staff.
-  Scenario: a porta do admin v2 não abre para jogador comum
-    When o jogador "Alex" abre o menu "ndsa"
-    Then a resposta é 403
+  # The /ndsa gate is in Paper, but the API does not trust that: the client
+  # can request the screen directly. Closing here is what makes the staff panel staff.
+  Scenario: the v2 admin entry does not open for a regular player
+    When the player "Alex" opens the menu "ndsa"
+    Then the response is 403
 
-  # Sem o módulo `hearts` ligado, a linha some do render — a chave continua no
-  # banco e o plugin continua interceptando `main.hearts` quando ele liga.
-  Scenario: o coração do v2 é a mesma chave local do v1
-    When o jogador "Alex" abre o menu "nds"
-    Then a resposta é 200
-    And o menu aberto não tem a chave "main.hearts"
+  # Without the `hearts` module enabled, the row disappears from the render — the key stays in the
+  # database and the plugin keeps intercepting `main.hearts` when it is enabled.
+  Scenario: v2's heart is the same local key as v1's
+    When the player "Alex" opens the menu "nds"
+    Then the response is 200
+    And the open menu does not have the key "main.hearts"

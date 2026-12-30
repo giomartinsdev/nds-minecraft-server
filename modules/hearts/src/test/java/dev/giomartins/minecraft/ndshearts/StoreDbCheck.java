@@ -5,11 +5,11 @@ import java.util.UUID;
 import java.util.logging.Logger;
 
 /**
- * Self-check do {@link Store} contra um Postgres de verdade.
+ * Self-check of {@link Store} against a real Postgres.
  *
- * <p>Sem framework e sem servidor de jogo: o plugin inteiro depende de o banco
- * responder o que este arquivo afirma. O que ele cobre é a regra mais cara:
- * **um coração pertence a um jogador só**, e PvP transfere em vez de copiar.
+ * <p>Without a framework and without a game server: the entire plugin depends on the database
+ * answering what this file claims. What it covers is the most expensive rule:
+ * **one heart belongs to only one player**, and PvP transfers instead of copying.
  *
  * <pre>
  *   docker run -d --name hstest -e POSTGRES_PASSWORD=pw -e POSTGRES_USER=minecraft \
@@ -19,7 +19,7 @@ import java.util.logging.Logger;
  *       dev.giomartins.minecraft.ndshearts.StoreDbCheck
  * </pre>
  *
- * <p>Ele APAGA as linhas que cria: rodar duas vezes não acumula lixo.
+ * <p>It DELETES the rows it creates: running twice does not accumulate trash.
  */
 public final class StoreDbCheck {
 
@@ -36,28 +36,28 @@ public final class StoreDbCheck {
         UUID b = UUID.randomUUID();
         String kind = "check-" + a;
 
-        // 1. Ninguém começa com nada.
+        // 1. Nobody starts with anything.
         ok(store.ownedBy(a).isEmpty() && store.ownedBy(b).isEmpty(), "jogador novo começa vazio");
         ok(store.ownerOf(kind) == null, "coração novo não tem dono");
 
-        // 2. Concessão respeita a posse única: o primeiro leva, o segundo não.
+        // 2. Grant respects single ownership: the first takes it, the second does not.
         ok(store.grant(kind, a), "primeiro jogador ganha o coração livre");
         ok(store.grant(kind, a), "conceder de novo ao mesmo dono é idempotente");
         ok(!store.grant(kind, b), "segundo jogador NÃO pode tomar sem PvP");
         ok(store.ownerOf(kind).equals(a), "dono em cache é o primeiro");
 
-        // 3. Persistiu de verdade, não só no ConcurrentHashMap.
+        // 3. It really persisted, not just in the ConcurrentHashMap.
         store.flush();
         store.loadOwners();
         ok(store.ownedBy(a).contains(kind), "posse persistiu no banco");
         ok(store.ownedBy(b).isEmpty(), "o segundo continua sem nada");
 
-        // 4. PvP não rouba: um `grant` para outro jogador não tira a posse.
+        // 4. PvP does not steal: a `grant` to another player does not take ownership.
         ok(!store.grant(kind, b), "grant não toma de quem já tem");
         ok(store.ownedBy(a).contains(kind) && store.ownedBy(b).isEmpty(),
                 "a posse continua com o dono original");
 
-        // 5. Progresso sobrevive a releitura e não é posse.
+        // 5. Progress survives a reread and is not ownership.
         ok(store.addProgress(a, kind, 1) == 1, "progresso começa e soma");
         ok(store.addProgress(a, kind, 2) == 3, "progresso acumula");
         store.flush();
@@ -68,7 +68,7 @@ public final class StoreDbCheck {
         store.loadProgress(a);
         ok(store.progress(a, kind) == 0, "reset limpou o progresso");
 
-        // 6. Admin transfere (assign), mesmo com dono atual.
+        // 6. Admin transfers (assign), even with a current owner.
         UUID previous = store.assign(kind, a);
         ok(previous.equals(b), "assign devolve o dono anterior");
         ok(store.ownedBy(a).contains(kind) && store.ownedBy(b).isEmpty(),
@@ -77,7 +77,7 @@ public final class StoreDbCheck {
         store.loadOwners();
         ok(store.ownedBy(a).contains(kind), "assign persistiu");
 
-        // Limpeza: apaga o que este check criou.
+        // Cleanup: deletes what this check created.
         store.release(kind);
         store.deleteProgress(a);
         store.flush();

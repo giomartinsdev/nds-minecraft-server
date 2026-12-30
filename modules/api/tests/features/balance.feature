@@ -1,96 +1,95 @@
-# language: pt
-Funcionalidade: Saldo das carteiras para o placar lateral
+Feature: Wallet balances for the sidebar scoreboard
 
-  O placar lateral do servidor mostra, a cada segundo, a coin de quem está
-  online. Um placar desenha uma vez por segundo (ou mais), para cada jogador
-  online — e o número precisa ser o mesmo para todos que olham naquele instante.
+  The server sidebar scoreboard shows, every second, the coin of whoever is
+  online. A scoreboard draws once per second (or more), for each player
+  online — and the number must be the same for everyone looking at that instant.
 
-  ## Por que o agregado, e não uma rota por jogador
+  ## Why an aggregate, and not a route per player
 
-  A pergunta que o placar faz é sempre a mesma: "quanto tem cada um?". Uma rota
-  que recebe uma lista de UUIDs devolve exatamente o que o placar precisa desenhar
-  e nada mais. A alternativa — N chamadas de uma rota por jogador — multiplica o
-  RTT pelo número de online e faz o placar mostrar instantes diferentes para cada
-  linha.
+  The question the scoreboard asks is always the same: "how much does each one have?". A route
+  that receives a list of UUIDs returns exactly what the scoreboard needs to draw
+  and nothing more. The alternative — N calls to a route per player — multiplies
+  the RTT by the number of online players and makes the scoreboard show different instants for each
+  line.
 
-  ## Por que o resultado é cacheado
+  ## Why the result is cached
 
-  O número muda quando ALGUÉM ganha ou gasta uma coin, não quando o relógio anda.
-  Consultar o Postgres a cada segundo para responder o mesmo é desperdício puro.
-  O cache do Redis guarda o agregado por poucos segundos e é invalidado no
-  instante em que uma carteira muda — o placar nunca mostra um saldo velho depois
-  de uma compra.
+  The number changes when SOMEONE earns or spends a coin, not when the clock ticks.
+  Querying Postgres every second to answer the same thing is pure waste.
+  The Redis cache keeps the aggregate for a few seconds and is invalidated the
+  instant a wallet changes — the scoreboard never shows a stale balance after
+  a purchase.
 
-  ## Por que o cache é opcional
+  ## Why the cache is optional
 
-  Sem Redis configurado a rota continua respondendo, lendo direto do Postgres. Um
-  placar que cai porque o cache caiu seria pior do que o placar sem cache: o cache
-  é uma otimização, nunca uma dependência de disponibilidade.
+  With no Redis configured the route keeps answering, reading straight from Postgres. A
+  scoreboard that falls because the cache fell would be worse than the scoreboard without cache: the cache
+  is an optimization, never an availability dependency.
 
-  Cenário: o placar lê o saldo de todos os jogadores pedidos
-    Dado um servidor de teste com o seed aplicado
-    E a carteira de "Alex" tem 1234 coins
-    E a carteira de "Bia" tem 56 coins
-    Quando o plugin pede o saldo das carteiras de "Alex" e "Bia"
-    Então a resposta é 200
-    E o saldo de "Alex" na resposta é 1234
-    E o saldo de "Bia" na resposta é 56
+  Scenario: the scoreboard reads the balance of all requested players
+    Given a test server with the seed applied
+    And the wallet of "Alex" has 1234 coins
+    And the wallet of "Bia" has 56 coins
+    When the plugin asks for the balance of the wallets of "Alex" and "Bia"
+    Then the response is 200
+    And the balance of "Alex" in the response is 1234
+    And the balance of "Bia" in the response is 56
 
-  Cenário: jogador sem carteira aparece com zero
-    Dado um servidor de teste com o seed aplicado
-    E a carteira de "Alex" tem 10 coins
-    Quando o plugin pede o saldo das carteiras de "Alex" e "Caio"
-    Então a resposta é 200
-    E o saldo de "Caio" na resposta é 0
-    E a resposta tem 2 carteiras
+  Scenario: a player without a wallet appears with zero
+    Given a test server with the seed applied
+    And the wallet of "Alex" has 10 coins
+    When the plugin asks for the balance of the wallets of "Alex" and "Caio"
+    Then the response is 200
+    And the balance of "Caio" in the response is 0
+    And the response has 2 wallets
 
-  Cenário: lista vazia responde vazio, não erro
-    Dado um servidor de teste com o seed aplicado
-    Quando o plugin pede o saldo das carteiras de ninguém
-    Então a resposta é 200
-    E a resposta tem 0 carteiras
+  Scenario: an empty list answers empty, not an error
+    Given a test server with the seed applied
+    When the plugin asks for the balance of nobody's wallets
+    Then the response is 200
+    And the response has 0 wallets
 
-  Cenário: sem a chave da API a rota é recusada
-    Dado um servidor de teste com o seed aplicado
-    Quando o plugin pede o saldo das carteiras sem a chave
-    Então a resposta é 401
+  Scenario: without the API key the route is refused
+    Given a test server with the seed applied
+    When the plugin asks for the wallets' balance without the key
+    Then the response is 401
 
-  Cenário: UUID inválido é recusado
-    Dado um servidor de teste com o seed aplicado
-    Quando o plugin pede o saldo da carteira do UUID "nao-e-um-uuid"
-    Então a resposta é 400
-    E a mensagem menciona "uuid"
+  Scenario: an invalid UUID is refused
+    Given a test server with the seed applied
+    When the plugin asks for the wallet balance of the UUID "nao-e-um-uuid"
+    Then the response is 400
+    And the message mentions "uuid"
 
-  Cenário: uuid repetido não aparece duas vezes
-    Dado um servidor de teste com o seed aplicado
-    E a carteira de "Alex" tem 77 coins
-    Quando o plugin pede o saldo das carteiras de "Alex" e "Alex"
-    Então a resposta é 200
-    E a resposta tem 1 carteira
+  Scenario: a repeated uuid does not appear twice
+    Given a test server with the seed applied
+    And the wallet of "Alex" has 77 coins
+    When the plugin asks for the balance of the wallets of "Alex" and "Alex"
+    Then the response is 200
+    And the response has 1 wallet
 
-  Cenário: o resultado fica em cache entre leituras
-    Dado um servidor de teste com o seed aplicado
-    E a carteira de "Alex" tem 500 coins
-    Quando o plugin pede o saldo das carteiras de "Alex"
-    Então a resposta é 200
-    E o saldo de "Alex" na resposta é 500
-    Quando o plugin pede o saldo das carteiras de "Alex" de novo
-    Então a resposta é 200
-    E o saldo de "Alex" na resposta é 500
-    E a segunda leitura não foi ao banco
+  Scenario: the result stays cached between reads
+    Given a test server with the seed applied
+    And the wallet of "Alex" has 500 coins
+    When the plugin asks for the balance of the wallets of "Alex"
+    Then the response is 200
+    And the balance of "Alex" in the response is 500
+    When the plugin asks for the balance of the wallets of "Alex" again
+    Then the response is 200
+    And the balance of "Alex" in the response is 500
+    And the second read did not go to the database
 
-  Cenário: uma compra invalida o cache na hora
-    Dado um servidor de teste com o seed aplicado
-    E a carteira de "Alex" tem 500 coins
-    Quando o plugin pede o saldo das carteiras de "Alex"
-    Então o saldo de "Alex" na resposta é 500
-    Quando a carteira de "Alex" passa a ter 400 coins
-    E o plugin pede o saldo das carteiras de "Alex" de novo
-    Então o saldo de "Alex" na resposta é 400
+  Scenario: a purchase invalidates the cache right away
+    Given a test server with the seed applied
+    And the wallet of "Alex" has 500 coins
+    When the plugin asks for the balance of the wallets of "Alex"
+    Then the balance of "Alex" in the response is 500
+    When the wallet of "Alex" now has 400 coins
+    And the plugin asks for the balance of the wallets of "Alex" again
+    Then the balance of "Alex" in the response is 400
 
-  Cenário: sem Redis a rota continua respondendo
-    Dado um servidor de teste com o seed aplicado
-    E a carteira de "Alex" tem 321 coins
-    Quando o plugin pede o saldo das carteiras de "Alex" sem cache
-    Então a resposta é 200
-    E o saldo de "Alex" na resposta é 321
+  Scenario: without Redis the route keeps answering
+    Given a test server with the seed applied
+    And the wallet of "Alex" has 321 coins
+    When the plugin asks for the balance of the wallets of "Alex" without cache
+    Then the response is 200
+    And the balance of "Alex" in the response is 321

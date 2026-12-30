@@ -1,42 +1,42 @@
 #!/bin/bash
-# minecraft-dev-secret.sh — sobe o Postgres de DEV, cria o banco/role do
-# `minecraft-api-dev` e escreve os dois Secrets do ambiente.
+# minecraft-dev-secret.sh — brings up the DEV Postgres, creates the
+# `minecraft-api-dev` database/role and writes the two Secrets for the environment.
 #
-# ## O que este script faz e o anterior não fazia
+# ## What this script does that the previous one did not
 #
-# A primeira versão punha `minecraft_dev` DENTRO do `persistence/postgres` (o de
-# produção). Funcionava, mas o ambiente de dev dividia `shared_buffers`,
-# `pg_hba` e o processo com produção: um teste de carga, um `DROP DATABASE`
-# digitado no banco errado ou um restart de troubleshooting alcançavam os
-# jogadores. Este script separa o SERVIDOR:
+# The first version put `minecraft_dev` INSIDE `persistence/postgres` (the
+# production one). It worked, but the dev environment shared `shared_buffers`,
+# `pg_hba` and the process with production: a load test, a `DROP DATABASE`
+# typed into the wrong database or a troubleshooting restart could reach
+# players. This script separates the SERVER:
 #
-#   dev/gio-postgres              ← o processo, o PVC, a senha
-#   dev/nds-minecraft-api-dev     ← quem consome
+#   dev/gio-postgres              ← the process, the PVC, the password
+#   dev/nds-minecraft-api-dev     ← who consumes it
 #
-# ## Idempotência, e onde ela PARA
+# ## Idempotence, and where it STOPS
 #
-# Rodar de novo:
-#   - NÃO recria o PVC nem o banco (dados de teste sobrevivem)
-#   - NÃO regera as senhas do Postgres (o `initdb` já as gravou em `pg_authid`;
-#     trocar o Secret depois deixaria o pod com senha que o banco não aceita)
-#   - REGERA a `API_KEY` da API de dev, como o script de produção. É a rotação
-#     dele: o Paper de teste precisa ser atualizado junto, senão leva 401.
+# Running it again:
+#   - does NOT recreate the PVC or the database (test data survives)
+#   - does NOT regenerate the Postgres passwords (the `initdb` already wrote them into `pg_authid`;
+#     changing the Secret afterwards would leave the pod with a password the database does not accept)
+#   - REGENERATES the dev API `API_KEY`, like the production script. That is its
+#     rotation: the test Paper must be updated along with it, otherwise it gets 401.
 #
-# ## Ordem obrigatória
+# ## Mandatory order
 #
-# namespace → PVC/deploy (ArgoCD) → role+database → Secret da API → pod da API.
-# O `minecraft-api-dev` depende de um `DATABASE_URL` que só existe depois do
-# banco no ar; criar o Secret antes dá um pod que sobe, tenta migrar e falha
-# com erro de conexão — que parece rede.
+# namespace → PVC/deploy (ArgoCD) → role+database → API Secret → API pod.
+# `minecraft-api-dev` depends on a `DATABASE_URL` that only exists after the
+# database is up; creating the Secret first gives a pod that comes up, tries to migrate and fails
+# with a connection error — which looks like a network problem.
 #
-# ## Chaves opcionais do Craude
+# ## Optional Craude keys
 #
-# O Secret `minecraft-api-dev` também aceita `AI_KEY` (gateway) e
-# `PANEL_TOKEN` (painel da Enxada, read-only). Este script NÃO as gera; ele
-# recria o Secret do zero, então reponha as duas depois de rodar. Sem elas a API
-# sobe normal e `/v1/craude/ask` fica desligado.
+# The `minecraft-api-dev` Secret also accepts `AI_KEY` (gateway) and
+# `PANEL_TOKEN` (Enxada panel, read-only). This script does NOT generate them; it
+# recreates the Secret from scratch, so restore both after running. Without them the API
+# comes up normally and `/v1/craude/ask` stays off.
 #
-# ## Como rodar
+# ## How to run
 #
 #   sudo install -m 700 minecraft-dev-secret.sh /usr/local/sbin/minecraft-dev-secret.sh
 #   sudo minecraft-dev-secret.sh
@@ -47,31 +47,31 @@ DEV_NS=dev
 PG_NS=dev
 API_NAME=nds-minecraft-api-dev
 DB=minecraft_dev
-# O role que a API usa NÃO é o `POSTGRES_USER` do initdb.
+# The role the API uses is NOT initdb's `POSTGRES_USER`.
 #
-# `POSTGRES_USER` (`minecraft`) vira SUPERUSUÁRIO do cluster — é o que o
-# `initdb` faz por definição. Se a API conectasse com ele, um bug de SQL no
-# ambiente "de teste" teria `DROP DATABASE` sobre tudo, incluindo o banco de
-# produção se um dia os dois compartilharem servidor. `minecraft_api` é um role
-# comum, dono do schema, sem `SUPERUSER` e sem `CREATEDB`.
+# `POSTGRES_USER` (`minecraft`) becomes the cluster SUPERUSER — that is what
+# `initdb` does by definition. If the API connected with it, a SQL bug in the
+# "test" environment would have `DROP DATABASE` over everything, including the
+# production database if the two ever shared a server. `minecraft_api` is a regular
+# role, schema owner, without `SUPERUSER` and without `CREATEDB`.
 ROLE=minecraft_api
 PG_POD=deploy/gio-postgres
 PG_SECRET=gio-postgres
 
 echo "=== namespace ==="
 if $K create ns "$DEV_NS" >/dev/null 2>&1; then
-  echo "  criado: $DEV_NS"
+  echo "  created: $DEV_NS"
 else
-  echo "  já existe: $DEV_NS"
+  echo "  already exists: $DEV_NS"
 fi
 $K label ns "$DEV_NS" app.kubernetes.io/part-of=giomartins --overwrite >/dev/null 2>&1
 
 echo
 echo "=== imagePullSecret ==="
-# O Secret é o MESMO conteúdo, por namespace. Sem ele o pod fica em
-# `ImagePullBackOff` num registry privado que responde 200 no `curl` do host.
+# The Secret is the SAME content, per namespace. Without it the pod stays in
+# `ImagePullBackOff` on a private registry that answers 200 to the host's `curl`.
 if $K -n "$DEV_NS" get secret registry-credentials >/dev/null 2>&1; then
-  echo "  registry-credentials já existe em $DEV_NS"
+  echo "  registry-credentials already exists in $DEV_NS"
 else
   $K get secret registry-credentials -n prd -o json > /tmp/dev-regcred.json
   python3 - "$DEV_NS" > /tmp/dev-regcred-ns.json <<'PY'
@@ -84,49 +84,49 @@ json.dump(d, sys.stdout)
 PY
   $K apply -f /tmp/dev-regcred-ns.json >/dev/null
   rm -f /tmp/dev-regcred.json /tmp/dev-regcred-ns.json
-  echo "  registry-credentials copiado para $DEV_NS"
+  echo "  registry-credentials copied to $DEV_NS"
 fi
 
 echo
-echo "=== esperando o gio-postgres subir ==="
-# O Deployment vem do ArgoCD (`gio-postgres-dev`). Se o namespace acabou de
-# nascer, a Application pode ainda não ter sincronizado — daí a espera em vez
-# de um erro de "role não criado".
+echo "=== waiting for gio-postgres to come up ==="
+# The Deployment comes from ArgoCD (`gio-postgres-dev`). If the namespace just
+# came up, the Application may not have synced yet — hence the wait instead
+# of a "role not created" error.
 $K -n "$PG_NS" rollout status "$PG_POD" --timeout=180s
 
 PG_USER=$($K -n "$PG_NS" get secret "$PG_SECRET" -o jsonpath='{.data.POSTGRES_USER}' | base64 -d)
 PG_PW=$($K -n "$PG_NS" get secret "$PG_SECRET" -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d)
 
 echo
-echo "=== banco e role do serviço ==="
-# O `initdb` já criou `minecraft_dev` como owner `$PG_USER`. O que falta é o
-# ROLE que o `DATABASE_URL` usa — separado do superusuário para que a API não
-# conecte com poder de DROP DATABASE.
-EXISTE=$($K -n "$PG_NS" exec "$PG_POD" -- \
+echo "=== service database and role ==="
+# `initdb` already created `minecraft_dev` with owner `$PG_USER`. What is missing is the
+# ROLE that `DATABASE_URL` uses — separate from the superuser so the API does not
+# connect with DROP DATABASE power.
+EXISTS=$($K -n "$PG_NS" exec "$PG_POD" -- \
   env PGPASSWORD="$PG_PW" psql -U "$PG_USER" -d "$DB" -tAc "SELECT 1 FROM pg_roles WHERE rolname = '$ROLE'")
 
 API_PW=$(openssl rand -hex 24)
 
-# `NOSUPERUSER NOCREATEDB NOCREATEROLE`: a API não precisa de nenhum dos três.
-# `LOGIN` é o único privilégio que ela tem — criar tabela vem do `GRANT` abaixo,
-# não de ser poderosa.
-if [ -n "$EXISTE" ]; then
+# `NOSUPERUSER NOCREATEDB NOCREATEROLE`: the API needs none of the three.
+# `LOGIN` is the only privilege it has — creating tables comes from the `GRANT` below,
+# not from being powerful.
+if [ -n "$EXISTS" ]; then
   $K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" psql -U "$PG_USER" -d "$DB" -v ON_ERROR_STOP=1 \
     -c "ALTER ROLE $ROLE LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '$API_PW'"
-  echo "  role $ROLE já existia (senha rotacionada, privilégios reafirmados)"
+  echo "  role $ROLE already existed (password rotated, privileges reaffirmed)"
 else
   $K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" psql -U "$PG_USER" -d "$DB" -v ON_ERROR_STOP=1 \
     -c "CREATE ROLE $ROLE LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '$API_PW'"
-  echo "  role $ROLE criado (sem superusuário)"
+  echo "  role $ROLE created (non-superuser)"
 fi
 
-# `GRANT ALL ON DATABASE` cobre CONNECT/TEMP/CREATE no database. `ON SCHEMA
-# public` é o que permite o `CREATE TABLE` do DDL aplicado no boot — sem ele a
-# API sobe, tenta migrar e falha com `permission denied for schema public`.
+# `GRANT ALL ON DATABASE` covers CONNECT/TEMP/CREATE on the database. `ON SCHEMA
+# public` is what allows the `CREATE TABLE` from the DDL applied at boot — without it the
+# API comes up, tries to migrate and fails with `permission denied for schema public`.
 #
-# `ALTER SCHEMA public OWNER` é necessário no Postgres 15+: desde a 15 o schema
-# `public` não é mais gravável por `PUBLIC`, e o dono do database não ganha o
-# schema de graça. Foi medido: sem esta linha o `goose` do serviço falha.
+# `ALTER SCHEMA public OWNER` is required on Postgres 15+: since 15 the `public`
+# schema is no longer writable by `PUBLIC`, and the database owner does not get the
+# schema for free. Measured: without this line the service's `goose` fails.
 $K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" psql -U "$PG_USER" -d "$DB" -v ON_ERROR_STOP=1 \
   -c "GRANT ALL ON DATABASE $DB TO $ROLE"
 $K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" psql -U "$PG_USER" -d "$DB" -v ON_ERROR_STOP=1 \
@@ -135,12 +135,12 @@ $K -n "$PG_NS" exec "$PG_POD" -- env PGPASSWORD="$PG_PW" psql -U "$PG_USER" -d "
   -c "GRANT ALL ON SCHEMA public TO $ROLE"
 
 echo
-echo "=== Secret da API de dev ==="
-# `-n 32`: 32 bytes em hex = 64 caracteres, o MESMO formato do `X-Api-Key` do
-# plugin. Regerada a cada execução — é a rotação.
+echo "=== dev API Secret ==="
+# `-n 32`: 32 bytes in hex = 64 characters, the SAME format as the plugin's
+# `X-Api-Key`. Regenerated on every run — that is the rotation.
 API_KEY=$(openssl rand -hex 32)
-# Preserva as chaves externas já existentes (AI_KEY, PANEL_TOKEN, REDIS_URL,
-# CRAUDE_API_KEY) para não desligar o /craude nem a integração com o gio-redis.
+# Preserves the existing external keys (AI_KEY, PANEL_TOKEN, REDIS_URL,
+# CRAUDE_API_KEY) so /craude and the gio-redis integration are not disabled.
 EXTRA_ARGS=()
 HAS_REDIS=0
 for key in AI_KEY PANEL_TOKEN REDIS_URL CRAUDE_API_KEY; do
@@ -157,7 +157,7 @@ if [ "$HAS_REDIS" = 0 ]; then
   REDIS_PW=$($K -n "$DEV_NS" get secret gio-redis -o jsonpath='{.data.REDIS_PASSWORD}' | base64 -d)
   EXTRA_ARGS+=("--from-literal=REDIS_URL=redis://:$REDIS_PW@gio-redis.dev.svc.cluster.local:6379/13")
 fi
-# O host é o `gio-postgres` do namespace `dev`, banco `minecraft_dev`.
+# The host is `gio-postgres` in the `dev` namespace, database `minecraft_dev`.
 $K -n "$DEV_NS" create secret generic "$API_NAME" \
   --from-literal="DATABASE_URL=postgres://$ROLE:$API_PW@gio-postgres.dev.svc.cluster.local:5432/$DB?sslmode=disable" \
   --from-literal="API_KEY=$API_KEY" \
@@ -168,22 +168,22 @@ $K -n "$DEV_NS" rollout restart "deploy/$API_NAME" >/dev/null 2>&1 || true
 
 cat <<EOF
 
-Pronto.
+Done.
 
-  gio-postgres         $PG_NS   (banco $DB, role $ROLE)
+  gio-postgres         $PG_NS   (database $DB, role $ROLE)
   $API_NAME   $DEV_NS   DATABASE_URL + API_KEY
 
-A chave de dev (NÃO abre produção):
+The dev key (does NOT open production):
 
   $API_KEY
 
-O Paper de teste aponta para:
+The test Paper points to:
 
   api-url: "https://minecraft-api-dev.giomartins.dev"
   api-key: "$API_KEY"
 
-Se o pod da API ainda não existir (primeiro boot), o manifesto vem pelo
-ArgoCD depois do push no branch \`dev\`:
+If the API pod does not exist yet (first boot), the manifest comes from
+ArgoCD after pushing to the \`dev\` branch:
 
   sudo k3s kubectl -n $DEV_NS get pods
 EOF

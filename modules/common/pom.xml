@@ -1,31 +1,31 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  NDSCommon — o que não é coração nem profissão.
+  NDSCommon — what is neither heart nor profession.
 
-  ## Por que um quarto jar
+  ## Why a fourth jar
 
-  O NascerDoSol desenha menu; NDSHearts cuida de posse de coração;
-  NDSProfessions cuida de XP e nível. Sobra um tipo de mudança que é **regra de
-  mundo**: domar, selar e montar. Misturar isso no jar do menu faria um bug de
-  montaria morar no mesmo arquivo que abre o baú — e o menu é API-first, então
-  ele não deveria nem saber que existe um cavalo.
+  NascerDoSol draws the menu; NDSHearts handles heart ownership;
+  NDSProfessions handles XP and level. What remains is a kind of change that is **world
+  rule**: taming, saddling and mounting. Mixing that into the menu jar would put a
+  mount bug in the same file that opens the chest — and the menu is API-first, so
+  it should not even know a horse exists.
 
-  ## O que este plugin NÃO faz
+  ## What this plugin does NOT do
 
-  Não fala HTTP, não desenha menu do `/nds`, não guarda progresso de jogador. A
-  única persistência é o PDC da própria entidade (dono, tipo e sela), que viaja
-  com o mob no save do mundo — igual ao nome de um bicho domesticado.
+  It does not speak HTTP, does not draw the `/nds` menu and does not store player progress. The
+  only persistence is the entity's own PDC (owner, type and saddle), which travels
+  with the mob in the world save — like the name of a tamed animal.
 
-  ## Por que `paper-api` é `provided`
+  ## Why `paper-api` is `provided`
 
-  O servidor já carrega a API. Empacotar criaria duas cópias na JVM e o
-  clássico `NoSuchMethodError` no primeiro símbolo que divergir.
+  The server already loads the API. Bundling would create two copies in the JVM and the
+  classic `NoSuchMethodError` on the first symbol that diverges.
 
-  ## Por que Java 25 e `api-version: '26.3'`
+  ## Why Java 25 and `api-version: '26.3'`
 
-  É o build que roda no servidor (`paper-api 26.3.build.248-stable`). A versão
-  antiga do pack de origem era 1.21.1 e o resource pack dela usava
-  `overrides`, que o 26.3 **ignora**: o item apareceria como sela vanilla.
+  It is the build that runs on the server (`paper-api 26.3.build.248-stable`). The
+  old version of the source pack was 1.21.1 and its resource pack used
+  `overrides`, which 26.3 **ignores**: the item would appear as a vanilla saddle.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -59,9 +59,9 @@
       <scope>provided</scope>
     </dependency>
     <!--
-      Gson: o Paper já o carrega (é o mesmo JSON do console/serialização), mas
-      o `provided` põe as classes no classpath de compilação sem empacotar uma
-      segunda cópia no jar.
+      Gson: Paper already loads it (it is the same JSON as the console/serialization), but
+      `provided` puts the classes on the compile classpath without bundling a
+      second copy in the jar.
     -->
     <dependency>
       <groupId>com.google.code.gson</groupId>
@@ -91,8 +91,8 @@
         <artifactId>maven-compiler-plugin</artifactId>
         <version>3.14.0</version>
       </plugin>
-      <!-- A tabela de chance e o multiplicador de sela são contrato de jogo:
-           um edit que quebre a conta não pode gerar jar. -->
+      <!-- The chance table and the saddle multiplier are a game contract:
+           an edit that breaks the math must not produce a jar. -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>

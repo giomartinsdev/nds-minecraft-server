@@ -1,12 +1,12 @@
 package dev.giomartins.minecraft.ndscommon;
 
 /**
- * As três selas que o servidor conhece.
+ * The three saddles the server knows.
  *
- * <p>A vanilla foi NERFADA: continua montável, mas é a pior opção (75%). A de
- * ouro é a "sela normal" (100%) e a primeira que liga a habilidade. A de
- * diamante é 125% melhor que a de ouro (2,25×) e leva a habilidade ao nível
- * máximo.
+ * <p>Vanilla was NERFED: it remains rideable, but is the worst option (75%). Gold
+ * is the "normal saddle" (100%) and the first to enable the ability. Diamond is
+ * 125% better than gold (2.25×) and takes the ability to the maximum
+ * level.
  */
 public enum SaddleKind {
     NONE("none", null, 0),
@@ -28,12 +28,12 @@ public enum SaddleKind {
         return id;
     }
 
-    /** O id do item customizado, ou {@code null} na sela vanilla. */
+    /** The custom item id, or {@code null} on the vanilla saddle. */
     public String itemId() {
         return itemId;
     }
 
-    /** Ordem de força: NONE &lt; NORMAL &lt; GOLD &lt; DIAMOND. */
+    /** Strength order: NONE &lt; NORMAL &lt; GOLD &lt; DIAMOND. */
     public int tier() {
         return tier;
     }

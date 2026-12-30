@@ -1,38 +1,40 @@
-# Dimensões — ingressos pagos para Nether e The End
+# Dimensions — paid tickets for the Nether and The End
 
-O `NDSDimensions` vende passes temporários para Nether e The End pelo NPC
-**Guardião das Dimensões**. A API é dona das regras e do estado; o plugin Java
-só executa NPC, GUI, bloqueio de portais, teleporte e contagem.
+`NDSDimensions` sells temporary passes to the Nether and The End through the
+**Guardian of Dimensions** NPC. The API owns the rules and state; the Java
+plugin only handles the NPC, GUI, portal blocking, teleporting and countdown.
 
-## Onde muda cada coisa
+## Where each thing changes
 
-| O que | Onde | Como muda |
-|---|---|---|
-| preço e duração dos ingressos | `server_settings`, chaves `ndsdimensions.*` | `/ndsa` → **Dimensões** → clique no valor → digite o número; o plugin relê a cada `sync-seconds` (10 s por padrão) |
-| catálogo do painel (nome, ícone, faixa, padrão) | `modules/api/internal/domain/dimensions/admin.go` | deploy da API (`main`) |
-| textos, título da GUI e spawns | `server_settings` / config.yml / `/ndsdim setspawn` | API + reload/sync do plugin |
-| código Java (NPC, portal, sessões) | `modules/dimensions/` | release do jar + hot reload documentado |
+| What | Where | How it changes |
+| --- | --- | --- |
+| Ticket price and duration | `server_settings`, keys `ndsdimensions.*` | `/ndsa` → **Dimensions** → click the value → enter the number; the plugin rereads every `sync-seconds` (10 s by default) |
+| Panel catalog (name, icon, range, default) | `modules/api/internal/domain/dimensions/admin.go` | API deploy (`main`) |
+| Texts, GUI title and spawns | `server_settings` / `config.yml` / `/ndsdim setspawn` | API + plugin reload/sync |
+| Java code (NPC, portal, sessions) | `modules/dimensions/` | jar release + documented hot reload / restart window |
 
-O painel grava em `server_settings` e a rota pública
-`GET /v1/nds-dimensions/config` devolve a configuração resolvida que o plugin
-aplica. A compra (`POST /v1/nds-dimensions/purchase`) lê o preço/duração do
-banco na mesma transação do débito, então uma alteração no `/ndsa` vale
-imediatamente para a próxima compra, mesmo antes do próximo sync do plugin.
+The admin panel writes to `server_settings`, and the public route
+`GET /v1/nds-dimensions/config` returns the resolved configuration that the
+plugin applies. Purchase (`POST /v1/nds-dimensions/purchase`) reads the price and
+duration from the database in the same transaction as the wallet debit, so a
+change made in `/ndsa` applies immediately to the next purchase, even before
+the plugin's next sync.
 
-## Faixas
+## Ranges
 
-- Preço (Nether/The End): `0` a `1.000.000.000` NDSCoins (padrão `9999`).
-- Duração (Nether/The End): `1` a `86.400` segundos (padrão `1800` = 30 min).
+- Price (Nether/The End): `0` to `1,000,000,000` NDSCoins (default `9999`).
+- Duration (Nether/The End): `1` to `86,400` seconds (default `1800` = 30 min).
 
-Valor fora da faixa ou não numérico é recusado no prompt, sem gravar.
+Out-of-range or non-numeric input is rejected by the prompt without saving.
 
-## Fluxo do admin
+## Admin flow
 
-1. `/ndsa` → **Dimensões**.
-2. Clique em **Preço do Nether**, **Preço do The End**, **Duração do Nether** ou
-   **Duração do The End**.
-3. Digite o novo número no prompt; o painel re-renderiza com o valor novo.
-4. Em até 10 s o plugin aplica no GUI do NPC (e o `/ndsdim reload` força na hora).
+1. `/ndsa` → **Dimensions**.
+2. Click **Nether Price**, **The End Price**, **Nether Duration** or **The End
+   Duration**.
+3. Enter the new number at the prompt; the panel re-renders with the new value.
+4. Within 10 s the plugin applies it to the NPC GUI (`/ndsdim reload` forces it
+   immediately).
 
-O bloqueio de portais continua valendo para todos, inclusive OPs: só um ingresso
-ativo comprado libera a dimensão.
+Portal blocking still applies to everyone, including OPs: only an active
+purchased ticket unlocks the dimension.

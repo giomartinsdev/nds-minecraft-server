@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-"""Confere que todo ícone que o menu pode pedir existe no pack Bedrock.
+"""Check that every icon the menu can request exists in the Bedrock pack.
 
-O defeito que este teste persegue é silencioso: um `model` cujo PNG não está no
-pack vira **cubo roxo e preto** no celular (a textura faltando), não um erro.
-Aconteceu com `heart_of_the_sea` e `bell` no mapa por material, e aconteceria de
-novo se a prancha ganhasse um ícone que ninguém empacotou.
+The defect this test hunts is silent: a `model` whose PNG is not in the pack
+becomes a purple-and-black cube on mobile (the missing texture), not an error.
+It happened with `heart_of_the_sea` and `bell` in the per-material map, and
+would happen again if the sheet gained an icon nobody packaged.
 
-## O que ele compara
+## What it compares
 
-1. todo `icons/<file>` referenciado no código (API Go, plugin Java, seed SQL)
-   tem `textures/items/<file>.png` dentro do `.mcpack`;
-2. todo PNG da prancha está no `.mcpack` (o inverso: nada ficou de fora);
-3. `backpack` está lá — o ícone da mochila, que é fácil de esquecer porque
-   não é um `coracao_*`.
+1. every `icons/<file>` referenced in code (Go API, Java plugin, SQL seed)
+   has `textures/items/<file>.png` inside the `.mcpack`;
+2. every PNG from the sheet is in the `.mcpack` (the inverse: nothing was left out);
+3. `backpack` is there — the backpack icon, easy to forget because it is not a
+   `coracao_*`.
 
-## Rodar
+## Run
 
     python3 build_bedrock_ui_pack.py --out dist
     python3 check_bedrock_ui_pack.py dist/nds-ui.mcpack
 
-Sai com código 1 e a lista dos que faltam, para dar para colar no chat.
+Exits with code 1 and the list of missing icons, to paste into chat.
 """
 
 import argparse
@@ -31,14 +31,14 @@ import sys
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# bedrock-ui-pack → nds-minecraft-server → dev → apps → k8s → raiz
+# bedrock-ui-pack → nds-minecraft-server → dev → apps → k8s → repo root
 REPO = os.path.normpath(os.path.join(HERE, "..", "..", "..", "..", ".."))
 ICONS_DIR = os.path.normpath(
     os.path.join(HERE, "..", "gui-pack", "assets", "nascerdosol", "textures", "item", "icons")
 )
-# Onde o menu pode nomear um ícone. Os três cobrem fontes diferentes: a API
-# decide o `model` (Go), o plugin o traduz em path (Java) e o seed escreve as
-# linhas do menu (SQL).
+# Where the menu can name an icon. The three cover different sources: the API
+# decides the `model` (Go), the plugin translates it into a path (Java), and the
+# seed writes the menu rows (SQL).
 SOURCES = [
     "modules/api/internal",
     "apps/minecraft-plugin/src",
@@ -48,7 +48,7 @@ MODEL_RE = re.compile(r"icons/[a-z0-9_]+")
 
 
 def referenced():
-    """{nome do arquivo} que o código pode pedir como `icons/<nome>`."""
+    """{file name} that code may request as `icons/<name>`."""
     out = set()
     for rel in SOURCES:
         path = os.path.join(REPO, rel)
@@ -76,7 +76,7 @@ def shipped(pack_path):
 
 def bench():
     if not os.path.isdir(ICONS_DIR):
-        raise SystemExit(f"não achei a prancha em {ICONS_DIR}")
+        raise SystemExit(f"could not find the sheet at {ICONS_DIR}")
     return {n[:-len(".png")] for n in os.listdir(ICONS_DIR) if n.endswith(".png")}
 
 
@@ -86,7 +86,7 @@ def main():
                     default=os.path.join(HERE, "dist", "nds-ui.mcpack"))
     args = ap.parse_args()
     if not os.path.exists(args.pack):
-        raise SystemExit(f"pack não encontrado: {args.pack} (rode build_bedrock_ui_pack.py)")
+        raise SystemExit(f"pack not found: {args.pack} (run build_bedrock_ui_pack.py)")
 
     have = shipped(args.pack)
     want = referenced()
@@ -97,19 +97,19 @@ def main():
     extra = sorted(have - board - {"pack_icon"})
 
     problems = []
-    # `pack_icon` é o ícone do pacote (não é um botão) e não vem da prancha.
+    # `pack_icon` is the pack icon (not a button) and does not come from the sheet.
     if missing:
-        problems.append("o plugin pode pedir mas o pack não tem: " + ", ".join(missing))
+        problems.append("the plugin may request but the pack is missing: " + ", ".join(missing))
     if absent:
-        problems.append("está na prancha mas não no pack: " + ", ".join(absent))
+        problems.append("is on the sheet but not in the pack: " + ", ".join(absent))
     if "backpack" not in have:
-        problems.append("o ícone da mochila (backpack) não está no pack")
+        problems.append("the backpack icon (backpack) is not in the pack")
     if extra:
-        problems.append("no pack sem estar na prancha: " + ", ".join(extra))
+        problems.append("in the pack without being on the sheet: " + ", ".join(extra))
 
-    # O outro lado do pack: o mapeamento do Geyser. Um item real com ícone no
-    # pack e sem definição aqui vira o item vanilla no celular (a mochila
-    # apareceria como um baú comum, sem erro nenhum).
+    # The other side of the pack: the Geyser mapping. A real item with an icon in
+    # the pack and no definition here becomes the vanilla item on mobile (the
+    # backpack would appear as a regular chest, with no error).
     mapping_path = os.path.join(os.path.dirname(args.pack), "nds-ui.json")
     if os.path.exists(mapping_path):
         with open(mapping_path, encoding="utf-8") as fh:
@@ -119,31 +119,31 @@ def main():
             for d in defs:
                 if d.get("model", "").startswith("nascerdosol:icons/"):
                     mapped.add(d["model"][len("nascerdosol:icons/"):])
-                # A chave do atlas tem que existir no item_texture.json, senão
-                # o item fica sem ícone (e o Geyser não avisa).
+                # The atlas key must exist in item_texture.json, or the item ends
+                # up with no icon (and Geyser gives no warning).
                 icon = (d.get("bedrock_options") or {}).get("icon")
                 if icon and icon not in {f"nds.{n}" for n in have}:
-                    problems.append(f"mapping aponta para um ícone fora do atlas: {icon} ({base})")
+                    problems.append(f"mapping points to an icon outside the atlas: {icon} ({base})")
         for name in sorted(reals()):
             if name not in mapped:
-                problems.append(f"item real sem definição no Geyser: {name}")
+                problems.append(f"real item without a Geyser definition: {name}")
         if mapped - have:
-            problems.append("mapping para ícone ausente no pack: " + ", ".join(sorted(mapped - have)))
+            problems.append("mapping for an icon missing from the pack: " + ", ".join(sorted(mapped - have)))
     elif reals():
-        problems.append(f"item real sem mapeamento do Geyser (esperado {mapping_path})")
+        problems.append(f"real item without a Geyser mapping (expected {mapping_path})")
 
     if problems:
         for p in problems:
-            print("FALHOU:", p)
+            print("FAILED:", p)
         return 1
 
-    print(f"ok: {len(have)} texturas, {len(want)} nomes referenciados no código, "
-          f"{len(board)} na prancha")
+    print(f"ok: {len(have)} textures, {len(want)} names referenced in code, "
+          f"{len(board)} on the sheet")
     return 0
 
 
 def reals():
-    """Nomes de itens reais (inventário) que o pack mapeia — vêm do builder."""
+    """Names of real (inventory) items that the pack maps — from the builder."""
     sys.path.insert(0, HERE)
     import build_bedrock_ui_pack as b  # noqa: PLC0415
 

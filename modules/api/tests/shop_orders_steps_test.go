@@ -25,7 +25,7 @@ import (
 func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 	ctx := func() context.Context { return context.Background() }
 
-	sc.Step(`^o catálogo de Ordens tem "([^"]*)" e "([^"]*)"$`,
+	sc.Step(`^the Ordens catalog has "([^"]*)" and "([^"]*)"$`,
 		func(first, second string) error {
 			w.materials = []ui.Material{
 				{ID: orderMaterialID(first), Name: first},
@@ -34,7 +34,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^a resposta pede a pergunta "([^"]*)"$`, func(prompt string) error {
+	sc.Step(`^the response asks for the prompt "([^"]*)"$`, func(prompt string) error {
 		if w.result.Prompt == nil {
 			return fmt.Errorf("result carries no prompt: %s", w.body)
 		}
@@ -45,7 +45,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a resposta pede a pergunta que começa com "([^"]*)"$`, func(prefix string) error {
+	sc.Step(`^the response asks for the prompt that starts with "([^"]*)"$`, func(prefix string) error {
 		if w.result.Prompt == nil {
 			return fmt.Errorf("result carries no prompt: %s", w.body)
 		}
@@ -56,7 +56,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o jogador "([^"]*)" responde "([^"]*)" na pergunta que começa com "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" answers "([^"]*)" at the prompt that starts with "([^"]*)"$`,
 		func(player, text, prefix string) error {
 			if w.result.Prompt == nil {
 				return fmt.Errorf("result carries no prompt: %s", w.body)
@@ -68,7 +68,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 			return w.answer(w.render.Screen, player, w.result.Prompt.ID, text)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" tem um pedido aberto de (\d+) "([^"]*)" a (\d+) NDSCoins cada$`,
+	sc.Step(`^the player "([^"]*)" has an open order for (\d+) "([^"]*)" at (\d+) NDSCoins each$`,
 		func(player string, qty int, material string, price int) error {
 			_, err := w.shop.CreateOrder(ctx(),
 				shop.Wallet{PlayerUUID: uuidOf(player), PlayerName: player},
@@ -79,7 +79,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o jogador "([^"]*)" tem um pedido aberto de (\d+) "([^"]*)" a (\d+) NDSCoins pelo lote inteiro$`,
+	sc.Step(`^the player "([^"]*)" has an open order for (\d+) "([^"]*)" at (\d+) NDSCoins for the whole batch$`,
 		func(player string, qty int, material string, price int) error {
 			_, err := w.shop.CreateOrder(ctx(),
 				shop.Wallet{PlayerUUID: uuidOf(player), PlayerName: player},
@@ -91,7 +91,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o jogador "([^"]*)" tenta atender o próprio pedido$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" tries to fulfill their own order$`, func(player string) error {
 		id, _, _, _, err := latestOrderOf(player)
 		if err != nil {
 			return err
@@ -99,7 +99,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 		return w.click("shop_orders", player, nil, "orders.fulfill."+id)
 	})
 
-	sc.Step(`^o item do pedido de "([^"]*)" na tela é para cancelar$`, func(player string) error {
+	sc.Step(`^the item of the order of "([^"]*)" on the screen is to cancel$`, func(player string) error {
 		id, _, _, _, err := latestOrderOf(player)
 		if err != nil {
 			return err
@@ -114,17 +114,17 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 			w.render.Screen, want, player, w.body)
 	})
 
-	sc.Step(`^a resposta abre o baú temporário do pedido$`, func() error {
+	sc.Step(`^the response opens the temporary order chest$`, func() error {
 		_, err := w.orderChest()
 		return err
 	})
 
-	sc.Step(`^o jogador "([^"]*)" confirma a entrega de (\d+) "([^"]*)" no baú do pedido$`,
+	sc.Step(`^the player "([^"]*)" confirms the delivery of (\d+) "([^"]*)" in the order chest$`,
 		func(player string, qty int, material string) error {
 			return w.confirmOrderChestDelivery(player, qty, material)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" cancela o baú do pedido$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" cancels the order chest$`, func(player string) error {
 		chest, err := w.orderChest()
 		if err != nil {
 			return err
@@ -132,12 +132,12 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 		return w.clickWithChest(chest.Screen, player, chest.CancelKey, nil)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" atende o pedido de "([^"]*)" pelo baú com (\d+) "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" fulfills the order of "([^"]*)" through the chest with (\d+) "([^"]*)"$`,
 		func(player, requester string, qty int, material string) error {
 			return w.fulfillOrderThroughChest(player, requester, qty, material)
 		})
 
-	sc.Step(`^o pedido de "([^"]*)" tem modo "([^"]*)"$`, func(player, want string) error {
+	sc.Step(`^the order of "([^"]*)" has mode "([^"]*)"$`, func(player, want string) error {
 		id, _, _, _, err := latestOrderOf(player)
 		if err != nil {
 			return err
@@ -153,7 +153,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o pedido de "([^"]*)" tem (\d+) unidades restantes e (\d+) NDSCoins em custódia$`,
+	sc.Step(`^the order of "([^"]*)" has (\d+) units remaining and (\d+) NDSCoins in escrow$`,
 		func(player string, remaining int, escrow int) error {
 			_, gotRemaining, gotEscrow, _, err := latestOrderOf(player)
 			if err != nil {
@@ -166,14 +166,14 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o pedido de "([^"]*)" está (aberto|concluído|cancelado)$`,
+	sc.Step(`^the order of "([^"]*)" is (open|completed|cancelled)$`,
 		func(player, label string) error {
 			_, _, _, status, err := latestOrderOf(player)
 			if err != nil {
 				return err
 			}
 			want := map[string]string{
-				"aberto": shop.OrderOpen, "concluído": shop.OrderDone, "cancelado": shop.OrderCancelled,
+				"open": shop.OrderOpen, "completed": shop.OrderDone, "cancelled": shop.OrderCancelled,
 			}[label]
 			if status != want {
 				return fmt.Errorf("latest order of %s has status %q, expected %q", player, status, want)
@@ -181,7 +181,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o jogador "([^"]*)" tem (\d+) pedidos abertos$`,
+	sc.Step(`^the player "([^"]*)" has (\d+) open orders$`,
 		func(player string, want int) error {
 			var got int
 			if err := pool.QueryRow(ctx(), `
@@ -196,7 +196,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o baú virtual de "([^"]*)" tem (\d+) unidades de "([^"]*)"$`,
+	sc.Step(`^the virtual chest of "([^"]*)" has (\d+) units of "([^"]*)"$`,
 		func(player string, want int, material string) error {
 			var got int
 			if err := pool.QueryRow(ctx(), `
@@ -212,7 +212,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^"([^"]*)" tem (\d+) resgates? pendentes? de (\d+) unidades de "([^"]*)"$`,
+	sc.Step(`^"([^"]*)" has (\d+) pending claims? of (\d+) units of "([^"]*)"$`,
 		func(player string, counts int, qty int, material string) error {
 			var gotCount, gotQty int
 			if err := pool.QueryRow(ctx(), `
@@ -232,7 +232,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^"([^"]*)" tem 0 resgates pendentes de "([^"]*)"$`,
+	sc.Step(`^"([^"]*)" has 0 pending claims of "([^"]*)"$`,
 		func(player, material string) error {
 			var got int
 			if err := pool.QueryRow(ctx(), `
@@ -250,7 +250,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^a resposta entrega (\d+) unidades de "([^"]*)" para a mochila$`,
+	sc.Step(`^the response delivers (\d+) units of "([^"]*)" to the backpack$`,
 		func(qty int, material string) error {
 			if w.result.Item == nil {
 				return fmt.Errorf("result carries no item to deliver: %s", w.body)
@@ -263,7 +263,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^a resposta traz o id do resgate do pedido$`, func() error {
+	sc.Step(`^the response carries the id of the order claim$`, func() error {
 		id := w.result.OrderClaimID
 		if id == "" {
 			return fmt.Errorf("claim answer carries no order claim id: %s", w.body)
@@ -281,18 +281,18 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o jogador "([^"]*)" tenta resgatar de novo o mesmo pedido$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" tries to claim the same order again$`, func(player string) error {
 		if w.orderClaimID == "" {
 			return fmt.Errorf("no redeemed claim id to retry")
 		}
 		return w.click("shop_orders", player, nil, shop.OrderClaimKeyPrefix+w.orderClaimID)
 	})
 
-	sc.Step(`^a mochila de "([^"]*)" está cheia e o plugin devolve o resgate$`, func(player string) error {
+	sc.Step(`^the backpack of "([^"]*)" is full and the plugin returns the claim$`, func(player string) error {
 		return w.restoreOrderClaimHTTP(uuidOf(player), w.orderClaimID)
 	})
 
-	sc.Step(`^a resposta traz o id da entrega do pedido$`, func() error {
+	sc.Step(`^the response carries the id of the order fulfillment$`, func() error {
 		id := w.result.OrderFulfillmentID
 		if id == "" {
 			return fmt.Errorf("fulfillment answer carries no order fulfillment id: %s", w.body)
@@ -306,7 +306,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a entrega do pedido é ajustada para saíram (\d+) unidades$`,
+	sc.Step(`^the order fulfillment is trimmed because (\d+) units left$`,
 		func(taken int) error {
 			caller, err := fulfillmentProvider(w.orderFulfillmentID)
 			if err != nil {
@@ -315,12 +315,12 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 			return w.trimOrderFulfillmentHTTP(caller, w.orderFulfillmentID, taken)
 		})
 
-	sc.Step(`^a entrega do pedido é ajustada novamente para saíram (\d+) unidades$`,
+	sc.Step(`^the order fulfillment is trimmed again because (\d+) units left$`,
 		func(taken int) error {
 			return w.trimOrderFulfillmentHTTP(uuidOf("Bia"), w.orderFulfillmentID, taken)
 		})
 
-	sc.Step(`^a entrega do pedido é ajustada por "([^"]*)" para saíram (\d+) unidades$`,
+	sc.Step(`^the order fulfillment is trimmed by "([^"]*)" because (\d+) units left$`,
 		func(caller string, taken int) error {
 			return w.trimOrderFulfillmentHTTP(uuidOf(caller), w.orderFulfillmentID, taken)
 		})

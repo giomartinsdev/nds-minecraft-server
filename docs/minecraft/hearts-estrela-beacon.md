@@ -28,10 +28,10 @@ Beacon after beacon with a star the game never gave out.
 
 ## What CoreProtect showed (before touching anything)
 
-- **7 beacons placed** by 5 players in ~2 days:
-  Tio_Kau (2×, one at `12 -50 -2219`), ShadowSculk, R3zet_ (2×, one at
-  `-512 122 -1502`), Noub_047 (`-512 -55 -1502`), and Batata_Universal (only
-  broke one). Total `#count` = 7 in `b:beacon a:+block t:365d r:#global`.
+- **7 beacons placed** by 5 players in ~2 days (two players placed two each,
+  the others one each; one player only broke a beacon). Total `#count` = 7 in
+  `b:beacon a:+block t:365d r:#global`. Player identities and coordinates stay
+  out of public docs.
 - **7 beacons broken**: every placed beacon had already been broken before the
   intervention — there was no beacon block standing.
 - **0 `nether_star` item events** in 365 days (`i:nether_star`,
@@ -78,20 +78,18 @@ plugin, recipe without a key, without a plugin name, namespace casing).
   window clicks): heart crafting still yields `nether_star`; the same item in the
   beacon grid leaves the result **empty**; a vanilla nether star still turns
   into a beacon. 3 PASS / 0 FAIL.
-- Production: new jar via `nds-hotdeploy.sh --panel ndshearts --sim-eu-sei`
-  (backup of the previous jar, byte-by-byte `cmp`, `/plugman reload`, automatic
-  rollback on exception). `NDSHearts.jar` ended up
-  `1c483829e525dbe4a7ece88d200539efeef1ee8eeeb79f832df63e2e9a769501`
-  (162,659 bytes); the previous one is at
-  `.nds-hotdeploy/NDSHearts.jar.bak-20261213-030832`.
+- Production: new jar via `tools/ndshot/nds-hotdeploy.sh --panel ndshearts
+  --sim-eu-sei` (backup of the previous jar, byte-by-byte `cmp`, `/plugman
+  reload`, automatic rollback on exception). The previous jar was kept in the
+  operator's `.nds-hotdeploy/` backup and the server-side `.bak-<date>` copy.
 
 ## What was left out
 
 - **Beacons as ITEMS.** CoreProtect has 18 container transactions and 19
-  item/drop transactions with beacon (chest at `-487 129 -1482`, trades between
-  ALIAZ2002, Jherson13, R3zet_, Tio_Kau). None of those are blocks: they are
-  beacons in hand or in a chest. Confiscating a player's item is the owner's
-  decision, not part of this fix.
+  item/drop transactions involving beacon items (one chest and trades between
+  several players). None of those are placed blocks: they are beacons in hand or
+  in a chest. Confiscating a player's item is the owner's decision, not part of
+  this fix.
 - **Absorbed hearts.** Whoever absorbed a heart after the exploit has the heart
   under the plugin's normal rule (single ownership). The bug was the star, not
   ownership.

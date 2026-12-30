@@ -198,7 +198,7 @@ node live-heart-star.mjs   # exits != 0 on failure
   on all axes (`oreWall` in `scenarios.mjs`).
 - **`bot.dig()` lies about success** when the server refuses (out of reach): it marks
   air on the client and returns `true`. The only verdict is the server world (`fill …
-air replace <bloco>` ⇒ "Successfully filled N"). That is how a 21-block wall
+air replace <block>` ⇒ "Successfully filled N"). That is how a 21-block wall
   "broke 22" with 12 still standing.
 - **Leftover drops contaminate the count**. An aborted run leaves `raw_iron` on the
   ground; the next `collectDrops` picks it up and the scenario "yields more than

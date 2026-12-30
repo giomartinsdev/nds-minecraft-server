@@ -92,18 +92,6 @@ func (r *Repo) List(ctx context.Context, playerUUID string) ([]Entry, error) {
 	return out, rows.Err()
 }
 
-// Occupied is how many live slots the player has.
-func (r *Repo) Occupied(ctx context.Context, playerUUID string) (int, error) {
-	var used int
-	err := r.db.QueryRow(ctx, `
-		SELECT count(*) FROM storage_slots
-		WHERE player_uuid = $1 AND removed_at IS NULL`, playerUUID).Scan(&used)
-	if err != nil {
-		return 0, fmt.Errorf("count chest of %q: %w", playerUUID, err)
-	}
-	return used, nil
-}
-
 // Deposit stores one stack in the first free slot.
 //
 // ## Why the whole stack must fit
@@ -468,7 +456,7 @@ func (r *Repo) SyncNative(ctx context.Context, req NativeSyncRequest) (int64, er
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// Lock e verifica a versão atual
+	// Lock and check the current version
 	var currentVersion int64
 	err = tx.QueryRow(ctx, `
 		INSERT INTO storage_state (player_uuid, version, updated_at)
@@ -497,14 +485,14 @@ func (r *Repo) SyncNative(ctx context.Context, req NativeSyncRequest) (int64, er
 		return 0, ErrVersionConflict
 	}
 
-	// Remove todos os slots live anteriores
+	// Remove all previous live slots
 	if _, err := tx.Exec(ctx, `
 		UPDATE storage_slots SET removed_at = now()
 		WHERE player_uuid = $1 AND removed_at IS NULL`, req.PlayerUUID); err != nil {
 		return 0, fmt.Errorf("clear live slots: %w", err)
 	}
 
-	// Insere os novos slots
+	// Insert the new slots
 	for _, s := range req.Slots {
 		id := "stor_" + pgxdb.ShortID()
 		mat := materialOr(s.Material)
@@ -525,7 +513,7 @@ func (r *Repo) SyncNative(ctx context.Context, req NativeSyncRequest) (int64, er
 		return 0, fmt.Errorf("advance version: %w", err)
 	}
 
-	// Trilha de auditoria
+	// Audit trail
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO audit_journal
 			(source, entity, op, row_key, actor_uuid, actor_name, payload)

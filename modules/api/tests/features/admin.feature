@@ -1,84 +1,84 @@
-Feature: Central do admin
-  O admin entra numa CENTRAL (a screen `admin`, estática): um módulo por botão,
-  no molde da home. As enquetes são o módulo `admin_polls` — a lista de TODAS as
-  enquetes, igual ao painel antigo, agora uma tela atrás do hub. Clicar numa
-  linha abre a enquete em si, com os controles do dono — o admin vale como dono
-  dentro dela. Criar enquete usa o mesmo prompt de qualquer jogador. O hub e o
-  painel só são acessíveis a quem tem `nascerdosol.admin` — o plugin manda
-  `admin: true` no corpo do clique, e a API recusa o resto.
+Feature: Admin hub
+  The admin enters a HUB (the `admin` screen, static): one module per button,
+  shaped like the home. Polls are the `admin_polls` module — the list of ALL
+  polls, like the old panel, now one screen behind the hub. Clicking a
+  row opens the poll itself, with the owner controls — the admin counts as owner
+  inside it. Creating a poll uses the same prompt as any player. The hub and the
+  panel are only accessible to those who have `nascerdosol.admin` — the plugin sends
+  `admin: true` in the click body, and the API refuses the rest.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  Scenario: jogador comum não abre a central
-    When o jogador "Alex" abre o menu "admin"
-    Then a resposta é 403
+  Scenario: a regular player does not open the hub
+    When the player "Alex" opens the menu "admin"
+    Then the response is 403
 
-  Scenario: jogador comum não abre o painel de enquetes
-    When o jogador "Alex" abre o menu "admin_polls"
-    Then a resposta é 403
+  Scenario: a regular player does not open the polls panel
+    When the player "Alex" opens the menu "admin_polls"
+    Then the response is 403
 
-  Scenario: a central leva ao painel de enquetes
-    When o jogador "PedroDkk" abre o menu "admin"
-    Then a resposta é 200
-    And o menu aberto tem o item "Enquetes"
-    And o menu aberto tem o item "Ícones"
-    When o jogador "PedroDkk" clica no item "Enquetes"
-    Then a resposta é ok
-    And o menu aberto é "admin_polls"
-    And o menu aberto tem o item "Melhor mob do servidor"
-    And o menu aberto tem o item "Nova enquete"
-    And o item chamado "Nova enquete" usa o modelo "icons/formulario"
+  Scenario: the hub leads to the polls panel
+    When the player "PedroDkk" opens the menu "admin"
+    Then the response is 200
+    And the open menu has the item "Enquetes"
+    And the open menu has the item "Ícones"
+    When the player "PedroDkk" clicks the item "Enquetes"
+    Then the response is ok
+    And the open menu is "admin_polls"
+    And the open menu has the item "Melhor mob do servidor"
+    And the open menu has the item "Nova enquete"
+    And the item named "Nova enquete" uses the model "icons/formulario"
 
-  Scenario: clicar numa enquete do painel abre a enquete como dono
-    When o jogador "PedroDkk" abre o menu "admin_polls"
-    And o jogador "PedroDkk" clica no item "Melhor mob do servidor"
-    Then a resposta é ok
-    And o menu aberto é "poll:mayor"
-    And o menu aberto tem o item "Adicionar opção"
+  Scenario: clicking a poll in the panel opens the poll as owner
+    When the player "PedroDkk" opens the menu "admin_polls"
+    And the player "PedroDkk" clicks the item "Melhor mob do servidor"
+    Then the response is ok
+    And the open menu is "poll:mayor"
+    And the open menu has the item "Adicionar opção"
 
-  Scenario: o admin esconde a contagem de dentro da enquete
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And o jogador "Bia" vota em "Zumbi"
-    When o admin "PedroDkk" abre o menu "poll:mayor"
-    And o jogador "PedroDkk" clica no item "Contagem visível"
-    Then a resposta é ok
-    And a mensagem menciona "escondida"
-    And o resultado da enquete "mayor" está escondido no banco
-    When o jogador "Bia" abre o menu "poll:mayor"
-    Then a opção de "Zumbi" não mostra a contagem
+  Scenario: the admin hides the count from inside the poll
+    Given the poll "mayor" has the option "Zumbi"
+    And the player "Bia" votes for "Zumbi"
+    When the admin "PedroDkk" opens the menu "poll:mayor"
+    And the player "PedroDkk" clicks the item "Contagem visível"
+    Then the response is ok
+    And the message mentions "escondida"
+    And the result of the poll "mayor" is hidden in the database
+    When the player "Bia" opens the menu "poll:mayor"
+    Then the option for "Zumbi" does not show the count
 
-  Scenario: a central não tem o botão de corações
-    When o jogador "PedroDkk" abre o menu "ndsa"
-    Then a resposta é 200
-    And o menu aberto não tem o item "Corações"
-    And o menu aberto não tem a chave "admin.hearts"
+  Scenario: the hub does not have the hearts button
+    When the player "PedroDkk" opens the menu "ndsa"
+    Then the response is 200
+    And the open menu does not have the item "Corações"
+    And the open menu does not have the key "admin.hearts"
 
-  Scenario: jogador comum não usa o painel
-    # O clique num item derivado do painel resolve ANTES do banco, mas o kernel
-    # recusa a tela `admin_polls` inteira para quem não é admin — inclusive a
-    # chave.
-    When o jogador "Alex" tenta clicar na chave "admin_polls.item.mayor" do menu "admin_polls"
-    Then a resposta não é ok
-    And a mensagem menciona "permissão"
+  Scenario: a regular player cannot use the panel
+    # Clicking an item derived from the panel resolves BEFORE the database, but the kernel
+    # refuses the entire `admin_polls` screen to non-admins — including the
+    # key.
+    When the player "Alex" tries to click the key "admin_polls.item.mayor" of the menu "admin_polls"
+    Then the response is not ok
+    And the message mentions "permissão"
 
-  Scenario: o admin cria uma enquete nova pelo menu
-    When o admin "PedroDkk" cria a enquete "&e&lMelhor bloco"
-    Then a resposta é ok
-    And a resposta toca o som "block.note_block.chime"
-    And a mensagem menciona "criada"
-    When o jogador "Alex" abre o menu "polls"
-    Then o menu aberto tem o item "Melhor bloco"
+  Scenario: the admin creates a new poll from the menu
+    When the admin "PedroDkk" creates the poll "&e&lMelhor bloco"
+    Then the response is ok
+    And the response plays the sound "block.note_block.chime"
+    And the message mentions "criada"
+    When the player "Alex" opens the menu "polls"
+    Then the open menu has the item "Melhor bloco"
 
-  Scenario: o painel pagina como a lista de enquetes
-    Given o admin "PedroDkk" cria "40" enquetes
-    When o jogador "PedroDkk" abre o menu "admin_polls"
-    Then o menu aberto tem "28" enquetes
-    When o jogador "PedroDkk" clica no item "Próxima página"
-    Then o menu aberto tem "13" enquetes
-    And o menu aberto não tem o item "Próxima página"
+  Scenario: the panel pages like the poll list
+    Given the admin "PedroDkk" creates "40" polls
+    When the player "PedroDkk" opens the menu "admin_polls"
+    Then the open menu has "28" polls
+    When the player "PedroDkk" clicks the item "Próxima página"
+    Then the open menu has "13" polls
+    And the open menu does not have the item "Próxima página"
 
-  Scenario: o painel lista um item por enquete do banco
-    Given uma enquete "syndic" chamada "Melhor bloco do servidor"
-    When o jogador "PedroDkk" abre o menu "admin_polls"
-    Then a lista de enquetes tem um item por enquete do banco
+  Scenario: the panel lists one item per poll in the database
+    Given a poll "syndic" called "Melhor bloco do servidor"
+    When the player "PedroDkk" opens the menu "admin_polls"
+    Then the poll list has one item per poll in the database

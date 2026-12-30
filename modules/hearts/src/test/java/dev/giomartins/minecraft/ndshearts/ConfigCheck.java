@@ -9,20 +9,20 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 /**
- * Self-check do {@code config.yml} empacotado no jar.
+ * Self-check of the {@code config.yml} packaged in the jar.
  *
- * <p>## Por que este check NÃO usa {@code Material} nem {@code Registry}
+ * <p>## Why this check does NOT use {@code Material} or {@code Registry}
  *
- * Porque as duas exigem um servidor de pé ({@code No RegistryAccess implementation
- * found} fora do Paper). Um check que só roda com o jogo ligado não pega o erro
- * antes do deploy, que é o ponto. Então ele valida o TEXTO: o schema e as
- * referências que, faltando, fazem um coração existir e não fazer nada.
+ * Because both require a running server ({@code No RegistryAccess implementation
+ * found} outside Paper). A check that only runs with the game running does not catch the error
+ * before deploy, which is the point. So it validates the TEXT: the schema and the
+ * references that, when missing, make a heart exist and do nothing.
  *
- * <p>## As duas regras que evitam catálogo chato
+ * <p>## The two rules that avoid a boring catalog
  *
- * Passiva repetida e cast repetido são REPROVADOS. Era o problema real: sete
- * corações davam "não toma dano de queda" e o jogador sentia que coletou o mesmo
- * coração sete vezes.
+ * Repeated passive and repeated cast are REJECTED. It was the real problem: seven
+ * hearts gave "não toma dano de queda" and the player felt they collected the same
+ * heart seven times.
  *
  * <pre>
  *   java -cp "target/test-classes:target/classes:$(cat target/cp.txt)" \
@@ -85,7 +85,7 @@ public final class ConfigCheck {
                         + " use_item ou craft (era '" + type + "')");
             }
 
-            // UMA passiva, e nunca a mesma em dois corações.
+            // ONE passive, and never the same on two hearts.
             List<String> own = s.getStringList("passive");
             ok(!own.isEmpty(), kind + ": ao menos uma passiva");
             for (String passive : own) {
@@ -96,7 +96,7 @@ public final class ConfigCheck {
                 passiveCount++;
             }
 
-            // UM cast, e nunca o mesmo em dois corações.
+            // ONE cast, and never the same on two hearts.
             ConfigurationSection cast = s.getConfigurationSection("cast");
             ok(cast != null, kind + ": cast presente (todo coração tem botão)");
             String castId = cast.getString("type", "");
@@ -127,9 +127,9 @@ public final class ConfigCheck {
     }
 
     /**
-     * Receita de bancada: 1–3 linhas, larguras iguais, todo caractere com
-     * material, e nenhum espaço sobrando no fim (é erro silencioso: a grade
-     * parece certa e não casa).
+     * Bench recipe: 1–3 rows, equal widths, every character with a
+     * material, and no trailing space (it is a silent error: the grid
+     * looks right and does not match).
      */
     private static void checkRecipe(String kind, ConfigurationSection recipe) {
         ok(recipe != null, kind + ": acquire 'craft' exige `recipe`");

@@ -29,25 +29,25 @@ export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * ViaBackwards#1362, mineflayer#4189. The wrapper is installed before login so
  * the very first movement packet already carries its tick_end.
  *
- * <p>O `tick_end` vai ANTES e DEPOIS do move (2026-12-04). Com o GrimAC no
- * servidor, `move, move, tick_end` chega ao Paper nessa ordem — o segundo move
- * encontra `receivedPositionThisTick = true` e a conexão morre com
- * `multiplayer.disconnect.invalid_player_movement` em ~1s. Na prática o
- * `tick_end` só é aplicado depois do lote de moves; fechar o tick dos dois
- * lados do move deixa o contador zerado qualquer que seja o agrupamento.
- * Medido em 2026-12-04, Grim 2.3.75-e42fa43.
+ * <p>`tick_end` goes BEFORE and AFTER the move (2026-12-04). With GrimAC on the
+ * server, `move, move, tick_end` reaches Paper in that order — the second move
+ * finds `receivedPositionThisTick = true` and the connection dies with
+ * `multiplayer.disconnect.invalid_player_movement` in ~1s. In practice
+ * `tick_end` is only applied after the batch of moves; closing the tick on both
+ * sides of the move leaves the counter at zero regardless of batching.
+ * Measured on 2026-12-04, Grim 2.3.75-e42fa43.
  */
 export function installTickEnd(bot) {
-  // O servidor manda o resource pack do CraftEngine na fase de configuração e
-  // SÓ continua o login quando o cliente responde. O mineflayer não responde
-  // sozinho: sem isto o bot fica preso em "Sending configuration packets..."
-  // e nunca chega ao spawn. Um jogador real vê o prompt e aceita; o bot aceita.
+  // The server sends CraftEngine's resource pack in the configuration phase and
+  // ONLY continues login when the client answers. mineflayer does not answer
+  // by itself: without this the bot gets stuck at "Sending configuration packets..."
+  // and never reaches spawn. A real player sees the prompt and accepts; the bot accepts.
   bot.on("resourcePack", () => bot.acceptResourcePack());
 
-  // 1.20.5+ manda o pack na fase de CONFIGURAÇÃO (`add_resource_pack`) e só
-  // termina o login quando o cliente responde. O `acceptResourcePack()` do
-  // mineflayer só cobre o pacote da fase de jogo: sem esta resposta o bot fica
-  // preso recebendo keep_alive e nunca chega ao spawn. 3 = aceito, 0 = carregado.
+  // 1.20.5+ sends the pack in the CONFIGURATION phase (`add_resource_pack`) and only
+  // finishes login when the client answers. mineflayer's `acceptResourcePack()`
+  // only covers the play-phase pack: without this answer the bot gets
+  // stuck receiving keep_alive and never reaches spawn. 3 = accepted, 0 = loaded.
   bot._client.on("packet", (data, meta) => {
     if (meta.state !== "configuration" || meta.name !== "add_resource_pack") return;
     const uuid = data.uuid;
@@ -128,12 +128,12 @@ export class Agent {
     /**
      * Why the connection died, if it did. `bot.chat()` on a dead connection is
      * a silent no-op, so without this a kick turns every remaining scenario
-     * into "sem resposta" and hides the real reason (measured: a second login
+     * into "no response" and hides the real reason (measured: a second login
      * with the same username kicked the first and produced 13 fake failures).
      */
     this.closed = null;
     bot.on("end", (reason) => {
-      this.closed ??= reason || "conexão encerrada pelo servidor";
+      this.closed ??= reason || "connection closed by the server";
     });
     bot.on("kicked", (reason) => {
       this.closed ??= plain(typeof reason === "string" ? reason : JSON.stringify(reason));
@@ -176,7 +176,7 @@ export class Agent {
   /** Sends a command and returns the lines the server answered with. */
   async command(raw, options = {}) {
     if (this.closed) {
-      throw new Error(`bot desconectado (${this.closed}); "${raw}" não foi enviado`);
+      throw new Error(`bot disconnected (${this.closed}); "${raw}" was not sent`);
     }
     const { settle = this.settle, expect = null, timeout = 6000, drain = settle } =
       options;
@@ -218,7 +218,7 @@ export class Agent {
     const lines = await this.command(raw, { expect: pattern, timeout });
     const hit = lines.find((line) => pattern.test(line));
     if (hit === undefined) {
-      throw new Error(`sem resposta para "${raw}" (esperava ${pattern}):\n  ${lines.join("\n  ")}`);
+      throw new Error(`no response to "${raw}" (expected ${pattern}):\n  ${lines.join("\n  ")}`);
     }
     return hit;
   }
@@ -250,7 +250,7 @@ export class Agent {
     const lines = await this.command(raw, { settle: 420 });
     const text = lines.join(" ");
     if (/not loaded|outside of (this )?world|Too large|Unknown|Incorrect argument|does not have property|Expected|not a container/i.test(text)) {
-      throw new Error(`${raw} falhou: ${text}`);
+      throw new Error(`${raw} failed: ${text}`);
     }
     return text;
   }
@@ -266,21 +266,21 @@ export class Agent {
   }
 
   async give(item, count = 1) {
-    // `/give` é do EssentialsX no servidor e o parser dele é legado: não aceita
-    // componentes (`potion[potion_contents=...]`) e responde "Unknown item
-    // name". O comando vanilla continua acessível com namespace.
+    // `/give` belongs to EssentialsX on the server and its parser is legacy: it does not accept
+    // components (`potion[potion_contents=...]`) and answers "Unknown item
+    // name". The vanilla command is still accessible with a namespace.
     await this.command(`minecraft:give ${this.me} ${item} ${count}`, { settle: 320 });
   }
 
   /** Empties the inventory; throws if the server did not confirm it. */
   async clear() {
-    // `/clear` no servidor é do SIR: limpa o CHAT ("Chat has been cleared"),
-    // não o inventário. Sem o namespace o bot ficava com o inventário cheio
-    // dos cenários anteriores e equipava o backpack do Minepacks na mão.
+    // `/clear` on the server belongs to SIR: it clears the CHAT ("Chat has been cleared"),
+    // not the inventory. Without the namespace the bot kept a full inventory
+    // from previous scenarios and held Minepacks' backpack in hand.
     const lines = await this.command(`minecraft:clear ${this.me}`, { settle: 420 });
     const text = lines.join(" ");
     if (!/Removed|Cleared|removing|No items were found/i.test(text)) {
-      throw new Error(`clear não funcionou: ${text || "(sem resposta)"}`);
+      throw new Error(`clear did not work: ${text || "(no response)"}`);
     }
   }
 
@@ -336,7 +336,7 @@ export class Agent {
   async dig(pos) {
     const block = this.blockAt(pos);
     if (!block) {
-      throw new Error(`bloco não carregado em ${pos.x},${pos.y},${pos.z}`);
+      throw new Error(`block not loaded at ${pos.x},${pos.y},${pos.z}`);
     }
     if (block.name === "air" || block.name === "cave_air") {
       return false;
@@ -349,9 +349,9 @@ export class Agent {
     try {
       await this.bot.dig(block, true, face);
     } catch (error) {
-      // O plugin pode quebrar o bloco no meio da animação (Haste/custom speed) e
-      // o mineflayer aborta com "Digging aborted". Se o bloco virou ar, o golpe
-      // funcionou; só repassa o erro quando o mundo discorda.
+      // The plugin can break the block in the middle of the animation (Haste/custom speed) and
+      // mineflayer aborts with "Digging aborted". If the block became air, the swing
+      // worked; only propagate the error when the world disagrees.
       const now = this.blockAt(pos);
       if (!now || now.name === "air" || now.name === "cave_air") {
         return true;
@@ -406,7 +406,7 @@ export class Agent {
     for (let attempt = 0; attempt < 4; attempt++) {
       const block = this.blockAt(pos);
       if (!block) {
-        throw new Error(`bloco não carregado em ${pos.x},${pos.y},${pos.z}`);
+        throw new Error(`block not loaded at ${pos.x},${pos.y},${pos.z}`);
       }
       if (block.name === "air" || block.name === "cave_air") {
         // Not a break. Returning true here made a wall the client had not seen
@@ -457,7 +457,7 @@ export class Agent {
   async equipByName(name) {
     const item = this.bot.inventory.items().find((candidate) => candidate.name === name);
     if (!item) {
-      throw new Error(`item ${name} não está no inventário`);
+      throw new Error(`item ${name} is not in the inventory`);
     }
     await this.bot.equip(item, "hand");
   }
@@ -478,7 +478,7 @@ export class Agent {
   async useOn(pos) {
     const block = this.blockAt(pos);
     if (!block) {
-      throw new Error(`bloco não carregado em ${pos.x},${pos.y},${pos.z}`);
+      throw new Error(`block not loaded at ${pos.x},${pos.y},${pos.z}`);
     }
     await this.look(pos);
     await this.bot.activateBlock(block);
@@ -494,7 +494,7 @@ export function assert(condition, message) {
 
 export function equal(actual, expected, message) {
   if (actual !== expected) {
-    throw new Error(`${message} (esperado ${expected}, veio ${actual})`);
+    throw new Error(`${message} (expected ${expected}, got ${actual})`);
   }
 }
 

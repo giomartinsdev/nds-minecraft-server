@@ -96,7 +96,7 @@ weekly restart (or the proxy) remains recommended.
 ### Dev: testing reload
 
 Prerequisite: `paper:plugmanx:j22EUw2Y` (3.2.1) in this repo's
-`configmap-addons.yaml`. ArgoCD applies it on the next boot of `minecraft-nds-dev`.
+`configmap-addons.yaml`. ArgoCD applies it on the next boot of `nds-minecraft-server` (`deploy/apps/dev/nds-minecraft-server`).
 
 ```bash
 # builds, uploads, checks sha256 INSIDE the pod, reloads, and waits for "ready"
@@ -111,11 +111,12 @@ script uses the same `kube` wrapper as `minecraft-restore.sh`, so `sh -c` and
 redirections pass through ssh intact):
 
 ```bash
-KUBECTL="ssh ubuntu@168.138.135.6 sudo -n k3s kubectl" \
+# When your kubeconfig is not local, set KUBECTL to your authorized cluster wrapper:
+KUBECTL="<kubectl-wrapper>" \
   tools/ndshot/nds-hotdeploy.sh --dev nascerdosol
 ```
 
-The script uses `kubectl exec` on `deploy/minecraft-nds-dev` and `rcon-cli` with
+The script uses `kubectl exec` on the dev deployment (configured in the script) and `rcon-cli` with
 the password read from `/data/server.properties` **inside the pod** (never passes
 through local stdout). Dev players are not kicked.
 
@@ -138,7 +139,7 @@ Manual smoke test, with a player online:
 And in the log: `NascerDoSol ready`, `NDSHearts pronto`, `NDSProfessions ready`,
 `NDSCommon ready`, with no `Exception` after the reload line.
 
-### Production (EnxadaHost panel)
+### Production (external game panel)
 
 Production does **not** run in the cluster. The new jar enters through the panel;
 the script makes a local backup of the current jar, writes the new one to
@@ -146,7 +147,7 @@ the script makes a local backup of the current jar, writes the new one to
 and only then reloads:
 
 ```bash
-PANEL_TOKEN_FILE=~/.config/nds/panel-token \
+PANEL_TOKEN_FILE="$PANEL_TOKEN_FILE" \
   tools/ndshot/nds-hotdeploy.sh --panel nascerdosol --sim-eu-sei
 ```
 
@@ -210,8 +211,7 @@ cost:
 ## Related files
 
 - `tools/ndshot/nds-hotdeploy.sh` — the script for both targets.
-- `deploy/apps/applications-dev/minecraft-nds-dev/configmap-addons.yaml` —
-  PlugManX in dev.
+- `deploy/apps/dev/nds-minecraft-server/configmap-addons.yaml` — PlugManX in dev.
 - `modules/plugin/.../NascerDoSolPlugin.java`, `HeartsBridge.java`,
   `GuildTagExpansion.java` — lifecycle and bridge.
 - `modules/hearts/.../NdsHeartsPlugin.java`, `Recipes.java`,

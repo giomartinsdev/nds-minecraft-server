@@ -17,15 +17,15 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 /**
- * Ponte para o FreeMinecraftModels (FMM): lê o retrato de pets (coleção do
- * jogador, catálogo de espécies e elenco online) e aplica as linhas
- * {@code pets ...} decididas pela API.
+ * Bridge to FreeMinecraftModels (FMM): reads the pets portrait (player
+ * collection, species catalog and online roster) and applies the lines
+ * {@code pets ...} decided by the API.
  *
- * <p>A posse mora no PDC do jogador, dentro do FMM. O plugin de menus não
- * depende do jar do FMM em tempo de compilação: como o FMM pode não estar
- * instalado (ou ser atualizado sem recompilar este jar), o contrato é por
- * reflection sobre {@code PetManager}, o singleton do outro plugin. Sem o FMM,
- * a tela diz "indisponível" em vez de quebrar o menu.
+ * <p>Ownership lives in the player's PDC, inside FMM. The menu plugin does not
+ * depend on the FMM jar at compile time: as FMM may not be installed (or may be
+ * updated without recompiling this jar), the contract is by reflection over
+ * {@code PetManager}, the other plugin's singleton. Without FMM, the screen says
+ * "unavailable" instead of breaking the menu.
  */
 final class PetsBridge {
 
@@ -36,7 +36,7 @@ final class PetsBridge {
             "com.magmaguy.freeminecraftmodels.customentity.PropEntity";
 
     private final Plugin plugin;
-    /** Resolvido uma vez, depois confiado enquanto o plugin estiver ligado. */
+    /** Resolved once, then trusted while the plugin is enabled. */
     private Plugin source;
     private volatile boolean warned;
     private volatile boolean traced;
@@ -47,14 +47,14 @@ final class PetsBridge {
     }
 
     /**
-     * O retrato de pets que as telas da API desenham.
+     * The pets portrait that API screens draw.
      *
-     * <p>O roster admin só vai no corpo do clique (64 KB). Num GET ele viaja na
-     * URL, e o catálogo de 16 espécies somado à lista de online estoura o
-     * limite do ingress/Cloudflare (414 Request-URI Too Large).
+     * <p>The admin roster only goes in the click body (64 KB). In a GET it travels in the
+     * URL, and the catalog of 16 species plus the online list exceeds the
+     * ingress/Cloudflare limit (414 Request-URI Too Large).
      *
-     * @param withRoster inclui a lista de pets dos jogadores online (só clique)
-     * @return {@code null} quando a tela não usa pets ou o FMM não está lá
+     * @param withRoster includes the list of online players' pets (click only)
+     * @return {@code null} when the screen does not use pets or FMM is not there
      */
     Map<String, Object> payload(Player viewer, String screen, boolean withRoster) {
         if (!relevant(screen)) {
@@ -107,11 +107,11 @@ final class PetsBridge {
     }
 
     /**
-     * Aplica um verbo {@code pets ...} de jogador ou admin.
+     * Applies a player or admin {@code pets ...} verb.
      *
-     * @param actor quem clicou (já é admin quando o verbo começa com "admin")
-     * @param args texto depois de {@code pets}
-     * @return as linhas para mostrar ao jogador
+     * @param actor who clicked (already an admin when the verb starts with "admin")
+     * @param args text after {@code pets}
+     * @return the lines to show the player
      */
     List<String> apply(Player actor, String args) {
         Object manager = manager();
@@ -161,9 +161,9 @@ final class PetsBridge {
     }
 
     /**
-     * Entrega uma espécie ao jogador e devolve o id do pet criado.
+     * Delivers a species to the player and returns the id of the created pet.
      *
-     * @return o id do novo pet, ou {@code null} quando o FMM recusou/não existe
+     * @return the new pet id, or {@code null} when FMM refused / does not exist
      */
     String givePet(Player player, String speciesId) {
         Object manager = manager();
@@ -184,8 +184,8 @@ final class PetsBridge {
     }
 
     /**
-     * Lista os pets de um jogador online para o painel/console: id, espécie,
-     * nome e se está ativo. Útil para o admin soltar um pet sem abrir o menu.
+     * Lists an online player's pets for the panel/console: id, species,
+     * name and whether it is active. Useful for an admin to release a pet without opening the menu.
      */
     List<String> ownedSummary(Player target) {
         Object manager = manager();
@@ -217,7 +217,7 @@ final class PetsBridge {
         }
     }
 
-    /** Solta um pet pelo id, sem passar pela permissão do ator (console/admin). */
+    /** Releases a pet by id, bypassing the actor's permission (console/admin). */
     List<String> adminRelease(Player target, String petId) {
         Object manager = manager();
         if (manager == null) {
@@ -246,13 +246,13 @@ final class PetsBridge {
     }
 
     /**
-     * Garante um pet de EXEMPLO (prop estático do FMM) naquele ponto.
+     * Ensures an EXAMPLE pet (static FMM prop) at that point.
      *
-     * <p>Usado pelos aldeões decorativos: o pet é só uma vitrine viva do FMM,
-     * não pertence a ninguém. Pets selvagens não servem aqui porque o FMM os
-     * recolhe no modo COSMETIC; um {@code PropEntity} é persistente, restaurado
-     * pelo próprio FMM ao carregar o chunk e não tem IA nem dono. Se já existe
-     * um prop do mesmo modelo no mesmo bloco, reaproveita em vez de duplicar.
+     * <p>Used by decorative villagers: the pet is only a live FMM showcase,
+     * it belongs to nobody. Wild pets do not work here because FMM collects them
+     * in COSMETIC mode; a {@code PropEntity} is persistent, restored by
+     * FMM itself when loading the chunk and has no AI and no owner. If a prop of
+     * the same model already exists in the same block, reuse it instead of duplicating.
      */
     boolean ensureExample(String speciesId, Location location) {
         Object manager = manager();
@@ -315,7 +315,7 @@ final class PetsBridge {
         }
     }
 
-    /** As telas que podem desenhar (ou abrir pelo clique) o retrato de pets. */
+    /** The screens that can draw (or open on click) the pets portrait. */
     static boolean relevant(String screen) {
         if (screen == null) {
             return false;
@@ -327,9 +327,9 @@ final class PetsBridge {
                 || base.equals("pets_shop")
                 || base.equals("pets_manage")
                 || base.equals("admin_pets")
-                // As portas moram nos hubs: o clique numa delas renderiza a
-                // tela de pets dentro do próprio clique, então o retrato
-                // precisa viajar também nesses menus.
+                // The doors live in the hubs: clicking one renders the
+                // pets screen inside the click itself, so the portrait
+                // also needs to travel in those menus.
                 || base.equals("nds")
                 || base.equals("ndsa")
                 || base.equals("admin");
@@ -595,8 +595,8 @@ final class PetsBridge {
     }
 
     /**
-     * O singleton {@code PetManager}, ou {@code null} quando o FMM não está
-     * instalado. Não guarda a instância: um reload do FMM trocaria o objeto.
+     * The {@code PetManager} singleton, or {@code null} when FMM is not
+     * installed. Does not keep the instance: an FMM reload would replace the object.
      */
     private Object manager() {
         Plugin jar = source();

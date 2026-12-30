@@ -1,277 +1,276 @@
-# language: pt
-Funcionalidade: Corações desenhados pela API
+Feature: Hearts drawn by the API
 
-  O catálogo e a posse vivem no NDSHearts, que vê o mob que morre e o jogador que
-  leva o golpe. A API não tem como ler nada disso: ela DESENHA o retrato que o
-  plugin manda no request. E toda mudança volta como uma LINHA — `hearts ...` —
-  que o jar aplica. Um clique que não produz linha não mudou nada no mundo.
+  The catalog and ownership live in NDSHearts, which sees the mob that dies and the player who
+  takes the hit. The API cannot read any of that: it DRAWS the snapshot that the
+  plugin sends in the request. And every change comes back as a LINE — `hearts ...` —
+  that the jar applies. A click that produces no line changed nothing in the world.
 
-  Contexto:
-    Dado um servidor de teste com o seed aplicado
-    E o módulo "hearts" está ligado
+  Background:
+    Given a test server with the seed applied
+    And the module "hearts" is on
 
-  Cenário: a porta de corações some com o módulo desligado
-    Dado o módulo "hearts" está desligado
-    Quando o jogador "Alex" abre o menu "nds"
-    Então o menu aberto não tem a chave "main.hearts"
+  Scenario: the hearts door disappears with the module disabled
+    Given the module "hearts" is off
+    When the player "Alex" opens the menu "nds"
+    Then the open menu does not have the key "main.hearts"
 
-  Cenário: a porta de admin some com o módulo desligado
-    Dado o módulo "hearts" está desligado
-    Quando o admin "PedroDkk" abre o menu "ndsa"
-    Então o menu aberto não tem a chave "admin.hearts"
+  Scenario: the admin door disappears with the module disabled
+    Given the module "hearts" is off
+    When the admin "PedroDkk" opens the menu "ndsa"
+    Then the open menu does not have the key "admin.hearts"
 
-  Cenário: a porta de corações da home usa o mesmo coração do pack
-    Quando o jogador "Alex" abre o menu "nds"
-    Então o item chamado "Corações" usa o modelo "icons/coracao_central"
-    E o modelo "icons/coracao_central" existe no resource pack
+  Scenario: the home hearts door uses the same heart from the pack
+    When the player "Alex" opens the menu "nds"
+    Then the item named "Corações" uses the model "icons/coracao_central"
+    And the model "icons/coracao_central" exists in the resource pack
 
-  Cenário: a coleção desenha o catálogo e a posse do jogador
-    Quando o jogador "Alex" abre a coleção de corações
-    Então a resposta é 200
-    E o menu aberto é "hearts"
-    E o item do slot 4 é "Sua coleção"
-    E o item chamado "Sua coleção" usa o modelo "icons/coracao_central"
-    E o modelo "icons/coracao_central" existe no resource pack
-    E o lore do item "Sua coleção" menciona "Corações: 2"
-    E o lore do item "Sua coleção" menciona "+4 HP"
-    E o menu aberto tem o item "Coração de Zumbi"
-    E o menu aberto tem o item "Coração de Blaze"
-    E o item chamado "Coração de Zumbi" usa o material "ROTTEN_FLESH"
-    # A textura do pack é o desenho do coração; o material continua sendo o
-    # fallback de quem joga sem o pack.
-    E o item chamado "Coração de Zumbi" usa o modelo "icons/coracao_zumbi"
-    E o modelo "icons/coracao_zumbi" existe no resource pack
+  Scenario: the collection draws the catalog and the player's ownership
+    When the player "Alex" opens the heart collection
+    Then the response is 200
+    And the open menu is "hearts"
+    And the item in slot 4 is "Sua coleção"
+    And the item named "Sua coleção" uses the model "icons/coracao_central"
+    And the model "icons/coracao_central" exists in the resource pack
+    And the lore of the item "Sua coleção" mentions "Corações: 2"
+    And the lore of the item "Sua coleção" mentions "+4 HP"
+    And the open menu has the item "Coração de Zumbi"
+    And the open menu has the item "Coração de Blaze"
+    And the item named "Coração de Zumbi" uses the material "ROTTEN_FLESH"
+    # The pack texture is the drawing of the heart; the material remains the
+    # fallback for those who play without the pack.
+    And the item named "Coração de Zumbi" uses the model "icons/coracao_zumbi"
+    And the model "icons/coracao_zumbi" exists in the resource pack
 
-  Cenário: um coração sem arte no pack mantém o ícone vanilla
-    Quando o jogador "Alex" abre a coleção de corações
-    Então o item chamado "Coração de Blaze" usa o material "BLAZE_ROD"
-    E o item chamado "Coração de Blaze" não usa modelo
+  Scenario: a heart without art in the pack keeps the vanilla icon
+    When the player "Alex" opens the heart collection
+    Then the item named "Coração de Blaze" uses the material "BLAZE_ROD"
+    And the item named "Coração de Blaze" does not use a model
 
-  Cenário: um coração que não é seu mostra como conseguir
-    Quando o jogador "Alex" abre a coleção de corações
-    Então o item chamado "Coração de Creeper" usa o material "GRAY_STAINED_GLASS_PANE"
-    E o lore do item "Coração de Creeper" menciona "Mate 3x Creeper"
-    E o lore do item "Coração de Creeper" menciona "Chance: 0,05%"
-    E o lore do item "Coração de Creeper" menciona "Passiva:"
+  Scenario: a heart that is not yours shows how to get it
+    When the player "Alex" opens the heart collection
+    Then the item named "Coração de Creeper" uses the material "GRAY_STAINED_GLASS_PANE"
+    And the lore of the item "Coração de Creeper" mentions "Mate 3x Creeper"
+    And the lore of the item "Coração de Creeper" mentions "Chance: 0,05%"
+    And the lore of the item "Coração de Creeper" mentions "Passiva:"
 
-  Cenário: a página "quem tem" mostra dono, chance e habilidade
-    Quando o jogador "Alex" abre a lista "quem tem cada coração"
-    Então o item do slot 4 é "Quem tem cada coração"
-    E o menu aberto tem o item "Coração de Zumbi"
-    E o lore do item "Coração de Zumbi" menciona "Dono: Alex"
-    E o lore do item "Coração de Zumbi" menciona "0,25%"
-    E o lore do item "Coração de Zumbi" menciona "Como: Mate 10x Zumbi"
-    E o lore do item "Coração de Zumbi" menciona "Passiva: Resistência I"
-    # Sem dono: o coração está no mundo esperando alguém encontrar.
-    E o lore do item "Coração de Creeper" menciona "ninguém"
-    E o lore do item "Coração de Creeper" menciona "0,05%"
-    E o lore do item "Coração de Creeper" menciona "1 em 2.000"
-    E o lore do item "Coração de Creeper" menciona "Passiva: Queda lenta"
+  Scenario: the "quem tem" page shows owner, chance and ability
+    When the player "Alex" opens the list "quem tem cada coração"
+    Then the item in slot 4 is "Quem tem cada coração"
+    And the open menu has the item "Coração de Zumbi"
+    And the lore of the item "Coração de Zumbi" mentions "Dono: Alex"
+    And the lore of the item "Coração de Zumbi" mentions "0,25%"
+    And the lore of the item "Coração de Zumbi" mentions "Como: Mate 10x Zumbi"
+    And the lore of the item "Coração de Zumbi" mentions "Passiva: Resistência I"
+    # No owner: the heart is in the world waiting for someone to find it.
+    And the lore of the item "Coração de Creeper" mentions "ninguém"
+    And the lore of the item "Coração de Creeper" mentions "0,05%"
+    And the lore of the item "Coração de Creeper" mentions "1 em 2.000"
+    And the lore of the item "Coração de Creeper" mentions "Passiva: Queda lenta"
 
-  Cenário: o cabeçalho da coleção explica o gatilho uma vez
-    Quando o jogador "Alex" abre a coleção de corações
-    Então o menu aberto tem o item "Como usar"
-    E o lore do item "Como usar" menciona "tecla F"
+  Scenario: the header of the collection explains the trigger once
+    When the player "Alex" opens the heart collection
+    Then the open menu has the item "Como usar"
+    And the lore of the item "Como usar" mentions "tecla F"
 
-  Cenário: o coração selado aparece inerte e o clique devolve "hearts ativar"
-    Quando o jogador "Alex" abre a coleção de corações com um coração selado
-    Então o lore do item "Sua coleção" menciona "Selados: 1"
-    E o lore do item "Sua coleção" menciona "11/12"
-    E o lore do item "Coração de Creeper" menciona "Selado"
-    E o jogador "Alex" clica no item "Coração de Creeper" na coleção de corações
-    Então a resposta é ok
-    E a resposta devolve o comando "hearts ativar creeper"
+  Scenario: the sealed heart appears inert and the click returns "hearts ativar"
+    When the player "Alex" opens the heart collection with a sealed heart
+    Then the lore of the item "Sua coleção" mentions "Selados: 1"
+    And the lore of the item "Sua coleção" mentions "11/12"
+    And the lore of the item "Coração de Creeper" mentions "Selado"
+    And the player "Alex" clicks the item "Coração de Creeper" in the heart collection
+    Then the response is ok
+    And the response returns the command "hearts ativar creeper"
 
-  Cenário: um coração ativo não pode ser "ativado" de novo
-    Quando o jogador "Alex" abre a coleção de corações com um coração selado
-    E o jogador "Alex" clica na chave "hearts.activate.zombie" com o retrato de corações
-    Então a resposta menciona "já está ativo"
+  Scenario: an active heart cannot be "activated" again
+    When the player "Alex" opens the heart collection with a sealed heart
+    And the player "Alex" clicks the key "hearts.activate.zombie" with the hearts portrait
+    Then the response mentions "já está ativo"
 
-  Cenário: clicar num selado sem posse não produz comando
-    Quando o jogador "Alex" abre a coleção de corações com um coração selado
-    E o jogador "Alex" clica na chave "hearts.activate.skeleton" com o retrato de corações
-    Então a resposta menciona "não tem mais"
+  Scenario: clicking a sealed heart without ownership produces no command
+    When the player "Alex" opens the heart collection with a sealed heart
+    And the player "Alex" clicks the key "hearts.activate.skeleton" with the hearts portrait
+    Then the response mentions "não tem mais"
 
-  Cenário: clicar num coração seu abre a lista de quem pode receber
-    Quando o jogador "Alex" abre a coleção de corações
-    E o jogador "Alex" clica no item "Coração de Zumbi" na coleção de corações
-    Então a resposta é ok
-    E o menu aberto é "hearts_transfer:zombie"
-    E o menu aberto tem o item "Bia"
-    E o menu aberto tem o item "PedroDkk"
-    E o menu aberto não tem o item "Alex"
+  Scenario: clicking one of your hearts opens the list of who can receive it
+    When the player "Alex" opens the heart collection
+    And the player "Alex" clicks the item "Coração de Zumbi" in the heart collection
+    Then the response is ok
+    And the open menu is "hearts_transfer:zombie"
+    And the open menu has the item "Bia"
+    And the open menu has the item "PedroDkk"
+    And the open menu does not have the item "Alex"
 
-  Cenário: o coração vai para quem for escolhido, por linha de comando
-    Quando o jogador "Alex" abre a doação do coração "zombie"
-    E o jogador "Alex" clica no item "Bia" na coleção de corações
-    Então a resposta é ok
-    E a resposta devolve o comando "hearts doar zombie Bia"
+  Scenario: the heart goes to whoever is chosen, via a command line
+    When the player "Alex" opens the donation of the heart "zombie"
+    And the player "Alex" clicks the item "Bia" in the heart collection
+    Then the response is ok
+    And the response returns the command "hearts doar zombie Bia"
 
-  Cenário: o coração pode ser anunciado na loja sem virar item
-    Quando o jogador "Alex" abre a doação do coração "zombie"
-    Então o menu aberto tem a chave "hearts.sell.zombie"
-    E o item chamado "Vender na loja" usa o material "EMERALD"
-    E o lore do item "Vender na loja" menciona "POSSE"
-    E o lore do item "Vender na loja" não menciona "vale"
-    E o lore do item "Coração de Zumbi" menciona "Trocas de dono: 1/5"
+  Scenario: the heart can be listed in the shop without becoming an item
+    When the player "Alex" opens the donation of the heart "zombie"
+    Then the open menu has the key "hearts.sell.zombie"
+    And the item named "Vender na loja" uses the material "EMERALD"
+    And the lore of the item "Vender na loja" mentions "POSSE"
+    And the lore of the item "Vender na loja" does not mention "vale"
+    And the lore of the item "Coração de Zumbi" mentions "Trocas de dono: 1/5"
 
-  Cenário: vender abre a pergunta do preço no chat
-    Quando o jogador "Alex" abre a doação do coração "zombie"
-    E o jogador "Alex" clica em vender o coração "zombie" na loja
-    Então a resposta é ok
-    E a resposta pede a pergunta "hearts_price:zombie"
-    E a pergunta menciona "preço"
+  Scenario: selling opens the price question in chat
+    When the player "Alex" opens the donation of the heart "zombie"
+    And the player "Alex" clicks sell the heart "zombie" in the shop
+    Then the response is ok
+    And the response asks for the prompt "hearts_price:zombie"
+    And the prompt mentions "preço"
 
-  Cenário: vender um coração que já não é seu não pergunta o preço
-    Quando o jogador "Alex" abre a doação do coração "skeleton"
-    E o jogador "Alex" clica na chave "hearts.sell.skeleton" com o retrato de corações
-    Então a resposta menciona "não tem mais"
-    E a resposta não pede texto no chat
+  Scenario: selling a heart that is no longer yours does not ask the price
+    When the player "Alex" opens the donation of the heart "skeleton"
+    And the player "Alex" clicks the key "hearts.sell.skeleton" with the hearts portrait
+    Then the response mentions "não tem mais"
+    And the response does not ask for text in chat
 
-  Cenário: sem o handshake do plugin a venda não aparece
-    Quando o jogador "Alex" abre a doação do coração "zombie" sem a venda
-    Então o menu aberto não tem a chave "hearts.sell.zombie"
+  Scenario: without the plugin handshake selling does not appear
+    When the player "Alex" opens the donation of the heart "zombie" without selling
+    Then the open menu does not have the key "hearts.sell.zombie"
 
-  Cenário: depois de cinco trocas o coração só pode ser devolvido ao mundo
-    Quando o jogador "Alex" abre a doação de um coração sem trocas restantes
-    Então o menu aberto tem a chave "hearts.release.zombie"
-    E o menu aberto não tem a chave "hearts.sell.zombie"
-    E o menu aberto não tem a chave "hearts.donate.zombie.Bia"
-    E o lore do item "Coração de Zumbi" menciona "limite"
+  Scenario: after five trades the heart can only be returned to the world
+    When the player "Alex" opens the donation of a heart with no transfers left
+    Then the open menu has the key "hearts.release.zombie"
+    And the open menu does not have the key "hearts.sell.zombie"
+    And the open menu does not have the key "hearts.donate.zombie.Bia"
+    And the lore of the item "Coração de Zumbi" mentions "limite"
 
-  Cenário: abrir mão devolve o coração ao mundo
-    Quando o jogador "Alex" abre a doação de um coração sem trocas restantes
-    E o jogador "Alex" clica na chave "hearts.release.zombie" com o retrato de corações
-    Então a resposta é ok
-    E a resposta devolve o comando "hearts abrirmao zombie"
+  Scenario: releasing returns the heart to the world
+    When the player "Alex" opens the donation of a heart with no transfers left
+    And the player "Alex" clicks the key "hearts.release.zombie" with the hearts portrait
+    Then the response is ok
+    And the response returns the command "hearts abrirmao zombie"
 
-  Cenário: doar um coração que já não é seu é recusado sem comando
-    Quando o jogador "Alex" abre a doação do coração "skeleton"
-    Então o menu aberto tem o item "Esse coração não está com você"
-    E o menu aberto não tem a chave "hearts.donate.skeleton.Bia"
+  Scenario: donating a heart that is no longer yours is refused without a command
+    When the player "Alex" opens the donation of the heart "skeleton"
+    Then the open menu has the item "Esse coração não está com você"
+    And the open menu does not have the key "hearts.donate.skeleton.Bia"
 
-  Cenário: jogador offline não recebe o coração
-    Quando o jogador "Alex" abre a doação do coração "zombie"
-    E o jogador "Alex" clica na chave "hearts.donate.zombie.Caio" com o retrato de corações
-    Então a resposta menciona "online"
+  Scenario: an offline player does not receive the heart
+    When the player "Alex" opens the donation of the heart "zombie"
+    And the player "Alex" clicks the key "hearts.donate.zombie.Caio" with the hearts portrait
+    Then the response mentions "online"
 
-  Cenário: clicar num coração que não é seu não produz comando
-    Quando o jogador "Alex" abre a coleção de corações
-    E o jogador "Alex" clica na chave "hearts.locked.creeper" com o retrato de corações
-    Então a resposta menciona "como conseguir"
+  Scenario: clicking a heart that is not yours produces no command
+    When the player "Alex" opens the heart collection
+    And the player "Alex" clicks the key "hearts.locked.creeper" with the hearts portrait
+    Then the response mentions "como conseguir"
 
-  Cenário: a coleção sem catálogo não inventa corações
-    Quando o jogador "Alex" abre a coleção de corações sem catálogo
-    Então o menu aberto tem o item "Catálogo indisponível"
-    E o menu aberto não tem a chave "hearts.heart.zombie"
+  Scenario: the collection without a catalog does not invent hearts
+    When the player "Alex" opens the heart collection without a catalog
+    Then the open menu has the item "Catálogo indisponível"
+    And the open menu does not have the key "hearts.heart.zombie"
 
-  Cenário: jogador comum não abre a grade do admin
-    Quando o jogador "Alex" abre a grade de corações
-    Então o menu aberto tem o item "Só para admins"
-    E o menu aberto não tem o item "Coração de Zumbi"
+  Scenario: a regular player does not open the admin grid
+    When the player "Alex" opens the heart grid
+    Then the open menu has the item "Só para admins"
+    And the open menu does not have the item "Coração de Zumbi"
 
-  Cenário: o admin vê o alvo e a posse dele
-    Quando o admin "PedroDkk" abre a grade de corações de "Bia"
-    Então o item do slot 4 é "Bia"
-    E o lore do item "Bia" menciona "Corações: 1"
-    E o item chamado "Coração de Esqueleto" usa o material "BONE"
+  Scenario: the admin sees the target and their ownership
+    When the admin "PedroDkk" opens the heart grid of "Bia"
+    Then the item in slot 4 is "Bia"
+    And the lore of the item "Bia" mentions "Corações: 1"
+    And the item named "Coração de Esqueleto" uses the material "BONE"
 
-  Cenário: o admin dá um coração que o alvo não tem
-    Quando o admin "PedroDkk" abre a grade de corações de "Bia"
-    E o admin "PedroDkk" clica no item "Coração de Creeper" na grade de corações
-    Então a resposta é ok
-    E a resposta devolve o comando "hearts admin dar Bia creeper"
+  Scenario: the admin gives a heart the target does not have
+    When the admin "PedroDkk" opens the heart grid of "Bia"
+    And the admin "PedroDkk" clicks the item "Coração de Creeper" in the heart grid
+    Then the response is ok
+    And the response returns the command "hearts admin dar Bia creeper"
 
-  Cenário: o admin tira um coração que o alvo tem
-    Quando o admin "PedroDkk" abre a grade de corações de "Bia"
-    E o admin "PedroDkk" clica no item "Coração de Esqueleto" na grade de corações
-    Então a resposta é ok
-    E a resposta devolve o comando "hearts admin tirar Bia skeleton"
+  Scenario: the admin takes a heart the target has
+    When the admin "PedroDkk" opens the heart grid of "Bia"
+    And the admin "PedroDkk" clicks the item "Coração de Esqueleto" in the heart grid
+    Then the response is ok
+    And the response returns the command "hearts admin tirar Bia skeleton"
 
-  Cenário: o admin limpa a coleção do alvo de uma vez
-    Quando o admin "PedroDkk" abre a grade de corações de "Bia"
-    E o admin "PedroDkk" clica no item "Tirar todos" na grade de corações
-    Então a resposta é ok
-    E a resposta devolve o comando "hearts admin limpar Bia"
+  Scenario: the admin clears the target's collection at once
+    When the admin "PedroDkk" opens the heart grid of "Bia"
+    And the admin "PedroDkk" clicks the item "Tirar todos" in the heart grid
+    Then the response is ok
+    And the response returns the command "hearts admin limpar Bia"
 
-  Cenário: um alvo fora do elenco não vira grade inventada
-    Quando o admin "PedroDkk" abre a grade de corações de "Caio"
-    Então o menu aberto tem o item "Jogador não encontrado"
-    E o menu aberto não tem a chave "hearts.admin.toggle.creeper"
+  Scenario: a target outside the roster does not become an invented grid
+    When the admin "PedroDkk" opens the heart grid of "Caio"
+    Then the open menu has the item "Jogador não encontrado"
+    And the open menu does not have the key "hearts.admin.toggle.creeper"
 
-  Cenário: o refresh reabre a mesma tela depois da mudança
-    Quando o jogador "Alex" abre a coleção de corações
-    E o jogador "Alex" clica na chave "hearts.refresh" com o retrato de corações
-    Então a resposta é ok
-    E o menu aberto é "hearts"
+  Scenario: refresh reopens the same screen after the change
+    When the player "Alex" opens the heart collection
+    And the player "Alex" clicks the key "hearts.refresh" with the hearts portrait
+    Then the response is ok
+    And the open menu is "hearts"
 
-  # O catálogo tem 30 corações e a faixa da lista cabe 28. Sem páginas, os dois
-  # últimos ficariam invisíveis — e, na grade do admin, impossíveis de dar.
-  Cenário: a coleção pagina o catálogo que não cabe na grade
-    Quando o jogador "Alex" abre a coleção de corações com 30 corações
-    Então a resposta é 200
-    E o menu aberto é "hearts"
-    E o menu aberto tem o item "Coração 01"
-    E o menu aberto não tem o item "Coração 30"
-    E o menu aberto tem a chave "hearts.page.next"
-    E o menu aberto não tem a chave "hearts.page.prev"
+  # The catalog has 30 hearts and the list strip fits 28. Without pages, the last
+  # two would be invisible — and, in the admin grid, impossible to give.
+  Scenario: the collection pages the catalog that does not fit in the grid
+    When the player "Alex" opens the heart collection with 30 hearts
+    Then the response is 200
+    And the open menu is "hearts"
+    And the open menu has the item "Coração 01"
+    And the open menu does not have the item "Coração 30"
+    And the open menu has the key "hearts.page.next"
+    And the open menu does not have the key "hearts.page.prev"
 
-  Cenário: a segunda página da coleção mostra o resto e volta
-    Quando o jogador "Alex" abre a coleção de corações com 30 corações
-    E o jogador "Alex" clica na chave "hearts.page.next" com o retrato de corações
-    Então a resposta é ok
-    E o menu aberto é "hearts:2"
-    E o menu aberto tem o item "Coração 30"
-    E o menu aberto não tem o item "Coração 01"
-    E o menu aberto tem a chave "hearts.page.prev"
-    E o menu aberto não tem a chave "hearts.page.next"
+  Scenario: the second page of the collection shows the rest and goes back
+    When the player "Alex" opens the heart collection with 30 hearts
+    And the player "Alex" clicks the key "hearts.page.next" with the hearts portrait
+    Then the response is ok
+    And the open menu is "hearts:2"
+    And the open menu has the item "Coração 30"
+    And the open menu does not have the item "Coração 01"
+    And the open menu has the key "hearts.page.prev"
+    And the open menu does not have the key "hearts.page.next"
 
-  Cenário: uma página fora do fim cai na última, não numa tela vazia
-    Quando o jogador "Alex" abre a coleção de corações na página 9 com 30 corações
-    Então o menu aberto tem o item "Coração 30"
-    E o menu aberto não tem a chave "hearts.page.next"
-    E o jogador "Alex" clica na chave "hearts.page.prev" com o retrato de corações
-    Então o menu aberto é "hearts:1"
+  Scenario: a page past the end falls to the last one, not an empty screen
+    When the player "Alex" opens the heart collection on page 9 with 30 hearts
+    Then the open menu has the item "Coração 30"
+    And the open menu does not have the key "hearts.page.next"
+    And the player "Alex" clicks the key "hearts.page.prev" with the hearts portrait
+    Then the open menu is "hearts:1"
 
-  Cenário: a grade do admin pagina sem perder o alvo
-    Quando o admin "PedroDkk" abre a grade de corações de "Bia" com 30 corações
-    Então o menu aberto tem o item "Coração 01"
-    E o menu aberto não tem o item "Coração 30"
-    E o admin "PedroDkk" clica na chave "hearts_admin.page.next" com o retrato de corações
-    Então o menu aberto é "hearts_admin:Bia:2"
-    E o menu aberto tem o item "Coração 30"
-    E o admin "PedroDkk" clica no item "Coração 30" na grade de corações
-    E a resposta devolve o comando "hearts admin dar Bia kind30"
+  Scenario: the admin grid pages without losing the target
+    When the admin "PedroDkk" opens the heart grid of "Bia" with 30 hearts
+    Then the open menu has the item "Coração 01"
+    And the open menu does not have the item "Coração 30"
+    And the admin "PedroDkk" clicks the key "hearts_admin.page.next" with the hearts portrait
+    Then the open menu is "hearts_admin:Bia:2"
+    And the open menu has the item "Coração 30"
+    And the admin "PedroDkk" clicks the item "Coração 30" in the heart grid
+    And the response returns the command "hearts admin dar Bia kind30"
 
-  Cenário: a doação pagina um elenco maior que a grade
-    Quando o jogador "Alex" abre a doação do coração "zombie" com 30 jogadores
-    Então o menu aberto tem o item "Jogador01"
-    E o menu aberto não tem o item "Jogador30"
-    E o jogador "Alex" clica na chave "hearts_transfer.page.next" com o retrato de corações
-    Então o menu aberto é "hearts_transfer:zombie:2"
-    E o menu aberto tem o item "Jogador30"
-    E o jogador "Alex" clica no item "Jogador30" na coleção de corações
-    E a resposta devolve o comando "hearts doar zombie Jogador30"
+  Scenario: the donation pages a roster larger than the grid
+    When the player "Alex" opens the donation of the heart "zombie" with 30 players
+    Then the open menu has the item "Jogador01"
+    And the open menu does not have the item "Jogador30"
+    And the player "Alex" clicks the key "hearts_transfer.page.next" with the hearts portrait
+    Then the open menu is "hearts_transfer:zombie:2"
+    And the open menu has the item "Jogador30"
+    And the player "Alex" clicks the item "Jogador30" in the heart collection
+    And the response returns the command "hearts doar zombie Jogador30"
 
-  Cenário: a lista de jogadores do admin pagina
-    Quando o admin "PedroDkk" abre a grade de corações com 30 jogadores
-    Então o menu aberto tem o item "Jogador01"
-    E o menu aberto não tem o item "Jogador30"
-    E o admin "PedroDkk" clica na chave "hearts_admin.page.next" com o retrato de corações
-    Então o menu aberto é "hearts_admin:@2"
-    E o menu aberto tem o item "Jogador30"
-    E o admin "PedroDkk" clica no item "Jogador30" na grade de corações
-    E o menu aberto é "hearts_admin:Jogador30"
+  Scenario: the admin player list pages
+    When the admin "PedroDkk" opens the heart grid with 30 players
+    Then the open menu has the item "Jogador01"
+    And the open menu does not have the item "Jogador30"
+    And the admin "PedroDkk" clicks the key "hearts_admin.page.next" with the hearts portrait
+    Then the open menu is "hearts_admin:@2"
+    And the open menu has the item "Jogador30"
+    And the admin "PedroDkk" clicks the item "Jogador30" in the heart grid
+    And the open menu is "hearts_admin:Jogador30"
 
-  Cenário: a lista "quem tem" pagina o catálogo que não cabe na grade
-    Quando o jogador "Alex" abre a lista "quem tem cada coração" com 30 corações
-    Então o menu aberto é "hearts_catalog"
-    E o menu aberto tem o item "Coração 01"
-    E o menu aberto não tem o item "Coração 30"
-    E o menu aberto tem a chave "hearts_catalog.page.next"
-    Quando o jogador "Alex" clica na chave "hearts_catalog.page.next" com o retrato de corações
-    Então a resposta é ok
-    E o menu aberto é "hearts_catalog:2"
-    E o menu aberto tem o item "Coração 30"
-    E o menu aberto não tem a chave "hearts_catalog.page.next"
-    E o menu aberto tem a chave "hearts_catalog.page.prev"
+  Scenario: the "quem tem" list pages the catalog that does not fit in the grid
+    When the player "Alex" opens the list "quem tem cada coração" with 30 hearts
+    Then the open menu is "hearts_catalog"
+    And the open menu has the item "Coração 01"
+    And the open menu does not have the item "Coração 30"
+    And the open menu has the key "hearts_catalog.page.next"
+    When the player "Alex" clicks the key "hearts_catalog.page.next" with the hearts portrait
+    Then the response is ok
+    And the open menu is "hearts_catalog:2"
+    And the open menu has the item "Coração 30"
+    And the open menu does not have the key "hearts_catalog.page.next"
+    And the open menu has the key "hearts_catalog.page.prev"

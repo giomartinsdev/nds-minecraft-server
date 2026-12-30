@@ -1,104 +1,104 @@
-# O coração NÃO vira item para ser vendido.
+# The heart does NOT become an item to be sold.
 #
-# ## A diferença que esta feature protege
+# ## The difference this feature protects
 #
-# O caminho antigo transformava a posse num vale (`NETHER_STAR`) que o jogador
-# levava para a loja: o coração saía da coleção, virava um item solto e podia ser
-# duplicado, perdido num baú ou vendido duas vezes. Agora o anúncio é a POSSE: o
-# dono continua com ela até alguém comprar, e a compra emite a linha
-# `hearts vender <kind> <uuid do vendedor>`, que o jar aplica. Nada é entregue no
-# inventário — por isso `result.Item` precisa continuar vazio.
+# The old path turned ownership into a voucher (`NETHER_STAR`) that the player
+# took to the shop: the heart left the collection, became a loose item and could be
+# duplicated, lost in a chest or sold twice. Now the listing is OWNERSHIP: the
+# owner keeps it until someone buys it, and the purchase emits the line
+# `hearts vender <kind> <uuid do vendedor>`, which the jar applies. Nothing is delivered to the
+# inventory — that is why `result.Item` must remain empty.
 #
-# ## O que a API garante sozinha
+# ## What the API guarantees on its own
 #
-# - o anúncio carrega `heart_kind`, então o mercado sabe que aquilo é um coração;
-# - a compra revalida dono e contador de trocas DENTRO da transação, antes de
-#   cobrar;
-# - um anúncio morto (coração que saiu do vendedor ou gastou as trocas) sai da
-#   loja em vez de ficar oferecendo algo que ninguém consegue vender;
-# - o estorno devolve o dinheiro e o anúncio, porque a transferência é a única
-#   ponta que pode falhar depois da cobrança.
+# - the listing carries `heart_kind`, so the market knows that it is a heart;
+# - the purchase revalidates owner and trade counter INSIDE the transaction, before
+#   charging;
+# - a dead listing (a heart that left the seller or spent its trades) is removed from the
+#   shop instead of offering something nobody can sell;
+# - the refund returns the money and the listing, because the transfer is the only
+#   end that can fail after charging.
 
-Feature: O coração é anunciado e vendido como posse, sem virar item
+Feature: The heart is listed and sold as ownership, without becoming an item
 
   Background:
-    Given um servidor de teste com o seed aplicado
-    And o jogador "Alex" tem 100 NDSCoins
-    And o jogador "Bia" tem 100 NDSCoins
-    And o plugin grava que o coração "zombie" é do jogador "Alex"
+    Given a test server with the seed applied
+    And the player "Alex" has 100 NDSCoins
+    And the player "Bia" has 100 NDSCoins
+    And the plugin records that the heart "zombie" belongs to the player "Alex"
 
-  Scenario: confirmar o preço cria um anúncio de posse
-    When o jogador "Alex" abre a doação do coração "zombie"
-    And o jogador "Alex" clica em vender o coração "zombie" na loja
-    Then a resposta é ok
-    And a resposta pede a pergunta "hearts_price:zombie"
-    When o jogador "Alex" digita o preço "25" no prompt do coração
-    Then a resposta é ok
-    And o menu aberto é "hearts_transfer:zombie"
-    And o anúncio do coração "zombie" está na loja por 25 NDSCoins
-    And o jogador "Alex" tem 1 anúncio
-    And o jogador "Alex" tem 100 NDSCoins
+  Scenario: confirming the price creates an ownership listing
+    When the player "Alex" opens the donation of the heart "zombie"
+    And the player "Alex" clicks sell the heart "zombie" in the shop
+    Then the response is ok
+    And the response asks for the prompt "hearts_price:zombie"
+    When the player "Alex" types the price "25" at the heart prompt
+    Then the response is ok
+    And the open menu is "hearts_transfer:zombie"
+    And the heart listing "zombie" is in the shop for 25 NDSCoins
+    And the player "Alex" has 1 listing
+    And the player "Alex" has 100 NDSCoins
 
-  Scenario: o anúncio aparece na loja do dono e no mercado
-    When o jogador "Alex" abre a doação do coração "zombie"
-    And o jogador "Alex" clica em vender o coração "zombie" na loja
-    Then a resposta é ok
-    And a resposta pede a pergunta "hearts_price:zombie"
-    When o jogador "Alex" digita o preço "25" no prompt do coração
-    Then a resposta é ok
-    And o jogador "Alex" abre a própria loja
-    Then o menu aberto tem o item "Coração de Zumbi"
-    And o lore do item "Coração de Zumbi" menciona "posse"
-    And o item chamado "Coração de Zumbi" usa o material "ROTTEN_FLESH"
-    And o item chamado "Coração de Zumbi" usa o modelo "icons/coracao_zumbi"
-    When o jogador "Bia" abre o menu "shop"
-    Then o menu aberto tem o item "Coração de Zumbi"
+  Scenario: the listing appears in the owner's shop and in the market
+    When the player "Alex" opens the donation of the heart "zombie"
+    And the player "Alex" clicks sell the heart "zombie" in the shop
+    Then the response is ok
+    And the response asks for the prompt "hearts_price:zombie"
+    When the player "Alex" types the price "25" at the heart prompt
+    Then the response is ok
+    And the player "Alex" opens their own shop
+    Then the open menu has the item "Coração de Zumbi"
+    And the lore of the item "Coração de Zumbi" mentions "posse"
+    And the item named "Coração de Zumbi" uses the material "ROTTEN_FLESH"
+    And the item named "Coração de Zumbi" uses the model "icons/coracao_zumbi"
+    When the player "Bia" opens the menu "shop"
+    Then the open menu has the item "Coração de Zumbi"
 
-  Scenario: comprar o coração cobra e manda transferir a posse
-    Given o jogador "Alex" anunciou o coração "zombie" por 25 NDSCoins
-    When o jogador "Bia" abre o menu "shop"
-    And o jogador "Bia" clica no item "Coração de Zumbi"
-    Then a resposta é ok
-    And a resposta manda vender o coração "zombie" de "Alex"
-    And a resposta traz o id da venda registrada
-    And a resposta não entrega item
-    And a carteira de "Bia" tem 75 NDSCoins
-    And o jogador "Alex" tem 0 anúncios
+  Scenario: buying the heart charges and orders the ownership transfer
+    Given the player "Alex" listed the heart "zombie" for 25 NDSCoins
+    When the player "Bia" opens the menu "shop"
+    And the player "Bia" clicks the item "Coração de Zumbi"
+    Then the response is ok
+    And the response commands to sell the heart "zombie" of "Alex"
+    And the response carries the id of the recorded sale
+    And the response does not deliver an item
+    And the wallet of "Bia" has 75 NDSCoins
+    And the player "Alex" has 0 listings
 
-  Scenario: o estorno devolve o dinheiro e o anúncio
-    Given o jogador "Alex" anunciou o coração "zombie" por 25 NDSCoins
-    And o jogador "Bia" comprou o coração "zombie" na loja
-    When a venda é estornada porque a entrega falhou
-    Then a carteira de "Bia" tem 100 NDSCoins
-    And o jogador "Alex" tem 1 anúncio
-    And o anúncio do coração "zombie" está na loja por 25 NDSCoins
+  Scenario: the refund returns the money and the listing
+    Given the player "Alex" listed the heart "zombie" for 25 NDSCoins
+    And the player "Bia" bought the heart "zombie" in the shop
+    When the sale is refunded because delivery failed
+    Then the wallet of "Bia" has 100 NDSCoins
+    And the player "Alex" has 1 listing
+    And the heart listing "zombie" is in the shop for 25 NDSCoins
 
-  Scenario: um coração que gastou as trocas não pode ser anunciado
-    Given o plugin grava que o coração "zombie" é do jogador "Alex" com 5 trocas
-    When o jogador "Alex" abre a doação do coração "zombie"
-    And o jogador "Alex" clica em vender o coração "zombie" na loja
-    And o jogador "Alex" digita o preço "25" no prompt do coração
-    Then a resposta não é ok
-    And a mensagem menciona "abrir mão"
-    And o jogador "Alex" tem 0 anúncios
+  Scenario: a heart that spent its trades cannot be listed
+    Given the plugin records that the heart "zombie" belongs to the player "Alex" with 5 transfers
+    When the player "Alex" opens the donation of the heart "zombie"
+    And the player "Alex" clicks sell the heart "zombie" in the shop
+    And the player "Alex" types the price "25" at the heart prompt
+    Then the response is not ok
+    And the message mentions "abrir mão"
+    And the player "Alex" has 0 listings
 
-  Scenario: um coração aposentado que voltou ao pool não volta à loja
-    Given o plugin grava que o coração "zombie" é do jogador "Alex" com 5 trocas
-    And o plugin tenta tirar o coração "zombie" do jogador "Alex"
-    And o plugin grava que o coração "zombie" é do jogador "Alex"
-    When o jogador "Alex" abre a doação do coração "zombie"
-    And o jogador "Alex" clica em vender o coração "zombie" na loja
-    And o jogador "Alex" digita o preço "25" no prompt do coração
-    Then a resposta não é ok
-    And a mensagem menciona "abrir mão"
-    And o jogador "Alex" tem 0 anúncios
+  Scenario: a retired heart that returned to the pool does not return to the shop
+    Given the plugin records that the heart "zombie" belongs to the player "Alex" with 5 transfers
+    And the plugin tries to remove the heart "zombie" from the player "Alex"
+    And the plugin records that the heart "zombie" belongs to the player "Alex"
+    When the player "Alex" opens the donation of the heart "zombie"
+    And the player "Alex" clicks sell the heart "zombie" in the shop
+    And the player "Alex" types the price "25" at the heart prompt
+    Then the response is not ok
+    And the message mentions "abrir mão"
+    And the player "Alex" has 0 listings
 
-  Scenario: um coração que saiu do vendedor tira o anúncio da loja
-    Given o jogador "Alex" anunciou o coração "zombie" por 25 NDSCoins
-    And o plugin grava que o coração "zombie" é do jogador "Caio"
-    When o jogador "Bia" abre o menu "shop"
-    And o jogador "Bia" clica no item "Coração de Zumbi"
-    Then a resposta não é ok
-    And a mensagem menciona "não está mais com o vendedor"
-    And a carteira de "Bia" tem 100 NDSCoins
-    And o jogador "Alex" tem 0 anúncios
+  Scenario: a heart that left the seller removes the listing from the shop
+    Given the player "Alex" listed the heart "zombie" for 25 NDSCoins
+    And the plugin records that the heart "zombie" belongs to the player "Caio"
+    When the player "Bia" opens the menu "shop"
+    And the player "Bia" clicks the item "Coração de Zumbi"
+    Then the response is not ok
+    And the message mentions "não está mais com o vendedor"
+    And the wallet of "Bia" has 100 NDSCoins
+    And the player "Alex" has 0 listings

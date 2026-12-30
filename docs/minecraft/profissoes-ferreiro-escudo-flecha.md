@@ -1,7 +1,6 @@
-> **Note (2026-12):** this document came from `gio-random-projects` along with
-> the Minecraft stack. Paths were rewritten for this repository's layout
-> (`deploy/`, `modules/`); passages recounting old incidents may still use the
-> names from back then.
+> **Note (historical, 2026-12-08):** this document records a past release.
+> Provider names and exact build hashes were removed; follow the current
+> [`minecraft-hot-reload.md`](minecraft-hot-reload.md) procedure for deploys.
 
 # Blacksmith: shields and arrows pay XP on craft
 
@@ -85,18 +84,14 @@ The two new tests in `ProfessionRulesTest` pin down both sides of the decision:
 
 ## Deploy
 
-The jar enters through the `professions.yml` workflow (the same one that publishes
-`NDSProfessions.jar`), and the server picks up the new jar **on the next restart** —
-there is no PlugMan. Until then, the in-memory plugin keeps the old behavior
-(shield and arrow without XP).
+At the time, the jar entered through the `professions.yml` workflow and the
+server picked it up on the next restart because that release window predated the
+hot-reload flow. For current changes, use `tools/ndshot/nds-hotdeploy.sh` under
+the rules in [`minecraft-hot-reload.md`](minecraft-hot-reload.md).
 
-State on 2026-12-08 17:54Z (server running, **no restart**):
-
-| item | value |
-|---|---|
-| `/plugins/NDSProfessions.jar` | 93,635 bytes, `md5 a4d17ff692f587fda4eaafd2ef660c27` |
-| backup of the previous one | `/plugins/NDSProfessions.jar.bak-20261208T1753Z` (93,448 bytes) |
-| digest published by CI | `sha256:9280b79daf60ba40fcf723ff5980f37f068fe5e28b92d953cfe7f62bc004d9be` |
+State on 2026-12-08 17:54Z (server running, **no restart**): the new jar was
+uploaded, a `.bak-<timestamp>` copy of the previous jar was kept, and the CI digest
+was recorded. Exact hashes/sizes stay in private operator logs.
 
 Checked in the jar that stayed on the server: `Activities.craftsForFerreiro` and
 `craftTier` exist, `XpListener.onCraft` calls `craftsForFerreiro` via `invokestatic`,
@@ -104,5 +99,6 @@ and `XpTable` carries the string `por arma, escudo ou flecha`.
 
 ## Rollback
 
-Copy `.bak-20261208T1753Z` over `NDSProfessions.jar` (with the server stopped or
-before boot) and start it. No database involved.
+Restore the `.bak-<timestamp>` copy over `NDSProfessions.jar` following the
+offline-jar or hot-reload procedure, and start/reload it. No database migration is
+involved.

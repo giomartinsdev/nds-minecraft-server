@@ -121,17 +121,17 @@ final class XpTable {
 
         put("alquimista",
                 a("fungo", "por fungo do Nether", 50),
-                // A poção é o produto do ofício: toda fornada que a mesa termina
-                // paga, mesmo sem Nether. É o caminho de nível de quem não tem
+                // The potion is the trade's product: every brew the stand finishes
+                // pays, even without the Nether. It is the leveling path for those without
                 // blaze powder nem nether wart.
                 a("pocao", "por poção preparada", 25),
-                // A bruxa é a única fonte de ingredientes de poção no Overworld
-                // que não depende de farm: glowstone, redstone, açúcar, eye.
+                // The witch is the only source of potion ingredients in the Overworld
+                // that does not depend on a farm: glowstone, redstone, sugar, eye.
                 a("bruxa", "por bruxa derrotada", 15),
-                // Ingrediente de poção que NÃO é a cana nem o wart (glowstone,
-                // redstone, pólvora, melão reluzente, cenoura dourada...).
+                // Potion ingredient that is NOT cane or wart (glowstone,
+                // redstone, gunpowder, glistering melon, golden carrot...).
                 a("ingrediente", "por ingrediente de poção", 5),
-                // Cana é renovável por pilha: o dono pediu 2, não 5.
+                // Cane is renewable by the stack: the owner asked for 2, not 5.
                 a("cana", "por cana-de-açúcar", 2));
 
         put("encantador",

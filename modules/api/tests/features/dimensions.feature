@@ -1,69 +1,69 @@
-Feature: Preços e duração dos ingressos de dimensão no /ndsa
-  O painel de dimensões é uma tela derivada do `/ndsa`: preço e duração de
-  Nether e The End moram em `server_settings` (`ndsdimensions.*`), as mesmas
-  linhas que `GET /v1/nds-dimensions/config` entrega ao plugin. O admin edita
-  por prompt; número fora da faixa é recusado antes de qualquer escrita.
+Feature: Dimension ticket prices and duration in /ndsa
+  The dimensions panel is a screen derived from `/ndsa`: price and duration of
+  Nether and The End live in `server_settings` (`ndsdimensions.*`), the same
+  rows that `GET /v1/nds-dimensions/config` delivers to the plugin. The admin edits
+  via prompt; a number out of range is refused before any write.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  Scenario: jogador comum não abre o painel de dimensões
-    When o jogador "Alex" abre o menu "admin_dimensions"
-    Then a resposta é 403
+  Scenario: a regular player does not open the dimensions panel
+    When the player "Alex" opens the menu "admin_dimensions"
+    Then the response is 403
 
-  Scenario: a central do admin leva ao painel de dimensões
-    When o jogador "PedroDkk" abre o menu "ndsa"
-    Then a resposta é 200
-    And o menu aberto tem o item "Dimensões"
-    When o jogador "PedroDkk" clica no item "Dimensões"
-    Then a resposta é ok
-    And o menu aberto é "admin_dimensions"
-    And o menu aberto tem o item "Preço do Nether"
-    And o menu aberto tem o item "Preço do The End"
-    And o menu aberto tem o item "Duração do Nether"
-    And o menu aberto tem o item "Duração do The End"
-    And o lore do item "Preço do Nether" menciona "9999 NDSCoins"
-    And o lore do item "Duração do Nether" menciona "1800s"
+  Scenario: the admin central leads to the dimensions panel
+    When the player "PedroDkk" opens the menu "ndsa"
+    Then the response is 200
+    And the open menu has the item "Dimensões"
+    When the player "PedroDkk" clicks the item "Dimensões"
+    Then the response is ok
+    And the open menu is "admin_dimensions"
+    And the open menu has the item "Preço do Nether"
+    And the open menu has the item "Preço do The End"
+    And the open menu has the item "Duração do Nether"
+    And the open menu has the item "Duração do The End"
+    And the lore of the item "Preço do Nether" mentions "9999 NDSCoins"
+    And the lore of the item "Duração do Nether" mentions "1800s"
 
-  Scenario: o admin muda o preço do Nether pelo painel
-    When o jogador "PedroDkk" abre o menu "admin_dimensions"
-    And o jogador "PedroDkk" clica no item "Preço do Nether"
-    Then a resposta é ok
-    And a resposta pede um texto no chat
-    And a pergunta espera o texto "9999"
-    When o jogador "PedroDkk" digita "1234" na pergunta "dimensions_edit:price.nether"
-    Then a resposta é ok
-    And a mensagem menciona "Preço do Nether agora é 1234 NDSCoins"
-    And o lore do item "Preço do Nether" menciona "1234 NDSCoins"
-    And a API de dimensões anuncia o preço de "nether" como "1234"
-    And a API de dimensões anuncia o preço de "end" como "9999"
+  Scenario: the admin changes the Nether price from the panel
+    When the player "PedroDkk" opens the menu "admin_dimensions"
+    And the player "PedroDkk" clicks the item "Preço do Nether"
+    Then the response is ok
+    And the response asks for text in chat
+    And the prompt expects the text "9999"
+    When the player "PedroDkk" types "1234" at the prompt "dimensions_edit:price.nether"
+    Then the response is ok
+    And the message mentions "Preço do Nether agora é 1234 NDSCoins"
+    And the lore of the item "Preço do Nether" mentions "1234 NDSCoins"
+    And the dimensions API announces the price of "nether" as "1234"
+    And the dimensions API announces the price of "end" as "9999"
 
-  Scenario: o admin muda a duração do The End pelo painel
-    When o jogador "PedroDkk" abre o menu "admin_dimensions"
-    And o jogador "PedroDkk" clica no item "Duração do The End"
-    Then a resposta é ok
-    And a pergunta espera o texto "1800"
-    When o jogador "PedroDkk" digita "600" na pergunta "dimensions_edit:duration-seconds.end"
-    Then a resposta é ok
-    And o lore do item "Duração do The End" menciona "600s"
-    And a API de dimensões anuncia a duração de "end" como "600"
-    And a API de dimensões anuncia a duração de "nether" como "1800"
+  Scenario: the admin changes The End duration from the panel
+    When the player "PedroDkk" opens the menu "admin_dimensions"
+    And the player "PedroDkk" clicks the item "Duração do The End"
+    Then the response is ok
+    And the prompt expects the text "1800"
+    When the player "PedroDkk" types "600" at the prompt "dimensions_edit:duration-seconds.end"
+    Then the response is ok
+    And the lore of the item "Duração do The End" mentions "600s"
+    And the dimensions API announces the duration of "end" as "600"
+    And the dimensions API announces the duration of "nether" as "1800"
 
-  Scenario: valor fora da faixa é recusado sem gravar
-    When o jogador "PedroDkk" abre o menu "admin_dimensions"
-    And o jogador "PedroDkk" clica no item "Preço do The End"
-    Then a resposta é ok
-    When o jogador "PedroDkk" digita "-1" na pergunta "dimensions_edit:price.end"
-    Then a resposta não é ok
-    And a mensagem menciona "Valor inválido"
-    And o lore do item "Preço do The End" menciona "9999 NDSCoins"
-    And a API de dimensões anuncia o preço de "end" como "9999"
+  Scenario: an out-of-range value is refused without writing
+    When the player "PedroDkk" opens the menu "admin_dimensions"
+    And the player "PedroDkk" clicks the item "Preço do The End"
+    Then the response is ok
+    When the player "PedroDkk" types "-1" at the prompt "dimensions_edit:price.end"
+    Then the response is not ok
+    And the message mentions "Valor inválido"
+    And the lore of the item "Preço do The End" mentions "9999 NDSCoins"
+    And the dimensions API announces the price of "end" as "9999"
 
-  Scenario: duração zero é recusada sem gravar
-    When o jogador "PedroDkk" abre o menu "admin_dimensions"
-    And o jogador "PedroDkk" clica no item "Duração do Nether"
-    Then a resposta é ok
-    When o jogador "PedroDkk" digita "0" na pergunta "dimensions_edit:duration-seconds.nether"
-    Then a resposta não é ok
-    And a mensagem menciona "Valor inválido"
-    And a API de dimensões anuncia a duração de "nether" como "1800"
+  Scenario: zero duration is refused without writing
+    When the player "PedroDkk" opens the menu "admin_dimensions"
+    And the player "PedroDkk" clicks the item "Duração do Nether"
+    Then the response is ok
+    When the player "PedroDkk" types "0" at the prompt "dimensions_edit:duration-seconds.nether"
+    Then the response is not ok
+    And the message mentions "Valor inválido"
+    And the dimensions API announces the duration of "nether" as "1800"

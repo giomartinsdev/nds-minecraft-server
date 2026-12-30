@@ -1,24 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Expansões de PlaceholderAPI do servidor Nascer do Sol.
+  PlaceholderAPI expansions for the Nascer do Sol server.
 
-  ## Por que um jar separado do plugin
+  ## Why a jar separate from the plugin
 
-  O PlaceholderAPI carrega qualquer jar em `plugins/PlaceholderAPI/expansions/`
-  que tenha uma classe estendendo `PlaceholderExpansion`. Isso dá hot-load por
-  `/papi reload` — sem restart do servidor. Um placeholder dentro do
-  `NascerDoSol` exigiria recarregar o plugin inteiro (e `/reload` derruba
-  estado de scoreboard de outros plugins).
+  PlaceholderAPI loads any jar in `plugins/PlaceholderAPI/expansions/`
+  that has a class extending `PlaceholderExpansion`. That gives hot-load through
+  `/papi reload` — without a server restart. A placeholder inside
+  `NascerDoSol` would require reloading the whole plugin (and `/reload` takes down
+  scoreboard state of other plugins).
 
-  ## Por que `placeholderapi` é `provided`
+  ## Why `placeholderapi` is `provided`
 
-  Quem fornece a API é o jar do PlaceholderAPI já instalado. Empacotar criaria
-  duas cópias da mesma classe na JVM.
+  The already installed PlaceholderAPI jar provides the API. Bundling would create
+  two copies of the same class in the JVM.
 
   ## Build
 
-  `mvn package` gera `target/Expansion-urnas.jar`. Copie para
-  `plugins/PlaceholderAPI/expansions/` e rode `/papi reload`.
+  `mvn package` generates `target/Expansion-urnas.jar`. Copy it to
+  `plugins/PlaceholderAPI/expansions/` and run `/papi reload`.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -56,7 +56,7 @@
       <version>${placeholderapi.version}</version>
       <scope>provided</scope>
     </dependency>
-    <!-- `OfflinePlayer` do onRequest. Provided: o servidor já entrega. -->
+    <!-- `OfflinePlayer` from onRequest. Provided: the server already delivers it. -->
     <dependency>
       <groupId>io.papermc.paper</groupId>
       <artifactId>paper-api</artifactId>

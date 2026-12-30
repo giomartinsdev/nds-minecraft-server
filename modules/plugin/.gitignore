@@ -1,5 +1,5 @@
-# O plugin é código Java, não container: não entra no pipeline de imagem.
-# O artefato distribuível é `target/NascerDoSol.jar`.
+# The plugin is Java code, not a container: it does not enter the image pipeline.
+# The distributable artifact is `target/NascerDoSol.jar`.
 target/
 
 # IDE

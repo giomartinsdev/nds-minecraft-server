@@ -18,7 +18,6 @@ import (
 var (
 	ErrNotComplete    = errors.New("ndscoin: missão incompleta")
 	ErrAlreadyClaimed = errors.New("ndscoin: missão já resgatada")
-	ErrUnknownMission = errors.New("ndscoin: missão desconhecida")
 	// ErrInsufficientFunds is a charge the wallet cannot pay. It is a business
 	// refusal, not a failure: the caller answers `ok:false` with the balance.
 	ErrInsufficientFunds = errors.New("ndscoin: saldo insuficiente")

@@ -13,23 +13,23 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.potion.PotionEffectType;
 
 /**
- * Uma entrada do catálogo, lida do {@code config.yml}.
+ * A catalog entry, read from {@code config.yml}.
  *
- * <p>Catálogo é DADO, não classe: adicionar coração é uma seção no YAML. O
- * código nunca precisa saber que "creeper" existe.
+ * <p>Catalog is DATA, not a class: adding a heart is a section in YAML. The
+ * code never needs to know that "creeper" exists.
  *
- * <p>## O que um coração é agora
+ * <p>## What a heart is now
  *
- * Não existe item. Um coração é POSSE: quem tem, tem — sempre ativo. Cada um
- * vale {@link #hearts()} corações de vida (1 = +2 HP) e carrega:
+ * There is no item. A heart is OWNERSHIP: whoever has it, has it — always active. Each one
+ * is worth {@link #hearts()} hearts of health (1 = +2 HP) and carries:
  *
  * <ul>
- *   <li>{@link #potions()} — passivas de poção infinita (resistência, visão
- *       noturna, queda lenta...), aplicadas em {@code applyState};
- *   <li>{@link #abilities()} — passivas de código (escalar parede, teleportar,
- *       não sentir fome...), executadas pelo {@link PassiveListener};
- *   <li>{@link #onHit()} / {@link #onDamaged()} / {@link #onCrit()} — efeitos de
- *       combate com chance.
+ *   <li>{@link #potions()} — infinite potion passives (resistance, night
+ *       vision, slow falling...), applied in {@code applyState};
+ *   <li>{@link #abilities()} — code passives (climb walls, teleport,
+ *       feel no hunger...), run by {@link PassiveListener};
+ *   <li>{@link #onHit()} / {@link #onDamaged()} / {@link #onCrit()} — combat
+ *       effects with a chance.
  * </ul>
  */
 record Heart(
@@ -52,15 +52,15 @@ record Heart(
         Recipe recipe) {
 
     /**
-     * Como o coração é conquistado.
+     * How the heart is acquired.
      *
-     * <p>{@code ENCOUNTER} é o modelo "Pokémon": cada abate do mob rola uma
-     * {@link #chance()} de o coração cair direto como posse (sem item no chão).
-     * {@code anySource} libera spawner/ovo/`/summon` — só os corações de mobs que
-     * não existem no overworld usam isso, senão a conquista seria impossível.
+     * <p>{@code ENCOUNTER} is the "Pokémon" model: each mob kill rolls a
+     * {@link #chance()} that the heart drops directly as ownership (no item on the ground).
+     * {@code anySource} allows spawner/egg/`/summon` — only hearts of mobs that
+     * do not exist in the overworld use this, otherwise the acquisition would be impossible.
      *
-     * <p>{@code MOB_KILL} (contador) e {@code USE_ITEM}/{@code CRAFT} continuam
-     * aceitos pelo schema para configs antigas; o catálogo novo não usa mais.
+     * <p>{@code MOB_KILL} (counter) and {@code USE_ITEM}/{@code CRAFT} remain
+     * accepted by the schema for old configs; the new catalog no longer uses them.
      */
     record Acquire(String type, String entity, int count, Material item,
             double chance, boolean anySource) {
@@ -75,23 +75,23 @@ record Heart(
     }
 
     /**
-     * A receita de bancada de um coração craftável.
+     * The crafting table recipe for a craftable heart.
      *
-     * <p>{@code shape} são as 1–3 linhas da grade, cada uma com o mesmo tamanho e
-     * no máximo 3 caracteres; espaço é vazio. {@code keys} liga cada caractere a
-     * um material. Tudo material do vanilla de propósito: receita com item
-     * customizado de outro plugin vira dependência invisível.
+     * <p>{@code shape} is the 1–3 grid rows, each the same width and
+     * at most 3 characters; space is empty. {@code keys} binds each character to
+     * a material. All vanilla materials on purpose: a recipe with a custom item
+     * from another plugin becomes an invisible dependency.
      */
     record Recipe(List<String> shape, Map<Character, Material> keys) {
     }
 
     /**
-     * Um efeito de combate.
+     * A combat effect.
      *
-     * <p>Os campos são deliberadamente um superconjunto: cada {@code type} usa
-     * só os que fazem sentido ({@code chance}, {@code ticks}, {@code amplifier},
-     * {@code power}, {@code amount}). Um efeito com campo a mais é ignorado, não
-     * é erro — assim o YAML de um coração novo não precisa de schema rígido.
+     * <p>The fields are deliberately a superset: each {@code type} uses
+     * only the ones that make sense ({@code chance}, {@code ticks}, {@code amplifier},
+     * {@code power}, {@code amount}). An effect with an extra field is ignored, not
+     * an error — so the YAML of a new heart does not need a rigid schema.
      */
     record Effect(String type, double chance, int ticks, int amplifier, double power, double amount) {
         boolean rolls() {
@@ -100,23 +100,23 @@ record Heart(
     }
 
     /**
-     * Um efeito do CAST (o botão do coração: F no PC, 3 agachadas no celular).
+     * A CAST effect (the heart button: F on PC, 3 sneaks on mobile).
      *
-     * <p>Reusa os mesmos {@code type} de combate onde faz sentido, e
-     * {@code self} diz se a poção cai no próprio jogador (Buff) ou no alvo à
-     * frente/em volta. {@code radius} 0 = só o alvo à frente.
+     * <p>Reuses the same combat {@code type}s where it makes sense, and
+     * {@code self} says whether the potion lands on the player (Buff) or on the target
+     * ahead/around. {@code radius} 0 = only the target ahead.
      */
     record CastEffect(String type, int ticks, int amplifier, double amount, double radius,
             boolean self) {
     }
 
-    /** Efeitos de "eu acertei" (e do crítico, que é o mesmo alvo). */
+    /** "I hit" effects (and the crit, which is the same target). */
     static final Set<String> ON_HIT =
             Set.of("fire", "slow", "poison", "wither", "levitation", "mining_fatigue",
                     "blindness", "weakness", "nausea", "hunger", "darkness", "glowing",
                     "explosion", "knockback", "damage", "heal", "lifesteal");
 
-    /** Efeitos de "eu levei dano". */
+    /** "I took damage" effects. */
     static final Set<String> ON_DAMAGED =
             Set.of("dodge", "deflect", "reflect_fire", "heal", "thorns", "ink");
 
@@ -185,17 +185,17 @@ record Heart(
                 recipe(kind, s.getConfigurationSection("recipe")));
     }
 
-    /** É a habilidade de código {@code id}? Usada pelos listeners. */
+    /** Is it the code ability {@code id}? Used by the listeners. */
     boolean has(String id) {
         return abilities.contains(id);
     }
 
     /**
-     * A receita, se o YAML declarar uma. {@code null} = coração não craftável.
+     * The recipe, if YAML declares one. {@code null} = heart not craftable.
      *
-     * <p>Erro na receita (material inexistente, caractere sem chave) vira aviso e
-     * receita {@code null}: o coração continua existindo, só não é craftável.
-     * Receita quebrada não pode derrubar o catálogo inteiro.
+     * <p>An error in the recipe (nonexistent material, character without a key) becomes a warning and
+     * a {@code null} recipe: the heart still exists, it is just not craftable.
+     * A broken recipe must not take down the whole catalog.
      */
     private static Recipe recipe(String kind, ConfigurationSection s) {
         if (s == null) {
@@ -240,7 +240,7 @@ record Heart(
             }
         }
 
-        // Todo caractere usado na grade precisa de material; espaço é vazio.
+        // Every character used in the grid needs a material; space is empty.
         for (String row : shape) {
             for (char c : row.toCharArray()) {
                 if (c != ' ' && !keys.containsKey(c)) {
@@ -259,14 +259,14 @@ record Heart(
         }
         String type = s.getString("type", Acquire.MOB_KILL).toLowerCase(Locale.ROOT);
         if (type.equals(Acquire.USE_ITEM)) {
-            // `count` existe para diferenciar um punhado de um stack inteiro:
-            // 2 cabeças de creeper não podem valer o mesmo que 1 bússola.
+            // `count` exists to tell a handful from a whole stack:
+            // 2 creeper heads cannot be worth the same as 1 compass.
             return new Acquire(type, null, Math.max(1, s.getInt("count", 1)),
                     material(s.getString("item"), kind), 1.0, true);
         }
         if (type.equals(Acquire.CRAFT)) {
-            // Craftável: não há mob nem material de "uso" — a posse vem do item
-            // que a bancada produz (ver HeartItems).
+            // Craftable: there is no mob or "use" material — ownership comes from the item
+            // the bench produces (see HeartItems).
             return new Acquire(type, null, 1, null, 1.0, true);
         }
         if (type.equals(Acquire.ENCOUNTER)) {
@@ -302,10 +302,10 @@ record Heart(
     }
 
     /**
-     * Os efeitos de um cast. Mesmos ids do combate onde faz sentido.
+     * A cast's effects. Same ids as combat where it makes sense.
      *
-     * <p>{@code self: true} é buff no jogador; sem ele o efeito cai no alvo em
-     * volta ({@code radius}) ou à frente.
+     * <p>{@code self: true} is a buff on the player; without it the effect lands on the target
+     * around ({@code radius}) or ahead.
      */
     private static List<CastEffect> castEffects(String kind, ConfigurationSection cast) {
         if (cast == null) {

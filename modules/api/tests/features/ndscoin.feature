@@ -1,197 +1,197 @@
-Feature: NDSCoin — bônus de entrada, missões diárias e semanais e imposto
+Feature: NDSCoin — login bonus, daily and weekly missions and tax
 
-  A NDSCoin deixou de ser uma diária: o primeiro acesso ao servidor paga um
-  bônus único de 100, e o dinheiro vem de cinco missões diárias rotativas e
-  quatro missões semanais mais difíceis e melhor pagas na tela raiz `ndscoin`.
-  O prêmio das missões cai automaticamente quando o jogador completa — o feed
-  online leva o retrato das estatísticas a cada poll e paga uma única vez.
-  Toda compra queima 5% do valor como imposto, para a economia não inflar.
+  NDSCoin is no longer a daily reward: the first access to the server pays a
+  one-time bonus of 100, and the money comes from five rotating daily missions and
+  four harder, better-paid weekly missions on the root screen `ndscoin`.
+  Mission rewards are paid out automatically when the player completes them — the
+  online feed carries the stats snapshot on every poll and pays once.
+  Every purchase burns 5% of the value as tax, so the economy does not inflate.
 
-  O bônus é único por jogador, as rotações são as mesmas para todos os
-  servidores e réplicas (por dia e por semana), e o pagamento é idempotente.
+  The bonus is one-time per player, the rotations are the same for all
+  servers and replicas (per day and per week), and the payout is idempotent.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  # --------------------------------------------------------- primeiro acesso
+  # --------------------------------------------------------- first login
 
-  Scenario: o primeiro acesso credita exatamente 100 NDSCoins
-    When o jogador "Alex" entra no servidor pela primeira vez
-    Then a resposta é ok
-    And o bônus de "Alex" foi concedido
-    And a carteira de "Alex" tem 100 NDSCoins
-    And o bônus de "Alex" tem 100 NDSCoins no banco
+  Scenario: first login credits exactly 100 NDSCoins
+    When the player "Alex" joins the server for the first time
+    Then the response is ok
+    And the bonus of "Alex" was granted
+    And the wallet of "Alex" has 100 NDSCoins
+    And the bonus of "Alex" has 100 NDSCoins in the database
 
-  Scenario: o bônus é único por jogador
-    Given o jogador "Alex" entrou no servidor pela primeira vez
-    When o jogador "Alex" entra no servidor pela primeira vez
-    Then a resposta é ok
-    And o bônus de "Alex" não foi concedido de novo
-    And a carteira de "Alex" tem 100 NDSCoins
+  Scenario: the bonus is one-time per player
+    Given the player "Alex" joined the server for the first time
+    When the player "Alex" joins the server for the first time
+    Then the response is ok
+    And the bonus of "Alex" was not granted again
+    And the wallet of "Alex" has 100 NDSCoins
 
-  Scenario: um jogador antigo recebe o bônus uma vez
-    Given o jogador "Alex" tem 250 NDSCoins
-    When o jogador "Alex" entra no servidor pela primeira vez
-    Then o bônus de "Alex" foi concedido
-    And a carteira de "Alex" tem 350 NDSCoins
+  Scenario: an existing player receives the bonus once
+    Given the player "Alex" has 250 NDSCoins
+    When the player "Alex" joins the server for the first time
+    Then the bonus of "Alex" was granted
+    And the wallet of "Alex" has 350 NDSCoins
 
-  Scenario: o bootstrap de dev deixa todo mundo com 100 exatas
-    Given o jogador "Alex" tem 1234 NDSCoins
-    And o jogador "Bia" tem 7 NDSCoins
-    When o bootstrap de dev roda com 100
-    Then a carteira de "Alex" tem 100 NDSCoins
-    And a carteira de "Bia" tem 100 NDSCoins
-    And o jogador "Bia" gasta todos os NDSCoins
-    When o bootstrap de dev roda com 100 de novo
-    Then a carteira de "Bia" tem 0 NDSCoins
+  Scenario: the dev bootstrap leaves everyone with exactly 100
+    Given the player "Alex" has 1234 NDSCoins
+    And the player "Bia" has 7 NDSCoins
+    When the dev bootstrap runs with 100
+    Then the wallet of "Alex" has 100 NDSCoins
+    And the wallet of "Bia" has 100 NDSCoins
+    And the player "Bia" spends all NDSCoins
+    When the dev bootstrap runs with 100 again
+    Then the wallet of "Bia" has 0 NDSCoins
 
-  Scenario: quem já foi semeado no dev não recebe o bônus duas vezes
-    Given o jogador "Alex" tem 1234 NDSCoins
-    When o bootstrap de dev roda com 100
-    And o jogador "Alex" entra no servidor pela primeira vez
-    Then o bônus de "Alex" não foi concedido de novo
-    And a carteira de "Alex" tem 100 NDSCoins
+  Scenario: players already seeded in dev do not receive the bonus twice
+    Given the player "Alex" has 1234 NDSCoins
+    When the dev bootstrap runs with 100
+    And the player "Alex" joins the server for the first time
+    Then the bonus of "Alex" was not granted again
+    And the wallet of "Alex" has 100 NDSCoins
 
-  # ------------------------------------------------------------- a tela raiz
+  # ------------------------------------------------------------- the root screen
 
-  Scenario: a home tem a porta dos Coins no centro, sem repetir o Pix
-    When o jogador "Alex" abre o menu "nds"
-    Then o item do slot 22 é "Coins"
-    And o menu aberto não tem o item "Guildas"
-    And o menu aberto não tem o item "Pix"
-    When o jogador "Alex" clica no item "Coins"
-    Then o menu aberto é "ndscoin"
+  Scenario: the home has the Coins door in the center, without repeating Pix
+    When the player "Alex" opens the menu "nds"
+    Then the item in slot 22 is "Coins"
+    And the open menu does not have the item "Guildas"
+    And the open menu does not have the item "Pix"
+    When the player "Alex" clicks the item "Coins"
+    Then the open menu is "ndscoin"
 
-  Scenario: a tela mostra saldo, Pix, cinco missões diárias e quatro semanais
-    Given o jogador "Alex" tem 100 NDSCoins
-    When o jogador "Alex" abre o menu "ndscoin"
-    Then o menu aberto tem o item "NDSCoin"
-    And o lore do item "NDSCoin" menciona "100 NDSC"
-    And o lore do item "NDSCoin" menciona "automaticamente"
-    And o item do slot 22 é "Enviar Pix"
-    And o menu aberto tem o item "Enviar Pix"
-    And o menu aberto tem "5" missões diárias
-    And o menu aberto tem "4" missões semanais
-    And o menu aberto não tem dois itens no mesmo slot
+  Scenario: the screen shows balance, Pix, five daily missions and four weekly ones
+    Given the player "Alex" has 100 NDSCoins
+    When the player "Alex" opens the menu "ndscoin"
+    Then the open menu has the item "NDSCoin"
+    And the lore of the item "NDSCoin" mentions "100 NDSC"
+    And the lore of the item "NDSCoin" mentions "automaticamente"
+    And the item in slot 22 is "Enviar Pix"
+    And the open menu has the item "Enviar Pix"
+    And the open menu has "5" daily missions
+    And the open menu has "4" weekly missions
+    And the open menu does not have two items in the same slot
 
-  Scenario: o Pix sai da tela do NDSCoin
-    When o jogador "Alex" abre o menu "ndscoin"
-    And o jogador "Alex" clica no item "Enviar Pix"
-    Then o menu aberto é "pix"
+  Scenario: Pix leaves the NDSCoin screen
+    When the player "Alex" opens the menu "ndscoin"
+    And the player "Alex" clicks the item "Enviar Pix"
+    Then the open menu is "pix"
 
-  Scenario: a loja não tem mais a carteira nem a diária
-    When o jogador "Alex" abre o menu "shop"
-    Then o menu aberto não tem o item "Pegar NDSCoin"
-    And o menu aberto não tem o item "Resgate diário"
+  Scenario: the shop no longer has the wallet or the daily reward
+    When the player "Alex" opens the menu "shop"
+    Then the open menu does not have the item "Pegar NDSCoin"
+    And the open menu does not have the item "Resgate diário"
 
-  # --------------------------------------------------------------- missões
+  # --------------------------------------------------------------- missions
 
-  Scenario: as cinco missões são as mesmas durante o dia e mudam no dia seguinte
-    When o jogador "Alex" abre o menu "ndscoin"
-    Then as missões de hoje são cinco e sem repetição
-    And as missões de amanhã são diferentes das de hoje
+  Scenario: the five missions are the same during the day and change the next day
+    When the player "Alex" opens the menu "ndscoin"
+    Then today's missions are five and without repetition
+    And tomorrow's missions are different from today's
 
-  Scenario: o nerf e a pesca valem do dia seguinte em diante
-    # O corte é por DATA: o dia 10 já começou com a tabela antiga e não muda
-    # embaixo de quem está jogando. Do dia 11 em diante a rotação é a nova —
-    # sem PvP (as missões de matar jogador viraram pesca) e com recompensas
+  Scenario: the nerf and fishing apply from the next day onward
+    # The cutoff is by DATE: day 10 already started with the old table and does not change
+    # under players while they are playing. From day 11 onward the rotation is the new one —
+    # no PvP (the kill-player missions became fishing) and with rewards
     # from ~40% of the previous value; the rewards were doubled again later.
-    Then as missões do dia "2026-12-10" pagam no máximo 145 NDSCoins
-    And as missões do dia "2026-12-11" não têm missão de PvP
-    And as missões do dia "2026-12-11" pagam no máximo 116 NDSCoins
+    Then the missions of the day "2026-12-10" pay at most 145 NDSCoins
+    And the missions of the day "2026-12-11" have no PvP mission
+    And the missions of the day "2026-12-11" pay at most 116 NDSCoins
 
-  Scenario: cumprir uma missão credita a recompensa uma vez
-    Given o jogador "Alex" abriu o NDSCoin sem progresso
-    When o jogador "Alex" cumpre a missão 1
-    Then a resposta é ok
-    And a carteira de "Alex" tem a recompensa da missão 1
-    When o jogador "Alex" cumpre a missão 1 de novo
-    Then a resposta não é ok
-    And a carteira de "Alex" continua com a recompensa da missão 1
+  Scenario: completing a mission credits the reward once
+    Given the player "Alex" opened NDSCoin without progress
+    When the player "Alex" completes mission 1
+    Then the response is ok
+    And the wallet of "Alex" has the reward of mission 1
+    When the player "Alex" completes mission 1 again
+    Then the response is not ok
+    And the wallet of "Alex" still has the reward of mission 1
 
-  Scenario: missão incompleta não paga
-    Given o jogador "Alex" abriu o NDSCoin sem progresso
-    When o jogador "Alex" tenta resgatar a missão 1 sem progresso
-    Then a resposta não é ok
-    And a mensagem menciona "incompleta"
-    And a carteira de "Alex" tem 0 NDSCoins
+  Scenario: an incomplete mission does not pay
+    Given the player "Alex" opened NDSCoin without progress
+    When the player "Alex" tries to claim mission 1 without progress
+    Then the response is not ok
+    And the message mentions "incompleta"
+    And the wallet of "Alex" has 0 NDSCoins
 
-  Scenario: no dia seguinte as missões resgatadas não voltam marcadas
-    Given o jogador "Alex" abriu o NDSCoin sem progresso
-    When o jogador "Alex" cumpre a missão 1
-    And já é o dia seguinte
-    And o jogador "Alex" abre o menu "ndscoin"
-    Then o menu aberto não tem nenhuma missão resgatada
-    And o menu aberto tem "5" missões diárias
+  Scenario: the next day claimed missions are not marked again
+    Given the player "Alex" opened NDSCoin without progress
+    When the player "Alex" completes mission 1
+    And it is already the next day
+    And the player "Alex" opens the menu "ndscoin"
+    Then the open menu does not have any claimed mission
+    And the open menu has "5" daily missions
 
-  # ---------------------------------------------------------- semanais
+  # ---------------------------------------------------------- weekly
 
-  Scenario: as missões semanais são quatro, variadas e valem a semana toda
-    When o jogador "Alex" abre o menu "ndscoin"
-    Then as missões semanais de hoje são quatro e sem repetição
-    And as missões semanais da semana seguinte são diferentes das de hoje
+  Scenario: the weekly missions are four, varied and valid for the whole week
+    When the player "Alex" opens the menu "ndscoin"
+    Then today's weekly missions are four and without repetition
+    And next week's weekly missions are different from today's
 
-  Scenario: as missões semanais são mais difíceis e pagam melhor
-    When o jogador "Alex" abre o menu "ndscoin"
-    Then as missões semanais são mais difíceis e pagam mais que as diárias
+  Scenario: the weekly missions are harder and pay better
+    When the player "Alex" opens the menu "ndscoin"
+    Then weekly missions are harder and pay more than daily ones
 
-  Scenario: missão semanal cumprida paga sozinha e não paga de novo
-    Given a caixa de "Alex" foi lida há "10" minutos
-    And as missões de "Alex" começam a contar agora
-    And o feed de "Alex" carrega a missão semanal 1 cumprida
-    Then o feed de notificações de "Alex" tem um evento do tipo "mission"
-    And a carteira de "Alex" recebeu a recompensa da missão semanal 1
-    When o saldo de "Alex" é anotado
-    And o feed de "Alex" carrega a missão semanal 1 cumprida
-    Then a missão semanal 1 de "Alex" não foi paga duas vezes
-    And o saldo de "Alex" continua igual
+  Scenario: a completed weekly mission pays on its own and does not pay again
+    Given the inbox of "Alex" was read "10" minutes ago
+    And the missions of "Alex" start counting now
+    And the feed of "Alex" carries weekly mission 1 completed
+    Then the notification feed of "Alex" has an event of type "mission"
+    And the wallet of "Alex" received the reward of weekly mission 1
+    When the balance of "Alex" is recorded
+    And the feed of "Alex" carries weekly mission 1 completed
+    Then weekly mission 1 of "Alex" was not paid twice
+    And the balance of "Alex" stays the same
 
-  Scenario: na semana seguinte as missões semanais resgatadas não voltam marcadas
-    Given a caixa de "Alex" foi lida há "10" minutos
-    And as missões de "Alex" começam a contar agora
-    And o feed de "Alex" carrega a missão semanal 1 cumprida
-    Then o feed de notificações de "Alex" tem um evento do tipo "mission"
-    And a carteira de "Alex" recebeu a recompensa da missão semanal 1
-    When já é a semana seguinte
-    And o jogador "Alex" abre o menu "ndscoin"
-    Then o menu aberto não tem nenhuma missão semanal resgatada
-    And o menu aberto tem "4" missões semanais
+  Scenario: the next week claimed weekly missions are not marked again
+    Given the inbox of "Alex" was read "10" minutes ago
+    And the missions of "Alex" start counting now
+    And the feed of "Alex" carries weekly mission 1 completed
+    Then the notification feed of "Alex" has an event of type "mission"
+    And the wallet of "Alex" received the reward of weekly mission 1
+    When it is already the next week
+    And the player "Alex" opens the menu "ndscoin"
+    Then the open menu does not have any claimed weekly mission
+    And the open menu has "4" weekly missions
 
-  # ---------------------------------------------------------------- imposto
+  # ---------------------------------------------------------------- tax
 
-  Scenario: o imposto de 5% sai do vendedor
-    Given o jogador "Alex" tem 100 NDSCoins
-    And o jogador "Bia" anunciou 1 unidades de "gunpowder" a 100 NDSCoins cada
-    When o jogador "Alex" compra 1 unidades de "gunpowder" de "Bia"
-    Then a carteira de "Alex" tem 0 NDSCoins
-    And a carteira de "Bia" tem 95 NDSCoins
-    And o total de NDSCoins no servidor é 95
+  Scenario: the 5% tax comes out of the seller
+    Given the player "Alex" has 100 NDSCoins
+    And the player "Bia" announced 1 units of "gunpowder" at 100 NDSCoins each
+    When the player "Alex" buys 1 units of "gunpowder" from "Bia"
+    Then the wallet of "Alex" has 0 NDSCoins
+    And the wallet of "Bia" has 95 NDSCoins
+    And the total NDSCoins on the server is 95
 
-  Scenario: o imposto aparece no extrato do vendedor
-    Given o jogador "Alex" tem 100 NDSCoins
-    And o jogador "Bia" anunciou 1 unidades de "gunpowder" a 100 NDSCoins cada
-    And o jogador "Alex" compra 1 unidades de "gunpowder" de "Bia"
-    When o jogador "Bia" abre o menu "ledger"
-    Then o menu aberto tem o item "Imposto da venda"
-    And o lore do item "Imposto da venda" menciona "5 NDSC"
-    And o lore do item "gunpowder" menciona "95 NDSC"
+  Scenario: the tax appears in the seller's statement
+    Given the player "Alex" has 100 NDSCoins
+    And the player "Bia" announced 1 units of "gunpowder" at 100 NDSCoins each
+    And the player "Alex" buys 1 units of "gunpowder" from "Bia"
+    When the player "Bia" opens the menu "ledger"
+    Then the open menu has the item "Imposto da venda"
+    And the lore of the item "Imposto da venda" mentions "5 NDSC"
+    And the lore of the item "gunpowder" mentions "95 NDSC"
 
-  Scenario: o estorno devolve o imposto ao comprador
-    Given o jogador "Alex" tem 100 NDSCoins
-    And o jogador "Bia" anunciou 1 unidades de "gunpowder" a 100 NDSCoins cada
-    And o jogador "Alex" compra 1 unidades de "gunpowder" de "Bia"
-    And a venda é estornada porque a entrega falhou
-    Then a carteira de "Alex" tem 100 NDSCoins
-    And a carteira de "Bia" tem 0 NDSCoins
-    And o total de NDSCoins no servidor é 100
+  Scenario: the refund returns the tax to the buyer
+    Given the player "Alex" has 100 NDSCoins
+    And the player "Bia" announced 1 units of "gunpowder" at 100 NDSCoins each
+    And the player "Alex" buys 1 units of "gunpowder" from "Bia"
+    And the sale is refunded because delivery failed
+    Then the wallet of "Alex" has 100 NDSCoins
+    And the wallet of "Bia" has 0 NDSCoins
+    And the total NDSCoins on the server is 100
 
-  # ---------------------------------------------------------------- extrato
+  # ---------------------------------------------------------------- statement
 
-  Scenario: o bônus e a missão aparecem no extrato
-    Given o jogador "Alex" entrou no servidor pela primeira vez
-    And o jogador "Alex" abriu o NDSCoin sem progresso
-    And o jogador "Alex" cumpre a missão 1
-    When o jogador "Alex" abre o menu "ledger"
-    Then o menu aberto tem o item "Bônus de boas-vindas"
-    And o lore do item "Bônus de boas-vindas" menciona "100 NDSC"
-    And o menu aberto tem o item "Missão cumprida"
+  Scenario: the bonus and the mission appear in the statement
+    Given the player "Alex" joined the server for the first time
+    And the player "Alex" opened NDSCoin without progress
+    And the player "Alex" completes mission 1
+    When the player "Alex" opens the menu "ledger"
+    Then the open menu has the item "Bônus de boas-vindas"
+    And the lore of the item "Bônus de boas-vindas" mentions "100 NDSC"
+    And the open menu has the item "Missão cumprida"

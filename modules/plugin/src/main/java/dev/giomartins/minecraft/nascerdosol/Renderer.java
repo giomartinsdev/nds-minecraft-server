@@ -67,10 +67,10 @@ final class Renderer {
     static final String GUI_GLYPH = "\uE001\uE000\uE002";
 
     /**
-     * O glyph da home (/nds): o painel azul-ardósia com a grade 3x3 de cards.
-     * Tem o mesmo tamanho 176x222 e os mesmos espaços negativos do glyph
-     * genérico; só a arte muda, para as outras telas continuarem com a pele de
-     * site em vez de herdar os cards da home.
+     * The home (/nds) glyph: the slate-blue panel with the 3x3 grid of cards.
+     * It has the same 176x222 size and the same negative spaces as the generic
+     * glyph; only the art changes, so other screens keep the website skin
+     * instead of inheriting the home cards.
      */
     static final String HOME_GLYPH = "\uE001\uE003\uE002";
 
@@ -327,8 +327,8 @@ final class Renderer {
         String glyph = home ? HOME_GLYPH : GUI_GLYPH;
         Component art = Component.text(glyph).font(GUI_FONT).color(NamedTextColor.WHITE);
         if (home) {
-            // A arte da home já tem o título "NASCER DO SOL" dentro do header:
-            // o nome da página não pode ser desenhado por cima.
+            // The home art already has the title "NASCER DO SOL" inside the header:
+            // the page name cannot be drawn on top.
             return art;
         }
         return Component.empty().append(art).append(text(legacy));

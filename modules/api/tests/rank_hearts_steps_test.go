@@ -10,15 +10,15 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
 
-// O Placar de corações é o único eixo que NÃO lê o cache `player_stats`: a posse
-// mora em `nds_hearts_owners`, a tabela que o plugin espelha a cada mudança.
-// Estes passos preparam a posse no banco e o retrato que o plugin manda no
-// clique — a divisão que o renderer faz entre "verdade do banco" e "o que só o
-// mundo sabe".
+// The hearts scoreboard is the only axis that does NOT read the `player_stats` cache: possession
+// lives in `nds_hearts_owners`, the table the plugin mirrors on every change.
+// These steps prepare the possession in the database and the portrait the plugin sends on the
+// click — the split the renderer makes between "database truth" and "what only the
+// world knows".
 func registerRankHeartsSteps(sc *godog.ScenarioContext, w *world) {
 	ctx := func() context.Context { return context.Background() }
 
-	sc.Step(`^"(\d+)" jogadores têm corações$`, func(n int) error {
+	sc.Step(`^"(\d+)" players have hearts$`, func(n int) error {
 		for i := 1; i <= n; i++ {
 			uuid := fmt.Sprintf("00000000-0000-0000-0000-%012d", i)
 			name := fmt.Sprintf("Jogador%02d", i)
@@ -37,7 +37,7 @@ func registerRankHeartsSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o menu aberto tem "(\d+)" jogadores no placar de corações$`, func(n int) error {
+	sc.Step(`^the open menu has "(\d+)" players in the hearts scoreboard$`, func(n int) error {
 		count := 0
 		for _, it := range w.render.Items {
 			if strings.HasPrefix(it.Key, "rank.hearts.") {
@@ -50,17 +50,17 @@ func registerRankHeartsSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^que "([^"]*)" tem os corações "([^"]*)"$`, func(player, kinds string) error {
+	sc.Step(`^that "([^"]*)" has the hearts "([^"]*)"$`, func(player, kinds string) error {
 		return seedHeartOwnership(ctx(), player, kinds)
 	})
 
-	sc.Step(`^que "([^"]*)" não tem coração nenhum$`, func(player string) error {
+	sc.Step(`^that "([^"]*)" has no hearts$`, func(player string) error {
 		return seedHeartOwnership(ctx(), player, "")
 	})
 
-	// O retrato diz o que o banco não guarda: Bia online com um coração ativo,
-	// dois selados e o bônus que eles somam.
-	sc.Step(`^o jogador "([^"]*)" abre o menu "rank_hearts" com o retrato$`,
+	// The portrait says what the database does not store: Bia online with one active heart,
+	// two sealed and the bonus they add up to.
+	sc.Step(`^the player "([^"]*)" opens the menu "rank_hearts" with the portrait$`,
 		func(player string) error {
 			p := portraitOfAlex()
 			p.roster = []ui.HeartOwner{{

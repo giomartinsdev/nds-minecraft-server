@@ -1,55 +1,55 @@
 # syntax=docker/dockerfile:1
 #
-# NascerDoSol: uma imagem que NÃO RODA O JOGO. Ela carrega o jar do plugin até o
-# nó e entrega ao initContainer do pod `minecraft`, que copia de um volume.
+# NascerDoSol: an image that does NOT RUN THE GAME. It carries the plugin jar to
+# the node and delivers it to the `minecraft` pod's initContainer, which copies it from a volume.
 #
-# ## Por que imagem, e não um asset de release do GitHub
+# ## Why an image, and not a GitHub release asset
 #
-# Era asset de release, e o desenho quebrou por um detalhe que só aparece no
-# pod: o repositório é **privado**. A URL `releases/download/<tag>/x.jar` devolve
-# 404 para quem não tem token (medido: 404 mesmo mandando `Authorization`), e só
-# a URL da API com `Accept: application/octet-stream` devolve o arquivo. Servir
-# isso exigiria um PAT de longa duração dentro do cluster — exatamente o que o
-# `support/github-mcp` evita — por um jar de 29 KB.
+# It used to be a release asset, and the design broke on a detail that only shows up in
+# the pod: the repository is **private**. The URL `releases/download/<tag>/x.jar` returns
+# 404 for anyone without a token (measured: 404 even when sending `Authorization`), and only
+# the API URL with `Accept: application/octet-stream` returns the file. Serving
+# that would require a long-lived PAT inside the cluster — exactly what
+# `support/github-mcp` avoids — for a 29 KB jar.
 #
-# O registry do cluster é o caminho que o resto do repo já usa: o mesmo
-# `build-push-cluster`, o mesmo `bump-digest.sh`, o mesmo `registry-credentials`
-# que os pods já declaram em `imagePullSecrets`. O digest da imagem substitui o
-# sha256 do arquivo: imutável pelo mesmo motivo, e conferido pelo próprio kubelet
-# antes de o jar existir no volume.
+# The cluster registry is the path the rest of the repo already uses: the same
+# `build-push-cluster`, the same `bump-digest.sh`, the same `registry-credentials`
+# that pods already declare in `imagePullSecrets`. The image digest replaces the
+# file's sha256: immutable for the same reason, and verified by kubelet itself
+# before the jar exists on the volume.
 #
-# ## Por que `busybox` e não `scratch`
+# ## Why `busybox` and not `scratch`
 #
-# O initContainer precisa de shell (`cp`, `sed`, `chmod`, `chown`) para entregar
-# o jar e escrever o `config.yml` com a API key do Secret. `scratch` obrigaria o
-# initContainer a rodar uma segunda imagem só para o shell, e aí a cópia
-# dependeria de as duas compartilharem o volume — três peças móveis para copiar
-# um arquivo. O busybox é ~4 MB, tem tudo o que é usado aqui e é uma base
-# estável (Alpine abandonou busybox-as-base; o busybox oficial não).
+# The initContainer needs a shell (`cp`, `sed`, `chmod`, `chown`) to deliver
+# the jar and write `config.yml` with the API key from the Secret. `scratch` would force the
+# initContainer to run a second image just for the shell, and then the copy
+# would depend on the two sharing the volume — three moving pieces to copy
+# one file. Busybox is ~4 MB, has everything used here and is a stable
+# base (Alpine abandoned busybox-as-base; official busybox did not).
 #
-# O que NÃO está na imagem: `curl` — o `wget` do busybox basta para o único
-# download (o jar do DVC, ver abaixo) e o `sha256sum` do próprio busybox confere
-# o byte. Não há outro download para fazer: o jar do NascerDoSol já vem do palco
-# Maven e o digest verificado dele é o da imagem.
+# What is NOT in the image: `curl` — busybox's `wget` is enough for the only
+# download (the DVC jar, see below) and busybox's own `sha256sum` verifies
+# the byte. There is no other download to do: the NascerDoSol jar already comes from the
+# Maven stage and its verified digest is the image's.
 FROM maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS build
 WORKDIR /src
 
-# `pom.xml` primeiro: o cache de dependências sobrevive a mudanças de Java.
-# O `-q` esconde só o download; erro de compilação continua aparecendo inteiro.
+# `pom.xml` first: the dependency cache survives Java changes.
+# `-q` only hides the download; compilation errors still appear in full.
 COPY pom.xml ./
 RUN mvn -B -ntp -q dependency:go-offline
 
 COPY src ./src
 RUN mvn -B -ntp package
 
-# As mesmas checagens do CI, agora DENTRO do build. Um jar sem `plugin.yml` ou
-# sem a classe principal sobe, o Paper ignora o arquivo e o `/nascerdosol` some —
-# sintoma que não aponta para o build. E `paper-api` vazando para dentro do jar
-# dá duas cópias da API no servidor (o `provided` do pom existe para isso): o
-# primeiro plugin que depender de outra versão morre com `NoSuchMethodError`.
+# The same CI checks, now INSIDE the build. A jar without `plugin.yml` or
+# without the main class deploys, Paper ignores the file and `/nascerdosol` disappears —
+# a symptom that does not point to the build. And `paper-api` leaking into the jar
+# gives two copies of the API on the server (the pom's `provided` exists for that): the
+# first plugin that depends on another version dies with `NoSuchMethodError`.
 #
-# `jar tf` em vez de `unzip -l`: o palco tem o JDK (que traz o `jar`), não o
-# pacote `unzip`.
+# `jar tf` instead of `unzip -l`: the stage has the JDK (which brings `jar`), not the
+# `unzip` package.
 RUN set -eu; \
     jar=target/NascerDoSol.jar; \
     test -f "$jar"; \
@@ -60,35 +60,35 @@ RUN set -eu; \
     fi
 
 FROM busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
-# Nome fixo, e não o do artefato do Maven: é o caminho que o initContainer do
-# Deployment lê, e ele não deve mudar se o `<finalName>` do pom mudar.
+# Fixed name, and not the Maven artifact's: it is the path the Deployment's
+# initContainer reads, and it must not change if the pom's `<finalName>` changes.
 COPY --from=build /src/target/NascerDoSol.jar /NascerDoSol.jar
 
-# --- DVC: a ponte do Discord, entregue junto -------------------------------
+# --- DVC: the Discord bridge, delivered alongside --------------------------
 #
-# ## Por que este jar vem na MESMA imagem
+# ## Why this jar comes in the SAME image
 #
-# O menu Voice Mobile devolve `/dvc start`, `/dvc stop` e `/dvc group leave`. Sem
-# o `voicechat-discord` esses comandos não existem e a tela inteira fica no ramo
-# "a ponte não está instalada" — foi exatamente o sintoma de "o voice mobile não
-# funciona".
+# The Voice Mobile menu returns `/dvc start`, `/dvc stop` and `/dvc group leave`. Without
+# `voicechat-discord` those commands do not exist and the whole screen falls into
+# the "the bridge is not installed" branch — exactly the symptom of "voice mobile does not
+# work".
 #
-# O download acontece AQUI, num estágio com `curl` e `sha256sum`, e não no
-# initContainer: o `busybox` do palco final não tem nenhum dos dois. Baixar lá
-# seria pedir `curl` a uma imagem que não tem, ou confiar num `wget` sem checksum.
+# The download happens HERE, in a stage with `curl` and `sha256sum`, and not in the
+# initContainer: the final stage's `busybox` has neither. Downloading there
+# would mean asking for `curl` from an image that lacks it, or relying on a checksum-less `wget`.
 #
-# ## O que garante que o byte é o certo
+# ## What guarantees the byte is right
 #
-# O `sha256` está cravado abaixo e o `sha256sum -c` falha o BUILD se não bater —
-# um jar trocado no CDN vira build vermelho, não um servidor de voz quebrado
-# descoberto por um jogador. Depois disso o digest da imagem faz o papel que o
-# do NascerDoSol faz: o kubelet confere antes de o container existir.
+# The `sha256` is pinned below and `sha256sum -c` fails the BUILD if it does not match —
+# a jar swapped on the CDN becomes a red build, not a broken voice server
+# discovered by a player. After that the image digest plays the role that
+# NascerDoSol's does: kubelet verifies it before the container exists.
 #
-# ## Por que 3.2.2 e paper
+# ## Why 3.2.2 and paper
 #
-# É a versão que declara `26.3` (a nossa) e é o build `paper`/`purpur`/`folia`.
-# O jar traz `natives/linux-aarch64`, que é a arquitetura do nó — sem ele o DVC
-# carrega e morre no primeiro `native`.
+# It is the version that declares `26.3` (ours) and is the `paper`/`purpur`/`folia` build.
+# The jar brings `natives/linux-aarch64`, which is the node's architecture — without it DVC
+# loads and dies on the first `native`.
 ARG DVC_URL=https://cdn.modrinth.com/data/S1jG5YV5/versions/SUialMd7/voicechat-discord-paper-3.2.2.jar
 ARG DVC_SHA256=0dbb666496414b803d3fd96f4dc1c921d4d32484172a7cf1f62cc537cecc9a89
 RUN set -eu; \

@@ -82,7 +82,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 		if err != nil {
 			return err
 		}
-		// The assertions read `w.result` ("a resposta não é ok"). A raw POST
+		// The assertions read `w.result` ("the response is not ok"). A raw POST
 		// does not go through `w.click`, so it must decode the same body the
 		// plugin would read; otherwise the assertion silently inspects the
 		// PREVIOUS answer and a refusal written as `ok:false` looks like a
@@ -99,7 +99,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* ------------------------------------------------------- authentication */
 
-	sc.Step(`^eu chamo a rota "([^"]*)" sem a chave$`, func(route string) error {
+	sc.Step(`^I call the route "([^"]*)" without the key$`, func(route string) error {
 		path, err := expandRoute(route)
 		if err != nil {
 			return err
@@ -107,19 +107,19 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 		return post(path, "", false)
 	})
 
-	sc.Step(`^a resposta HTTP é (\d+)$`, func(want int) error {
+	sc.Step(`^the HTTP response is (\d+)$`, func(want int) error {
 		if w.status != want {
-			return fmt.Errorf("status %d, esperava %d (body: %s)", w.status, want, w.body)
+			return fmt.Errorf("status %d, expected %d (body: %s)", w.status, want, w.body)
 		}
 		return nil
 	})
 
 	/* -------------------------------------------------------------- restore */
 
-	// `tenta remover` because the point of the scenario is that the click is
+	// `tries to remove` because the point of the scenario is that the click is
 	// refused: the removal goes through the real click path, where the API
 	// checks that the listing belongs to the caller.
-	sc.Step(`^o jogador "([^"]*)" tenta remover o anúncio de "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" tries to remove the listing of "([^"]*)"$`,
 		func(caller, seller string) error {
 			if err := w.open("shop:"+uuidOf(seller), caller); err != nil {
 				return err
@@ -131,7 +131,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 			return w.click("shop:"+uuidOf(seller), caller, nil, it.Key)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" removeu o anúncio dela$`, func(seller string) error {
+	sc.Step(`^the player "([^"]*)" removed their own listing$`, func(seller string) error {
 		if err := w.open("shop:"+uuidOf(seller), seller); err != nil {
 			return err
 		}
@@ -152,7 +152,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 	// the item, the inventory had no room, and the listing must return to
 	// custody. The step stops at the removal; the scenario decides what the
 	// compensation is allowed to do.
-	sc.Step(`^o jogador "([^"]*)" removeu o anúncio dela com a entrega falhando$`,
+	sc.Step(`^the player "([^"]*)" removed their own listing with delivery failing$`,
 		func(seller string) error {
 			if err := w.open("shop:"+uuidOf(seller), seller); err != nil {
 				return err
@@ -173,10 +173,10 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	// `sem caller` is the exact request an OLD plugin sends (and, more
+	// `without caller` is the exact request an OLD plugin sends (and, more
 	// importantly, the request anything holding the API key can send): the
 	// repository must not treat "nobody" as "anybody".
-	sc.Step(`^o anúncio de "([^"]*)" é restaurado sem caller$`, func(seller string) error {
+	sc.Step(`^the listing of "([^"]*)" is restored without caller$`, func(seller string) error {
 		id, err := latestListing(seller, true)
 		if err != nil {
 			return err
@@ -184,7 +184,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 		return w.restoreAs(id, "")
 	})
 
-	sc.Step(`^o anúncio de "([^"]*)" é cancelado sem caller porque saíram (\d+) unidades$`,
+	sc.Step(`^the listing of "([^"]*)" is cancelled without caller because (\d+) units left$`,
 		func(seller string, taken int) error {
 			id, err := latestListing(seller, true)
 			if err != nil {
@@ -199,7 +199,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 	// the click that would have opened it. That is exactly what a modified
 	// client (or anything with the API key) would do, and the owner check must
 	// live in the purchase handler, not in the click that never happened.
-	sc.Step(`^o jogador "([^"]*)" confirma a compra do anúncio dele com "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" confirms the purchase of their listing with "([^"]*)"$`,
 		func(seller, qty string) error {
 			id, err := latestListing(seller, false)
 			if err != nil {
@@ -217,7 +217,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 	// handler, so the assertion is on the API's sentence and on custody, not on
 	// the status code (the API answers 200 with `ok:false`, which is what the
 	// plugin reads).
-	sc.Step(`^o jogador "([^"]*)" chama a rota de restaurar o anúncio de "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" calls the route to restore the listing of "([^"]*)"$`,
 		func(caller, seller string) error {
 			id, err := latestListing(seller, true)
 			if err != nil {
@@ -229,7 +229,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 	// The OWNER restoring her own listing is the legitimate path: the click took
 	// the item out of custody, the inventory was full, and the listing must come
 	// back. The route answers `ok:true` only because the caller matches.
-	sc.Step(`^a rota de restaurar o anúncio de "([^"]*)" é chamada pela dona$`, func(seller string) error {
+	sc.Step(`^the route to restore the listing of "([^"]*)" is called by the owner$`, func(seller string) error {
 		id, err := latestListing(seller, true)
 		if err != nil {
 			return err
@@ -237,7 +237,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 		return post("/v1/listings/"+id+"/restore?caller="+uuidOf(seller), "", true)
 	})
 
-	sc.Step(`^eu chamo a rota de restaurar o anúncio de "([^"]*)" sem caller$`, func(seller string) error {
+	sc.Step(`^I call the route to restore the listing of "([^"]*)" without caller$`, func(seller string) error {
 		id, err := latestListing(seller, true)
 		if err != nil {
 			return err
@@ -247,7 +247,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* --------------------------------------------------------------- cancel */
 
-	sc.Step(`^eu chamo cancelar o anúncio de "([^"]*)" com taken (-?\d+)$`,
+	sc.Step(`^I call cancel for the listing of "([^"]*)" with taken (-?\d+)$`,
 		func(seller string, taken int) error {
 			id, err := latestListing(seller, false)
 			if err != nil {
@@ -256,7 +256,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 			return post("/v1/listings/"+id+"/cancel", fmt.Sprintf(`{"taken":%d}`, taken), true)
 		})
 
-	sc.Step(`^eu chamo cancelar o anúncio de "([^"]*)" sem taken$`, func(seller string) error {
+	sc.Step(`^I call cancel for the listing of "([^"]*)" without taken$`, func(seller string) error {
 		id, err := latestListing(seller, false)
 		if err != nil {
 			return err
@@ -264,7 +264,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 		return post("/v1/listings/"+id+"/cancel", `{}`, true)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" chama cancelar o anúncio de "([^"]*)" dizendo que saíram (\d+)$`,
+	sc.Step(`^the player "([^"]*)" calls cancel for the listing of "([^"]*)" saying that (\d+) units left$`,
 		func(caller, seller string, taken int) error {
 			id, err := latestListing(seller, false)
 			if err != nil {
@@ -274,14 +274,14 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 				fmt.Sprintf(`{"taken":%d}`, taken), true)
 		})
 
-	/* ---------------------------------------------------- a URL do plugin */
+	/* ----------------------------------------------------- the plugin URL */
 
-	sc.Step(`^o jogador "([^"]*)" abre a loja de "([^"]*)" pela URL codificada$`,
+	sc.Step(`^the player "([^"]*)" opens the shop of "([^"]*)" through the encoded URL$`,
 		func(viewer, seller string) error {
 			return w.openEncoded("shop:"+uuidOf(seller), viewer)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre a tela de preço pela URL codificada$`,
+	sc.Step(`^the player "([^"]*)" opens the price screen through the encoded URL$`,
 		func(player string) error {
 			// The bench row the Given just created. The id is what the plugin
 			// would have received in `shelf_id`.
@@ -296,20 +296,20 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 			return w.openEncoded(shelf.PriceScreen+":"+id, player)
 		})
 
-	sc.Step(`^o menu aberto é a tela de preço$`, func() error {
+	sc.Step(`^the open menu is the price screen$`, func() error {
 		if !strings.HasPrefix(w.render.Screen, shelf.PriceScreen+":") {
 			return fmt.Errorf("open menu %q, expected the price screen", w.render.Screen)
 		}
 		return nil
 	})
 
-	/* ------------------------------------------------------- chest e bench */
+	/* ------------------------------------------------------- chest and bench */
 	//
-	// As rotas do baú e da prateleira são a MESMA porta de compensação dos
-	// anúncios, em tabelas diferentes. Elas precisam da mesma prova no nível do
-	// handler: a chave, o `caller` obrigatório e a checagem de dono moram aqui,
-	// não no bus — e um teste de bus passaria verde com um handler que aceitasse
-	// `caller` vazio.
+	// The chest and shelf routes are the SAME compensation door as the
+	// listings, in different tables. They need the same proof at the
+	// handler level: the key, the required `caller` and the owner check live here,
+	// not in the bus — a bus test would pass green with a handler that accepted an
+	// empty `caller`.
 
 	// The newest live chest row of a player.
 	liveChestRow := func(owner string) (string, error) {
@@ -338,7 +338,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 		return id, nil
 	}
 
-	sc.Step(`^eu chamo a rota de restaurar o baú de "([^"]*)" sem caller$`,
+	sc.Step(`^I call the route to restore the chest of "([^"]*)" without caller$`,
 		func(owner string) error {
 			id, err := liveChestRow(owner)
 			if err != nil {
@@ -347,7 +347,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 			return post("/v1/storage/"+id+"/restore", "", true)
 		})
 
-	sc.Step(`^eu chamo a rota de restaurar a prateleira de "([^"]*)" sem caller$`,
+	sc.Step(`^I call the route to restore the shelf of "([^"]*)" without caller$`,
 		func(owner string) error {
 			id, err := latestShelfRow(owner)
 			if err != nil {
@@ -356,7 +356,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 			return post("/v1/shelf/"+id+"/restore", "", true)
 		})
 
-	sc.Step(`^eu chamo a rota de corrigir o baú de "([^"]*)" sem caller$`,
+	sc.Step(`^I call the route to trim the chest of "([^"]*)" without caller$`,
 		func(owner string) error {
 			id, err := liveChestRow(owner)
 			if err != nil {
@@ -365,7 +365,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 			return post("/v1/storage/"+id+"/trim", `{"taken":2}`, true)
 		})
 
-	sc.Step(`^eu chamo a rota de corrigir a prateleira de "([^"]*)" sem caller$`,
+	sc.Step(`^I call the route to trim the shelf of "([^"]*)" without caller$`,
 		func(owner string) error {
 			id, err := latestShelfRow(owner)
 			if err != nil {
@@ -374,7 +374,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 			return post("/v1/shelf/"+id+"/trim", `{"taken":2}`, true)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" chama a rota de corrigir o baú dizendo que saíram (-?\d+)$`,
+	sc.Step(`^the player "([^"]*)" calls the route to trim the chest saying that (-?\d+) units left$`,
 		func(owner string, taken int) error {
 			id, err := liveChestRow(owner)
 			if err != nil {
@@ -384,7 +384,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 				fmt.Sprintf(`{"taken":%d}`, taken), true)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" chama a rota de restaurar o baú de "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" calls the route to restore the chest of "([^"]*)"$`,
 		func(caller, owner string) error {
 			id, err := liveChestRow(owner)
 			if err != nil {
@@ -393,7 +393,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 			return post("/v1/storage/"+id+"/restore?caller="+uuidOf(caller), "", true)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" chama a rota de corrigir o baú de "([^"]*)" dizendo que saíram (\d+)$`,
+	sc.Step(`^the player "([^"]*)" calls the route to trim the chest of "([^"]*)" saying that (\d+) units left$`,
 		func(caller, owner string, taken int) error {
 			id, err := liveChestRow(owner)
 			if err != nil {
@@ -403,7 +403,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 				fmt.Sprintf(`{"taken":%d}`, taken), true)
 		})
 
-	sc.Step(`^a rota de restaurar o baú de "([^"]*)" é chamada pela dona$`,
+	sc.Step(`^the route to restore the chest of "([^"]*)" is called by the owner$`,
 		func(owner string) error {
 			// The withdrawal id is the one the click handed back: the row that
 			// just left custody. Reading the last row (removed or not) is what
@@ -420,7 +420,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 			return post("/v1/storage/"+id+"/restore?caller="+uuidOf(owner), "", true)
 		})
 
-	sc.Step(`^a rota de corrigir o baú de "([^"]*)" é chamada pela dona dizendo que saíram (\d+)$`,
+	sc.Step(`^the route to trim the chest of "([^"]*)" is called by the owner saying that (\d+) units left$`,
 		func(owner string, taken int) error {
 			id, err := liveChestRow(owner)
 			if err != nil {
@@ -431,7 +431,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 				fmt.Sprintf(`{"taken":%d}`, taken), true)
 		})
 
-	sc.Step(`^a rota de corrigir o baú de "([^"]*)" é chamada pela dona dizendo que saíram (\d+) de novo$`,
+	sc.Step(`^the route to trim the chest of "([^"]*)" is called by the owner saying that (\d+) units left again$`,
 		func(owner string, taken int) error {
 			// The SAME id as the first correction: a replay must not shrink the
 			// row a second time.
@@ -442,7 +442,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 				fmt.Sprintf(`{"taken":%d}`, taken), true)
 		})
 
-	sc.Step(`^a rota de corrigir a prateleira de "([^"]*)" é chamada pela dona dizendo que saíram (\d+)$`,
+	sc.Step(`^the route to trim the shelf of "([^"]*)" is called by the owner saying that (\d+) units left$`,
 		func(owner string, taken int) error {
 			id, err := latestShelfRow(owner)
 			if err != nil {
@@ -454,7 +454,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 
 	/* --------------------------------------------------------------- refund */
 
-	sc.Step(`^eu chamo a rota de estornar a última venda$`, func() error {
+	sc.Step(`^I call the route to refund the last sale$`, func() error {
 		id, err := latestSale()
 		if err != nil {
 			return err
@@ -465,7 +465,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 	// The SAME sale id, a second time. It is the idempotency proof: the route is
 	// the only thing that changed, so a second payment would come from a missing
 	// `refunded_at` guard or from the handler restarting the transaction.
-	sc.Step(`^eu chamo a rota de estornar a última venda de novo$`, func() error {
+	sc.Step(`^I call the route to refund the last sale again$`, func() error {
 		id, err := latestSale()
 		if err != nil {
 			return err

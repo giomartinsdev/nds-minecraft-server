@@ -298,7 +298,7 @@ type DeliveredItem struct {
 // Enchant is one enchantment of a city item, applied by the plugin.
 //
 // `ID` is the vanilla key without the `minecraft:` prefix ("efficiency"), and
-// `Level` may EXCEED the vanilla maximum on purpose: Eficiência VI is the reward
+// `Level` may EXCEED the vanilla maximum on purpose: "Eficiência VI" is the reward
 // for reaching level 25, and the paper API lets the plugin set it — the client
 // draws whatever it is told.
 type Enchant struct {
@@ -1032,26 +1032,6 @@ func FormatDistance(cm int) string {
 		return fmt.Sprintf("%.1f km", float64(meters)/1000)
 	}
 	return fmt.Sprintf("%d m", meters)
-}
-
-// FormatCountdown renders a duration as "3d 4h", "2h 15m" or "17m". Seconds of
-// precision in a menu are noise.
-func FormatCountdown(d time.Duration) string {
-	if d <= 0 {
-		return "0m"
-	}
-	total := int(d.Minutes())
-	days := total / (24 * 60)
-	hours := (total % (24 * 60)) / 60
-	minutes := total % 60
-	switch {
-	case days > 0:
-		return fmt.Sprintf("%dd %dh", days, hours)
-	case hours > 0:
-		return fmt.Sprintf("%dh %dm", hours, minutes)
-	default:
-		return fmt.Sprintf("%dm", minutes)
-	}
 }
 
 // StripColors removes `&x` pairs from database text. Used only in messages to

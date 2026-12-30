@@ -62,8 +62,8 @@ func (*Module) Placeholders(context.Context, menu.Request) (map[string]string, e
 func (m *Module) Renderers() map[string]menu.Renderer {
 	return map[string]menu.Renderer{
 		"inbox": m.renderInbox,
-		// A decoração é resolvida pelo ID da TELA quando o renderer do banco é
-		// `static`; a casa agora é `nds`.
+		// The decoration is resolved by the SCREEN id when the database renderer
+		// is `static`; the home is now `nds`.
 		"nds": m.renderBadge,
 	}
 }

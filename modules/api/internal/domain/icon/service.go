@@ -210,7 +210,7 @@ var catalog = []catalogEntry{
 		Key: "voice.leave", Name: "Sair do grupo", Material: "OAK_DOOR",
 		Where: []string{"&7O botão Sair do grupo", "&7na tela de voz."},
 	},
-	// The admin panel's Ícones button closes page 1 (36 ids); the profile
+	// The admin panel's "Ícones" button closes page 1 (36 ids); the profile
 	// statistics that follow are all seed rows with stable keys.
 	{
 		Key: "admin.polls", Name: "Enquetes (admin)", Material: "EMERALD",

@@ -145,10 +145,6 @@ func minerador12(name string) professionState {
 	}
 }
 
-func minerador30(name string) professionState {
-	return mineradorAt(name, 30)
-}
-
 func mineradorAt(name string, level int) professionState {
 	return professionState{
 		uuid: uuidOf(name), name: name,
@@ -233,12 +229,12 @@ func (w *world) clickProfessions(screen, key, player string, self professionStat
 }
 
 func registerProfessionsSteps(sc *godog.ScenarioContext, w *world) {
-	sc.Step(`^o jogador "([^"]*)" abre o menu "([^"]*)" sem profissão$`,
+	sc.Step(`^the player "([^"]*)" opens the menu "([^"]*)" without a profession$`,
 		func(player, screen string) error {
 			return w.openProfessions(screen, player, professionState{uuid: uuidOf(player), name: player}, catalogOf(), nil)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre o menu "([^"]*)" como minerador nível (\d+)$`,
+	sc.Step(`^the player "([^"]*)" opens the menu "([^"]*)" as minerador level (\d+)$`,
 		func(player, screen string, level int) error {
 			self := minerador12(player)
 			if level >= 25 {
@@ -250,15 +246,15 @@ func registerProfessionsSteps(sc *godog.ScenarioContext, w *world) {
 	// A slug screen opened directly, the way a link or the trail button opens it.
 	// The portrait is the CURRENT one, so a scenario can prove that reading
 	// another trade's trail does not paint its nodes as unlocked.
-	sc.Step(`^o jogador "([^"]*)" abre a trilha "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" opens the trail "([^"]*)"$`,
 		func(player, id string) error {
 			return w.openProfessions("professions_trail:"+id, player,
 				w.professionsSelf, catalogOf(), nil)
 		})
 
-	// A trilha de OUTRO jogador pelo nome: o ranking já traz nível e carisma,
-	// então a tela é a mesma — a diferença é de quem são os números.
-	sc.Step(`^o jogador "([^"]*)" abre a trilha do jogador "([^"]*)"$`,
+	// ANOTHER player's trail by name: the ranking already carries level and charisma,
+	// so the screen is the same — the difference is whose numbers they are.
+	sc.Step(`^the player "([^"]*)" opens the trail of the player "([^"]*)"$`,
 		func(player, name string) error {
 			self := w.professionsSelf
 			if self.name == "" {
@@ -268,7 +264,7 @@ func registerProfessionsSteps(sc *godog.ScenarioContext, w *world) {
 				self, catalogOf(), rankingOf())
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre o comparador de "([^"]*)" com "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" opens the comparator of "([^"]*)" with "([^"]*)"$`,
 		func(player, left, right string) error {
 			return w.openProfessions("professions_compare:"+left+":"+right, player,
 				minerador12(player), catalogOf(), rankingOf())
@@ -276,13 +272,13 @@ func registerProfessionsSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The admin panel: an admin-only screen, and the cap is part of the
 	// portrait the plugin sends (the API never invents a server setting).
-	sc.Step(`^o admin "([^"]*)" abre o painel de profissões com cap (\d+)$`,
+	sc.Step(`^the admin "([^"]*)" opens the professions panel with cap (\d+)$`,
 		func(player string, cap int) error {
 			self := professionState{uuid: uuidOf(player), name: player, cap: cap}
 			return w.openProfessions("admin_professions", player, self, catalogOf(), nil)
 		})
 
-	sc.Step(`^o admin "([^"]*)" clica no item "([^"]*)" com a profissão$`,
+	sc.Step(`^the admin "([^"]*)" clicks the item "([^"]*)" with the profession$`,
 		func(player, name string) error {
 			it, ok := w.itemNamed(name)
 			if !ok {
@@ -291,7 +287,7 @@ func registerProfessionsSteps(sc *godog.ScenarioContext, w *world) {
 			return w.clickProfessions(w.render.Screen, it.Key, player, w.professionsSelf, catalogOf())
 		})
 
-	sc.Step(`^o admin "([^"]*)" responde o texto "([^"]*)"$`,
+	sc.Step(`^the admin "([^"]*)" answers the text "([^"]*)"$`,
 		func(player, text string) error {
 			if w.result.Prompt == nil {
 				return fmt.Errorf("no prompt was asked before the answer")
@@ -299,12 +295,12 @@ func registerProfessionsSteps(sc *godog.ScenarioContext, w *world) {
 			return w.answer(w.render.Screen, player, w.result.Prompt.ID, text)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre o menu "([^"]*)" sem catálogo$`,
+	sc.Step(`^the player "([^"]*)" opens the menu "([^"]*)" without a catalog$`,
 		func(player, screen string) error {
 			return w.openProfessions(screen, player, professionState{uuid: uuidOf(player), name: player}, nil, nil)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre o menu "([^"]*)" com três jogadores$`,
+	sc.Step(`^the player "([^"]*)" opens the menu "([^"]*)" with three players$`,
 		func(player, screen string) error {
 			return w.openProfessions(screen, player, minerador12(player), catalogOf(), rankingOf())
 		})
@@ -312,7 +308,7 @@ func registerProfessionsSteps(sc *godog.ScenarioContext, w *world) {
 	// A click that carries the portrait, like the plugin's does: the answer may
 	// open another professions screen (the confirmation, the sub list), and it
 	// must be drawn with the numbers of this instant.
-	sc.Step(`^o jogador "([^"]*)" clica no item "([^"]*)" com a profissão$`,
+	sc.Step(`^the player "([^"]*)" clicks the item "([^"]*)" with the profession$`,
 		func(player, name string) error {
 			it, ok := w.itemNamed(name)
 			if !ok {
@@ -321,12 +317,12 @@ func registerProfessionsSteps(sc *godog.ScenarioContext, w *world) {
 			return w.clickProfessions(w.render.Screen, it.Key, player, w.professionsSelf, catalogOf())
 		})
 
-	// --- o eixo de XP do Placar ---------------------------------------------
+	// --- the Placar XP axis ------------------------------------------------
 	//
-	// O botão mora no Placar e o ranking viaja no corpo do CLIQUE, exatamente
-	// como a antiga porta de profissões: se as linhas só viajassem no GET, a
-	// lista chegaria vazia no clique que a abre.
-	sc.Step(`^o jogador "([^"]*)" clica no item "([^"]*)" com o ranking de profissões$`,
+	// The button lives in Placar and the ranking travels in the CLICK body, exactly
+	// like the old professions door: if the rows only traveled in the GET, the
+	// list would arrive empty on the click that opens it.
+	sc.Step(`^the player "([^"]*)" clicks the item "([^"]*)" with the professions ranking$`,
 		func(player, name string) error {
 			it, ok := w.itemNamed(name)
 			if !ok {
@@ -338,7 +334,7 @@ func registerProfessionsSteps(sc *godog.ScenarioContext, w *world) {
 	// A click with NO ranking: a server whose professions plugin sent none, or
 	// a player who opened the screen straight from a link. The screen must say
 	// "ninguém ainda" instead of drawing an empty grid.
-	sc.Step(`^o jogador "([^"]*)" clica no item "([^"]*)" sem ranking de profissões$`,
+	sc.Step(`^the player "([^"]*)" clicks the item "([^"]*)" without a professions ranking$`,
 		func(player, name string) error {
 			it, ok := w.itemNamed(name)
 			if !ok {
@@ -351,7 +347,7 @@ func registerProfessionsSteps(sc *godog.ScenarioContext, w *world) {
 	// One line of the portrait the plugin sends. The guild profession board sums
 	// the levels, so a scenario builds the ranking member by member — with the
 	// SAME uuid the guild membership uses.
-	sc.Step(`^o ranking de profissões tem "([^"]*)" no nível (\d+)$`,
+	sc.Step(`^the professions ranking has "([^"]*)" at level (\d+)$`,
 		func(player string, level int) error {
 			w.professionsSelf = professionState{uuid: uuidOf(player), name: player}
 			w.professionsRanking = append(w.professionsRanking, professionState{
@@ -363,7 +359,7 @@ func registerProfessionsSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The typed answer to the confirmation prompt. The prompt id is the one the
 	// API just asked for: the scenario should not have to know it.
-	sc.Step(`^o jogador "([^"]*)" responde o texto "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" answers the text "([^"]*)"$`,
 		func(player, text string) error {
 			if w.result.Prompt == nil {
 				return fmt.Errorf("no prompt was asked before the answer")

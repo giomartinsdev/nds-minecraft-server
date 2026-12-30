@@ -19,72 +19,72 @@ import (
 // reads them AFTER making requests — the counter is the effect, and the log line
 // is the second source that survives a pod restart.
 func registerObservabilitySteps(sc *godog.ScenarioContext, w *world) {
-	sc.Step(`^eu leio as métricas da API$`, func() error {
+	sc.Step(`^I read the API metrics$`, func() error {
 		return w.readMetrics()
 	})
 
-	sc.Step(`^as métricas têm a rota "([^"]*)" com pelo menos (\d+) requisição$`, func(methodRoute string, min int) error {
+	sc.Step(`^the metrics have the route "([^"]*)" with at least (\d+) requests$`, func(methodRoute string, min int) error {
 		method, route := splitMethodRoute(methodRoute)
 		got, ok := w.metricCount(method, route, "")
 		if !ok {
-			return fmt.Errorf("rota %q não aparece em /metrics:\n%s", methodRoute, w.metricsBody)
+			return fmt.Errorf("route %q does not appear in /metrics:\n%s", methodRoute, w.metricsBody)
 		}
 		if got < float64(min) {
-			return fmt.Errorf("rota %q tem %.0f requisições, esperava ao menos %d", methodRoute, got, min)
+			return fmt.Errorf("route %q has %.0f requests, expected at least %d", methodRoute, got, min)
 		}
 		return nil
 	})
 
-	sc.Step(`^as métricas têm a rota "([^"]*)" com status "([^"]*)"$`, func(methodRoute, status string) error {
+	sc.Step(`^the metrics have the route "([^"]*)" with status "([^"]*)"$`, func(methodRoute, status string) error {
 		method, route := splitMethodRoute(methodRoute)
 		_, ok := w.metricCount(method, route, status)
 		if !ok {
-			return fmt.Errorf("rota %q com status %s não aparece em /metrics:\n%s", methodRoute, status, w.metricsBody)
+			return fmt.Errorf("route %q with status %s does not appear in /metrics:\n%s", methodRoute, status, w.metricsBody)
 		}
 		return nil
 	})
 
-	sc.Step(`^as métricas não têm a rota "([^"]*)"$`, func(methodRoute string) error {
+	sc.Step(`^the metrics do not have the route "([^"]*)"$`, func(methodRoute string) error {
 		_, route := splitMethodRoute(methodRoute)
 		// The label is matched with quotes so `/healthz` does not match a longer
 		// route that merely starts with it.
 		if strings.Contains(w.metricsBody, `route="`+route+`"`) {
-			return fmt.Errorf("rota %q aparece em /metrics e não deveria:\n%s", methodRoute, w.metricsBody)
+			return fmt.Errorf("route %q appears in /metrics and should not:\n%s", methodRoute, w.metricsBody)
 		}
 		return nil
 	})
 
-	sc.Step(`^eu chamo a API sem a chave$`, func() error {
+	sc.Step(`^I call the API without the key$`, func() error {
 		return w.callWithoutKey()
 	})
 
-	sc.Step(`^eu chamo o healthz$`, func() error {
+	sc.Step(`^I call healthz$`, func() error {
 		return w.callHealthz()
 	})
 
-	sc.Step(`^há uma linha de log da requisição com método "([^"]*)" e status (\d+)$`, func(method string, status int) error {
+	sc.Step(`^there is a request log line with method "([^"]*)" and status (\d+)$`, func(method string, status int) error {
 		want := fmt.Sprintf(`method=%s`, method)
 		for _, line := range w.logLines() {
 			if strings.Contains(line, want) && strings.Contains(line, fmt.Sprintf("status=%d", status)) {
 				return nil
 			}
 		}
-		return fmt.Errorf("nenhuma linha de log com %s e status=%d; log:\n%s", want, status, strings.Join(w.logLines(), "\n"))
+		return fmt.Errorf("no log line with %s and status=%d; log:\n%s", want, status, strings.Join(w.logLines(), "\n"))
 	})
 
-	sc.Step(`^o log da requisição não contém a chave da API$`, func() error {
+	sc.Step(`^the request log does not contain the API key$`, func() error {
 		for _, line := range w.logLines() {
 			if strings.Contains(line, apiKey) {
-				return fmt.Errorf("a chave da API aparece no log: %s", line)
+				return fmt.Errorf("the API key appears in the log: %s", line)
 			}
 		}
 		return nil
 	})
 
-	sc.Step(`^o log da requisição não contém o uuid do jogador$`, func() error {
+	sc.Step(`^the request log does not contain the player\'s uuid$`, func() error {
 		for _, line := range w.logLines() {
 			if strings.Contains(strings.ToLower(line), uuidAlex) {
-				return fmt.Errorf("o uuid do jogador aparece no log: %s", line)
+				return fmt.Errorf("the player's uuid appears in the log: %s", line)
 			}
 		}
 		return nil
@@ -121,7 +121,7 @@ func (b *syncBuffer) Reset() {
 // readMetrics scrapes the real handler and keeps the body for the assertions.
 func (w *world) readMetrics() error {
 	if w.metrics == nil {
-		return fmt.Errorf("o world não tem metrics; o cenário rodou sem instrumentação")
+		return fmt.Errorf("the world has no metrics; the scenario ran without instrumentation")
 	}
 	rec := httptest.NewRecorder()
 	w.metrics.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))

@@ -1,182 +1,182 @@
-Feature: Módulos ligados e desligados pelo painel
+Feature: Modules enabled and disabled from the panel
 
-  Nenhum deploy para desligar um módulo. O admin abre a central, entra em
-  "Módulos" e o interruptor vale na próxima tela de qualquer jogador: as telas
-  do módulo mostram um aviso no lugar das linhas e os cliques respondem uma
-  frase. Nada é apagado — ligar de novo devolve tudo, com os dados no lugar.
+  No deploy to disable a module. The admin opens the central, enters
+  "Módulos" and the switch takes effect on the next screen of any player: the
+  module's screens show a warning in place of the rows and clicks answer with a
+  sentence. Nothing is deleted — turning it back on returns everything, with the data in place.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  Scenario: jogador comum não abre o painel de módulos
-    When o jogador "Alex" abre o menu "admin_modules"
-    Then a resposta é 403
+  Scenario: a regular player does not open the modules panel
+    When the player "Alex" opens the menu "admin_modules"
+    Then the response is 403
 
-  Scenario: a central leva ao painel de módulos
-    When o jogador "PedroDkk" abre o menu "admin"
-    Then o menu aberto tem o item "Módulos"
-    When o jogador "PedroDkk" clica no item "Módulos"
-    Then o menu aberto é "admin_modules"
-    And o menu aberto tem a chave "toggles.item.poll"
-    And o menu aberto tem a chave "toggles.item.shop"
-    And o menu aberto tem a chave "toggles.item.fixed.icon"
-    And o lore do item "Enquetes" menciona "ligado"
+  Scenario: the central leads to the modules panel
+    When the player "PedroDkk" opens the menu "admin"
+    Then the open menu has the item "Módulos"
+    When the player "PedroDkk" clicks the item "Módulos"
+    Then the open menu is "admin_modules"
+    And the open menu has the key "toggles.item.poll"
+    And the open menu has the key "toggles.item.shop"
+    And the open menu has the key "toggles.item.fixed.icon"
+    And the lore of the item "Enquetes" mentions "ligado"
 
-  Scenario: desligar as enquetes fecha as telas sem deploy
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    And o jogador "PedroDkk" clica no item "Enquetes"
-    Then a resposta é ok
-    And a mensagem menciona "desligado"
-    And o lore do item "Enquetes" menciona "desligado"
-    # A tela do módulo agora mostra o aviso, sem as linhas da lista.
-    When o jogador "Alex" abre o menu "polls"
-    Then o menu aberto tem o item "Módulo desligado"
-    And o menu aberto não tem a chave "poll.item.mayor"
-    # O clique que dependia do módulo é recusado com uma frase.
-    When o jogador "PedroDkk" abre o menu "admin_polls"
-    And o jogador "PedroDkk" clica no item "Nova enquete"
-    Then a resposta não é ok
-    And a mensagem menciona "desligado"
+  Scenario: disabling polls closes the screens without deploy
+    When the player "PedroDkk" opens the menu "admin_modules"
+    And the player "PedroDkk" clicks the item "Enquetes"
+    Then the response is ok
+    And the message mentions "desligado"
+    And the lore of the item "Enquetes" mentions "desligado"
+    # The module screen now shows the warning, without the list rows.
+    When the player "Alex" opens the menu "polls"
+    Then the open menu has the item "Módulo desligado"
+    And the open menu does not have the key "poll.item.mayor"
+    # The click that depended on the module is refused with a sentence.
+    When the player "PedroDkk" opens the menu "admin_polls"
+    And the player "PedroDkk" clicks the item "Nova enquete"
+    Then the response is not ok
+    And the message mentions "desligado"
 
-  Scenario: ligar de novo devolve o módulo, com os dados no lugar
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    And o jogador "PedroDkk" clica no item "Enquetes"
-    Then a resposta é ok
-    And a mensagem menciona "desligado"
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    And o jogador "PedroDkk" clica no item "Enquetes"
-    Then a resposta é ok
-    And a mensagem menciona "ligado"
-    When o jogador "Alex" abre o menu "polls"
-    Then o menu aberto tem o item "Melhor mob do servidor"
-    And o menu aberto tem a chave "poll.item.mayor"
+  Scenario: turning it back on returns the module, with the data in place
+    When the player "PedroDkk" opens the menu "admin_modules"
+    And the player "PedroDkk" clicks the item "Enquetes"
+    Then the response is ok
+    And the message mentions "desligado"
+    When the player "PedroDkk" opens the menu "admin_modules"
+    And the player "PedroDkk" clicks the item "Enquetes"
+    Then the response is ok
+    And the message mentions "ligado"
+    When the player "Alex" opens the menu "polls"
+    Then the open menu has the item "Melhor mob do servidor"
+    And the open menu has the key "poll.item.mayor"
 
-  Scenario: desligar a loja fecha o mercado sem perder anúncio
-    Given o jogador "Bia" anunciou 2 unidades de "DIAMOND" a 50 NDSCoins cada
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    And o jogador "PedroDkk" clica no item "Loja"
-    Then a resposta é ok
-    When o jogador "Alex" abre o menu "shop"
-    Then o menu aberto tem o item "Módulo desligado"
-    And o menu aberto tem "0" grupos
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    And o jogador "PedroDkk" clica no item "Loja"
-    Then a resposta é ok
-    When o jogador "Alex" abre o menu "shop"
-    Then o menu aberto tem "1" grupo
+  Scenario: disabling the shop closes the market without losing listings
+    Given the player "Bia" announced 2 units of "DIAMOND" at 50 NDSCoins each
+    When the player "PedroDkk" opens the menu "admin_modules"
+    And the player "PedroDkk" clicks the item "Loja"
+    Then the response is ok
+    When the player "Alex" opens the menu "shop"
+    Then the open menu has the item "Módulo desligado"
+    And the open menu has "0" groups
+    When the player "PedroDkk" opens the menu "admin_modules"
+    And the player "PedroDkk" clicks the item "Loja"
+    Then the response is ok
+    When the player "Alex" opens the menu "shop"
+    Then the open menu has "1" group
 
-  # O módulo de profissões desligado não esconde o botão da home: a porta
-  # continua ali e a tela responde "Módulo desligado". É melhor que sumir a
-  # linha — quem clicou antes do desligamento vê a razão, e não um menu vazio.
-  # A loja da prefeitura saiu do servidor com o subsídio, então não há mais uma
-  # segunda porta para esconder junto.
-  Scenario: profissões desligadas respondem na tela
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    And o jogador "PedroDkk" clica no item "Profissões"
-    Then a resposta é ok
-    And a mensagem menciona "desligado"
-    When o jogador "Alex" abre o menu "professions"
-    Then o menu aberto tem o item "Módulo desligado"
-    And o menu aberto não tem a chave "profession.card"
+  # The disabled professions module doesn't hide the home button: the entry
+  # stays there and the screen answers "Módulo desligado". It is better than hiding the
+  # row — whoever clicked before the shutdown sees the reason, not an empty menu.
+  # The city hall store left the server with the subsidy, so there is no longer a
+  # second entry to hide along with it.
+  Scenario: disabled professions answer on the screen
+    When the player "PedroDkk" opens the menu "admin_modules"
+    And the player "PedroDkk" clicks the item "Profissões"
+    Then the response is ok
+    And the message mentions "desligado"
+    When the player "Alex" opens the menu "professions"
+    Then the open menu has the item "Módulo desligado"
+    And the open menu does not have the key "profession.card"
 
-  Scenario: ligar as profissões devolve a tela
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    And o jogador "PedroDkk" clica no item "Profissões"
-    Then a resposta é ok
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    And o jogador "PedroDkk" clica no item "Profissões"
-    Then a resposta é ok
-    And a mensagem menciona "ligado"
-    When o jogador "Alex" abre o menu "professions" sem profissão
-    Then o menu aberto tem a chave "profession.card"
+  Scenario: enabling professions returns the screen
+    When the player "PedroDkk" opens the menu "admin_modules"
+    And the player "PedroDkk" clicks the item "Profissões"
+    Then the response is ok
+    When the player "PedroDkk" opens the menu "admin_modules"
+    And the player "PedroDkk" clicks the item "Profissões"
+    Then the response is ok
+    And the message mentions "ligado"
+    When the player "Alex" opens the menu "professions" without a profession
+    Then the open menu has the key "profession.card"
 
-  Scenario: a infraestrutura não tem interruptor
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    And o jogador "PedroDkk" clica no item "Ícones"
-    Then a resposta é ok
-    And a mensagem menciona "sistema"
+  Scenario: infrastructure has no switch
+    When the player "PedroDkk" opens the menu "admin_modules"
+    And the player "PedroDkk" clicks the item "Ícones"
+    Then the response is ok
+    And the message mentions "sistema"
 
-  # Corações nasceu DESLIGADO: o módulo aparecia no /nds de todo jogador e a
-  # mecânica (posse única, conquista) nunca foi liberada. O interruptor existe
-  # como o dos outros — o admin liga quando a feature for anunciada.
-  Scenario: o painel de módulos lista os corações, desligados de fábrica
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    Then o menu aberto tem a chave "toggles.item.hearts"
-    And o lore do item "Corações" menciona "desligado"
+  # The "Corações" module was born OFF: the module appeared on every player's /nds and the
+  # mechanic (single ownership, conquest) was never released. The switch exists
+  # like the others' — the admin turns it on when the feature is announced.
+  Scenario: the modules panel lists hearts, off by factory default
+    When the player "PedroDkk" opens the menu "admin_modules"
+    Then the open menu has the key "toggles.item.hearts"
+    And the lore of the item "Corações" mentions "desligado"
 
-  Scenario: corações desligados somem do /nds de todo jogador
-    When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto não tem o item "Corações"
-    And o menu aberto não tem a chave "main.hearts"
-    # O slot fica com o vidro do rodapé: buraco no menu parece defeito.
-    And o item do slot 7 é vidro
+  Scenario: disabled hearts disappear from every player's /nds
+    When the player "Alex" opens the menu "nds"
+    Then the open menu does not have the item "Corações"
+    And the open menu does not have the key "main.hearts"
+    # The slot keeps the footer glass: a hole in the menu looks like a defect.
+    And the item in slot 7 is glass
 
-  Scenario: corações desligados somem do painel do admin
-    When o jogador "PedroDkk" abre o menu "ndsa"
-    Then a resposta é 200
-    And o menu aberto não tem o item "Corações"
-    And o menu aberto não tem a chave "admin.hearts"
+  Scenario: disabled hearts disappear from the admin panel
+    When the player "PedroDkk" opens the menu "ndsa"
+    Then the response is 200
+    And the open menu does not have the item "Corações"
+    And the open menu does not have the key "admin.hearts"
 
-  Scenario: um clique órfão de corações é recusado com frase
-    # Um menu aberto ANTES do desligamento ainda manda a chave; o kernel não
-    # pode deixar o clique virar "Slot vazio" e sumir sem explicação. A frase é
-    # a mesma de QUALQUER módulo desligado: quem desligou foi o admin, e é lá
-    # que se religa.
-    When o jogador "Alex" tenta clicar na chave "main.hearts" do menu "nds"
-    Then a resposta não é ok
-    And a mensagem menciona "desligado"
+  Scenario: an orphan hearts click is refused with a sentence
+    # A menu opened BEFORE the shutdown still sends the key; the kernel cannot
+    # let the click turn into "Slot vazio" and vanish without explanation. The sentence is
+    # the same for ANY disabled module: the one who disabled it was the admin, and that's
+    # where it is turned back on.
+    When the player "Alex" tries to click the key "main.hearts" of the menu "nds"
+    Then the response is not ok
+    And the message mentions "desligado"
 
-  Scenario: ligar os corações devolve o botão do /nds
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    And o jogador "PedroDkk" clica no item "Corações"
-    Then a resposta é ok
-    And a mensagem menciona "ligado"
-    When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto tem o item "Corações"
-    And o menu aberto tem a chave "main.hearts"
-    # E desligar de novo volta ao estado de fábrica.
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    And o jogador "PedroDkk" clica no item "Corações"
-    Then a resposta é ok
-    And a mensagem menciona "desligado"
-    When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto não tem a chave "main.hearts"
+  Scenario: enabling hearts returns the /nds button
+    When the player "PedroDkk" opens the menu "admin_modules"
+    And the player "PedroDkk" clicks the item "Corações"
+    Then the response is ok
+    And the message mentions "ligado"
+    When the player "Alex" opens the menu "nds"
+    Then the open menu has the item "Corações"
+    And the open menu has the key "main.hearts"
+    # And disabling again returns to the factory state.
+    When the player "PedroDkk" opens the menu "admin_modules"
+    And the player "PedroDkk" clicks the item "Corações"
+    Then the response is ok
+    And the message mentions "desligado"
+    When the player "Alex" opens the menu "nds"
+    Then the open menu does not have the key "main.hearts"
 
 
-  # A PARADA do NDS inteiro: um botão acima dos módulos. Os jogadores veem uma
-  # tela de manutenção em QUALQUER porta; o admin continua entrando porque o
-  # painel é o caminho de volta — trancar o admin junto seria um outage que só
-  # um console SQL desfaria.
-  Scenario: o admin para o NDS e o jogador vê a manutenção
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    Then o menu aberto tem a chave "toggles.master"
-    And o lore do item "NDS no ar" menciona "parar"
-    When o jogador "PedroDkk" clica no item "NDS no ar"
-    Then a resposta é ok
-    And a mensagem menciona "parado"
-    # Nenhuma tela de jogador sai: as duas portas mostram a manutenção.
-    When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto tem o item "Voltamos em instantes"
-    And o menu aberto não tem o item "Guildas"
-    When o jogador "Alex" abre o menu "guilds"
-    Then o menu aberto tem o item "Voltamos em instantes"
-    # Um clique de menu aberto ANTES da parada não age.
-    When o jogador "Alex" tenta clicar na chave "main.profile" do menu "nds"
-    Then a resposta não é ok
-    And a mensagem menciona "manutenção"
-    # O admin entra e vê o interruptor dizendo que o NDS está parado.
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    Then a resposta é 200
-    And o menu aberto tem o item "NDS PARADO"
+  # The STOP of the entire NDS: a button above the modules. Players see a
+  # maintenance screen on ANY entry; the admin keeps getting in because the
+  # panel is the way back — locking the admin out too would be an outage that only
+  # an SQL console would undo.
+  Scenario: the admin stops NDS and the player sees maintenance
+    When the player "PedroDkk" opens the menu "admin_modules"
+    Then the open menu has the key "toggles.master"
+    And the lore of the item "NDS no ar" mentions "parar"
+    When the player "PedroDkk" clicks the item "NDS no ar"
+    Then the response is ok
+    And the message mentions "parado"
+    # No player screen is served: both entries show maintenance.
+    When the player "Alex" opens the menu "nds"
+    Then the open menu has the item "Voltamos em instantes"
+    And the open menu does not have the item "Guildas"
+    When the player "Alex" opens the menu "guilds"
+    Then the open menu has the item "Voltamos em instantes"
+    # A menu click opened BEFORE the stop does not act.
+    When the player "Alex" tries to click the key "main.profile" of the menu "nds"
+    Then the response is not ok
+    And the message mentions "manutenção"
+    # The admin enters and sees the switch saying NDS is stopped.
+    When the player "PedroDkk" opens the menu "admin_modules"
+    Then the response is 200
+    And the open menu has the item "NDS PARADO"
 
-  Scenario: o admin religa o NDS e as telas voltam na próxima abertura
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    And o jogador "PedroDkk" clica no item "NDS no ar"
-    Then a resposta é ok
-    When o jogador "PedroDkk" abre o menu "admin_modules"
-    And o jogador "PedroDkk" clica no item "NDS PARADO"
-    Then a resposta é ok
-    And a mensagem menciona "de volta ao ar"
-    When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto tem o item "Perfil"
-    And o menu aberto não tem o item "Voltamos em instantes"
+  Scenario: the admin turns NDS back on and the screens return on the next opening
+    When the player "PedroDkk" opens the menu "admin_modules"
+    And the player "PedroDkk" clicks the item "NDS no ar"
+    Then the response is ok
+    When the player "PedroDkk" opens the menu "admin_modules"
+    And the player "PedroDkk" clicks the item "NDS PARADO"
+    Then the response is ok
+    And the message mentions "de volta ao ar"
+    When the player "Alex" opens the menu "nds"
+    Then the open menu has the item "Perfil"
+    And the open menu does not have the item "Voltamos em instantes"

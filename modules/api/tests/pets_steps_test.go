@@ -12,7 +12,7 @@ import (
 // pets/nds requests) so scenarios can prove the split between the /nds album
 // (manage only) and the NPC album (with the shop).
 func registerPetsSteps(sc *godog.ScenarioContext, w *world) {
-	sc.Step(`^o jogador "([^"]*)" tem um pet "([^"]*)" chamado "([^"]*)" (ativo|inativo)$`,
+	sc.Step(`^the player "([^"]*)" has a pet "([^"]*)" named "([^"]*)" (active|inactive)$`,
 		func(player, species, name, state string) error {
 			w.pets = ui.Pets{
 				Available: true,
@@ -25,13 +25,13 @@ func registerPetsSteps(sc *godog.ScenarioContext, w *world) {
 					Model:       species,
 					Name:        name,
 					DisplayName: name,
-					Equipped:    state == "ativo",
+					Equipped:    state == "active",
 				}},
 			}
 			return nil
 		})
 
-	sc.Step(`^o jogador "([^"]*)" tem (\d+) pets no retrato$`, func(player string, n int) error {
+	sc.Step(`^the player "([^"]*)" has (\d+) pets in the portrait$`, func(player string, n int) error {
 		owned := make([]ui.Pet, 0, n)
 		for i := 1; i <= n; i++ {
 			name := fmt.Sprintf("Pet %02d", i)

@@ -461,11 +461,11 @@ func (m *Module) collect(ctx context.Context, request FeedRequest, since, now ti
 	}
 	events = append(events, chat...)
 
-	// As missões cumpridas já foram pagas automaticamente no começo deste Feed
-	// (AutoClaim), então a linha de claim entra na caixa como qualquer
-	// recompensa: o evento de missão abaixo vem do UNION do inbox, com o id
-	// estável da claim e sem um segundo aviso dizendo para clicar em algo que já
-	// caiu na carteira.
+	// Completed missions were already paid automatically at the start of this Feed
+	// (AutoClaim), so the claim line enters the inbox like any other reward: the
+	// mission event below comes from the inbox UNION, with the stable claim id and
+	// without a second notice telling the player to click something that already
+	// landed in the wallet.
 
 	sort.SliceStable(events, func(i, j int) bool {
 		return events[i].At.After(events[j].At)

@@ -1,168 +1,168 @@
-Feature: A jornada completa do servidor de ponta a ponta
-  As outras features provam UM sistema por vez, isolado. Esta aqui percorre
-  tudo em SEQUÊNCIA, como um jogador real vive o servidor: abre o menu,
-  vê o perfil, vota, gerencia a própria enquete, recebe o bônus de entrada,
-  anuncia um item, compra de outro jogador, usa o baú virtual e a voz — e depois o
-  admin entra, cria a enquete dele e troca os ícones do servidor inteiro.
-  Se alguma costura entre os sistemas rasgar, este é o cenário que pega.
+Feature: The complete server journey end to end
+  The other features prove ONE system at a time, in isolation. This one walks
+  through everything in SEQUENCE, as a real player lives the server: opens the menu,
+  sees the profile, votes, manages their own poll, receives the welcome bonus,
+  lists an item, buys from another player, uses the virtual chest and voice — and then the
+  admin enters, creates their own poll and swaps the whole server's icons.
+  If any seam between the systems tears, this is the scenario that catches it.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  Scenario: a jornada de um jogador — perfil, enquete, bônus, anúncio, venda e baú
-    # ---------------------------------------------------------- a navegação
-    When o jogador "Alex" abre o menu "nds"
-    Then a resposta é 200
-    And o menu aberto tem um item chamado "Perfil"
-    And o menu aberto não tem dois itens no mesmo slot
-    When o jogador "Alex" abre o menu "profile"
-    Then a resposta é 200
-    And o menu aberto tem o item "Mobs mortos"
-    And o item do slot 45 é "Voltar"
-    # O Voltar devolve exatamente de onde o jogador veio.
-    When o jogador "Alex" clica no item "Voltar"
-    Then o menu aberto é "nds"
+  Scenario: a player's journey — profile, poll, bonus, listing, sale and chest
+    # ---------------------------------------------------------- navigation
+    When the player "Alex" opens the menu "nds"
+    Then the response is 200
+    And the open menu has an item named "Perfil"
+    And the open menu does not have two items in the same slot
+    When the player "Alex" opens the menu "profile"
+    Then the response is 200
+    And the open menu has the item "Mobs mortos"
+    And the item in slot 45 is "Voltar"
+    # Voltar returns exactly to where the player came from.
+    When the player "Alex" clicks the item "Voltar"
+    Then the open menu is "nds"
 
-    # ------------------------------------------------------------- a enquete
-    # A fixture cria "mayor" com Alex de DONO: é ele quem vê os controles.
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And a enquete "mayor" tem a opção "Esqueleto"
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica na opção "Zumbi"
-    Then a resposta é ok
-    And a resposta toca o som "entity.arrow.hit_player"
-    And a opção de "Zumbi" tem 1 voto
-    # Trocar de ideia move o voto — e continua soando como voto.
-    When o jogador "Alex" vota em "Esqueleto"
-    Then a opção de "Zumbi" tem 0 votos
-    And a opção de "Esqueleto" tem 1 voto
+    # ------------------------------------------------------------- the poll
+    # The fixture creates "mayor" with Alex as OWNER: he is the one who sees the controls.
+    Given the poll "mayor" has the option "Zumbi"
+    And the poll "mayor" has the option "Esqueleto"
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the option "Zumbi"
+    Then the response is ok
+    And the response plays the sound "entity.arrow.hit_player"
+    And the option for "Zumbi" has 1 vote
+    # Changing their mind moves the vote — and it still sounds like a vote.
+    When the player "Alex" votes for "Esqueleto"
+    Then the option for "Zumbi" has 0 votes
+    And the option for "Esqueleto" has 1 vote
 
-    # O dono gerencia: estende o prazo e esconde a contagem.
-    When o jogador "Alex" clica no item "Prazo: +1 dia"
-    Then a resposta é ok
-    And a mensagem menciona "Prazo estendido"
-    When o jogador "Alex" clica no item "Contagem visível"
-    Then a resposta é ok
-    And o resultado da enquete "mayor" está escondido no banco
+    # The owner manages it: extends the deadline and hides the count.
+    When the player "Alex" clicks the item "Prazo: +1 dia"
+    Then the response is ok
+    And the message mentions "Prazo estendido"
+    When the player "Alex" clicks the item "Contagem visível"
+    Then the response is ok
+    And the result of the poll "mayor" is hidden in the database
 
-    # ----------------------------------------------- o bônus e a loja
-    When o jogador "Alex" entra no servidor pela primeira vez
-    Then o bônus de "Alex" foi concedido
-    And a carteira de "Alex" tem 100 NDSCoins
-    # O item anunciado sai da mão e entra em custódia.
-    Given o jogador "Alex" está com 64 unidades de "gunpowder" na mão
-    When o jogador "Alex" anuncia o item da mão por "5"
-    Then a resposta é ok
-    And o anúncio de "Alex" tem 64 unidades
+    # ----------------------------------------------- the bonus and the shop
+    When the player "Alex" joins the server for the first time
+    Then the bonus of "Alex" was granted
+    And the wallet of "Alex" has 100 NDSCoins
+    # The listed item leaves the hand and enters custody.
+    Given the player "Alex" is holding 64 units of "gunpowder" in hand
+    When the player "Alex" announces the held item for "5"
+    Then the response is ok
+    And the listing of "Alex" has 64 units
 
-    # Bia vive o mesmo caminho: bônus de entrada e depois compra de Alex.
-    When o jogador "Bia" entra no servidor pela primeira vez
-    Then a carteira de "Bia" tem 100 NDSCoins
-    # 2 x 5 NDSC: 10 do comprador, 0 de imposto (o piso de 5% é zero).
-    When o jogador "Bia" compra 2 unidades de "gunpowder" de "Alex"
-    Then a resposta é ok
-    And a resposta toca o som "entity.experience_orb.pickup"
-    And a carteira de "Bia" tem 90 NDSCoins
-    And a carteira de "Alex" tem 110 NDSCoins
-    And o anúncio de "Alex" tem 62 unidades
+    # Bia lives the same path: welcome bonus and then buys from Alex.
+    When the player "Bia" joins the server for the first time
+    Then the wallet of "Bia" has 100 NDSCoins
+    # 2 x 5 NDSC: 10 from the buyer, 0 tax (the 5% floor is zero).
+    When the player "Bia" buys 2 units of "gunpowder" from "Alex"
+    Then the response is ok
+    And the response plays the sound "entity.experience_orb.pickup"
+    And the wallet of "Bia" has 90 NDSCoins
+    And the wallet of "Alex" has 110 NDSCoins
+    And the listing of "Alex" has 62 units
 
-    # -------------------------------------------------------------- o baú
-    When o jogador "Alex" deposita as "4" unidades de "gunpowder" no baú
-    Then a resposta é ok
-    And o baú de "Alex" tem 4 unidades de "gunpowder"
-    When o jogador "Alex" retira o slot "0" do baú
-    Then a resposta é ok
-    And o baú de "Alex" está vazio
+    # -------------------------------------------------------------- the chest
+    When the player "Alex" deposits the "4" units of "gunpowder" in the chest
+    Then the response is ok
+    And the chest of "Alex" has 4 units of "gunpowder"
+    When the player "Alex" withdraws slot "0" from the chest
+    Then the response is ok
+    And the chest of "Alex" is empty
 
-    # ---------------------------------------------------------------- a voz
-    # A ponte é externa, mas a TELA é nossa: com sessão ativa, os três
-    # controles existem e o resto da navegação continua intacta.
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    Then o menu aberto tem o item "Parar voice"
-    And o menu aberto tem o item "Juntar a um grupo"
-    And o menu aberto não tem dois itens no mesmo slot
+    # ---------------------------------------------------------------- voice
+    # The bridge is external, but the SCREEN is ours: with an active session, the three
+    # controls exist and the rest of the navigation stays intact.
+    When the player "Alex" opens the voice screen with an active session
+    Then the open menu has the item "Parar voice"
+    And the open menu has the item "Juntar a um grupo"
+    And the open menu does not have two items in the same slot
 
-  Scenario: a jornada do Pix — da NDSCoin ao extrato dos dois lados
-    # O Pix é a outra metade do dinheiro: a compra na loja queima imposto, o
-    # Pix move NDSCoins de um jogador para outro sem imposto nenhum. O caminho
-    # é o do jogador de verdade: entra, recebe o bônus, abre a NDSCoin, escolhe
-    # quem recebe e digita o valor.
-    When o jogador "Alex" entra no servidor pela primeira vez
-    And o jogador "Bia" entra no servidor pela primeira vez
-    Then a carteira de "Alex" tem 100 NDSCoins
-    And a carteira de "Bia" tem 100 NDSCoins
-    # A porta única do Pix fica no centro da NDSCoin, não na home.
-    When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "Coins"
-    Then o menu aberto é "ndscoin"
-    And o item do slot 22 é "Enviar Pix"
-    When o jogador "Alex" abre o pix
-    Then o menu aberto é "pix"
-    And o menu aberto tem o item "Bia"
-    And o menu aberto não tem o item "Alex"
-    When o jogador "Alex" escolhe "Bia" no pix
-    Then o pix pede o valor para "Bia"
-    When o jogador "Alex" responde o texto "40"
-    Then a resposta é ok
-    And a mensagem menciona "Pix enviado"
-    And a carteira de "Alex" no banco tem 60 coins
-    And a carteira de "Bia" no banco tem 140 coins
-    And o banco registrou 1 pix
-    # Os dois lados do extrato contam a mesma história.
-    When o jogador "Alex" abre o menu "ledger"
-    Then o menu aberto tem o item "Pix enviado"
-    And o lore do item "Pix enviado" menciona "Para: Bia"
-    When o jogador "Bia" abre o menu "ledger"
-    Then o menu aberto tem o item "Pix recebido"
-    And o lore do item "Pix recebido" menciona "De: Alex"
+  Scenario: the Pix journey — from NDSCoin to both sides of the ledger
+    # Pix is the other half of money: a shop purchase burns tax,
+    # Pix moves NDSCoins from one player to another with no tax at all. The path
+    # is the real player's: enters, receives the bonus, opens NDSCoin, chooses
+    # who receives it and types the amount.
+    When the player "Alex" joins the server for the first time
+    And the player "Bia" joins the server for the first time
+    Then the wallet of "Alex" has 100 NDSCoins
+    And the wallet of "Bia" has 100 NDSCoins
+    # The single Pix entry is in the center of NDSCoin, not on the home.
+    When the player "Alex" opens the menu "nds"
+    And the player "Alex" clicks the item "Coins"
+    Then the open menu is "ndscoin"
+    And the item in slot 22 is "Enviar Pix"
+    When the player "Alex" opens pix
+    Then the open menu is "pix"
+    And the open menu has the item "Bia"
+    And the open menu does not have the item "Alex"
+    When the player "Alex" chooses "Bia" in pix
+    Then pix asks for the amount for "Bia"
+    When the player "Alex" answers the text "40"
+    Then the response is ok
+    And the message mentions "Pix enviado"
+    And the wallet of "Alex" in the database has 60 coins
+    And the wallet of "Bia" in the database has 140 coins
+    And the database recorded 1 pix
+    # Both sides of the ledger tell the same story.
+    When the player "Alex" opens the menu "ledger"
+    Then the open menu has the item "Pix enviado"
+    And the lore of the item "Pix enviado" mentions "Para: Bia"
+    When the player "Bia" opens the menu "ledger"
+    Then the open menu has the item "Pix recebido"
+    And the lore of the item "Pix recebido" mentions "De: Alex"
 
-  Scenario: a jornada do admin — central, enquete própria, ícones de ponta a ponta
-    When o admin "PedroDkk" abre o menu "admin"
-    Then a resposta é 200
-    And o menu aberto tem o item "Enquetes"
-    And o menu aberto tem o item "Ícones"
-    When o jogador "PedroDkk" clica no item "Enquetes"
-    Then a resposta é ok
-    And o menu aberto é "admin_polls"
+  Scenario: the admin journey — central, own poll, icons end to end
+    When the admin "PedroDkk" opens the menu "admin"
+    Then the response is 200
+    And the open menu has the item "Enquetes"
+    And the open menu has the item "Ícones"
+    When the player "PedroDkk" clicks the item "Enquetes"
+    Then the response is ok
+    And the open menu is "admin_polls"
 
-    # -------------------------------------------------- a enquete do admin
-    When o admin "PedroDkk" cria a enquete "&e&lMelhor bloco"
-    Then a resposta é ok
-    And a resposta toca o som "block.note_block.chime"
-    And o menu aberto tem o item "Adicionar opção"
-    When o jogador "PedroDkk" clica no item "Adicionar opção"
-    Then a resposta pede um texto no chat
-    When o jogador "PedroDkk" digita "Bloco de esmeralda" na pergunta "poll_option"
-    Then a resposta é ok
-    And a mensagem menciona "adicionada"
-    When o jogador "PedroDkk" vota em "Bloco de esmeralda"
-    Then a resposta é ok
-    And a opção de "Bloco de esmeralda" tem 1 voto
-    When o jogador "PedroDkk" clica no item "Prazo: +1 dia"
-    Then a resposta é ok
+    # -------------------------------------------------- the admin's poll
+    When the admin "PedroDkk" creates the poll "&e&lMelhor bloco"
+    Then the response is ok
+    And the response plays the sound "block.note_block.chime"
+    And the open menu has the item "Adicionar opção"
+    When the player "PedroDkk" clicks the item "Adicionar opção"
+    Then the response asks for text in chat
+    When the player "PedroDkk" types "Bloco de esmeralda" at the prompt "poll_option"
+    Then the response is ok
+    And the message mentions "adicionada"
+    When the player "PedroDkk" votes for "Bloco de esmeralda"
+    Then the response is ok
+    And the option for "Bloco de esmeralda" has 1 vote
+    When the player "PedroDkk" clicks the item "Prazo: +1 dia"
+    Then the response is ok
 
-    # --------------------------------------------------- os ícones, ida e volta
-    # O admin troca o Voltar do servidor INTEIRO...
-    When o admin "PedroDkk" segura um "GOLD_INGOT"
-    And o admin "PedroDkk" clica no ícone "back"
-    Then a resposta é ok
-    When o jogador "Alex" abre o menu "polls"
-    Then o item do slot 45 é "Voltar"
-    And o item do slot 45 usa o material "GOLD_INGOT"
-    # ...o baú nativo recebe o override pela rota...
-    When a API responde "GET" em "/v1/icons"
-    Then a resposta é 200
-    And a rota entrega o override "back" com material "GOLD_INGOT"
-    # ...a trilha guarda quem aplicou...
-    When o admin "PedroDkk" abre o menu "admin_icons"
-    And o lore do ícone "back" do editor menciona "PedroDkk"
-    # ...e "Restaurar tudo" devolve o padrão de uma vez.
-    When o jogador "PedroDkk" clica no item "Restaurar tudo"
-    Then a resposta é ok
-    And o ícone "back" do editor usa o material "BLACK_BANNER" e não brilha
-    When o jogador "Alex" abre o menu "polls"
-    Then o item do slot 45 usa o material "BLACK_BANNER"
+    # --------------------------------------------------- the icons, round trip
+    # The admin swaps the WHOLE server's Voltar...
+    When the admin "PedroDkk" holds a "GOLD_INGOT"
+    And the admin "PedroDkk" clicks the icon "back"
+    Then the response is ok
+    When the player "Alex" opens the menu "polls"
+    Then the item in slot 45 is "Voltar"
+    And the item in slot 45 uses the material "GOLD_INGOT"
+    # ...the native chest receives the override through the route...
+    When the API responds "GET" at "/v1/icons"
+    Then the response is 200
+    And the route delivers the override "back" with material "GOLD_INGOT"
+    # ...the trail records who applied it...
+    When the admin "PedroDkk" opens the menu "admin_icons"
+    And the lore of the icon "back" of the editor mentions "PedroDkk"
+    # ...and "Restaurar tudo" restores the default all at once.
+    When the player "PedroDkk" clicks the item "Restaurar tudo"
+    Then the response is ok
+    And the icon "back" of the editor uses the material "BLACK_BANNER" and does not glow
+    When the player "Alex" opens the menu "polls"
+    Then the item in slot 45 uses the material "BLACK_BANNER"
 
-    # A navegação fecha a jornada: Fechar no 53 de uma tela do admin.
-    When o jogador "PedroDkk" clica no item "Fechar"
-    Then a resposta fecha o menu
+    # Navigation closes the journey: Fechar at 53 of an admin screen.
+    When the player "PedroDkk" clicks the item "Fechar"
+    Then the response closes the menu

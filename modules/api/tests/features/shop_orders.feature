@@ -1,274 +1,274 @@
-# Ordens: Loja → Ordens (pedidos de compra)
-Feature: Ordens na Loja
+# Orders: "Loja" → "Ordens" (buy orders)
+Feature: Orders in the shop
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  Scenario: a porta de Ordens está na Loja
-    When o jogador "Alex" abre o menu "nds_shop"
-    Then o menu aberto tem o item "Ordens"
-    When o jogador "Alex" clica no item "Ordens"
-    Then o menu aberto é "shop_orders"
+  Scenario: the Orders door is in the shop
+    When the player "Alex" opens the menu "nds_shop"
+    Then the open menu has the item "Ordens"
+    When the player "Alex" clicks the item "Ordens"
+    Then the open menu is "shop_orders"
 
-  Scenario: buscar pelo nome, escolher o item, quantidade e preço cria o pedido
-    Given o catálogo de Ordens tem "Diamond Sword" e "Diamond Block"
-    And o jogador "Alex" tem 1000 NDSCoins
-    When o jogador "Alex" abre o menu "shop_orders"
-    And o jogador "Alex" clica no item "Novo pedido"
-    Then a resposta pede a pergunta "shop_order_search"
-    When o jogador "Alex" digita "sword" na pergunta "shop_order_search"
-    Then o menu aberto começa com "shop_order_pick:"
-    And o menu aberto tem o item "Diamond Sword"
-    And o menu aberto não tem o item "Diamond Block"
-    When o jogador "Alex" clica no item "Diamond Sword"
-    Then a resposta pede a pergunta "shop_order_qty:DIAMOND_SWORD"
-    When o jogador "Alex" responde "10" na pergunta que começa com "shop_order_qty:"
-    Then o menu aberto começa com "shop_order_price:DIAMOND_SWORD:10"
-    And o menu aberto tem o item "Por unidade"
-    And o menu aberto tem o item "Lote inteiro (atacado)"
-    When o jogador "Alex" clica no item "Por unidade"
-    Then a resposta pede a pergunta "shop_order_price:DIAMOND_SWORD:10:unit"
-    When o jogador "Alex" responde "25" na pergunta que começa com "shop_order_price:"
-    Then a resposta é ok
-    And a resposta toca o som "block.note_block.chime"
-    And o jogador "Alex" tem 750 NDSCoins
-    And o pedido de "Alex" tem modo "unit"
-    And o pedido de "Alex" tem 10 unidades restantes e 250 NDSCoins em custódia
-    And o menu aberto tem o item "Diamond Sword"
+  Scenario: searching by name, choosing the item, quantity and price creates the order
+    Given the Ordens catalog has "Diamond Sword" and "Diamond Block"
+    And the player "Alex" has 1000 NDSCoins
+    When the player "Alex" opens the menu "shop_orders"
+    And the player "Alex" clicks the item "Novo pedido"
+    Then the response asks for the prompt "shop_order_search"
+    When the player "Alex" types "sword" at the prompt "shop_order_search"
+    Then the open menu starts with "shop_order_pick:"
+    And the open menu has the item "Diamond Sword"
+    And the open menu does not have the item "Diamond Block"
+    When the player "Alex" clicks the item "Diamond Sword"
+    Then the response asks for the prompt "shop_order_qty:DIAMOND_SWORD"
+    When the player "Alex" answers "10" at the prompt that starts with "shop_order_qty:"
+    Then the open menu starts with "shop_order_price:DIAMOND_SWORD:10"
+    And the open menu has the item "Por unidade"
+    And the open menu has the item "Lote inteiro (atacado)"
+    When the player "Alex" clicks the item "Por unidade"
+    Then the response asks for the prompt "shop_order_price:DIAMOND_SWORD:10:unit"
+    When the player "Alex" answers "25" at the prompt that starts with "shop_order_price:"
+    Then the response is ok
+    And the response plays the sound "block.note_block.chime"
+    And the player "Alex" has 750 NDSCoins
+    And the order of "Alex" has mode "unit"
+    And the order of "Alex" has 10 units remaining and 250 NDSCoins in escrow
+    And the open menu has the item "Diamond Sword"
 
-  Scenario: criar pedido pelo lote inteiro cobra o preço do lote uma vez
-    Given o catálogo de Ordens tem "Diamond Sword" e "Diamond Block"
-    And o jogador "Alex" tem 1000 NDSCoins
-    When o jogador "Alex" abre o menu "shop_orders"
-    And o jogador "Alex" clica no item "Novo pedido"
-    Then a resposta pede a pergunta "shop_order_search"
-    When o jogador "Alex" digita "sword" na pergunta "shop_order_search"
-    When o jogador "Alex" clica no item "Diamond Sword"
-    Then a resposta pede a pergunta "shop_order_qty:DIAMOND_SWORD"
-    When o jogador "Alex" responde "10" na pergunta que começa com "shop_order_qty:"
-    Then o menu aberto tem o item "Por unidade"
-    And o menu aberto tem o item "Lote inteiro (atacado)"
-    When o jogador "Alex" clica no item "Lote inteiro (atacado)"
-    Then a resposta pede a pergunta "shop_order_price:DIAMOND_SWORD:10:wholesale"
-    When o jogador "Alex" responde "100" na pergunta que começa com "shop_order_price:"
-    Then a resposta é ok
-    And o jogador "Alex" tem 900 NDSCoins
-    And o pedido de "Alex" tem modo "wholesale"
-    And o pedido de "Alex" tem 10 unidades restantes e 100 NDSCoins em custódia
-    And o menu aberto tem o item "Diamond Sword"
+  Scenario: creating a whole-batch order charges the batch price once
+    Given the Ordens catalog has "Diamond Sword" and "Diamond Block"
+    And the player "Alex" has 1000 NDSCoins
+    When the player "Alex" opens the menu "shop_orders"
+    And the player "Alex" clicks the item "Novo pedido"
+    Then the response asks for the prompt "shop_order_search"
+    When the player "Alex" types "sword" at the prompt "shop_order_search"
+    When the player "Alex" clicks the item "Diamond Sword"
+    Then the response asks for the prompt "shop_order_qty:DIAMOND_SWORD"
+    When the player "Alex" answers "10" at the prompt that starts with "shop_order_qty:"
+    Then the open menu has the item "Por unidade"
+    And the open menu has the item "Lote inteiro (atacado)"
+    When the player "Alex" clicks the item "Lote inteiro (atacado)"
+    Then the response asks for the prompt "shop_order_price:DIAMOND_SWORD:10:wholesale"
+    When the player "Alex" answers "100" at the prompt that starts with "shop_order_price:"
+    Then the response is ok
+    And the player "Alex" has 900 NDSCoins
+    And the order of "Alex" has mode "wholesale"
+    And the order of "Alex" has 10 units remaining and 100 NDSCoins in escrow
+    And the open menu has the item "Diamond Sword"
 
-  Scenario: criar pedido sem saldo é recusado sem mover dinheiro
-    Given o catálogo de Ordens tem "Diamond Sword" e "Diamond Block"
-    When o jogador "Alex" abre o menu "shop_orders"
-    And o jogador "Alex" clica no item "Novo pedido"
-    Then a resposta pede a pergunta "shop_order_search"
-    When o jogador "Alex" digita "sword" na pergunta "shop_order_search"
-    When o jogador "Alex" clica no item "Diamond Sword"
-    When o jogador "Alex" responde "10" na pergunta que começa com "shop_order_qty:"
-    When o jogador "Alex" clica no item "Por unidade"
-    When o jogador "Alex" responde "5" na pergunta que começa com "shop_order_price:"
-    Then a resposta não é ok
-    And a carteira de "Alex" tem 0 NDSCoins
-    And o jogador "Alex" tem 0 pedidos abertos
+  Scenario: creating an order without balance is rejected without moving money
+    Given the Ordens catalog has "Diamond Sword" and "Diamond Block"
+    When the player "Alex" opens the menu "shop_orders"
+    And the player "Alex" clicks the item "Novo pedido"
+    Then the response asks for the prompt "shop_order_search"
+    When the player "Alex" types "sword" at the prompt "shop_order_search"
+    When the player "Alex" clicks the item "Diamond Sword"
+    When the player "Alex" answers "10" at the prompt that starts with "shop_order_qty:"
+    When the player "Alex" clicks the item "Por unidade"
+    When the player "Alex" answers "5" at the prompt that starts with "shop_order_price:"
+    Then the response is not ok
+    And the wallet of "Alex" has 0 NDSCoins
+    And the player "Alex" has 0 open orders
 
-  Scenario: atender o pedido paga ao fornecedor com imposto e cria o resgate direto na mochila
-    Given o jogador "Alex" tem 1000 NDSCoins
-    And o jogador "Alex" tem um pedido aberto de 10 "DIAMOND" a 25 NDSCoins cada
-    When o jogador "Bia" abre o menu "shop_orders"
-    And o jogador "Bia" clica no item "Diamond"
-    Then a resposta é ok
-    And a resposta abre o baú temporário do pedido
-    When o jogador "Bia" confirma a entrega de 10 "DIAMOND" no baú do pedido
-    Then a resposta é ok
-    And a resposta toca o som "block.note_block.bell"
-    And a resposta não manda tirar o item da mão
-    And a resposta traz o id da entrega do pedido
-    And a carteira de "Bia" tem 238 NDSCoins
-    And a carteira de "Alex" tem 750 NDSCoins
-    And o pedido de "Alex" tem 0 unidades restantes e 0 NDSCoins em custódia
-    And o pedido de "Alex" está concluído
-    And o baú virtual de "Alex" tem 0 unidades de "DIAMOND"
-    And "Alex" tem 1 resgate pendente de 10 unidades de "DIAMOND"
-    When o jogador "Alex" abre o menu "shop_orders"
-    Then o menu aberto tem o item "Resgatar Diamond"
-    When o jogador "Alex" clica no item "Resgatar Diamond"
-    Then a resposta é ok
-    And a resposta entrega 10 unidades de "DIAMOND" para a mochila
-    And a resposta traz o id do resgate do pedido
-    And "Alex" tem 0 resgates pendentes de "DIAMOND"
-    And o menu aberto não tem o item "Resgatar Diamond"
+  Scenario: fulfilling the order pays the supplier with tax and creates the claim directly in the backpack
+    Given the player "Alex" has 1000 NDSCoins
+    And the player "Alex" has an open order for 10 "DIAMOND" at 25 NDSCoins each
+    When the player "Bia" opens the menu "shop_orders"
+    And the player "Bia" clicks the item "Diamond"
+    Then the response is ok
+    And the response opens the temporary order chest
+    When the player "Bia" confirms the delivery of 10 "DIAMOND" in the order chest
+    Then the response is ok
+    And the response plays the sound "block.note_block.bell"
+    And the response does not tell to take the item out of the hand
+    And the response carries the id of the order fulfillment
+    And the wallet of "Bia" has 238 NDSCoins
+    And the wallet of "Alex" has 750 NDSCoins
+    And the order of "Alex" has 0 units remaining and 0 NDSCoins in escrow
+    And the order of "Alex" is completed
+    And the virtual chest of "Alex" has 0 units of "DIAMOND"
+    And "Alex" has 1 pending claim of 10 units of "DIAMOND"
+    When the player "Alex" opens the menu "shop_orders"
+    Then the open menu has the item "Resgatar Diamond"
+    When the player "Alex" clicks the item "Resgatar Diamond"
+    Then the response is ok
+    And the response delivers 10 units of "DIAMOND" to the backpack
+    And the response carries the id of the order claim
+    And "Alex" has 0 pending claims of "DIAMOND"
+    And the open menu does not have the item "Resgatar Diamond"
 
-  Scenario: cancelar o baú da entrega fecha sem mexer no pedido
-    Given o jogador "Alex" tem 1000 NDSCoins
-    And o jogador "Alex" tem um pedido aberto de 10 "DIAMOND" a 25 NDSCoins cada
-    When o jogador "Bia" abre o menu "shop_orders"
-    And o jogador "Bia" clica no item "Diamond"
-    Then a resposta é ok
-    And a resposta abre o baú temporário do pedido
-    When o jogador "Bia" cancela o baú do pedido
-    Then a resposta é ok
-    And a resposta fecha o menu
-    And a carteira de "Bia" tem 0 NDSCoins
-    And o pedido de "Alex" tem 10 unidades restantes e 250 NDSCoins em custódia
-    And o pedido de "Alex" está aberto
-    And "Alex" tem 0 resgates pendentes de "DIAMOND"
+  Scenario: cancelling the delivery chest closes without touching the order
+    Given the player "Alex" has 1000 NDSCoins
+    And the player "Alex" has an open order for 10 "DIAMOND" at 25 NDSCoins each
+    When the player "Bia" opens the menu "shop_orders"
+    And the player "Bia" clicks the item "Diamond"
+    Then the response is ok
+    And the response opens the temporary order chest
+    When the player "Bia" cancels the order chest
+    Then the response is ok
+    And the response closes the menu
+    And the wallet of "Bia" has 0 NDSCoins
+    And the order of "Alex" has 10 units remaining and 250 NDSCoins in escrow
+    And the order of "Alex" is open
+    And "Alex" has 0 pending claims of "DIAMOND"
 
-  Scenario: o resgate já usado é recusado de novo
-    Given o jogador "Alex" tem 1000 NDSCoins
-    And o jogador "Alex" tem um pedido aberto de 1 "DIAMOND" a 25 NDSCoins cada
-    When o jogador "Bia" abre o menu "shop_orders"
-    And o jogador "Bia" clica no item "Diamond"
-    And o jogador "Bia" confirma a entrega de 1 "DIAMOND" no baú do pedido
-    When o jogador "Alex" abre o menu "shop_orders"
-    And o jogador "Alex" clica no item "Resgatar Diamond"
-    Then a resposta é ok
-    And a resposta traz o id do resgate do pedido
-    When o jogador "Alex" tenta resgatar de novo o mesmo pedido
-    Then a resposta não é ok
-    And "Alex" tem 0 resgates pendentes de "DIAMOND"
+  Scenario: the already-used claim is rejected again
+    Given the player "Alex" has 1000 NDSCoins
+    And the player "Alex" has an open order for 1 "DIAMOND" at 25 NDSCoins each
+    When the player "Bia" opens the menu "shop_orders"
+    And the player "Bia" clicks the item "Diamond"
+    And the player "Bia" confirms the delivery of 1 "DIAMOND" in the order chest
+    When the player "Alex" opens the menu "shop_orders"
+    And the player "Alex" clicks the item "Resgatar Diamond"
+    Then the response is ok
+    And the response carries the id of the order claim
+    When the player "Alex" tries to claim the same order again
+    Then the response is not ok
+    And "Alex" has 0 pending claims of "DIAMOND"
 
-  Scenario: atender com menos unidades que o pedido cria resgate só do que tem e deixa o resto aberto
-    Given o jogador "Alex" tem 1000 NDSCoins
-    And o jogador "Alex" tem um pedido aberto de 10 "DIAMOND" a 25 NDSCoins cada
-    When o jogador "Bia" abre o menu "shop_orders"
-    And o jogador "Bia" clica no item "Diamond"
-    Then a resposta é ok
-    And a resposta abre o baú temporário do pedido
-    When o jogador "Bia" confirma a entrega de 4 "DIAMOND" no baú do pedido
-    Then a resposta é ok
-    And a resposta não manda tirar o item da mão
-    And a carteira de "Bia" tem 95 NDSCoins
-    And o pedido de "Alex" tem 6 unidades restantes e 150 NDSCoins em custódia
-    And o pedido de "Alex" está aberto
-    And o baú virtual de "Alex" tem 0 unidades de "DIAMOND"
-    And "Alex" tem 1 resgate pendente de 4 unidades de "DIAMOND"
+  Scenario: fulfilling with fewer units than the order creates a claim only for what is available and leaves the rest open
+    Given the player "Alex" has 1000 NDSCoins
+    And the player "Alex" has an open order for 10 "DIAMOND" at 25 NDSCoins each
+    When the player "Bia" opens the menu "shop_orders"
+    And the player "Bia" clicks the item "Diamond"
+    Then the response is ok
+    And the response opens the temporary order chest
+    When the player "Bia" confirms the delivery of 4 "DIAMOND" in the order chest
+    Then the response is ok
+    And the response does not tell to take the item out of the hand
+    And the wallet of "Bia" has 95 NDSCoins
+    And the order of "Alex" has 6 units remaining and 150 NDSCoins in escrow
+    And the order of "Alex" is open
+    And the virtual chest of "Alex" has 0 units of "DIAMOND"
+    And "Alex" has 1 pending claim of 4 units of "DIAMOND"
 
-  Scenario: pedido de atacado só é atendido com o lote inteiro no baú
-    Given o jogador "Alex" tem 1000 NDSCoins
-    And o jogador "Alex" tem um pedido aberto de 10 "DIAMOND" a 100 NDSCoins pelo lote inteiro
-    When o jogador "Bia" abre o menu "shop_orders"
-    And o jogador "Bia" clica no item "Diamond"
-    Then a resposta é ok
-    And a resposta abre o baú temporário do pedido
-    When o jogador "Bia" confirma a entrega de 4 "DIAMOND" no baú do pedido
-    Then a resposta não é ok
-    And a carteira de "Bia" tem 0 NDSCoins
-    And o pedido de "Alex" tem 10 unidades restantes e 100 NDSCoins em custódia
-    And o pedido de "Alex" está aberto
-    And "Alex" tem 0 resgates pendentes de "DIAMOND"
+  Scenario: a bulk order is only fulfilled with the whole batch in the chest
+    Given the player "Alex" has 1000 NDSCoins
+    And the player "Alex" has an open order for 10 "DIAMOND" at 100 NDSCoins for the whole batch
+    When the player "Bia" opens the menu "shop_orders"
+    And the player "Bia" clicks the item "Diamond"
+    Then the response is ok
+    And the response opens the temporary order chest
+    When the player "Bia" confirms the delivery of 4 "DIAMOND" in the order chest
+    Then the response is not ok
+    And the wallet of "Bia" has 0 NDSCoins
+    And the order of "Alex" has 10 units remaining and 100 NDSCoins in escrow
+    And the order of "Alex" is open
+    And "Alex" has 0 pending claims of "DIAMOND"
 
-  Scenario: atender o próprio pedido é recusado
-    Given o jogador "Alex" tem 1000 NDSCoins
-    And o jogador "Alex" tem um pedido aberto de 10 "DIAMOND" a 25 NDSCoins cada
-    When o jogador "Alex" abre o menu "shop_orders"
-    And o item do pedido de "Alex" na tela é para cancelar
-    When o jogador "Alex" tenta atender o próprio pedido
-    Then a resposta não é ok
-    And a carteira de "Alex" tem 750 NDSCoins
-    And o pedido de "Alex" tem 10 unidades restantes e 250 NDSCoins em custódia
+  Scenario: fulfilling one's own order is rejected
+    Given the player "Alex" has 1000 NDSCoins
+    And the player "Alex" has an open order for 10 "DIAMOND" at 25 NDSCoins each
+    When the player "Alex" opens the menu "shop_orders"
+    And the item of the order of "Alex" on the screen is to cancel
+    When the player "Alex" tries to fulfill their own order
+    Then the response is not ok
+    And the wallet of "Alex" has 750 NDSCoins
+    And the order of "Alex" has 10 units remaining and 250 NDSCoins in escrow
 
-  Scenario: resgate com a mochila cheia devolve o pedido para a lista sem perder o item
-    Given o jogador "Alex" tem 1000 NDSCoins
-    And o jogador "Alex" tem um pedido aberto de 10 "DIAMOND" a 25 NDSCoins cada
-    When o jogador "Bia" abre o menu "shop_orders"
-    And o jogador "Bia" clica no item "Diamond"
-    And o jogador "Bia" confirma a entrega de 10 "DIAMOND" no baú do pedido
-    When o jogador "Alex" abre o menu "shop_orders"
-    And o jogador "Alex" clica no item "Resgatar Diamond"
-    Then a resposta é ok
-    And a resposta traz o id do resgate do pedido
-    When a mochila de "Alex" está cheia e o plugin devolve o resgate
-    Then a resposta é ok
-    And "Alex" tem 1 resgate pendente de 10 unidades de "DIAMOND"
-    When o jogador "Alex" abre o menu "shop_orders"
-    Then o menu aberto tem o item "Resgatar Diamond"
-    When o jogador "Alex" clica no item "Resgatar Diamond"
-    Then a resposta é ok
-    And a resposta entrega 10 unidades de "DIAMOND" para a mochila
-    And "Alex" tem 0 resgates pendentes de "DIAMOND"
+  Scenario: a claim with a full backpack returns the order to the list without losing the item
+    Given the player "Alex" has 1000 NDSCoins
+    And the player "Alex" has an open order for 10 "DIAMOND" at 25 NDSCoins each
+    When the player "Bia" opens the menu "shop_orders"
+    And the player "Bia" clicks the item "Diamond"
+    And the player "Bia" confirms the delivery of 10 "DIAMOND" in the order chest
+    When the player "Alex" opens the menu "shop_orders"
+    And the player "Alex" clicks the item "Resgatar Diamond"
+    Then the response is ok
+    And the response carries the id of the order claim
+    When the backpack of "Alex" is full and the plugin returns the claim
+    Then the response is ok
+    And "Alex" has 1 pending claim of 10 units of "DIAMOND"
+    When the player "Alex" opens the menu "shop_orders"
+    Then the open menu has the item "Resgatar Diamond"
+    When the player "Alex" clicks the item "Resgatar Diamond"
+    Then the response is ok
+    And the response delivers 10 units of "DIAMOND" to the backpack
+    And "Alex" has 0 pending claims of "DIAMOND"
 
-  Scenario: cancelar o pedido devolve o valor em custódia
-    Given o jogador "Alex" tem 1000 NDSCoins
-    And o jogador "Alex" tem um pedido aberto de 10 "DIAMOND" a 25 NDSCoins cada
-    When o jogador "Alex" abre o menu "shop_orders"
-    And o item do pedido de "Alex" na tela é para cancelar
-    When o jogador "Alex" clica no item "Diamond"
-    Then a resposta é ok
-    And a carteira de "Alex" tem 1000 NDSCoins
-    And o pedido de "Alex" está cancelado
+  Scenario: cancelling the order returns the value from custody
+    Given the player "Alex" has 1000 NDSCoins
+    And the player "Alex" has an open order for 10 "DIAMOND" at 25 NDSCoins each
+    When the player "Alex" opens the menu "shop_orders"
+    And the item of the order of "Alex" on the screen is to cancel
+    When the player "Alex" clicks the item "Diamond"
+    Then the response is ok
+    And the wallet of "Alex" has 1000 NDSCoins
+    And the order of "Alex" is cancelled
 
-  Scenario: a entrega parcial informada pelo plugin ajusta pagamento e custódia
-    Given o jogador "Alex" tem 1000 NDSCoins
-    And o jogador "Alex" tem um pedido aberto de 10 "DIAMOND" a 25 NDSCoins cada
-    When o jogador "Bia" abre o menu "shop_orders"
-    And o jogador "Bia" clica no item "Diamond"
-    Then a resposta é ok
-    And a resposta abre o baú temporário do pedido
-    When o jogador "Bia" confirma a entrega de 10 "DIAMOND" no baú do pedido
-    Then a resposta é ok
-    And a resposta traz o id da entrega do pedido
-    When a entrega do pedido é ajustada para saíram 4 unidades
-    Then a resposta é ok
-    And a carteira de "Bia" tem 95 NDSCoins
-    And o pedido de "Alex" tem 6 unidades restantes e 150 NDSCoins em custódia
-    And o pedido de "Alex" está aberto
-    And o baú virtual de "Alex" tem 0 unidades de "DIAMOND"
-    And "Alex" tem 1 resgate pendente de 4 unidades de "DIAMOND"
-    When a entrega do pedido é ajustada novamente para saíram 4 unidades
-    Then a resposta é ok
-    And a carteira de "Bia" tem 95 NDSCoins
-    And "Alex" tem 1 resgate pendente de 4 unidades de "DIAMOND"
+  Scenario: the partial delivery reported by the plugin adjusts payment and custody
+    Given the player "Alex" has 1000 NDSCoins
+    And the player "Alex" has an open order for 10 "DIAMOND" at 25 NDSCoins each
+    When the player "Bia" opens the menu "shop_orders"
+    And the player "Bia" clicks the item "Diamond"
+    Then the response is ok
+    And the response opens the temporary order chest
+    When the player "Bia" confirms the delivery of 10 "DIAMOND" in the order chest
+    Then the response is ok
+    And the response carries the id of the order fulfillment
+    When the order fulfillment is trimmed because 4 units left
+    Then the response is ok
+    And the wallet of "Bia" has 95 NDSCoins
+    And the order of "Alex" has 6 units remaining and 150 NDSCoins in escrow
+    And the order of "Alex" is open
+    And the virtual chest of "Alex" has 0 units of "DIAMOND"
+    And "Alex" has 1 pending claim of 4 units of "DIAMOND"
+    When the order fulfillment is trimmed again because 4 units left
+    Then the response is ok
+    And the wallet of "Bia" has 95 NDSCoins
+    And "Alex" has 1 pending claim of 4 units of "DIAMOND"
 
-  Scenario: remoção falha desfaz a entrega inteira e reabre o pedido
-    Given o jogador "Alex" tem 1000 NDSCoins
-    And o jogador "Alex" tem um pedido aberto de 10 "DIAMOND" a 25 NDSCoins cada
-    When o jogador "Bia" abre o menu "shop_orders"
-    And o jogador "Bia" clica no item "Diamond"
-    Then a resposta é ok
-    And a resposta abre o baú temporário do pedido
-    When o jogador "Bia" confirma a entrega de 10 "DIAMOND" no baú do pedido
-    Then a resposta é ok
-    And a resposta traz o id da entrega do pedido
-    When a entrega do pedido é ajustada para saíram 0 unidades
-    Then a resposta é ok
-    And a carteira de "Bia" tem 0 NDSCoins
-    And o pedido de "Alex" tem 10 unidades restantes e 250 NDSCoins em custódia
-    And o pedido de "Alex" está aberto
-    And o baú virtual de "Alex" tem 0 unidades de "DIAMOND"
-    And "Alex" tem 0 resgates pendentes de "DIAMOND"
+  Scenario: failed removal undoes the entire delivery and reopens the order
+    Given the player "Alex" has 1000 NDSCoins
+    And the player "Alex" has an open order for 10 "DIAMOND" at 25 NDSCoins each
+    When the player "Bia" opens the menu "shop_orders"
+    And the player "Bia" clicks the item "Diamond"
+    Then the response is ok
+    And the response opens the temporary order chest
+    When the player "Bia" confirms the delivery of 10 "DIAMOND" in the order chest
+    Then the response is ok
+    And the response carries the id of the order fulfillment
+    When the order fulfillment is trimmed because 0 units left
+    Then the response is ok
+    And the wallet of "Bia" has 0 NDSCoins
+    And the order of "Alex" has 10 units remaining and 250 NDSCoins in escrow
+    And the order of "Alex" is open
+    And the virtual chest of "Alex" has 0 units of "DIAMOND"
+    And "Alex" has 0 pending claims of "DIAMOND"
 
-  Scenario: o trim não aceita outro fornecedor
-    Given o jogador "Alex" tem 1000 NDSCoins
-    And o jogador "Alex" tem um pedido aberto de 10 "DIAMOND" a 25 NDSCoins cada
-    When o jogador "Bia" abre o menu "shop_orders"
-    And o jogador "Bia" clica no item "Diamond"
-    Then a resposta é ok
-    And a resposta abre o baú temporário do pedido
-    When o jogador "Bia" confirma a entrega de 10 "DIAMOND" no baú do pedido
-    Then a resposta é ok
-    And a resposta traz o id da entrega do pedido
-    When a entrega do pedido é ajustada por "Caio" para saíram 0 unidades
-    Then a resposta não é ok
-    And a carteira de "Bia" tem 238 NDSCoins
-    And o pedido de "Alex" tem 0 unidades restantes e 0 NDSCoins em custódia
-    And o baú virtual de "Alex" tem 0 unidades de "DIAMOND"
-    And "Alex" tem 1 resgate pendente de 10 unidades de "DIAMOND"
+  Scenario: trim does not accept another supplier
+    Given the player "Alex" has 1000 NDSCoins
+    And the player "Alex" has an open order for 10 "DIAMOND" at 25 NDSCoins each
+    When the player "Bia" opens the menu "shop_orders"
+    And the player "Bia" clicks the item "Diamond"
+    Then the response is ok
+    And the response opens the temporary order chest
+    When the player "Bia" confirms the delivery of 10 "DIAMOND" in the order chest
+    Then the response is ok
+    And the response carries the id of the order fulfillment
+    When the order fulfillment is trimmed by "Caio" because 0 units left
+    Then the response is not ok
+    And the wallet of "Bia" has 238 NDSCoins
+    And the order of "Alex" has 0 units remaining and 0 NDSCoins in escrow
+    And the virtual chest of "Alex" has 0 units of "DIAMOND"
+    And "Alex" has 1 pending claim of 10 units of "DIAMOND"
 
-  Scenario: depois do resgate o fornecedor não consegue mais encolher a entrega
-    Given o jogador "Alex" tem 1000 NDSCoins
-    And o jogador "Alex" tem um pedido aberto de 10 "DIAMOND" a 25 NDSCoins cada
-    When o jogador "Bia" abre o menu "shop_orders"
-    And o jogador "Bia" clica no item "Diamond"
-    Then a resposta é ok
-    And a resposta abre o baú temporário do pedido
-    When o jogador "Bia" confirma a entrega de 10 "DIAMOND" no baú do pedido
-    Then a resposta é ok
-    And a resposta traz o id da entrega do pedido
-    When o jogador "Alex" abre o menu "shop_orders"
-    And o jogador "Alex" clica no item "Resgatar Diamond"
-    Then a resposta é ok
-    When a entrega do pedido é ajustada para saíram 4 unidades
-    Then a resposta não é ok
-    And a carteira de "Bia" tem 238 NDSCoins
-    And o pedido de "Alex" tem 0 unidades restantes e 0 NDSCoins em custódia
-    And o pedido de "Alex" está concluído
+  Scenario: after the claim the supplier can no longer shrink the delivery
+    Given the player "Alex" has 1000 NDSCoins
+    And the player "Alex" has an open order for 10 "DIAMOND" at 25 NDSCoins each
+    When the player "Bia" opens the menu "shop_orders"
+    And the player "Bia" clicks the item "Diamond"
+    Then the response is ok
+    And the response opens the temporary order chest
+    When the player "Bia" confirms the delivery of 10 "DIAMOND" in the order chest
+    Then the response is ok
+    And the response carries the id of the order fulfillment
+    When the player "Alex" opens the menu "shop_orders"
+    And the player "Alex" clicks the item "Resgatar Diamond"
+    Then the response is ok
+    When the order fulfillment is trimmed because 4 units left
+    Then the response is not ok
+    And the wallet of "Bia" has 238 NDSCoins
+    And the order of "Alex" has 0 units remaining and 0 NDSCoins in escrow
+    And the order of "Alex" is completed

@@ -1,118 +1,118 @@
-Feature: Anúncio do fim da enquete
+Feature: End-of-poll announcement
 
-  Uma enquete encerra em silêncio: o relógio passa de `ends_at`, a contagem vira
-  pública, e só o dono descobre. Os votantes — que são a razão da enquete
-  existir — nunca ficam sabendo do resultado, e o servidor inteiro perde o único
-  evento coletivo que tem.
+  A poll ends in silence: the clock passes `ends_at`, the count becomes
+  public, and only the owner finds out. The voters — who are the reason the poll
+  exists — never learn the result, and the whole server loses the only
+  collective event it has.
 
-  O anúncio é o broadcast no chat, feito pelo plugin (só ele tem plateia). A API
-  entrega a LINHA e guarda `announced_at`: o mesmo fim é anunciado uma vez só,
-  mesmo com o plugin reiniciando no meio do caminho.
+  The announcement is the chat broadcast, done by the plugin (only it has an audience). The API
+  delivers the LINE and stores `announced_at`: the same end is announced only once,
+  even if the plugin restarts in the middle of it.
 
-  O aviso na caixa de entrada é diferente do broadcast: o broadcast é para todos,
-  o aviso é para quem votou. Ele continua sendo derivado do relógio — não há
-  tabela de mensagens.
+  The notice in the inbox is different from the broadcast: the broadcast is for everyone,
+  the notice is for whoever voted. It is still derived from the clock — there is no
+  message table.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  Scenario: enquete encerrada entra na fila de anúncio com o resultado
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And a enquete "mayor" tem a opção "Esqueleto"
-    And "Bia" já votou na opção "Zumbi" da enquete "mayor"
-    And "Caio" já votou na opção "Zumbi" da enquete "mayor"
-    And a enquete "mayor" já terminou
-    When o plugin busca os anúncios pendentes
-    Then a resposta é 200
-    And a fila de anúncios tem 1 linha
-    And a linha do anúncio menciona "Melhor mob do servidor"
-    And a linha do anúncio menciona "Zumbi"
-    And a linha do anúncio menciona "2 votos"
+  Scenario: an ended poll enters the announcement queue with the result
+    Given the poll "mayor" has the option "Zumbi"
+    And the poll "mayor" has the option "Esqueleto"
+    And "Bia" has already voted for the option "Zumbi" of the poll "mayor"
+    And "Caio" has already voted for the option "Zumbi" of the poll "mayor"
+    And the poll "mayor" has already ended
+    When the plugin fetches the pending announcements
+    Then the response is 200
+    And the announcement queue has 1 line
+    And the announcement line mentions "Melhor mob do servidor"
+    And the announcement line mentions "Zumbi"
+    And the announcement line mentions "2 votos"
 
-  Scenario: enquete aberta não é anunciada
-    Given a enquete "mayor" tem a opção "Zumbi"
-    When o plugin busca os anúncios pendentes
-    Then a resposta é 200
-    And a fila de anúncios está vazia
+  Scenario: an open poll is not announced
+    Given the poll "mayor" has the option "Zumbi"
+    When the plugin fetches the pending announcements
+    Then the response is 200
+    And the announcement queue is empty
 
-  Scenario: enquete encerrada sem voto nenhum não inventa vencedor
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And a enquete "mayor" já terminou
-    When o plugin busca os anúncios pendentes
-    Then a fila de anúncios tem 1 linha
-    And a linha do anúncio menciona "sem votos"
-    And a linha do anúncio não menciona "Vencedor"
+  Scenario: an ended poll with no votes does not invent a winner
+    Given the poll "mayor" has the option "Zumbi"
+    And the poll "mayor" has already ended
+    When the plugin fetches the pending announcements
+    Then the announcement queue has 1 line
+    And the announcement line mentions "sem votos"
+    And the announcement line does not mention "Vencedor"
 
-  Scenario: empate diz que é empate, não escolhe um lado
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And a enquete "mayor" tem a opção "Esqueleto"
-    And "Bia" já votou na opção "Zumbi" da enquete "mayor"
-    And "Caio" já votou na opção "Esqueleto" da enquete "mayor"
-    And a enquete "mayor" já terminou
-    When o plugin busca os anúncios pendentes
-    Then a fila de anúncios tem 1 linha
-    And a linha do anúncio menciona "Empate"
-    And a linha do anúncio menciona "Zumbi"
-    And a linha do anúncio menciona "Esqueleto"
+  Scenario: a tie says it is a tie, does not pick a side
+    Given the poll "mayor" has the option "Zumbi"
+    And the poll "mayor" has the option "Esqueleto"
+    And "Bia" has already voted for the option "Zumbi" of the poll "mayor"
+    And "Caio" has already voted for the option "Esqueleto" of the poll "mayor"
+    And the poll "mayor" has already ended
+    When the plugin fetches the pending announcements
+    Then the announcement queue has 1 line
+    And the announcement line mentions "Empate"
+    And the announcement line mentions "Zumbi"
+    And the announcement line mentions "Esqueleto"
 
-  Scenario: o mesmo fim é anunciado uma vez só
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And a enquete "mayor" já terminou
-    When o plugin busca os anúncios pendentes
-    And o plugin marca a enquete "mayor" como anunciada
-    Then a resposta é ok
-    When o plugin busca os anúncios pendentes
-    Then a fila de anúncios está vazia
+  Scenario: the same end is announced only once
+    Given the poll "mayor" has the option "Zumbi"
+    And the poll "mayor" has already ended
+    When the plugin fetches the pending announcements
+    And the plugin marks the poll "mayor" as announced
+    Then the response is ok
+    When the plugin fetches the pending announcements
+    Then the announcement queue is empty
 
-  Scenario: marcar como anunciada duas vezes não quebra
-    Given a enquete "mayor" já terminou
-    When o plugin marca a enquete "mayor" como anunciada
-    And o plugin marca a enquete "mayor" como anunciada
-    Then a resposta é ok
+  Scenario: marking as announced twice does not break
+    Given the poll "mayor" has already ended
+    When the plugin marks the poll "mayor" as announced
+    And the plugin marks the poll "mayor" as announced
+    Then the response is ok
 
-  Scenario: reabrir uma enquete já anunciada faz anunciar o novo fim
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And a enquete "mayor" já terminou
-    And o plugin marca a enquete "mayor" como anunciada
-    When o plugin busca os anúncios pendentes
-    Then a fila de anúncios está vazia
-    When o jogador "Alex" abre o menu "poll:mayor"
-    And o jogador "Alex" clica no item "Prazo: +1 dia"
-    Then a resposta é ok
-    And a enquete "mayor" já terminou
-    When o plugin busca os anúncios pendentes
-    Then a fila de anúncios tem 1 linha
+  Scenario: reopening an already announced poll announces the new end
+    Given the poll "mayor" has the option "Zumbi"
+    And the poll "mayor" has already ended
+    And the plugin marks the poll "mayor" as announced
+    When the plugin fetches the pending announcements
+    Then the announcement queue is empty
+    When the player "Alex" opens the menu "poll:mayor"
+    And the player "Alex" clicks the item "Prazo: +1 dia"
+    Then the response is ok
+    And the poll "mayor" has already ended
+    When the plugin fetches the pending announcements
+    Then the announcement queue has 1 line
 
-  Scenario: anunciar uma enquete que não existe é recusado
-    When o plugin marca a enquete "nao-existe" como anunciada
-    Then a resposta não é ok
+  Scenario: announcing a poll that does not exist is refused
+    When the plugin marks the poll "nao-existe" as announced
+    Then the response is not ok
 
-  Scenario: a fila de anúncio exige a chave da API
-    Given a enquete "mayor" já terminou
-    When o plugin busca os anúncios pendentes sem a chave
-    Then a resposta é 401
+  Scenario: the announcement queue requires the API key
+    Given the poll "mayor" has already ended
+    When the plugin fetches the pending announcements without the key
+    Then the response is 401
 
-  Scenario: quem votou é avisado na caixa mesmo sem nunca ter aberto
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And "Bia" já votou na opção "Zumbi" da enquete "mayor"
-    And a enquete "mayor" já terminou
-    When o jogador "Bia" abre o menu "nds"
-    Then o lore do item "Notificações" menciona "novidades"
-    When o jogador "Bia" abre o menu "inbox"
-    Then o menu aberto tem o item "Enquete encerrada"
-    And o lore do item "Enquete encerrada" menciona "Zumbi"
+  Scenario: voters are notified in the inbox even without ever opening it
+    Given the poll "mayor" has the option "Zumbi"
+    And "Bia" has already voted for the option "Zumbi" of the poll "mayor"
+    And the poll "mayor" has already ended
+    When the player "Bia" opens the menu "nds"
+    Then the lore of the item "Notificações" mentions "novidades"
+    When the player "Bia" opens the menu "inbox"
+    Then the open menu has the item "Enquete encerrada"
+    And the lore of the item "Enquete encerrada" mentions "Zumbi"
 
-  Scenario: quem votou e já leu a caixa depois do fim não é avisado de novo
-    Given a enquete "mayor" tem a opção "Zumbi"
-    And "Bia" já votou na opção "Zumbi" da enquete "mayor"
-    And a enquete "mayor" já terminou
-    When o jogador "Bia" abre o menu "inbox"
-    And o jogador "Bia" clica no item "Marcar como lidas"
-    Then a resposta é ok
-    When o jogador "Bia" abre o menu "nds"
-    Then o lore do item "Notificações" não menciona "novidades"
+  Scenario: a voter who already read the inbox after the end is not notified again
+    Given the poll "mayor" has the option "Zumbi"
+    And "Bia" has already voted for the option "Zumbi" of the poll "mayor"
+    And the poll "mayor" has already ended
+    When the player "Bia" opens the menu "inbox"
+    And the player "Bia" clicks the item "Marcar como lidas"
+    Then the response is ok
+    When the player "Bia" opens the menu "nds"
+    Then the lore of the item "Notificações" does not mention "novidades"
 
-  Scenario: o dono continua sabendo do próprio fim
-    Given a enquete "mayor" já terminou
-    When o jogador "Alex" abre o menu "inbox"
-    Then o menu aberto tem o item "Enquete encerrada"
+  Scenario: the owner still knows about their own end
+    Given the poll "mayor" has already ended
+    When the player "Alex" opens the menu "inbox"
+    Then the open menu has the item "Enquete encerrada"

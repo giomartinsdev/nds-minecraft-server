@@ -10,40 +10,39 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 /**
- * Ponte para o {@code NDSHearts}: lê o retrato de corações, aplica as linhas de
- * posse e executa os verbos de admin.
+ * Bridge to {@code NDSHearts}: reads the hearts portrait, applies ownership lines
+ * and runs the admin verbs.
  *
- * <p>## Por que a interface de corações mora AQUI
+ * <p>## Why the hearts interface lives HERE
  *
- * O NDSHearts é mecanismo, não porta de entrada: ele não tem comando nenhum.
- * Quem desenha a coleção é a API, dentro do plugin de menus; este jar só manda
- * o catálogo, a posse e o elenco online — o mesmo arranjo das profissões.
+ * <p>NDSHearts is a mechanism, not an entry point: it has no command at all.
+ * The collection is drawn by the API, inside the menu plugin; this jar only sends
+ * the catalog, ownership and the online roster — the same arrangement as professions.
  *
- * <p>Já "dar coração" é ato de admin e mora no {@code /ndsa}, que é o outro
- * lado deste mesmo jar. O NDSHearts fica com o ciclo (usar, colecionar,
- * morrer) e nada de comando.
+ * <p>"Giving a heart" is an admin action and lives in {@code /ndsa}, which is the other
+ * side of this same jar. NDSHearts keeps the cycle (use, collect, die) and no command.
  *
- * <p>## Por que reflection e não o tipo {@code HeartsApi}
+ * <p>## Why reflection and not the {@code HeartsApi} type
  *
- * Dois jars, dois classloaders: o {@code HeartsApi} que o NDSHearts registra é
- * uma classe DIFERENTE da que este jar veria. O contrato é o nome do método
- * ({@code hearts() -> heartsPortrait(Player) / heartsApply(Player, String)}), e
- * cada chamada atravessa só tipos do JDK e do servidor. Sem o jar, a tela diz
- * "indisponível" em vez de quebrar o menu.
+ * <p>Two jars, two classloaders: the {@code HeartsApi} that NDSHearts registers is
+ * a DIFFERENT class from the one this jar would see. The contract is the method name
+ * ({@code hearts() -> heartsPortrait(Player) / heartsApply(Player, String)}), and
+ * each call crosses only JDK and server types. Without the jar, the screen says
+ * "unavailable" instead of breaking the menu.
  */
 final class HeartsBridge {
 
-    /** A tela da coleção. O clique na porta abre esta tela da API. */
+    /** The collection screen. Clicking the door opens this API screen. */
     static final String SCREEN = "hearts";
 
     private final Plugin plugin;
-    /** Resolvido uma vez, depois confiado: plugin não aparece no meio da sessão. */
+    /** Resolved once, then trusted: a plugin does not appear mid-session. */
     private Plugin source;
-    /** O primeiro aviso de falha já foi emitido? Um clique não vira 100 linhas. */
+    /** Has the first failure warning already been emitted? One click does not become 100 lines. */
     private volatile boolean warned;
-    /** A causa da primeira falha já teve stack trace? */
+    /** Has the first failure cause already had a stack trace? */
     private volatile boolean traced;
-    /** O sucesso já foi logado uma vez? É como se prova que o retrato sai. */
+    /** Has success already been logged once? That is how we prove the portrait goes out. */
     private volatile boolean logged;
 
     HeartsBridge(Plugin plugin) {
@@ -51,14 +50,14 @@ final class HeartsBridge {
     }
 
     /**
-     * O retrato de corações que as telas da API desenham.
+     * The hearts portrait that API screens draw.
      *
-     * <p>Só viaja nas telas que podem mostrar um coração: a coleção, a doação,
-     * o painel do admin e as duas casas v2 (de onde se abre a coleção). O
-     * catálogo tem 30 corações com lore e efeitos — mandá-lo em todo clique do
-     * servidor seria pagar 20 KB por um voto em enquete.
+     * <p>It only travels in screens that can show a heart: the collection, the
+     * donation screen, the admin panel and the two v2 hubs (from which the collection opens).
+     * The catalog has 30 hearts with lore and effects — sending it on every click of the
+     * server would cost 20 KB for a poll vote.
      *
-     * @return {@code null} quando a tela não usa corações ou o jar não está lá
+     * @return {@code null} when the screen does not use hearts or the jar is not there
      */
     Map<String, Object> payload(Player viewer, String screen) {
         if (!relevant(screen)) {
@@ -84,8 +83,8 @@ final class HeartsBridge {
             }
             return copy(map);
         } catch (ReflectiveOperationException | RuntimeException e) {
-            // `InvocationTargetException` esconde a causa: sem desembrulhar, o log
-            // só diz "falhou" e a exceção real do NDSHearts fica invisível.
+            // `InvocationTargetException` hides the cause: without unwrapping, the log
+            // only says "failed" and the real NDSHearts exception stays invisible.
             Throwable cause = e instanceof java.lang.reflect.InvocationTargetException ite
                     && ite.getCause() != null ? ite.getCause() : e;
             warnOnce("hearts bridge: heartsPortrait falhou: " + cause);
@@ -97,7 +96,7 @@ final class HeartsBridge {
         }
     }
 
-    /** Um aviso por sessão: um clique não pode virar 100 linhas de log. */
+    /** One warning per session: one click cannot become 100 lines of log. */
     private void warnOnce(String message) {
         if (warned) {
             return;
@@ -107,11 +106,11 @@ final class HeartsBridge {
     }
 
     /**
-     * Aplica uma linha {@code hearts ...} decidida pela API.
+     * Applies a {@code hearts ...} line decided by the API.
      *
-     * @param args o texto depois de {@code hearts} ("doar zumbi Alex",
+     * @param args the text after {@code hearts} ("doar zumbi Alex",
      *             "admin dar Alex zumbi")
-     * @return as mensagens para o jogador; vazio quando o jar não responde
+     * @return the messages for the player; empty when the jar does not answer
      */
     List<String> apply(Player actor, String args) {
         Object api = api();
@@ -130,14 +129,14 @@ final class HeartsBridge {
     }
 
     /**
-     * Vende a POSSE de um coração, aplicando a linha {@code hearts vender}.
+     * Sells OWNERSHIP of a heart by applying the {@code hearts vender} line.
      *
-     * <p>Diferente de {@link #apply}, o retorno é BOOLEANO: a API já cobrou o
-     * comprador, então uma recusa aqui tem de virar estorno do {@code sale_id}.
-     * O contrato de reflection é {@code sellHeart(Player, String, String)} no
-     * {@code HeartsApi} do outro jar.
+     * <p>Unlike {@link #apply}, the return is BOOLEAN: the API has already charged the
+     * buyer, so a refusal here must become a refund of {@code sale_id}.
+     * The reflection contract is {@code sellHeart(Player, String, String)} on the
+     * {@code HeartsApi} of the other jar.
      *
-     * @return {@code false} quando o jar recusou ou não respondeu
+     * @return {@code false} when the jar refused or did not answer
      */
     boolean sell(Player buyer, String kind, String sellerUUID) {
         Object api = api();
@@ -155,7 +154,7 @@ final class HeartsBridge {
         }
     }
 
-    /** Uma tela que pode desenhar (ou abrir) um coração. */
+    /** A screen that can draw (or open) a heart. */
     static boolean relevant(String screen) {
         if (screen == null) {
             return false;
@@ -165,24 +164,24 @@ final class HeartsBridge {
                 : screen;
         return base.equals(SCREEN)
                 || base.equals("hearts_admin")
-                // O catálogo "quem tem cada coração" pagina em ids
-                // `hearts_catalog:<n>`: sem o retrato o clique da página 2
-                // chegaria sem catálogo e a tela diria "indisponível".
+                // The "who owns each heart" catalog paginates in ids
+                // `hearts_catalog:<n>`: without the portrait the page 2 click
+                // would arrive without a catalog and the screen would say "unavailable".
                 || base.equals("hearts_catalog")
                 || base.startsWith("hearts_transfer")
-                // O teclado de preço do coração lê o catálogo, a posse e o
-                // contador de trocas do retrato: sem ele a tela abriria vazia.
+                // The heart price keypad reads the catalog, ownership and the
+                // portrait trade counter: without it the screen would open empty.
                 || base.equals("hearts_price")
-                // O Pix usa o MESMO elenco online: sem o retrato a lista de
-                // destinatários (e a página seguinte) viria vazia. A porta do
-                // Pix mora na NDSCoin, então o clique DE DENTRO dela também
-                // precisa levar o retrato — é ele que abre a tela.
+                // Pix uses the SAME online roster: without the portrait the list of
+                // recipients (and the next page) would come empty. The Pix door
+                // lives in NDSCoin, so clicking FROM INSIDE it also
+                // needs to carry the portrait — it is what opens the screen.
                 || base.equals("pix")
                 || base.equals("ndscoin")
                 || base.equals("nds")
                 || base.equals("ndsa")
-                // A central antiga ainda existe no seed e tem a porta
-                // `admin.hearts`; sem o retrato ela abriria uma grade vazia.
+                // The old hub still exists in the seed and has the door
+                // `admin.hearts`; without the portrait it would open an empty grid.
                 || base.equals("admin");
     }
 
@@ -208,9 +207,9 @@ final class HeartsBridge {
     }
 
     /**
-     * Dá o item de um coração ao jogador — o verbo de admin do {@code /ndsa}.
+     * Gives the player a heart item — the admin verb of {@code /ndsa}.
      *
-     * @return {@code false} se o jar está ausente ou o kind não existe
+     * @return {@code false} if the jar is missing or the kind does not exist
      */
     boolean give(Player player, String kind) {
         Object api = api();
@@ -229,10 +228,10 @@ final class HeartsBridge {
     }
 
     /**
-     * Tira um coração do jogador — o "tirar" da aba de admin.
+     * Removes one heart from the player — the "take" action of the admin tab.
      *
-     * @return {@code false} se o jar está ausente, o kind não existe ou não é
-     *         do jogador
+     * @return {@code false} if the jar is missing, the kind does not exist or is not
+     *         the player's
      */
     boolean take(Player player, String kind) {
         Object api = api();
@@ -251,9 +250,9 @@ final class HeartsBridge {
     }
 
     /**
-     * Tira TODOS os corações do jogador.
+     * Removes ALL hearts from the player.
      *
-     * @return quantos foram removidos; {@code -1} se o jar está ausente
+     * @return how many were removed; {@code -1} if the jar is missing
      */
     int takeAll(Player player) {
         Object api = api();
@@ -271,14 +270,14 @@ final class HeartsBridge {
     }
 
     /**
-     * Relê o {@code config.yml} do NDSHearts sem reiniciar o servidor.
+     * Re-reads the NDSHearts {@code config.yml} without restarting the server.
      *
-     * <p>Reflection como o resto da ponte: o método vive no {@link
-     * dev.giomartins.minecraft.ndshearts.HeartsApi} do outro jar, e o contrato é
-     * o nome {@code reloadFromDisk()}. Um jar antigo sem o método devolve
-     * {@code false} em vez de derrubar o comando.
+     * <p>Reflection like the rest of the bridge: the method lives in {@link
+     * dev.giomartins.minecraft.ndshearts.HeartsApi} of the other jar, and the contract is
+     * the name {@code reloadFromDisk()}. An old jar without the method returns
+     * {@code false} instead of breaking the command.
      *
-     * @return {@code true} se o jar respondeu e recarregou
+     * @return {@code true} if the jar answered and reloaded
      */
     boolean reload() {
         Object api = api();
@@ -294,16 +293,16 @@ final class HeartsBridge {
         }
     }
 
-    /** O jar do NDSHearts, ou {@code null} quando ele não está instalado. */
+    /** The NDSHearts jar, or {@code null} when it is not installed. */
     boolean available() {
         return api() != null;
     }
     /**
-     * O objeto {@code HeartsApi} do NDSHearts — a instância daquele classloader.
+     * The {@code HeartsApi} object of NDSHearts — the instance of that classloader.
      *
-     * <p>Não guardamos o objeto: um reload do NDSHearts troca a instância, e um
-     * campo preso continuaria falando com o plugin morto. O custo de resolver
-     * de novo é dois {@code getMethod} sobre um objeto já carregado.
+     * <p>We do not keep the object: a reload of NDSHearts replaces the instance, and a
+     * pinned field would keep talking to the dead plugin. The cost of resolving it
+     * again is two {@code getMethod} calls on an already loaded object.
      */
     private Object api() {
         Plugin jar = source();

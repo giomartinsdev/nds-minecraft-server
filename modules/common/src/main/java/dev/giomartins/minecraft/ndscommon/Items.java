@@ -20,21 +20,21 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
 /**
- * Os nove itens customizados, os crafts e a identidade deles no PDC.
+ * The nine custom items, the crafts and their identity in the PDC.
  *
- * <p>## Por que PDC e não só CustomModelData
+ * <p>## Why PDC and not just CustomModelData
  *
- * <p>O CMD é a ponte com o Bedrock/Geyser: o mapping do Geyser troca o item
- * vanilla pelo item Bedrock pelo número. O PDC é a identidade no JAVA: um
- * jogador pode renomear o item, encantá-lo, ou um plugin pode mexer no CMD. A
- * string {@code ndscommon:item} viaja com o stack e diz o que ele É; o CMD só
- * diz como ele PARECE.
+ * <p>CMD is the bridge to Bedrock/Geyser: the Geyser mapping swaps the vanilla
+ * item for the Bedrock item by number. The PDC is the identity in JAVA: a
+ * player can rename the item, enchant it, or a plugin can change the CMD. The
+ * {@code ndscommon:item} string travels with the stack and says what it IS; the CMD
+ * only says how it LOOKS.
  *
- * <p>## Por que os crafts são registrados no boot
+ * <p>## Why the crafts are registered on boot
  *
- * <p>Receita do Bukkit não persiste no mundo: ela vive na memória do servidor.
- * Registrar de novo a cada boot é o normal; o {@code removeRecipe} antes evita
- * a duplicata quando o plugin é recarregado por hot reload.
+ * <p>A Bukkit recipe does not persist in the world: it lives in the server's
+ * memory. Registering again on every boot is normal; the {@code removeRecipe}
+ * beforehand avoids duplication when the plugin is reloaded by hot reload.
  */
 public final class Items {
 
@@ -89,7 +89,7 @@ public final class Items {
         return baseJumpKey;
     }
 
-    /** Todos os ids, na ordem em que o {@code /ndsgive} lista. */
+    /** All ids, in the order {@code /ndsgive} lists them. */
     public List<String> ids() {
         return List.copyOf(DEFS.keySet());
     }
@@ -98,7 +98,7 @@ public final class Items {
         return DEFS.containsKey(normalize(id));
     }
 
-    /** Um item do catálogo, com o PDC e o item_model já aplicados. */
+    /** A catalog item, with the PDC and item_model already applied. */
     public ItemStack create(String id) {
         Def def = DEFS.get(normalize(id));
         if (def == null) {
@@ -113,10 +113,10 @@ public final class Items {
         }
         meta.lore(lore);
         meta.setCustomModelData(def.customModelData());
-        // 26.3: o `item_model` aponta para a DEFINIÇÃO de item
-        // (`assets/ndscommon/items/<id>.json`), que por sua vez referencia o
-        // modelo (`models/item/<id>.json`). O CMD fica para o Geyser, que
-        // ainda fala o vocabulário do mapping v1.
+        // 26.3: the `item_model` points to the item DEFINITION
+        // (`assets/ndscommon/items/<id>.json`), which in turn references the
+        // model (`models/item/<id>.json`). The CMD stays for Geyser, which
+        // still speaks the v1 mapping vocabulary.
         meta.setItemModel(new NamespacedKey(plugin, def.id()));
         meta.setEnchantmentGlintOverride(def.glint());
         meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_ENCHANTS);
@@ -133,7 +133,7 @@ public final class Items {
         return stack;
     }
 
-    /** O id customizado do stack, ou {@code null} num item vanilla. */
+    /** The custom id of the stack, or {@code null} on a vanilla item. */
     public String idOf(ItemStack stack) {
         if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
             return null;
@@ -143,8 +143,8 @@ public final class Items {
         if (id != null) {
             return id;
         }
-        // Item antigo (antes do PDC) ou reemitido por outro plugin: o CMD
-        // ainda identifica. Sem isso, uma sela de ouro do baú viraria vanilla.
+        // Legacy item (before the PDC) or reissued by another plugin: the CMD
+        // still identifies it. Without that, a gold saddle from a chest would become vanilla.
         if (meta.hasCustomModelData()) {
             int cmd = meta.getCustomModelData();
             for (Def def : DEFS.values()) {
@@ -160,7 +160,7 @@ public final class Items {
         return id.equals(idOf(stack));
     }
 
-    /** A sela que o stack representa: custom pela PDC, vanilla pelo material. */
+    /** The saddle the stack represents: custom by PDC, vanilla by material. */
     public SaddleKind saddleOf(ItemStack stack) {
         String id = idOf(stack);
         SaddleKind custom = SaddleKind.byItemId(id);

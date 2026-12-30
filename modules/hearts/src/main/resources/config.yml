@@ -1,85 +1,85 @@
-# NDSHearts — catálogo de corações.
+# NDSHearts — heart catalog.
 #
-# ## O que é um coração
+# ## What a heart is
 #
-# Não existe ITEM. Coração é POSSE: quem tem, tem — sempre ativo. Cada um vale
-# `hearts` corações de vida (1 = +2 HP) e traz TRÊS coisas:
+# There is no ITEM. A heart is OWNERSHIP: whoever has it, has it — always active. Each is worth
+# `hearts` hearts of health (1 = +2 HP) and brings THREE things:
 #
-#   passive   — o que ele faz SEMPRE (poção infinita ou habilidade do jar).
-#               UMA por coração: se dois corações dão a mesma, um deles não
-#               tem motivo para existir.
-#   cast      — o BOTÃO do coração. O gatilho é um só para todos e mora no
-#               item "Como usar" da coleção; aqui fica só o que o cast faz.
-#   on_hit / on_crit / on_damaged — tempero de combate, com chance.
+#   passive   — what it does ALWAYS (infinite potion or jar ability).
+#               ONE per heart: if two hearts give the same thing, one of them
+#               has no reason to exist.
+#   cast      — the heart's BUTTON. The trigger is one for all of them and lives in the
+#               "Como usar" item in the collection; here stays only what the cast does.
+#   on_hit / on_crit / on_damaged — combat seasoning, with a chance.
 #
-# ## Regra de balanceamento
+# ## Balance rule
 #
-# Nada de "sumir por 5s" ou "esquiva 50%". Os números abaixo são de um coração
-# só: +2 HP, um efeito curto, uma passiva de sabor. Vários corações juntos somam
-# e é aí que fica forte.
+# No "disappear for 5s" or "dodge 50%". The numbers below are for a single heart:
+# +2 HP, a short effect, a flavor passive. Several hearts add up
+# and that is where it gets strong.
 #
-# ## Posse única, no mundo inteiro
+# ## Single ownership, across the whole world
 #
-# Cada `kind` pertence a UM jogador por vez (chave primária no Postgres). Matar
-# outro jogador NÃO rouba nada: a posse só muda por conquista, pelo uso do vale
-# ou por doação. Quem quiser negociar um coração põe o vale na loja como
-# qualquer item — o comprador usa e vira dono. A coleção também permite DOAR.
+# Each `kind` belongs to ONE player at a time (primary key in Postgres). Killing
+# another player steals NOTHING: ownership only changes through acquisition, using the voucher
+# or donation. Anyone wanting to trade a heart puts the voucher in the shop like
+# any item — the buyer uses it and becomes owner. The collection also allows DONATING.
 #
-# ## Como se ganha (`acquire`)
+# ## How it is obtained (`acquire`)
 #
-#   type: encounter — cada abate do mob rola `chance` (0–1) de soltar o coração.
-#                     A posse é entregue na hora, sem item no chão.
-#                     `source: wild` (padrão) ignora spawner/ovo/`/summon`;
-#                     `source: any` conta qualquer fonte (mobs fora do overworld).
-#   type: mob_kill  — contador antigo (matar `count` de `entity`); ainda aceito.
-#   type: craft     — craftar a receita e usar o vale (schema antigo).
+#   type: encounter — each mob kill rolls `chance` (0–1) to drop the heart.
+#                     Ownership is granted immediately, with no item on the ground.
+#                     `source: wild` (default) ignores spawner/egg/`/summon`;
+#                     `source: any` counts any source (mobs outside the overworld).
+#   type: mob_kill  — old counter (kill `count` of `entity`); still accepted.
+#   type: craft     — craft the recipe and use the voucher (old schema).
 #
-# O modelo é "Pokémon": o coração cai do mob que o representa, com chance baixa,
-# e continua ÚNICO no servidor. Chance é por abate, então o número é pequeno
-# (0,0005 = 1 em 2.000). O HE5 divide a chance de quem está reconquistando.
+# The model is "Pokémon": the heart drops from the mob that represents it, with a low chance,
+# and remains UNIQUE on the server. Chance is per kill, so the number is small
+# (0.0005 = 1 in 2,000). HE5 divides the chance for whoever is reclaiming.
 #
-# Craft saiu do catálogo: não há mais receita de coração. Vales que já existem
-# no inventário de alguém continuam valendo (o PDC é lido igual).
+# Craft left the catalog: there is no heart recipe anymore. Vouchers that already exist
+# in someone's inventory still work (the PDC is read the same way).
 #
 # ## Shiny
 #
-# Quando o drop acontece, uma segunda rolagem (`shiny.chance`, padrão 1/16)
-# promove aquele kind à variante shiny: nome com ✦, anúncio e aura próprios.
-# É cosmético e permanente, gravado em `shiny.yml`. Como a posse é única, não
-# existe "shiny de outro jogador" — o brilho acompanha o coração.
+# When the drop happens, a second roll (`shiny.chance`, default 1/16)
+# promotes that kind to the shiny variant: name with ✦, announcement and aura of its own.
+# It is cosmetic and permanent, saved in `shiny.yml`. Since ownership is unique, there
+# is no "another player's shiny" — the glow follows the heart.
 #
-# ## Efeitos
+# ## Effects
 #
 #   on_hit/on_crit: fire, slow, poison, wither, levitation, mining_fatigue,
 #     blindness, weakness, nausea, hunger, darkness, glowing, explosion,
 #     knockback, damage, heal, lifesteal
 #   on_damaged: dodge, deflect, reflect_fire, heal, thorns, ink
 #
-# Nome errado → o console avisa e o coração fica sem aquele efeito; não derruba
-# o boot. O `ConfigCheck` reprova cast repetido, passiva repetida e cast ausente.
+# Wrong name → the console warns and the heart is left without that effect; it does not
+# take down boot. `ConfigCheck` rejects repeated cast, repeated passive and missing cast.
 
-# Persistência do NDSHearts.
+# NDSHearts persistence.
 #
-# O plugin continua dono da regra: posse, progresso e recarga são decididos por
-# ele. Estas opções dizem ONDE essa verdade é gravada, em ordem de preferência:
+# The plugin still owns the rule: ownership, progress and cooldown are decided by
+# it. These options say WHERE that truth is stored, in order of preference:
 #
-#   1. API HTTP  — quando `api-url` e `api-key` estão preenchidos;
-#   2. Postgres  — quando só `database-url` está preenchido (dev no Kubernetes);
-#   3. memória   — sem nenhum dos dois: o servidor funciona, mas a posse se
-#                  perde no restart.
+#   1. HTTP API  — when `api-url` and `api-key` are filled in;
+#   2. Postgres  — when only `database-url` is filled in (dev in Kubernetes);
+#   3. memory    — with neither: the server works, but ownership is
+#                  lost on restart.
 #
-# ## Por que a API
+# ## Why the API
 #
-# O servidor de jogo pode rodar fora do cluster e não resolve o Postgres
-# interno. A API pública é a ponte; o schema das tabelas é aplicado pelo boot
-# dela, não daqui.
+# The game server may run outside the cluster and does not resolve the internal
+# Postgres. The public API is the bridge; the table schema is applied by its
+# boot, not from here.
 #
-# ## Variáveis de ambiente
+# ## Environment variables
 #
 # `NDS_HEARTS_API_URL`, `NDS_HEARTS_API_KEY`, `NDS_HEARTS_DATABASE_URL`,
-# `NDS_HEARTS_DATABASE_USER` e `NDS_HEARTS_DATABASE_PASSWORD` vencem estes
-# valores. É assim que o dev no Kubernetes continua apontando para o Postgres do
-# cluster sem editar o arquivo.
+# `NDS_HEARTS_DATABASE_USER` and `NDS_HEARTS_DATABASE_PASSWORD` override these
+# values. That is how dev in Kubernetes keeps pointing to the cluster Postgres
+# without editing the file.
 storage:
   api-url: ""
   api-key: ""
@@ -87,88 +87,88 @@ storage:
   database-user: ""
   database-password: ""
 
-# ============================================================ convivência
+# ============================================================ coexistence
 #
-# Os números abaixo são os padrões APROVADOS. Se este arquivo no servidor for
-# antigo e não tiver estas seções, o plugin usa exatamente estes valores — ele
-# sobe sem config nova e sem perder a coleção. Mexer aqui é opcional.
+# The numbers below are the APPROVED defaults. If this file on the server is
+# old and does not have these sections, the plugin uses exactly these values — it
+# boots without a new config and without losing the collection. Changing anything here is optional.
 #
 # HE1/HE2/HE7 — PvP
 pvp:
-  # Teto de posse ATIVA por jogador. 0 = sem teto. No boot, quem estiver acima
-  # sela o excedente: continua dono, mas sem vida/efeitos, com prazo (`seal`).
+  # Cap of ACTIVE ownership per player. 0 = no cap. On boot, whoever is above it
+  # seals the excess: they stay owner, but without health/effects, with a deadline (`seal`).
   max-hearts: 3
 
-# HE3 — morte sem assassino (queda, mob, lava, void)
+# HE3 — death without a killer (fall, mob, lava, void)
 death:
   natural-loss: true
-  # chance = min(max-chance, base-chance × (corações − min-hearts))
+  # chance = min(max-chance, base-chance × (hearts − min-hearts))
   base-chance: 0.10
   max-chance: 0.60
-  # Piso: nunca perde o último coração por morte natural.
+  # Floor: never loses the last heart to natural death.
   min-hearts: 1
 
-# HE9 — anti-grief de morte
+# HE9 — death anti-grief
 #
-# O furo que isto fecha: PvP de espada não tira coração, então quem quer tirar
-# usa dano SEM assassino (lava, queda, TNT, void, mob). A regra abaixo exige
-# que a vítima esteja realmente sozinha para a morte contar como natural.
+# The hole this closes: sword PvP does not take a heart, so whoever wants to take one
+# uses damage WITHOUT a killer (lava, fall, TNT, void, mob). The rule below requires
+# the victim to be truly alone for the death to count as natural.
 guard:
-  # Raio (blocos) em que um jogador por perto impede a perda. Empurrar para a
-  # lava exige estar perto; 10 cobre o alcance de um empurrão sem punir quem
-  # passou longe por casualidade.
+  # Radius (blocks) in which a nearby player prevents the loss. Pushing into
+  # lava requires being close; 10 covers a shove's range without punishing whoever
+  # passed far away by chance.
   witness-radius: 10
-  # Janela (segundos) em que um dano de jogador (ou TNT acesa por jogador)
-  # ainda conta como "morte de PvP".
+  # Window (seconds) in which player damage (or TNT lit by a player)
+  # still counts as "PvP death".
   witness-seconds: 15
-  # Proteção após renascer: dano cancelado e ataque encerra a proteção.
-  # 0 desliga.
+  # Protection after respawning: damage cancelled and attacking ends protection.
+  # 0 disables it.
   grace-seconds: 10
 
-# HE4 — inatividade
+# HE4 — inactivity
 inactivity:
   enabled: true
-  # Dias offline até soltar TODOS os corações do dono.
+  # Days offline until releasing ALL of the owner's hearts.
   days: 3
-  # De quanto em quanto tempo a varredura roda (minutos).
+  # How often the sweep runs (minutes).
   check-minutes: 60
 
-# HE2 — selo do excedente do teto
+# HE2 — seal of excess over the cap
 #
-# Quem já tem mais corações que `pvp.max-hearts` não perde nada no boot: o
-# excedente fica SELADO (posse preservada, sem vida/passivas/habilidades) e
-# ganha este prazo para o dono reduzir (doar, vender, negociar). Alternar quais
-# corações ficam ativos não reinicia o prazo; quando ele vence, o que continuar
-# selado volta ao pool e entra na regra de preço (HE5).
+# Whoever already has more hearts than `pvp.max-hearts` loses nothing on boot: the
+# excess is SEALED (ownership preserved, without health/passives/abilities) and
+# gets this deadline for the owner to reduce it (donate, sell, negotiate). Toggling which
+# hearts stay active does not restart the deadline; when it expires, whatever remains
+# sealed returns to the pool and enters the price rule (HE5).
 seal:
   enabled: true
-  # Dias para reduzir a coleção antes de o excedente voltar ao pool.
+  # Days to reduce the collection before the excess returns to the pool.
   days: 3
 
-# HE5 — preço de reconquista (só conquista por abate; craft nunca encarece)
+# HE5 — reclaim price (kill acquisition only; crafting never gets more expensive)
 price:
   enabled: true
-  # Cada retorno ao pool soma este multiplicador (0,20 = +20%).
+  # Each return to the pool adds this multiplier (0.20 = +20%).
   step: 0.20
-  # Teto do multiplicador (3,0 = no máximo o triplo de abates).
+  # Multiplier cap (3.0 = at most triple the kills).
   cap: 3.0
-  # Ao reconquistar, o preço volta a 1,0 (a multa é paga uma vez).
+  # On reacquiring, the price returns to 1.0 (the penalty is paid once).
   reset-on-acquire: true
 
-# Shiny — variante cosmética permanente de um coração.
+# Shiny — permanent cosmetic variant of a heart.
 #
-# A rolagem acontece DEPOIS do drop: 1/16 dos corações encontrados nascem shiny.
-# Não muda poder nenhum; muda nome (✦), anúncio e aura. Fica gravado no arquivo
-# `shiny.yml` do plugin e não volta atrás.
+# The roll happens AFTER the drop: 1/16 of the hearts found are born shiny.
+# It changes no power; it changes name (✦), announcement and aura. It is saved in the plugin's
+# `shiny.yml` file and does not revert.
 shiny:
   enabled: true
-  # Fração por drop (0,0625 = 1 em 16). Zumbi, por exemplo, fica ~1 em 32.000.
+  # Fraction per drop (0.0625 = 1 in 16). Zombie, for example, is ~1 in 32,000.
   chance: 0.0625
 
-# HE8 — placar de quem está para perder (sem mostrar a hora)
+# HE8 — board of who is about to lose hearts (without showing the time)
 board:
   enabled: true
-  # Intervalo mínimo entre anúncios do placar (minutos). 0 = todo sweep.
+  # Minimum interval between board announcements (minutes). 0 = every sweep.
   interval-minutes: 60
 
 hearts:
@@ -195,7 +195,7 @@ hearts:
         chance: 0.2
         amount: 2.0
 
-  # ------------------------------------------------------------ ferro
+  # ------------------------------------------------------------ iron
   iron:
     name: "<gradient:#d1d5db:#6b7280>Coração de Ferro</gradient>"
     icon: IRON_BLOCK
@@ -240,7 +240,7 @@ hearts:
         ticks: 50
         amplifier: 0
 
-  # ------------------------------------------------------------ dragão
+  # ------------------------------------------------------------ dragon
   dragon:
     name: "<gradient:#a855f7:#ec4899>Coração do Dragão</gradient>"
     icon: DRAGON_BREATH
@@ -262,7 +262,7 @@ hearts:
         chance: 0.25
         power: 1.2
 
-  # ------------------------------------------------------------ guardião
+  # ------------------------------------------------------------ guardian
   guardian:
     name: "<gradient:#0891b2:#22d3ee>Coração do Guardião</gradient>"
     icon: HEART_OF_THE_SEA
@@ -306,7 +306,7 @@ hearts:
         chance: 0.2
         amount: 3.0
 
-  # ------------------------------------------------------------ fogo
+  # ------------------------------------------------------------ fire
   fire:
     name: "<gradient:#ef4444:#f97316>Coração de Fogo</gradient>"
     icon: MAGMA_CREAM
@@ -349,7 +349,7 @@ hearts:
       - type: reflect_fire
         chance: 0.15
 
-  # ------------------------------------------------------------ coelho
+  # ------------------------------------------------------------ rabbit
   rabbit:
     name: "<gradient:#fbcfe8:#f472b6>Coração de Coelho</gradient>"
     icon: RABBIT_FOOT
@@ -371,7 +371,7 @@ hearts:
         chance: 0.25
         power: 1.5
 
-  # ------------------------------------------------------------ aranha
+  # ------------------------------------------------------------ spider
   spider:
     name: "<gradient:#7f1d1d:#450a0a>Coração de Aranha</gradient>"
     icon: SPIDER_EYE
@@ -393,7 +393,7 @@ hearts:
         chance: 0.3
         ticks: 50
 
-  # ------------------------------------------------------------ zumbi
+  # ------------------------------------------------------------ zombie
   zombie:
     name: "<gradient:#86efac:#166534>Coração de Zumbi</gradient>"
     icon: ROTTEN_FLESH
@@ -415,7 +415,7 @@ hearts:
         chance: 0.2
         amount: 1.0
 
-  # ------------------------------------------------------------ esqueleto
+  # ------------------------------------------------------------ skeleton
   skeleton:
     name: "<gradient:#e5e7eb:#6b7280>Coração de Esqueleto</gradient>"
     icon: BONE
@@ -480,7 +480,7 @@ hearts:
       - type: deflect
         chance: 0.2
 
-  # ------------------------------------------------------------ tartaruga
+  # ------------------------------------------------------------ turtle
   turtle:
     name: "<gradient:#22c55e:#14532d>Coração de Tartaruga</gradient>"
     icon: TURTLE_SCUTE
@@ -566,7 +566,7 @@ hearts:
       - type: deflect
         chance: 0.15
 
-  # ------------------------------------------------------------ lula
+  # ------------------------------------------------------------ squid
   squid:
     name: "<gradient:#c4b5fd:#4c1d95>Coração de Lula</gradient>"
     icon: INK_SAC
@@ -587,7 +587,7 @@ hearts:
       - type: ink
         chance: 0.2
 
-  # ------------------------------------------------------------ bruxa
+  # ------------------------------------------------------------ witch
   witch:
     name: "<gradient:#a3e635:#3f6212>Coração de Bruxa</gradient>"
     icon: GLASS_BOTTLE
@@ -609,7 +609,7 @@ hearts:
         chance: 0.2
         amount: 1.0
 
-  # ------------------------------------------------------------ raposa
+  # ------------------------------------------------------------ fox
   fox:
     name: "<gradient:#fb923c:#7c2d12>Coração de Raposa</gradient>"
     icon: SWEET_BERRIES
@@ -631,7 +631,7 @@ hearts:
         chance: 0.2
         amount: 2.0
 
-  # ------------------------------------------------------------ viajante
+  # ------------------------------------------------------------ traveler
   traveler:
     name: "<gradient:#38bdf8:#1e3a8a>Coração do Viajante</gradient>"
     icon: COMPASS
@@ -652,8 +652,8 @@ hearts:
       - type: dodge
         chance: 0.1
 
-  # ------------------------------------------------------------ retorno
-  # O coração que o dono pediu: uma vez por dia, voltar para casa.
+  # ------------------------------------------------------------ return
+  # The heart the owner asked for: once a day, return home.
   anchor:
     name: "<gradient:#fde68a:#b45309>Coração do Retorno</gradient>"
     icon: RECOVERY_COMPASS
@@ -675,12 +675,12 @@ hearts:
         chance: 0.15
         amount: 1.0
 
-  # ============================================================ antigos craftáveis
+  # ============================================================ previously craftable
   #
-  # Estes eram de bancada; hoje entram no modelo encounter como os demais. O
-  # schema `recipe` continua aceito para configs antigas (ver topo do arquivo).
+  # These used to be craftable; today they enter the encounter model like the others. The
+  # `recipe` schema is still accepted for old configs (see top of file).
 
-  # ------------------------------------------------------------ jardineiro
+  # ------------------------------------------------------------ gardener
   gardener:
     name: "<gradient:#4ade80:#065f46>Coração do Jardineiro</gradient>"
     icon: WHEAT
@@ -702,7 +702,7 @@ hearts:
         chance: 0.15
         amount: 1.0
 
-  # ------------------------------------------------------------ bibliotecário
+  # ------------------------------------------------------------ librarian
   librarian:
     name: "<gradient:#818cf8:#312e81>Coração do Bibliotecário</gradient>"
     icon: BOOKSHELF
@@ -724,7 +724,7 @@ hearts:
         chance: 0.2
         ticks: 60
 
-  # ------------------------------------------------------------ engenheiro
+  # ------------------------------------------------------------ engineer
   engineer:
     name: "<gradient:#f59e0b:#78350f>Coração do Engenheiro</gradient>"
     icon: TNT
@@ -746,7 +746,7 @@ hearts:
         chance: 0.1
         amount: 1.0
 
-  # ------------------------------------------------------------ garimpeiro
+  # ------------------------------------------------------------ prospector
   prospector:
     name: "<gradient:#22d3ee:#0e7490>Coração do Garimpeiro</gradient>"
     icon: SPYGLASS
@@ -768,7 +768,7 @@ hearts:
         chance: 0.2
         amount: 1.5
 
-  # ------------------------------------------------------------ arpão
+  # ------------------------------------------------------------ harpoon
   harpooner:
     name: "<gradient:#0ea5e9:#082f49>Coração do Arpão</gradient>"
     icon: TRIDENT
@@ -790,7 +790,7 @@ hearts:
         chance: 0.15
         amount: 1.0
 
-  # ------------------------------------------------------------ sentinela
+  # ------------------------------------------------------------ sentinel
   sentinel:
     name: "<gradient:#a78bfa:#1e1b4b>Coração da Sentinela</gradient>"
     icon: SHIELD
@@ -812,7 +812,7 @@ hearts:
         chance: 0.25
         amount: 2.0
 
-  # ------------------------------------------------------------ necromante
+  # ------------------------------------------------------------ necromancer
   necromancer:
     name: "<gradient:#86efac:#052e16>Coração do Necromante</gradient>"
     icon: SOUL_LANTERN
@@ -855,7 +855,7 @@ hearts:
       - type: levitation
         chance: 0.15
 
-  # ------------------------------------------------------------ cabra
+  # ------------------------------------------------------------ goat
   goat:
     name: "<gradient:#fde68a:#92400e>Coração de Cabra</gradient>"
     icon: GOAT_HORN
@@ -876,7 +876,7 @@ hearts:
       - type: knockback
         chance: 0.25
 
-  # ------------------------------------------------------------ lobo
+  # ------------------------------------------------------------ wolf
   wolf:
     name: "<gradient:#e5e7eb:#374151>Coração de Lobo</gradient>"
     icon: WOLF_SPAWN_EGG

@@ -8,12 +8,12 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * A tabela é o contrato com a API: os defaults daqui e os de
- * {@code settings.go} precisam ser o mesmo número, e a leitura do banco não
- * pode escapar da faixa.
+ * The table is the contract with the API: the defaults here and those in
+ * {@code settings.go} must be the same number, and the database read cannot
+ * escape the range.
  *
- * <p>Sem servidor: {@code Settings} não toca em Bukkit, então o teste roda no
- * {@code mvn package} (e portanto no build da imagem).
+ * <p>Without a server: {@code Settings} does not touch Bukkit, so the test runs in
+ * {@code mvn package} (and therefore in the image build).
  */
 class SettingsTest {
 
@@ -71,7 +71,7 @@ class SettingsTest {
 
     @Test
     void valorForaDaFaixaEhLimitadoNaoAceito() {
-        // Doma é %, então 9999 vira 100 — nunca "doma instantânea" por acidente.
+        // Taming is %, so 9999 becomes 100 — never an accidental "instant tame".
         Settings high = Settings.fromOverrides(Map.of("taming.horse.base", "9999"));
         assertEquals(100.0, high.chance(MountType.HORSE, false));
         Settings low = Settings.fromOverrides(Map.of("taming.horse.base", "-5"));

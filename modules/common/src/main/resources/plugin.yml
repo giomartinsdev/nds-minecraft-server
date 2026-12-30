@@ -6,9 +6,9 @@ description: Montarias, doma e selas exclusivas do Nascer do Sol.
 author: gio
 website: https://github.com/giomartinsdev/nds-minecraft-server
 
-# Geyser/Floodgate: o pack Bedrock e o mapping de item são entregues por eles,
-# mas o plugin funciona sem os dois (jogador Java continua vendo e usando).
-# PlaceholderAPI não é usado hoje; fica fora de propósito.
+# Geyser/Floodgate: the Bedrock pack and the item mapping are delivered by them,
+# but the plugin works without both (Java players keep seeing and using it).
+# PlaceholderAPI is not used today; it is left out on purpose.
 softdepend: [Geyser-Spigot, floodgate]
 
 commands:

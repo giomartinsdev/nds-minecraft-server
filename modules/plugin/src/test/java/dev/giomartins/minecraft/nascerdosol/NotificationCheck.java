@@ -45,8 +45,8 @@ public final class NotificationCheck {
         eq("curto", NotificationFeed.truncate("curto", 5), "limit is inclusive");
         eq(null, NotificationFeed.truncate(null, 5), "null text");
 
-        // 5. O chat de guilda é uma linha de conversa, não um aviso: sem o
-        //    marcador "✦" e sem corte.
+        // 5. Guild chat is a conversation line, not a notice: without the
+        //    "✦" marker and without truncation.
         String chat = NotificationFeed.chatLine(
                 new Dto.NotificationEvent("guild_chat:7", "guild_chat",
                         "[LOB] Alex", "oi time", "WRITABLE_BOOK"));
@@ -59,9 +59,9 @@ public final class NotificationCheck {
         contains(longChat, "passa do limite da action bar", "chat is not truncated");
         eq(null, NotificationFeed.chatLine(null), "null chat event");
 
-        // 6. O retrato da missão que viaja no poll: exatamente os números que
-        //    uma missão mede. Sem retrato, `null` — e não um retrato zerado,
-        //    que pareceria uma vida inteira sem progresso.
+        // 6. The mission portrait that travels in the poll: exactly the numbers a
+        //    mission measures. Without a portrait, `null` — and not a zeroed portrait,
+        //    which would look like a whole life without progress.
         Dto.Stats stats = new Dto.Stats(120, 7, 3, 9, 1, 4500, "ZOMBIE", 7,
                 "STONE", 3, List.of(), List.of(), List.of(), 2, 4);
         Dto.NotificationMission mission = NotificationFeed.missionOf(stats);
@@ -73,8 +73,8 @@ public final class NotificationCheck {
         eq(4, mission.fishCaught(), "mission fish");
         eq(null, NotificationFeed.missionOf(null), "no portrait -> no mission");
 
-        // 7. Cada aviso ocupa a Action Bar por 2,5s (50 ticks) antes do próximo
-        //    da fila; nunca há reenvio do mesmo aviso depois de esvair.
+        // 7. Each notice occupies the Action Bar for 2.5s (50 ticks) before the next
+        //    in the queue; the same notice is never resent after fading.
         eq(50L, NotificationFeed.NOTICE_TICKS, "notice duration is 2.5 seconds");
 
         System.out.println("NotificationCheck: OK");

@@ -8,61 +8,61 @@ import java.util.function.ToIntFunction;
 import org.bukkit.configuration.file.FileConfiguration;
 
 /**
- * As regras de convivência do servidor, lidas do {@code config.yml}.
+ * The server's coexistence rules, read from {@code config.yml}.
  *
- * <p>## Por que uma classe só de números
+ * <p>## Why a class of numbers alone
  *
- * Teto de posse, risco de morte natural, inatividade e preço são decisões do
- * dono do servidor que mudam de tempos em tempos. Isoladas aqui,
- * elas têm uma fonte única, valores padrão seguros (o servidor de produção tem
- * um {@code config.yml} antigo, sem estas seções — o plugin precisa subir mesmo
- * assim) e viram testáveis sem servidor ({@link RulesCheck}).
+ * Ownership cap, natural death risk, inactivity and price are decisions of the
+ * server owner that change from time to time. Isolated here,
+ * they have a single source, safe default values (the production server has
+ * an old {@code config.yml} without these sections — the plugin must boot even
+ * so) and become testable without a server ({@link RulesCheck}).
  *
- * <p>## Os padrões
+ * <p>## The defaults
  *
- * O padrão é o desenho aprovado: ninguém passa de 3 corações (o excedente é
- * selado), morte natural pode custar 1 coração (nunca o último), dono offline
- * por 3 dias solta os corações e cada retorno encarece 20% em abates (craft não
- * muda). PvP não transfere coração — matar jogador não rouba nada.
+ * The default is the approved design: nobody goes past 3 hearts (the excess is
+ * sealed), natural death can cost 1 heart (never the last), owner offline
+ * for 3 days releases the hearts and each return makes kills 20% more expensive (crafting does not
+ * change). PvP does not transfer a heart — killing a player steals nothing.
  */
 final class Rules {
 
-    /** Um dia em ms. Usado pela inatividade. */
+    /** One day in ms. Used by inactivity. */
     static final long DAY_MS = 86_400_000L;
 
-    // Posse
+    // Ownership
     final int maxHearts;
 
-    // Morte natural
+    // Natural death
     final boolean naturalLoss;
     final double baseChance;
     final double maxChance;
     final int minHearts;
 
-    // HE9 — anti-grief de morte
+    // HE9 — death anti-grief
     final double guardRadius;
     final int guardWindowSeconds;
     final int graceSeconds;
 
-    // Inatividade
+    // Inactivity
     final boolean inactivityEnabled;
     final int inactivityDays;
 
-    // Preço por retorno ao pool
+    // Price per return to the pool
     final boolean priceEnabled;
     final double priceStep;
     final double priceCap;
     final boolean priceResetOnAcquire;
 
-    // Placar de risco
+    // Risk board
     final boolean boardEnabled;
     final int boardIntervalMinutes;
 
-    // Selo do excedente do teto
+    // Seal of excess over the cap
     final boolean sealEnabled;
     final int sealDays;
 
-    // Shiny — variante cosmética rara de um coração
+    // Shiny — rare cosmetic variant of a heart
     final boolean shinyEnabled;
     final double shinyChance;
 
@@ -120,10 +120,10 @@ final class Rules {
     }
 
     /**
-     * Encounter: chance efetiva de o coração cair neste abate.
+     * Encounter: effective chance of the heart dropping on this kill.
      *
-     * <p>O preço de reconquista (HE5) DIVIDE a chance: quem já trocou muito
-     * reconquista mais difícil. Só se aplica a corações por abate.
+     * <p>The reclaim price (HE5) DIVIDES the chance: whoever has traded a lot
+     * reclaims with more difficulty. Only applies to hearts from kills.
      */
     static double encounterChance(double base, boolean kill, double price) {
         if (base <= 0) {
@@ -133,17 +133,17 @@ final class Rules {
         return Math.max(0, Math.min(1, base / penalty));
     }
 
-    /** O teto de posse foi atingido? {@code maxHearts} 0 = sem teto. */
+    /** Has the ownership cap been reached? {@code maxHearts} 0 = no cap. */
     boolean capReached(int owned) {
         return maxHearts > 0 && owned >= maxHearts;
     }
 
     /**
-     * Chance de perder 1 coração numa morte natural.
+     * Chance of losing 1 heart on a natural death.
      *
-     * <p>{@code base × (owned − minHearts)}, com piso no {@code minHearts}: quem
-     * tem o mínimo (1) não perde nada, e o teto impede 100%. Com os padrões:
-     * 1 coração 0%, 2 → 10%, 3 → 20%, 4 → 30%, 5 → 40%.
+     * <p>{@code base × (owned − minHearts)}, with a floor at {@code minHearts}: whoever
+     * has the minimum (1) loses nothing, and the cap prevents 100%. With the defaults:
+     * 1 heart 0%, 2 → 10%, 3 → 20%, 4 → 30%, 5 → 40%.
      */
     double naturalChance(int owned) {
         if (!naturalLoss || owned <= minHearts) {
@@ -153,23 +153,23 @@ final class Rules {
     }
 
     /**
-     * HE9: a morte sem assassino só conta se a vítima estava sozinha.
+     * HE9: a death without a killer only counts if the victim was alone.
      *
-     * <p>{@code hitRecently} = dano de jogador (ou de TNT acesa por jogador) nos
-     * últimos {@code guard.witness-seconds}. {@code nearest} = distância do
-     * jogador mais próximo no momento da morte, em blocos. Empurrar alguém para
-     * a lava exige estar perto; acender TNT e sair cai na janela de dano.
+     * <p>{@code hitRecently} = player damage (or TNT lit by a player) in the
+     * last {@code guard.witness-seconds}. {@code nearest} = distance of the nearest
+     * player at the moment of death, in blocks. Pushing someone into
+     * lava requires being close; lighting TNT and leaving falls in the damage window.
      */
     static boolean naturalAllowed(boolean hitRecently, double nearest, double radius) {
         return !hitRecently && nearest > radius;
     }
 
     /**
-     * Quantos abates/crafts a conquista pede.
+     * How many kills/crafts the acquisition asks for.
      *
-     * <p>O preço só encarece {@code mob_kill}; craft fica como está, de propósito
-     * (decisão do dono: o craft não pode ficar mais difícil). {@code ceil} porque
-     * não existe meio abate.
+     * <p>The price only raises {@code mob_kill}; crafting stays as it is, on purpose
+     * (owner's decision: crafting must not get harder). {@code ceil} because
+     * there is no half kill.
      */
     static int requiredCount(int base, boolean mobKill, double price) {
         int b = Math.max(1, base);
@@ -179,19 +179,19 @@ final class Rules {
         return Math.max(b, (int) Math.ceil(b * price));
     }
 
-    /** Próximo preço: soma {@code step}, sem passar do teto e sem descer de 1. */
+    /** Next price: adds {@code step}, without exceeding the cap and without going below 1. */
     static double nextPrice(double current, double step, double cap) {
         double next = Math.max(1, current) + Math.max(0, step);
         return Math.min(Math.max(1, cap), next);
     }
 
     /**
-     * Ordem da normalização do teto: quem tem MAIS bônus de vida fica; empate
-     * desempata pela ordem do catálogo. Determinístico de propósito — a mesma
-     * coleção sempre libera os mesmos kinds, e o jogador pode conferir a regra.
+     * Cap normalization order: whoever has MORE health bonus stays; ties
+     * are broken by catalog order. Deterministic on purpose — the same
+     * collection always releases the same kinds, and the player can check the rule.
      *
-     * @param value bônus de vida do kind (corações)
-     * @param order posição do kind no catálogo
+     * @param value health bonus of the kind (hearts)
+     * @param order position of the kind in the catalog
      */
     static List<String> normalizeOrder(Collection<String> kinds,
             ToIntFunction<String> value, ToIntFunction<String> order) {
@@ -203,15 +203,15 @@ final class Rules {
     }
 
     /**
-     * O conjunto ATIVO de uma coleção maior que o teto.
+     * The ACTIVE set of a collection larger than the cap.
      *
-     * <p>Quem tem mais que {@code cap} corações só pode usar {@code cap}: os
-     * outros ficam selados (posse preservada, sem vida/passivas/habilidades). A
-     * escolha do jogador vem primeiro; o resto é completado pela ordem
-     * determinística de {@link #normalizeOrder}. Assim a mesma coleção sempre
-     * resulta no mesmo conjunto ativo e a regra é auditável.
+     * <p>Whoever has more than {@code cap} hearts can only use {@code cap}: the
+     * others remain sealed (ownership preserved, without health/passives/abilities). The
+     * player's choice comes first; the rest is filled by the deterministic order
+     * of {@link #normalizeOrder}. Thus the same collection always
+     * results in the same active set and the rule is auditable.
      *
-     * <p>{@code cap <= 0} (sem teto) devolve tudo: nada é selado.
+     * <p>{@code cap <= 0} (no cap) returns everything: nothing is sealed.
      */
     static List<String> activeSet(Collection<String> owned, Collection<String> preferred,
             int cap, ToIntFunction<String> value, ToIntFunction<String> order) {
@@ -241,12 +241,12 @@ final class Rules {
         return chosen;
     }
 
-    /** Quando o selo vence (epoch ms). {@code days <= 0} = nunca. */
+    /** When the seal expires (epoch ms). {@code days <= 0} = never. */
     static long sealDeadline(long now, int days) {
         return days <= 0 ? 0L : now + days * DAY_MS;
     }
 
-    /** O selo venceu? {@code deadline <= 0} = sem prazo, nunca vence. */
+    /** Has the seal expired? {@code deadline <= 0} = no deadline, never expires. */
     static boolean sealExpired(long deadline, long now) {
         return deadline > 0 && now >= deadline;
     }

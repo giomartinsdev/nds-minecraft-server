@@ -16,7 +16,7 @@ import (
 // the /ndsa screen is written to server_settings and comes back resolved on
 // GET /v1/nds-dimensions/config.
 func registerDimensionsSteps(sc *godog.ScenarioContext, w *world) {
-	sc.Step(`^a API de dimensões anuncia o preço de "([^"]*)" como "([^"]*)"$`,
+	sc.Step(`^the dimensions API announces the price of "([^"]*)" as "([^"]*)"$`,
 		func(dim, want string) error {
 			cfg, err := w.dimensionsConfig()
 			if err != nil {
@@ -24,15 +24,15 @@ func registerDimensionsSteps(sc *godog.ScenarioContext, w *world) {
 			}
 			n, err := strconv.ParseInt(want, 10, 64)
 			if err != nil {
-				return fmt.Errorf("preço esperado inválido %q: %w", want, err)
+				return fmt.Errorf("invalid expected price %q: %w", want, err)
 			}
 			if got := cfg.Prices[dim]; got != n {
-				return fmt.Errorf("preço de %s = %d, esperado %d", dim, got, n)
+				return fmt.Errorf("price of %s = %d, expected %d", dim, got, n)
 			}
 			return nil
 		})
 
-	sc.Step(`^a API de dimensões anuncia a duração de "([^"]*)" como "([^"]*)"$`,
+	sc.Step(`^the dimensions API announces the duration of "([^"]*)" as "([^"]*)"$`,
 		func(dim, want string) error {
 			cfg, err := w.dimensionsConfig()
 			if err != nil {
@@ -40,10 +40,10 @@ func registerDimensionsSteps(sc *godog.ScenarioContext, w *world) {
 			}
 			n, err := strconv.Atoi(want)
 			if err != nil {
-				return fmt.Errorf("duração esperada inválida %q: %w", want, err)
+				return fmt.Errorf("invalid expected duration %q: %w", want, err)
 			}
 			if got := cfg.Durations[dim]; got != n {
-				return fmt.Errorf("duração de %s = %d, esperada %d", dim, got, n)
+				return fmt.Errorf("duration of %s = %d, expected %d", dim, got, n)
 			}
 			return nil
 		})

@@ -24,7 +24,7 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 	// `.close`, at the same slots and keys as today. This is what an old
 	// database (dev's own) carries across restarts while `DO NOTHING` protects
 	// the stale rows from every insert.
-	sc.Step(`^um banco antigo com Voltar de "([^"]*)" e Fechar de "([^"]*)" nos slots de sempre$`,
+	sc.Step(`^an old database with Voltar of "([^"]*)" and Fechar of "([^"]*)" in the usual slots$`,
 		func(back, close string) error {
 			ctx := context.Background()
 			if _, err := pool.Exec(ctx,
@@ -38,17 +38,17 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o servidor sobe e aplica o seed de novo$`, func() error {
+	sc.Step(`^the server starts and applies the seed again$`, func() error {
 		if err := postgres.Migrate(context.Background(), pool); err != nil {
 			return fmt.Errorf("re-apply the seed: %w", err)
 		}
 		return nil
 	})
 
-	// Um banco antigo pode ter a porta de Pets no slot 41 apontando ainda para
-	// o álbum com loja (`pets`, sem o sufixo @nds). O seed reescreve a ação
-	// para o gerenciamento no /nds.
-	sc.Step(`^um banco antigo com a porta de Pets no slot 41$`, func() error {
+	// An old database may still have the Pets door in slot 41 pointing to
+	// the album with shop (`pets`, without the @nds suffix). The seed rewrites the action
+	// to management in /nds.
+	sc.Step(`^an old database with the Pets door in slot 41$`, func() error {
 		ctx := context.Background()
 		if _, err := pool.Exec(ctx,
 			`DELETE FROM screen_items WHERE screen_id = 'nds' AND key = 'main.pets'`); err != nil {
@@ -63,10 +63,10 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	// A home ANTIGA: nove portas alternando colunas vazias (20,22,24,26 em cima;
-	// 36,38,40,42,44 embaixo). O seed novo tem de mover as oito que ficam e
-	// apagar a "Minha loja".
-	sc.Step(`^um banco antigo com a home espalhada e o atalho "([^"]*)"$`, func(shopLabel string) error {
+	// The OLD home: nine doors alternating empty columns (20,22,24,26 on top;
+	// 36,38,40,42,44 below). The new seed must move the eight that remain and
+	// delete "Minha loja".
+	sc.Step(`^an old database with the spread-out home and the shortcut "([^"]*)"$`, func(shopLabel string) error {
 		ctx := context.Background()
 		if _, err := pool.Exec(ctx,
 			`DELETE FROM screen_items WHERE screen_id = 'nds' AND key IN (
@@ -94,7 +94,7 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The same ageing for the profile: the eight cards on the PREVIOUS band and
 	// the generic `glass` on the two slots the new band moves cards INTO.
-	sc.Step(`^um banco antigo com o perfil uma coluna à esquerda$`, func() error {
+	sc.Step(`^an old database with the profile one column to the left$`, func() error {
 		ctx := context.Background()
 		if _, err := pool.Exec(ctx,
 			`DELETE FROM screen_items WHERE screen_id = 'profile' AND slot BETWEEN 9 AND 44`); err != nil {
@@ -124,7 +124,7 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 	// means the new rows are skipped and the cards vanish behind glass. This is
 	// the shape of the real dev database, and the reason the seed now drops every
 	// `%.filler.%` row before redrawing.
-	sc.Step(`^um banco antigo com a faixa de nove colunas no perfil$`, func() error {
+	sc.Step(`^an old database with the nine-column band in the profile$`, func() error {
 		ctx := context.Background()
 		// The OLD seed's geometry, exactly: the eight cards in 10..17 and
 		// hand-written glass everywhere else in the band.
@@ -151,12 +151,12 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	// As telas `notifications` e `admin_notices` nascem DEPOIS do preenchimento
-	// genérico de vidro: num banco novo nunca há vidro embaixo delas, mas num
-	// banco semeado por uma geração anterior há — o vidro ocupou os slots ainda
-	// livres e o `ON CONFLICT DO NOTHING` das linhas fixas as descartou. Este
-	// passo planta exatamente isso: a grade inteira de vidro, sem linha real.
-	sc.Step(`^um banco antigo só com o vidro das notificações$`, func() error {
+	// The `notifications` and `admin_notices` screens are born AFTER the generic
+	// glass fill: in a new database there is never glass underneath them, but in a
+	// database seeded by an earlier generation there is — the glass occupied the still
+	// free slots and the `ON CONFLICT DO NOTHING` on the fixed rows discarded them. This
+	// step plants exactly that: the whole glass grid, with no real row.
+	sc.Step(`^an old database with only the notifications glass$`, func() error {
 		ctx := context.Background()
 		for _, screen := range []string{"notifications", "admin_notices"} {
 			if _, err := pool.Exec(ctx,
@@ -174,7 +174,7 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o slot (\d+) não tem "([^"]*)"$`, func(slot int, name string) error {
+	sc.Step(`^the slot (\d+) does not have "([^"]*)"$`, func(slot int, name string) error {
 		it, ok := w.item(slot)
 		if !ok {
 			return nil
@@ -189,7 +189,7 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 	// glass proves the seed drew it, and that a derived control did NOT erase it
 	// when it had nothing to say (a pager arrow out of range, a button that does
 	// not apply).
-	sc.Step(`^o item do slot (\d+) não é vidro$`, func(slot int) error {
+	sc.Step(`^the item in slot (\d+) is not glass$`, func(slot int) error {
 		it, ok := w.item(slot)
 		if !ok {
 			return fmt.Errorf("slot %d is empty, expected glass", slot)
@@ -200,7 +200,7 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o item do slot (\d+) usa um banner de controle$`, func(slot int) error {
+	sc.Step(`^the item in slot (\d+) uses a control banner$`, func(slot int) error {
 		it, ok := w.item(slot)
 		if !ok {
 			return fmt.Errorf("slot %d is empty, expected a control banner", slot)
@@ -211,7 +211,7 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o item do slot (\d+) tem os padrões "([^"]*)"$`, func(slot int, want string) error {
+	sc.Step(`^the item in slot (\d+) has the patterns "([^"]*)"$`, func(slot int, want string) error {
 		it, ok := w.item(slot)
 		if !ok {
 			return fmt.Errorf("slot %d is empty", slot)
@@ -219,7 +219,7 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		return assertBannerPatterns(it, want)
 	})
 
-	sc.Step(`^o item chamado "([^"]*)" tem os padrões "([^"]*)"$`, func(name, want string) error {
+	sc.Step(`^the item named "([^"]*)" has the patterns "([^"]*)"$`, func(name, want string) error {
 		it, ok := w.itemNamed(name)
 		if !ok {
 			return fmt.Errorf("item %q not found", name)
@@ -227,7 +227,7 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		return assertBannerPatterns(it, want)
 	})
 
-	sc.Step(`^o item chamado "([^"]*)" tem os padrões vazios$`, func(name string) error {
+	sc.Step(`^the item named "([^"]*)" has empty patterns$`, func(name string) error {
 		it, ok := w.itemNamed(name)
 		if !ok {
 			return fmt.Errorf("item %q not found", name)
@@ -238,14 +238,14 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o menu aberto tem um item chamado "([^"]*)"$`, func(name string) error {
+	sc.Step(`^the open menu has an item named "([^"]*)"$`, func(name string) error {
 		if _, ok := w.itemNamed(name); !ok {
 			return fmt.Errorf("item %q not found", name)
 		}
 		return nil
 	})
 
-	sc.Step(`^o item do slot (\d+) é vidro$`, func(slot int) error {
+	sc.Step(`^the item in slot (\d+) is glass$`, func(slot int) error {
 		it, ok := w.item(slot)
 		if !ok {
 			return fmt.Errorf("slot %d is empty, expected glass", slot)
@@ -261,7 +261,7 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 	// half a column to the right (three glass on the left, two on the right) —
 	// every other check (count, order, no duplicate slot) passes with the whole
 	// block shifted.
-	sc.Step(`^a linha (\d+) da lista está centrada$`, func(row int) error {
+	sc.Step(`^row (\d+) of the list is centered$`, func(row int) error {
 		glass := "GRAY_STAINED_GLASS_PANE"
 		first, last := -1, -1
 		// Line 1 is the first content row of a 54-slot chest (slots 9..17).
@@ -292,29 +292,29 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 
 	// List counts read the click KEYS, not the names: a vote topic and a Forbes
 	// row could share a name, but their keys cannot. One count per kind of list:
-	sc.Step(`^o menu aberto tem "(\d+)" enquetes$`, func(want int) error {
+	sc.Step(`^the open menu has "(\d+)" polls$`, func(want int) error {
 		// The list screen draws its rows as `poll.item.<slug>`; the admin polls
 		// panel draws the same polls as `admin_polls.item.<slug>`. The count
 		// reads BOTH, so one step serves the two screens.
 		return w.countKeysAny(want, "poll.item.", "admin_polls.item.")
 	})
-	sc.Step(`^o menu aberto tem "(\d+)" carteiras$`, func(want int) error {
+	sc.Step(`^the open menu has "(\d+)" wallets$`, func(want int) error {
 		return w.countKeys("forbes.", want)
 	})
-	sc.Step(`^o menu aberto tem "(\d+)" lojas$`, func(want int) error {
+	sc.Step(`^the open menu has "(\d+)" shops$`, func(want int) error {
 		return w.countKeys("shop.seller.", want)
 	})
-	sc.Step(`^o menu aberto tem "(\d+)" grupos$`, func(want int) error {
+	sc.Step(`^the open menu has "(\d+)" groups$`, func(want int) error {
 		return w.countKeys("shop.group.", want)
 	})
-	sc.Step(`^o menu aberto tem "(\d+)" grupo$`, func(want int) error {
+	sc.Step(`^the open menu has "(\d+)" group$`, func(want int) error {
 		return w.countKeys("shop.group.", want)
 	})
-	sc.Step(`^o menu aberto tem "(\d+)" anúncios$`, func(want int) error {
+	sc.Step(`^the open menu has "(\d+)" listings$`, func(want int) error {
 		return w.countKeys("shop.item.", want)
 	})
 
-	sc.Step(`^o item do slot (\d+) é "([^"]*)"$`, func(slot int, name string) error {
+	sc.Step(`^the item in slot (\d+) is "([^"]*)"$`, func(slot int, name string) error {
 		it, ok := w.item(slot)
 		if !ok {
 			return fmt.Errorf("slot %d is empty, expected %q", slot, name)
@@ -327,14 +327,14 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o slot (\d+) está vazio$`, func(slot int) error {
+	sc.Step(`^the slot (\d+) is empty$`, func(slot int) error {
 		if it, ok := w.item(slot); ok {
 			return fmt.Errorf("slot %d has %q, expected an empty slot", slot, ui.StripColors(it.Name))
 		}
 		return nil
 	})
 
-	sc.Step(`^a home não tem "Voltar", porque não há para onde voltar$`, func() error {
+	sc.Step(`^the home does not have "Voltar", because there is nowhere to go back to$`, func() error {
 		if _, ok := w.itemNamed("Voltar"); ok {
 			return fmt.Errorf("main has a Back button; there is nowhere to go back to")
 		}

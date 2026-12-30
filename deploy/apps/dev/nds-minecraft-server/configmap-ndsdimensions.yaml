@@ -1,8 +1,8 @@
-# Template do `config.yml` do NDSDimensions no servidor de TESTE.
+# Template for NDSDimensions' `config.yml` on the TEST server.
 #
-# O arquivo mora no git, o initContainer substitui `__API_KEY__` e escreve no
-# PVC a cada boot. Preço, duração, textos e spawns são resolvidos pela API; este
-# arquivo é somente credencial + fallback local e defaults de posição do NPC.
+# The file lives in git; the initContainer replaces `__API_KEY__` and writes it to
+# the PVC on every boot. Price, duration, texts and spawns are resolved by the API; this
+# file is only credential + local fallback and NPC position defaults.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -11,28 +11,28 @@ metadata:
     app.kubernetes.io/name: nds-minecraft-server
 data:
   config.yml: |
-    # NDSDimensions — ingressos temporários para Nether e The End.
+    # NDSDimensions — temporary tickets for the Nether and The End.
     #
-    # ## O que mora aqui e o que mora na API
+    # ## What lives here and what lives in the API
     #
-    # A API é dona das regras e do estado: preço, duração, textos, spawns e a
-    # sessão comprada (o débito da carteira acontece na MESMA transação que abre a
-    # sessão). O plugin só executa: NPC, GUI, portal, contagem, placar, teleporte.
+    # The API owns rules and state: price, duration, texts, spawns and the
+    # purchased session (the wallet debit happens in the SAME transaction that opens the
+    # session). The plugin only executes: NPC, GUI, portal, countdown, scoreboard, teleport.
     #
-    # Este arquivo é a credencial da API + o fallback local. Se a API estiver
-    # configurada, `GET /v1/nds-dimensions/config` entrega a configuração resolvida e
-    # ela vence os valores abaixo. Sem API (ou no primeiro boot antes do primeiro
-    # sync) valem estes defaults.
+    # This file is the API credential + the local fallback. If the API is
+    # configured, `GET /v1/nds-dimensions/config` delivers the resolved configuration and
+    # it wins over the values below. Without the API (or on first boot before the first
+    # sync) these defaults apply.
     #
-    # A localização do NPC fica aqui e pode ser trocada em jogo por `/ndsdim setnpc`
-    # (persistida no arquivo npc.yml do plugin). O spawn de cada dimensão é definido
-    # por `/ndsdim setspawn <main|nether|end>` e persiste na API.
+    # The NPC location lives here and can be changed in game with `/ndsdim setnpc`
+    # (persisted in the plugin's npc.yml file). Each dimension's spawn is defined
+    # by `/ndsdim setspawn <main|nether|end>` and persists in the API.
     api-url: "http://nds-minecraft-api.dev.svc.cluster.local:8099"
     api-key: "__API_KEY__"
     timeout-seconds: 5
 
-    # Guardião das Dimensões: aldeão imortal, parado, sem IA, em -2.5 / 64 / 343,
-    # olhando para o norte (yaw 180).
+    # Dimensions Guardian ("Guardião das Dimensões"): immortal villager, stationary, no AI, at -2.5 / 64 / 343,
+    # facing north (yaw 180).
     npc:
       world: "world"
       x: -2.5
@@ -42,21 +42,21 @@ data:
       pitch: 0.0
       name: "&6&lGuardião das Dimensões"
 
-    # Preços em NDSCoins. Produção: 9999.
+    # Prices in NDSCoins. Production: 9999.
     prices:
       nether: 9999
       end: 9999
 
-    # Duração de cada ingresso, em segundos. 1800 = 30 minutos.
+    # Duration of each ticket, in seconds. 1800 = 30 minutes.
     durations:
       nether-seconds: 1800
       end-seconds: 1800
 
-    # Título da GUI aberta ao clicar direito no Guardião.
+    # Title of the GUI opened when right-clicking the Guardian.
     gui:
       title: "&8Guardião das Dimensões"
 
-    # Mensagens (códigos &). Placeholders: %player%, %dimension%, %price%,
+    # Messages (& codes). Placeholders: %player%, %dimension%, %price%,
     # %duration%, %time%.
     messages:
       no_access: "&cO acesso ao %dimension% é exclusivo pelo Guardião das Dimensões no spawn."
@@ -84,8 +84,8 @@ data:
       gui_status_active: "&aAcesso ativo: %time% restantes"
       gui_status_none: "&7Sem acesso ativo"
 
-    # Pontos de teleporte. O spawn do Nether/End é o centro da área segura usada
-    # para escolher um ponto aleatório (sem lava, fogo, void ou sufocamento).
+    # Teleport points. The Nether/End spawn is the center of the safe area used
+    # to pick a random point (no lava, fire, void or suffocation).
     spawns:
       main:
         world: "world"

@@ -26,26 +26,26 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 
 /**
- * A aba “Corações” do admin — dar e tirar corações de um jogador.
+ * The admin "Corações" tab — give and take hearts from a player.
  *
- * <p>## Duas telas, um inventário
+ * <p>## Two screens, one inventory
  *
- * A primeira é a LISTA: um jogador online por cabeça. A segunda é a GRADE: os
- * corações do catálogo, do jogador escolhido. A navegação entre as duas é o
- * “Voltar” do canto; a primeira volta para o {@code /ndsa}.
+ * The first is the LIST: one online player per head. The second is the GRID: the
+ * catalog's hearts for the chosen player. Navigation between them is the
+ * "Voltar" in the corner; the first goes back to {@code /ndsa}.
  *
- * <p>## Por que mora aqui e não no NascerDoSol
+ * <p>## Why it lives here and not in NascerDoSol
  *
- * O catálogo (nomes, ícones, efeitos) e a posse são do NDSHearts. Duplicar o
- * catálogo do outro lado exigiria uma segunda lista para envelhecer sozinha. O
- * NDS só abre esta tela pela ponte de reflection — ele não sabe o que é um
- * coração.
+ * The catalog (names, icons, effects) and ownership belong to NDSHearts. Duplicating the
+ * catalog on the other side would require a second list to age on its own. NDS
+ * only opens this screen through the reflection bridge — it does not know what a
+ * heart is.
  *
- * <p>## Clique
+ * <p>Click
  *
- * Esquerdo DÁ (toma de quem tinha, se era de outro), direito TIRA — só se o
- * jogador escolhido for o dono. O botão “Tirar todos” existe porque limpar 27
- * corações um a um é o tipo de tarefa que ninguém termina.
+ * Left GIVES (takes from whoever had it, if it was someone else's), right TAKES — only if the
+ * chosen player is the owner. The "Tirar todos" button exists because clearing 27
+ * hearts one by one is the kind of task nobody finishes.
  */
 final class AdminHeartsGui implements Listener {
 
@@ -57,12 +57,12 @@ final class AdminHeartsGui implements Listener {
     private static final int CLEAR = 49;
     private static final int CLOSE = 53;
 
-    /** O estado de uma abertura: quem está vendo e de quem são os corações. */
+    /** The state of an opening: who is viewing and whose hearts these are. */
     static final class Holder implements InventoryHolder {
         private final Player viewer;
-        /** {@code null} = lista de jogadores; senão, o alvo da grade. */
+        /** {@code null} = player list; otherwise, the grid target. */
         private UUID target;
-        /** Os jogadores da lista, na ordem dos slots (slot = FIRST + índice). */
+        /** The players in the list, in slot order (slot = FIRST + index). */
         private List<UUID> roster = List.of();
         private Inventory inventory;
 
@@ -82,9 +82,9 @@ final class AdminHeartsGui implements Listener {
         this.plugin = plugin;
     }
 
-    // ------------------------------------------------------------------ abertura
+    // ------------------------------------------------------------------ opening
 
-    /** Abre a aba: primeiro a lista de jogadores. */
+    /** Opens the tab: the player list first. */
     void open(Player viewer) {
         open(viewer, null);
     }
@@ -105,7 +105,7 @@ final class AdminHeartsGui implements Listener {
                 + nameOf(target));
     }
 
-    /** Redesenha no MESMO inventário — sem fechar/abrir a cada clique. */
+    /** Redraws in the SAME inventory — without closing/opening on every click. */
     private void draw(Holder holder) {
         Inventory inv = holder.inventory;
         inv.clear();
@@ -117,7 +117,7 @@ final class AdminHeartsGui implements Listener {
         controls(holder, inv);
     }
 
-    // ------------------------------------------------------------------ lista
+    // ------------------------------------------------------------------ list
 
     private void drawPlayers(Holder holder, Inventory inv) {
         List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
@@ -155,13 +155,13 @@ final class AdminHeartsGui implements Listener {
         return item;
     }
 
-    // ------------------------------------------------------------------ grade
+    // ------------------------------------------------------------------ grid
 
     private void drawHearts(Holder holder, Inventory inv) {
         Player target = Bukkit.getPlayer(holder.target);
         if (target == null) {
-            // O alvo saiu com a tela aberta: volta para a lista em vez de
-            // desenhar uma grade que não pode mais agir em ninguém.
+            // The target left with the screen open: go back to the list instead of
+            // drawing a grid that can no longer act on anyone.
             holder.target = null;
             holder.viewer.sendMessage(Catalog.MM.deserialize(
                     "<red>O jogador saiu do servidor."));
@@ -229,7 +229,7 @@ final class AdminHeartsGui implements Listener {
         return item;
     }
 
-    // ------------------------------------------------------------------ controles
+    // ------------------------------------------------------------------ controls
 
     private void controls(Holder holder, Inventory inv) {
         ItemStack glass = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
@@ -240,7 +240,7 @@ final class AdminHeartsGui implements Listener {
             inv.setItem(slot, glass);
         }
 
-        // Na lista, “Voltar” é o /ndsa; na grade, volta para a lista.
+        // In the list, "Voltar" is /ndsa; in the grid, it goes back to the list.
         inv.setItem(BACK, banner(holder.target == null ? "&cVoltar" : "&cJogadores", List.of(
                 new Pattern(DyeColor.WHITE, PatternType.RHOMBUS),
                 new Pattern(DyeColor.BLACK, PatternType.HALF_VERTICAL_RIGHT),
@@ -293,7 +293,7 @@ final class AdminHeartsGui implements Listener {
         return item;
     }
 
-    // ------------------------------------------------------------------ eventos
+    // ------------------------------------------------------------------ events
 
     @EventHandler
     public void onClick(InventoryClickEvent e) {
@@ -312,7 +312,7 @@ final class AdminHeartsGui implements Listener {
         if (slot == BACK) {
             if (holder.target == null) {
                 viewer.closeInventory();
-                // A aba é uma tela do /ndsa: “Voltar” devolve o painel.
+                // The tab is a /ndsa screen: "Voltar" returns to the panel.
                 Bukkit.getScheduler().runTask(plugin, () -> viewer.performCommand("ndsa"));
             } else {
                 holder.target = null;
@@ -401,7 +401,7 @@ final class AdminHeartsGui implements Listener {
         }
     }
 
-    // ------------------------------------------------------------------ utilidades
+    // ------------------------------------------------------------------ utilities
 
     private static String nameOf(UUID id) {
         Player online = Bukkit.getPlayer(id);

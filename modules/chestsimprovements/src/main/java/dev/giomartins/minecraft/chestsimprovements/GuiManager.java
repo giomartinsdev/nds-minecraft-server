@@ -238,7 +238,7 @@ public final class GuiManager implements Listener {
     /**
      * Clear cross layout around the chest: the four main sides are individual
      * toggle buttons and the bottom row has one-click "destravar" shortcuts for
-     * baixo/esquerda/direita/cima/frente/trás plus liberar/bloquear tudo.
+     * down/left/right/up/front/back plus "liberar"/"bloquear tudo".
      */
     private static final Map<Integer, String> HOPPER_FACE_SLOTS = new LinkedHashMap<>();
 

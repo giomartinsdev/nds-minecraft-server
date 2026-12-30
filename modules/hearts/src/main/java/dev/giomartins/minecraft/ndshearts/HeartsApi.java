@@ -5,22 +5,22 @@ import java.util.Map;
 import org.bukkit.entity.Player;
 
 /**
- * A porta pública do NDSHearts, para outros plugins.
+ * The public port of NDSHearts, for other plugins.
  *
- * <p>## Por que uma classe separada, e não chamar o {@link NdsHeartsPlugin} direto
+ * <p>## Why a separate class, and not calling {@link NdsHeartsPlugin} directly
  *
- * O plugin que abre a GUI não deve conhecer o {@link Catalog}, o {@link Store}
- * ou o ciclo de vida interno do NDSHearts — só precisa de "abre a tela desse
- * jogador" e "dá um coração a esse jogador". Uma classe pequena é o contrato; o
- * resto fica privado, e uma mudança interna não quebra quem chama.
+ * The plugin that opens the GUI must not know {@link Catalog}, {@link Store}
+ * or NDSHearts' internal lifecycle — it only needs "open this player's screen"
+ * and "give this player a heart". A small class is the contract; the
+ * rest stays private, and an internal change does not break the caller.
  *
- * <p>Quem chama usa reflection (dois jars, dois classloaders): o contrato são os
- * nomes {@code heartsPortrait(Player)}, {@code heartsApply(Player, String)},
+ * <p>Callers use reflection (two jars, two classloaders): the contract is the
+ * names {@code heartsPortrait(Player)}, {@code heartsApply(Player, String)},
  * {@code sellHeart(Player, String, String)}, {@code openCollection(Player)},
  * {@code openAdmin(Player)}, {@code giveHeart(Player, String)},
- * {@code takeHeart(Player, String)}, {@code takeAllHearts(Player)} e
- * {@code reloadFromDisk()} — este último é o que o {@code /ndsa coracoes
- * recarregar} usa para aplicar YAML sem restart.
+ * {@code takeHeart(Player, String)}, {@code takeAllHearts(Player)} and
+ * {@code reloadFromDisk()} — the last one is what {@code /ndsa coracoes
+ * recarregar} uses to apply YAML without a restart.
  */
 public final class HeartsApi {
 
@@ -31,61 +31,61 @@ public final class HeartsApi {
     }
 
     /**
-     * O retrato que as telas do menu desenham: catálogo, posse e elenco online.
+     * The portrait that menu screens draw: catalog, ownership and online roster.
      *
-     * <p>Devolve {@code Map}/{@code List} de valores simples de propósito: o
-     * outro jar lê isto por reflection, e um tipo deste jar não atravessa a
-     * fronteira dos classloaders.
+     * <p>Returns {@code Map}/{@code List} of simple values on purpose: the
+     * other jar reads this by reflection, and a type from this jar does not cross the
+     * classloader boundary.
      */
     public Map<String, Object> heartsPortrait(Player viewer) {
         return plugin.heartsPortrait(viewer);
     }
 
     /**
-     * Aplica uma linha {@code hearts ...} vinda de um clique do menu.
+     * Applies a {@code hearts ...} line coming from a menu click.
      *
-     * @return as mensagens para o jogador
+     * @return the messages for the player
      */
     public List<String> heartsApply(Player actor, String args) {
         return plugin.heartsApply(actor, args);
     }
 
     /**
-     * Vende a POSSE de um coração: o comprador vira dono e o vendedor perde.
+     * Sells OWNERSHIP of a heart: the buyer becomes owner and the seller loses it.
      *
-     * <p>É a única operação do mercado que precisa de resposta BOOLEANA: a API
-     * já cobrou o comprador, e uma falha aqui tem de virar estorno do
-     * {@code sale_id}. Por isso não é verbo de texto.
+     * <p>It is the only market operation that needs a BOOLEAN response: the API
+     * already charged the buyer, and a failure here must become a refund of
+     * {@code sale_id}. That is why it is not a text verb.
      *
-     * @return {@code false} quando a posse não estava mais com o vendedor, o
-     *         coração já gastou as trocas ou o comprador está no teto
+     * @return {@code false} when ownership was no longer with the seller, the
+     *         heart already spent its trades or the buyer is at the cap
      */
     public boolean sellHeart(Player buyer, String kind, String sellerUUID) {
         return plugin.sellHeart(buyer, kind, sellerUUID);
     }
 
-    /** Abre a coleção (tela de leitura) do jogador. */
+    /** Opens the player's collection (read-only screen). */
     public void openCollection(Player player) {
         new CollectionGui(plugin).open(player);
     }
 
     /**
-     * Abre a aba “Corações” do admin: escolher um jogador online e dar/tirar.
+     * Opens the admin "Corações" tab: choose an online player and give/take.
      *
-     * <p>A trava de permissão é do NascerDoSol (só o {@code /ndsa} chama isto);
-     * este jar não conhece as permissões do outro plugin.
+     * <p>The permission check belongs to NascerDoSol (only {@code /ndsa} calls this);
+     * this jar does not know the other plugin's permissions.
      */
     public void openAdmin(Player player) {
         new AdminHeartsGui(plugin).open(player);
     }
 
     /**
-     * Entrega a POSSE de um coração ao jogador, tomando-a de quem tinha.
+     * Gives OWNERSHIP of a heart to the player, taking it from whoever had it.
      *
-     * <p>É o verbo de admin (`/ndsa coracoes dar`). Não existe item: a posse é
-     * registrada e o bônus é aplicado na hora.
+     * <p>It is the admin verb (`/ndsa coracoes dar`). There is no item: ownership is
+     * recorded and the bonus is applied immediately.
      *
-     * @return {@code false} se o kind não existe no catálogo
+     * @return {@code false} if the kind does not exist in the catalog
      */
     public boolean giveHeart(Player player, String kind) {
         Heart h = plugin.catalog.get(kind);
@@ -97,9 +97,9 @@ public final class HeartsApi {
     }
 
     /**
-     * Tira UM coração do jogador, se ele for o dono.
+     * Takes ONE heart from the player, if they are the owner.
      *
-     * @return {@code false} se o kind não existe ou não é do jogador
+     * @return {@code false} if the kind does not exist or is not the player's
      */
     public boolean takeHeart(Player player, String kind) {
         Heart h = plugin.catalog.get(kind);
@@ -110,23 +110,23 @@ public final class HeartsApi {
     }
 
     /**
-     * Tira TODOS os corações do jogador.
+     * Takes ALL hearts from the player.
      *
-     * @return quantos foram removidos
+     * @return how many were removed
      */
     public int takeAllHearts(Player player) {
         return plugin.revokeAllHearts(player);
     }
 
     /**
-     * Relê o {@code config.yml} deste jar sem reiniciar o servidor.
+     * Re-reads this jar's {@code config.yml} without restarting the server.
      *
-     * <p>É o caminho de "ajustar número/texto de coração" do dono: a mecânica
-     * continua no jar, mas catálogo, vida, passivos, preços e receitas passam a
-     * valer na hora. Chamado por reflection pelo NascerDoSol
-     * ({@code /ndsa coracoes recarregar}) — o NDSHearts não tem comando próprio.
+     * <p>It is the owner's "adjust heart number/text" path: the mechanic
+     * stays in the jar, but catalog, health, passives, prices and recipes take
+     * effect immediately. Called by reflection from NascerDoSol
+     * ({@code /ndsa coracoes recarregar}) — NDSHearts has no command of its own.
      *
-     * <p>Não normaliza posse nem reagenda varreduras: ver
+     * <p>Does not normalize ownership or reschedule sweeps: see
      * {@link NdsHeartsPlugin#reloadFromDisk()}.
      */
     public void reloadFromDisk() {

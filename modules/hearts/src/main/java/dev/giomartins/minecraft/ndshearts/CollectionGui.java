@@ -26,25 +26,25 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 
 /**
- * A coleção — o que o jogador tem, o que cada coração FAZ, e a doação.
+ * The collection — what the player has, what each heart DOES, and donation.
  *
- * <p>## Padrão dos outros menus
+ * <p>## Pattern of the other menus
  *
- * 54 slots (6 linhas), cabeçalho no 4, conteúdo nas linhas do meio, barra de
- * controles no 45..53 com vidro, “Voltar” no 45 e “Fechar” no 53 — o mesmo
- * desenho do baú virtual e da prateleira.
+ * 54 slots (6 rows), header in 4, content in the middle rows, control
+ * bar in 45..53 with glass, "Voltar" in 45 and "Fechar" in 53 — the same
+ * design as the virtual chest and the shelf.
  *
- * <p>## Descrever, não só listar
+ * <p>Describe, not just list
  *
- * Cada ícone mostra a passiva e os gatilhos ativos em português, gerados do
- * mesmo {@link Heart} que o motor usa ({@link HeartText}). O jogador sabe o que
- * ganhou antes de ganhar — inclusive nos corações que ainda não tem.
+ * Each icon shows the passive and the active triggers in Portuguese, generated from the
+ * same {@link Heart} that the engine uses ({@link HeartText}). The player knows what they
+ * gained before gaining it — including on hearts they do not own yet.
  *
- * <p>## Doar
+ * <p>Donate
  *
- * Clique esquerdo num coração SEU abre a lista de jogadores online; escolher um
- * transfere a posse (o coração continua único: muda de dono). Sem item, sem
- * comando: é a mesma tela, um passo adiante.
+ * Left click on a heart of YOURS opens the list of online players; choosing one
+ * transfers ownership (the heart remains unique: it changes owner). No item, no
+ * command: it is the same screen, one step further.
  */
 final class CollectionGui implements Listener {
 
@@ -53,11 +53,11 @@ final class CollectionGui implements Listener {
     private static final int FIRST = 9;
     private static final int LAST = 44;
     private static final int BACK = 45;
-    /** "Como usar": o gatilho do cast, uma vez só, em vez de em 30 lore. */
+    /** "Como usar": the cast trigger, once, instead of on 30 lore lines. */
     private static final int HOW_TO = 49;
     private static final int CLOSE = 53;
 
-    /** O marcador da coleção. */
+    /** The collection marker. */
     static final class Holder implements InventoryHolder {
         private Inventory inventory;
 
@@ -71,7 +71,7 @@ final class CollectionGui implements Listener {
         }
     }
 
-    /** O marcador da tela “para quem?”. */
+    /** The "para quem?" screen marker. */
     static final class TransferHolder implements InventoryHolder {
         private final Heart heart;
         private final List<UUID> roster = new ArrayList<>();
@@ -116,12 +116,12 @@ final class CollectionGui implements Listener {
     }
 
     /**
-     * O cartão "Como usar": o gatilho do cast dito UMA vez.
+     * The "Como usar" card: the cast trigger said ONCE.
      *
-     * <p>Antes a linha "F (PC) / 3 agachadas (celular)" se repetia na lore de
-     * todo coração. É o mesmo número para os 30 — repetir só gastava espaço.
-     * Aqui é o único lugar que explica o botão, e explica também a ordem
-     * (primeiro cast pronto, não uma escolha).
+     * <p>Before, the line "F (PC) / 3 agachadas (celular)" repeated in the lore of
+     * every heart. It is the same number for all 30 — repeating it only wasted space.
+     * Here is the only place that explains the button, and it also explains the order
+     * (first ready cast, not a choice).
      */
     private static ItemStack howTo() {
         ItemStack item = new ItemStack(Material.ENCHANTED_BOOK);
@@ -145,8 +145,8 @@ final class CollectionGui implements Listener {
     }
 
     /**
-     * A barra de controles: vidro entre os cantos, “Voltar” no 45 e “Fechar” no
-     * 53. Mesmo desenho do baú virtual; nada aqui vira item (o clique é cancelado).
+     * The control bar: glass between the corners, "Voltar" in 45 and "Fechar" in
+     * 53. Same design as the virtual chest; nothing here becomes an item (the click is cancelled).
      */
     private void controlRow(Inventory inv, String back, String close) {
         ItemStack glass = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
@@ -296,7 +296,7 @@ final class CollectionGui implements Listener {
         return item;
     }
 
-    /** Dia (sem hora) do vencimento do selo — nunca um cronômetro. */
+    /** Day (no time) of the seal expiry — never a timer. */
     private static String sealDay(long until) {
         if (until <= 0) {
             return "—";
@@ -313,9 +313,9 @@ final class CollectionGui implements Listener {
             lines.add(Component.text("Use: " + pretty(a.item() == null ? "?" : a.item().name()),
                     NamedTextColor.YELLOW));
         } else if (Heart.Acquire.CRAFT.equals(a.type())) {
-            // A grade NÃO entra aqui: ela está no livro de receitas da bancada
+            // The grid does NOT enter here: it is in the crafting table recipe book
             // (o `discover` do Recipes a entrega pronta). Desenhar "HHH/G G..."
-            // em 30 lore era ruído, e o livro já mostra com ícone.
+            // across 30 lore lines it was noise, and the book already shows it with an icon.
             lines.add(Component.text("Craftável — veja o livro da bancada.",
                     NamedTextColor.AQUA));
             UUID owner = plugin.store.ownerOf(h.kind());
@@ -353,9 +353,9 @@ final class CollectionGui implements Listener {
         return lines;
     }
 
-    // ------------------------------------------------------------------ doação
+    // ------------------------------------------------------------------ donation
 
-    /** “Para quem?” — a lista de jogadores online, sem o próprio doador. */
+    /** "Para quem?" — the list of online players, without the donor themselves. */
     private void openTransfer(Player from, Heart h) {
         TransferHolder holder = new TransferHolder(h);
         Inventory inv = Bukkit.createInventory(holder, SIZE,
@@ -405,7 +405,7 @@ final class CollectionGui implements Listener {
         return item;
     }
 
-    // ------------------------------------------------------------------ eventos
+    // ------------------------------------------------------------------ events
 
     @EventHandler
     public void onClick(InventoryClickEvent e) {
@@ -431,7 +431,7 @@ final class CollectionGui implements Listener {
         }
         if (slot == BACK) {
             p.closeInventory();
-            // "Voltar" é o menu do NascerDoSol: a coleção é uma tela dele.
+            // "Voltar" is the NascerDoSol menu: the collection is one of its screens.
             Bukkit.getScheduler().runTask(plugin, () -> p.performCommand("nds"));
             return;
         }
@@ -445,15 +445,15 @@ final class CollectionGui implements Listener {
         }
         Heart h = catalogue.get(index);
         if (!p.getUniqueId().equals(plugin.store.ownerOf(h.kind()))) {
-            // Não é seu: o clique só tira o "clique morto".
+            // Not yours: the click only removes the "dead click".
             p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 1.2f);
             return;
         }
         p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.7f, 1.4f);
         if (!plugin.activeKinds(p.getUniqueId()).contains(h.kind())) {
-            // Selado: o clique troca com o ativo de menor bônus. O prazo do selo
-            // é do jogador e não reinicia — por isso a troca não vira um botão
-            // de "adiar para sempre".
+            // Sealed: the click swaps with the active one with the lowest bonus. The seal deadline
+            // belongs to the player and does not reset — so the swap does not become a
+            // "postpone forever" button.
             List<String> messages = plugin.heartsApply(p, "ativar " + h.kind());
             for (String line : messages) {
                 p.sendMessage(Catalog.MM.deserialize(line));
@@ -461,9 +461,9 @@ final class CollectionGui implements Listener {
             Bukkit.getScheduler().runTask(plugin, () -> open(p));
             return;
         }
-        // Um tick: abrir inventário dentro do clique faz o cliente ver
-        // "fechou, abriu" no mesmo instante e o próximo clique cair no lugar
-        // errado (o mesmo motivo do MenuListener do NascerDoSol).
+        // One tick: opening an inventory inside the click makes the client see
+        // "closed, opened" at the same instant and the next click land in the wrong
+        // place (the same reason as NascerDoSol's MenuListener).
         Bukkit.getScheduler().runTask(plugin, () -> openTransfer(p, h));
     }
 
@@ -507,7 +507,7 @@ final class CollectionGui implements Listener {
         }
     }
 
-    // ------------------------------------------------------------------ utilidades
+    // ------------------------------------------------------------------ utilities
 
     private static String pretty(String raw) {
         if (raw == null) {

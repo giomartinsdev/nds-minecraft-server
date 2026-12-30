@@ -13,11 +13,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 /**
- * {@code /ndsgive} e {@code /ndscommon}: a bancada de teste e o diagnóstico.
+ * {@code /ndsgive} and {@code /ndscommon}: the test bench and diagnostics.
  *
- * <p>O painel de verdade é o {@code /ndsa} da API — o mesmo que já edita a
- * taxa da loja. Este comando existe para o operador conferir o que o plugin
- * carregou e entregar um item sem craft, não para duplicar o painel.
+ * <p>The real panel is the API's {@code /ndsa} — the same one that already edits the
+ * shop rate. This command exists for the operator to check what the plugin
+ * loaded and deliver an item without crafting, not to duplicate the panel.
  */
 public final class NdsCommonCommand implements CommandExecutor, TabCompleter {
 

@@ -35,62 +35,62 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 
 /**
- * O executor dos casts — o "botão" do coração.
+ * The cast executor — the heart's "button".
  *
- * <p>## Dois gatilhos, porque são duas plataformas
+ * <p>## Two triggers, because there are two platforms
  *
- * **Java (PC)** aperta **F** (`Swap Off-Hand`), que o Paper entrega em
+ * **Java (PC)** presses **F** (`Swap Off-Hand`), which Paper delivers in
  * {@code PlayerSwapHandItemsEvent}.
  *
- * **Bedrock (celular/console, via Geyser)** não tem F. O botão de trocar de mão
- * só existe no experimento "Off-hand Parity" do 26.70, com lançamento previsto
- * para 2027 — então, no Bedrock ESTÁVEL de hoje, o jogador não tem controle
- * nenhum que mande aquele pacote. Para ele o gatilho é o gesto antigo: **3
- * agachadas** em menos de {@link #WINDOW_MS}.
+ * **Bedrock (mobile/console, via Geyser)** has no F. The swap-hand button
+ * only exists in the "Off-hand Parity" experiment in 26.70, scheduled for release
+ * in 2027 — so on today's STABLE Bedrock, the player has no control at all
+ * that sends that packet. For them the trigger is the old gesture: **3
+ * sneaks** in less than {@link #WINDOW_MS}.
  *
- * A plataforma é decidida pelo UUID: o Floodgate dá a todo jogador de Bedrock um
- * UUID no bloco {@code 00000000-0000-0000-0009-}. É o mesmo teste que a
- * whitelist do servidor usa para separar as duas listas, então não é heurística
- * nova.
+ * The platform is decided by UUID: Floodgate gives every Bedrock player a
+ * UUID in the {@code 00000000-0000-0000-0009-} block. It is the same test the server
+ * whitelist uses to separate the two lists, so it is not a new
+ * heuristic.
  *
- * Por que o PC não fica com os dois: encostar no shift durante a construção
- * disparava coração sem querer. Uma plataforma, um controle.
+ * Why PC does not keep both: brushing shift while building
+ * fired a heart by accident. One platform, one control.
  *
- * <p>## Qual coração dispara
+ * <p>## Which heart fires
  *
- * O primeiro cast PRONTO na ordem do catálogo. Com 30 corações não cabe um menu
- * no meio do combate; a ordem é estável, a coleção mostra, e a barra de ação diz
- * o que saiu.
+ * The first READY cast in catalog order. With 30 hearts a menu does not fit
+ * in the middle of combat; the order is stable, the collection shows it, and the action bar says
+ * what fired.
  *
- * <p>## Recarga
+ * <p>Cooldown
  *
- * {@code nds_hearts_cooldowns} (uuid + {@code cast:<kind>}). Doar e receber de
- * volta não zera a espera; restart também não.
+ * {@code nds_hearts_cooldowns} (uuid + {@code cast:<kind>}). Donating and receiving it
+ * back does not reset the wait; restarting neither.
  */
 final class CastListener {
 
     /**
-     * Janela do gesto de toque: 3 agachadas dentro disto.
+     * Tap gesture window: 3 sneaks within this.
      *
-     * <p>Só o Bedrock usa. 900ms é o mesmo número do gesto antigo — tempo de
-     * quem está no celular tocar três vezes no botão de agachar, e curto o
-     * bastante para não disparar por acidente ao descer uma escada.
+     * <p>Only Bedrock uses it. 900ms is the same number as the old gesture — enough time for
+     * someone on mobile to tap the sneak button three times, and short enough not to fire
+     * by accident going down a ladder.
      */
     static final long WINDOW_MS = 900;
 
-    /** Arpão: abaixo disto o alvo já está no colo — puxar atrapalha. */
+    /** Harpoon: below this the target is already in your lap — pulling gets in the way. */
     static final double HARPOON_MIN = 4.5;
 
-    /** Arpão: alcance longo; o arpão de verdade é uma fisgada de 20 blocos. */
+    /** Harpoon: long reach; the real harpoon is a 20-block hook. */
     static final double HARPOON_MAX = 20;
 
-    /** Garimpo: raio de varredura do prospect, em blocos. */
+    /** Prospector: the scan radius of the prospect, in blocks. */
     static final int PROSPECT_RADIUS = 12;
 
     private final NdsHeartsPlugin plugin;
-    /** uuid -> instante do último aviso de recarga (anti-spam). */
+    /** uuid -> instant of the last cooldown warning (anti-spam). */
     private final Map<UUID, Long> lastNag = new ConcurrentHashMap<>();
-    /** uuid -> [instante da primeira agachada, quantas já contaram] (só Bedrock). */
+    /** uuid -> [instant of the first sneak, how many have counted] (Bedrock only). */
     private final Map<UUID, long[]> sneaks = new ConcurrentHashMap<>();
 
     CastListener(NdsHeartsPlugin plugin) {
@@ -105,12 +105,12 @@ final class CastListener {
     }
 
     /**
-     * É jogador de Bedrock? O Floodgate gera UUIDs {@code 00000000-0000-0000-0009-…}.
+     * Is it a Bedrock player? Floodgate generates UUIDs {@code 00000000-0000-0000-0009-…}.
      *
-     * <p>Comparar o prefixo do UUID é o teste documentado do próprio Floodgate
-     * (o que ele usa para saber se um jogador é Bedrock), e é o mesmo critério
-     * que a whitelist do servidor já usa. Não depende de API opcional: se o
-     * Floodgate não estiver instalado, ninguém casa o prefixo e todos são Java.
+     * <p>Comparing the UUID prefix is Floodgate's own documented test
+     * (what it uses to know if a player is Bedrock), and it is the same criterion
+     * the server whitelist already uses. It does not depend on an optional API: if
+     * Floodgate is not installed, nobody matches the prefix and everyone is Java.
      */
     static boolean isBedrock(Player p) {
         UUID id = p.getUniqueId();
@@ -119,9 +119,9 @@ final class CastListener {
     }
 
     /**
-     * Conta a agachada de um jogador Bedrock.
+     * Counts a Bedrock player's sneak.
      *
-     * @return {@code true} quando é a terceira dentro da janela
+     * @return {@code true} when it is the third one within the window
      */
     boolean registerSneak(Player p) {
         long now = System.currentTimeMillis();
@@ -140,7 +140,7 @@ final class CastListener {
         return true;
     }
 
-    /** O jogador tem algum coração ATIVO com cast? Evita gastar catálogo e som à toa. */
+    /** Does the player have any ACTIVE heart with a cast? Avoids spending catalog and sum for nothing. */
     boolean hasCast(Player p) {
         for (String kind : plugin.activeKinds(p.getUniqueId())) {
             Heart h = plugin.catalog.get(kind);
@@ -154,11 +154,11 @@ final class CastListener {
     // ------------------------------------------------------------------ disparo
 
     /**
-     * Dispara o primeiro coração pronto.
+     * Fires the first ready heart.
      *
-     * @return {@code true} se algo saiu — quem chama usa isso para decidir se
-     *         cancela o evento do gatilho (cancelar sem disparar tiraria do
-     *         jogador a troca de mão, que é o uso normal da tecla F)
+     * @return {@code true} if something fired — the caller uses this to decide whether to
+     *         cancel the trigger event (cancelling without firing would take
+     *         hand swapping away from the player, which is the normal use of the F key)
      */
     boolean trigger(Player p) {
         long now = System.currentTimeMillis();
@@ -181,9 +181,9 @@ final class CastListener {
             return false;
         }
 
-        // Cast com pré-condição própria (hoje só o âncora: sem cama não há para
-        // onde voltar). Pular para o próximo pronto evita o pior caso do
-        // coração de 12h: gastar a recarga e não teleportar para lugar nenhum.
+        // Cast with its own precondition (today only the anchor: no bed means nowhere
+        // to return to). Skipping to the next ready one avoids the worst case of the
+        // 12h heart: spending the cooldown and not teleporting anywhere.
         Heart h = null;
         String why = null;
         for (Heart candidate : ready) {
@@ -204,9 +204,9 @@ final class CastListener {
 
         plugin.store.setCooldown(p.getUniqueId(), key(h), now + h.castCooldown() * 1000L);
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 0.5f, 1.6f);
-        // `h.name()` traz as tags MiniMessage do YAML (`<gradient:#...>`); só o
-        // MiniMessage as interpreta. Com `Component.text` o jogador via a tag
-        // crua na barra de ação, que era o "texto bugado" do cast.
+        // `h.name()` carries the YAML MiniMessage tags (`<gradient:#...>`); only
+        // MiniMessage interprets them. With `Component.text` the player saw the
+        // raw tag in the action bar, which was the cast's "buggy text".
         p.sendActionBar(Catalog.MM.deserialize("✦ " + h.name()));
 
         switch (h.cast()) {
@@ -253,7 +253,7 @@ final class CastListener {
         return "cast:" + h.kind();
     }
 
-    /** Nada pronto: diz quanto falta, no máximo a cada 3s. */
+    /** Nothing ready: says how long is left, at most every 3s. */
     private void nag(Player p, List<Heart> cooling) {
         if (cooling.isEmpty()) {
             return;
@@ -273,9 +273,9 @@ final class CastListener {
     // ------------------------------------------------------------------ casts
 
     /**
-     * O cast tem pré-condição que o jogador não cumpre agora?
+     * Does the cast have a precondition the player does not satisfy right now?
      *
-     * @return a mensagem para a barra de ação, ou {@code null} se pode disparar
+     * @return the action bar message, or {@code null} if it can fire
      */
     private static String blocked(Player p, Heart h) {
         if ("anchor".equals(h.cast())) {
@@ -296,7 +296,7 @@ final class CastListener {
         return null;
     }
 
-    /** Há ar suficiente embaixo para o mergulho do phantom terminar? */
+    /** Is there enough air underneath for the phantom dive to finish? */
     private static boolean hasDrop(Player p) {
         for (int down = 1; down <= 3; down++) {
             if (!p.getLocation().subtract(0, down, 0).getBlock().isPassable()) {
@@ -307,15 +307,15 @@ final class CastListener {
     }
 
     /**
-     * O jogador tem para onde voltar?
+     * Does the player have somewhere to return to?
      *
-     * <p>O bug que o dono sentiu: {@code getRespawnLocation()} devolve {@code
-     * null} para quem nunca dormiu — e a versão antiga caía no spawn do mundo,
-     * ou seja, teleportava "para casa" quem não tinha casa. Pior: gastava as 12h
-     * de recarga no mesmo clique.
+     * <p>The bug the owner felt: {@code getRespawnLocation()} returns {@code
+     * null} for anyone who never slept — and the old version fell back to the world spawn,
+     * that is, teleported "home" someone who had no home. Worse: it spent the 12h
+     * cooldown on the same click.
      *
-     * <p>Agora só existe retorno com respawn de verdade (cama ou âncora de
-     * respawn, que é o mesmo campo no Paper). O spawn do mundo não é casa.
+     * <p>Now a return only exists with a real respawn (bed or respawn
+     * anchor, which is the same field in Paper). World spawn is not home.
      */
     private static boolean hasHome(Player p) {
         return p.getRespawnLocation() != null;
@@ -324,8 +324,8 @@ final class CastListener {
     private void anchor(Player p) {
         Location destination = p.getRespawnLocation();
         if (destination == null) {
-            // Corrida entre o `blocked()` e o clique: alguém quebrou a cama no
-            // meio. Não teleporta para o spawn do mundo.
+            // Race between `blocked()` and the click: someone broke the bed in
+            // the middle. Does not teleport to world spawn.
             return;
         }
         particles(p.getLocation(), Particle.PORTAL, 40);
@@ -409,12 +409,12 @@ final class CastListener {
     }
 
     /**
-     * Lobo: o uivo chama a matilha.
+     * Wolf: the howl calls the pack.
      *
-     * <p>Os lobos DO jogador (dono no próprio mob) a até 24 blocos ganham Força
-     * e Velocidade por 15s; os que ficaram longe são puxados na direção dele em
-     * vez de teleportados — teletransporte de pet para dentro de parede é o tipo
-     * de ajuda que vira prejuízo. Monstros a até 8 blocos ficam lentos.
+     * <p>The player's OWN wolves (owner in the mob itself) within 24 blocks gain Strength
+     * and Speed for 15s; those that stayed far are pulled toward them instead
+     * of teleported — teleporting a pet into a wall is the kind
+     * of help that becomes a nuisance. Monsters within 8 blocks are slowed.
      */
     private void howl(Player p) {
         int howled = 0;
@@ -478,11 +478,11 @@ final class CastListener {
     }
 
     /**
-     * Cabra: o coice dispara em linha reta.
+     * Goat: the kick fires in a straight line.
      *
-     * <p>Com alvo à vista, o impulso mira nele e o primeiro atingido voa. Sem
-     * alvo, é um dash curto na direção do olhar — a recuperação de 1s de
-     * Lentidão impede que vire fuga infinita.
+     * <p>With a target in sight, the impulse aims at it and the first one hit flies. Without a
+     * target, it is a short dash in the direction of the gaze — the 1s Slow recovery
+     * keeps it from becoming infinite escape.
      */
     private void ram(Player p) {
         LivingEntity target = rayTarget(p, 6);
@@ -536,12 +536,12 @@ final class CastListener {
     }
 
     /**
-     * Phantom: mergulho vertical.
+     * Phantom: vertical dive.
      *
-     * <p>Trava a velocidade para baixo por até 1,5s, atropela quem estiver no
-     * caminho (uma vez por alvo) e, ao tocar o chão, abre uma onda de 4 blocos.
-     * A queda não machuca: o dono do coração já paga com a recarga e com a
-     * Lentidão de recuperação.
+     * <p>Locks downward velocity for up to 1.5s, runs over anyone in the
+     * way (once per target) and, on touching the ground, opens a 4-block wave.
+     * The fall does not hurt: the heart owner already pays with the cooldown and with the
+     * recovery Slow.
      */
     private void swoop(Player p) {
         p.setFallDistance(0);
@@ -628,7 +628,7 @@ final class CastListener {
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_ZOMBIE_ATTACK_WOODEN_DOOR, 1f, 1.4f);
     }
 
-    /** Esqueleto: flechas sem gastar munição. */
+    /** Skeleton: arrows without spending ammo. */
     private void volley(Player p) {
         Location eye = p.getEyeLocation();
         for (int i = -1; i <= 1; i++) {
@@ -659,19 +659,19 @@ final class CastListener {
     }
 
     /**
-     * Dragão: baforada.
+     * Dragon: breath.
      *
-     * <p>Não é dano instantâneo: o dragão cospe uma NUVEM no chão, e quem fica
-     * nela se machuca. É `AreaEffectCloud` — a mesma entidade que o vanilla usa
-     * para o bafo do dragão e para a poção lançada —, então o comportamento é
-     * nativo: aplica o efeito a cada segundo em quem está dentro, sem tick
-     * manual no plugin.
+     * <p>It is not instant damage: the dragon spits a CLOUD on the ground, and whoever stays
+     * in it gets hurt. It is an `AreaEffectCloud` — the same entity vanilla uses
+     * for dragon breath and for thrown potions —, so the behavior is
+     * native: applies the effect every second to whoever is inside, without manual tick
+     * in the plugin.
      *
-     * <p>Sai 2 blocos à frente, aos pés do jogador, e fica 3s no chão (o bafo
-     * do dragão do vanilla some rápido). Dano instantâneo a cada segundo em quem
-     * está dentro: quem fica parado na nuvem leva ~18 HP, quem sai, sai. O dono
-     * do coração é imune ao PRÓPRIO bafo (ver {@code PassiveListener#onDamage});
-     * o bafo de um dragão de verdade continua doendo.
+     * <p>It comes out 2 blocks ahead, at the player's feet, and stays 3s on the ground (vanilla
+     * dragon breath disappears quickly). Instant damage every second to whoever
+     * is inside: whoever stands in the cloud takes ~18 HP, whoever leaves, leaves. The heart
+     * owner is immune to their OWN breath (see {@code PassiveListener#onDamage});
+     * a real dragon's breath still hurts.
      */
     private void wing(Player p) {
         Location at = p.getLocation().clone().add(
@@ -689,11 +689,11 @@ final class CastListener {
     }
 
     /**
-     * Jardineiro: faz crescer tudo que planta num raio de 6.
+     * Gardener: grows everything planted within a radius of 6.
      *
-     * <p>Só mexe em bloco {@code Ageable} (trigo, cenoura, batata, beterraba,
-     * nether wart, cacto, cana). Não toca em muda de árvore: crescer árvore
-     * instantânea perto de casa come o telhado de alguém.
+     * <p>Only touches {@code Ageable} blocks (wheat, carrot, potato, beetroot,
+     * nether wart, cactus, cane). Does not touch saplings: growing an instant tree
+     * near a house eats someone's roof.
      */
     private void bloom(Player p) {
         int grown = 0;
@@ -716,12 +716,12 @@ final class CastListener {
     }
 
     /**
-     * Engenheiro: arma uma carga que explode em 3s.
+     * Engineer: arms a charge that explodes in 3s.
      *
-     * <p>Não usa TNT do vanilla: a TNT tem dono e quebra bloco conforme a regra
-     * do servidor, e o coração é "explosão sem estrago". Aqui é um
-     * {@code TNTPrimed} sem fonte, com `setIsIncendiary(false)`, e o dano cai em
-     * raio 3 sem quebrar bloco — o {@code demolition} ainda protege o dono.
+     * <p>Does not use vanilla TNT: TNT has an owner and breaks blocks according to the server
+     * rule, and the heart is "explosion without damage". Here it is a
+     * {@code TNTPrimed} without a source, with `setIsIncendiary(false)`, and the damage falls in
+     * radius 3 without breaking blocks — {@code demolition} still protects the owner.
      */
     private void charge(Player p) {
         Location at = p.getLocation().clone().add(
@@ -729,23 +729,23 @@ final class CastListener {
         TNTPrimed tnt = p.getWorld().spawn(at, TNTPrimed.class);
         tnt.setFuseTicks(60);
         tnt.setIsIncendiary(false);
-        // Sem `setYield`: o `yield` do Bukkit só vale em TNT de bloco. O dano é
-        // aplicado na explosão normal do vanilla, que respeita `mobGriefing`.
+        // No `setYield`: Bukkit's `yield` only applies to block TNT. The damage is
+        // applied in vanilla's normal explosion, which respects `mobGriefing`.
         p.getWorld().playSound(at, Sound.ENTITY_TNT_PRIMED, 1f, 0.9f);
     }
 
-    /** Arpão: puxa o alvo à frente até o jogador. */
+    /** Harpoon: pulls the target ahead to the player. */
     /**
-     * Arpão: puxa o alvo até você — de LONGE.
+     * Harpoon: pulls the target to you — from FAR away.
      *
-     * <p>Tem alcance mínimo: alvo a menos de {@link #HARPOON_MIN} blocos já está
-     * no seu colo, puxar dali só atrapalha o corpo a corpo. O alcance máximo é
-     * o do arpão de verdade: enxergar até 20 blocos, sem parede no meio
-     * (`rayTraceEntities` respeita bloco, `getNearbyEntities` não).
+     * <p>It has a minimum range: a target closer than {@link #HARPOON_MIN} blocks is already
+     * in your lap, pulling from there only gets in the way of melee. The maximum range is
+     * the real harpoon's: sight up to 20 blocks, no wall in between
+     * (`rayTraceEntities` respects blocks, `getNearbyEntities` does not).
      *
-     * <p>A força cresce com a distância: a 5 blocos o puxão é de 0,8; a 20 é de
-     * 2,2. Sem isso o alvo longe chega devagar e o cast parece não ter feito
-     * nada.
+     * <p>The force grows with distance: at 5 blocks the pull is 0.8; at 20 it is
+     * 2.2. Without this the far target arrives slowly and the cast seems to have done
+     * nothing.
      */
     private void harpoon(Player p) {
         LivingEntity target = rayTarget(p, HARPOON_MAX);
@@ -765,7 +765,7 @@ final class CastListener {
         }
         target.damage(2.0, p);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_1, 1f, 1.1f);
-        // Rastro do fio entre o alvo e quem puxou: o jogador vê de onde veio.
+        // Line trail between the target and whoever pulled: the player sees where it came from.
         Vector line = p.getEyeLocation().toVector().subtract(target.getEyeLocation().toVector());
         for (double step = 0; step < 1; step += 0.1) {
             Location at = target.getEyeLocation().clone().add(line.clone().multiply(step));
@@ -773,7 +773,7 @@ final class CastListener {
         }
     }
 
-    /** Bibliotecário: 30 de experiência de uma vez. */
+    /** Librarian: 30 experience at once. */
     private void insight(Player p) {
         p.giveExp(30);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1.4f);
@@ -782,25 +782,25 @@ final class CastListener {
     }
 
     /**
-     * Garimpeiro: minérios por perto brilham por 15s.
+     * Prospector: nearby ores shine for 15s.
      *
-     * <p>## Por que a versão anterior não marcava nada
+     * <p>## Why the previous version marked nothing
      *
-     * A partícula nascia no CENTRO do bloco de minério — dentro da pedra, que
-     * esconde a partícula. O jogador recebia a mensagem e não via marca nenhuma.
-     * Agora a marca vai na FACE do minério (o bloco vizinho vazado), então ela
-     * aparece no ar e não dentro da rocha.
+     * The particle was born at the CENTER of the ore block — inside stone, which
+     * hides the particle. The player got the message and saw no mark at all.
+     * Now the mark goes on the FACE of the ore (the exposed neighbor block), so it
+     * appears in the air and not inside the rock.
      *
-     * <p>## Por que só minério exposto
+     * <p>## Why only exposed ore
      *
-     * Minério cercado de pedra por todos os lados não tem face livre: não há
-     * onde a partícula aparecer sem ser engolida. Esses ficam de fora e a barra
-     * diz quantos. Também é o que o jogador quer: o filão que ele vai minerar.
+     * Ore surrounded by stone on all sides has no free face: there is nowhere
+     * for the particle to appear without being swallowed. Those stay out and the bar
+     * says how many. It is also what the player wants: the vein they are going to mine.
      *
-     * <p>Chunk não carregado é pulado antes de {@code getBlock()} — ler bloco de
-     * chunk fora da memória carrega o chunk na thread do servidor.
+     * <p>An unloaded chunk is skipped before {@code getBlock()} — reading a block from
+     * an unloaded chunk loads the chunk on the server thread.
      *
-     * <p>UMA tarefa para todos os achados, 2×/s, morrendo em 15s.
+     * <p>ONE task for all hits, 2×/s, dying after 15s.
      */
     private void prospect(Player p) {
         List<Location> marks = new ArrayList<>();
@@ -858,8 +858,8 @@ final class CastListener {
     }
 
     /**
-     * Um ponto no ar, colado na face vazada do minério — onde a partícula é
-     * visível. {@code null} se o minério está cercado de bloco por todos os lados.
+     * A point in the air, attached to the exposed face of the ore — where the particle is
+     * visible. {@code null} if the ore is surrounded by blocks on all sides.
      */
     private static Location exposedFace(Block ore) {
         for (var facing : new org.bukkit.block.BlockFace[] {
@@ -888,13 +888,13 @@ final class CastListener {
     }
 
     /**
-     * Necromante: ergue um zumbi que luta por você por 30s.
+     * Necromancer: raises a zombie that fights for you for 30s.
      *
-     * <p>O zumbi é um {@code Zombie} normal com {@code setTarget} trocado para
-     * os inimigos do dono. Não é "aliado" de verdade — o vanilla não tem
-     * facção — então o truque é: a cada 20 ticks, o zumbi mira o monstro mais
-     * próximo do dono. Sem alvo por perto, ele fica parado (não persegue o
-     * próprio dono).
+     * <p>The zombie is a normal {@code Zombie} with {@code setTarget} switched to
+     * the owner's enemies. It is not a real "ally" — vanilla has no
+     * faction — so the trick is: every 20 ticks, the zombie targets the nearest
+     * monster to the owner. With no target nearby, it stands still (does not chase
+     * its own owner).
      */
     private void raise(Player p) {
         Location at = p.getLocation().clone().add(
@@ -945,7 +945,7 @@ final class CastListener {
                 30, 0.4, 0.6, 0.4, 0.02);
     }
 
-    /** Sentinela: campo de Resistência II para o jogador e quem está perto. */
+    /** Sentinel: Resistance II field for the player and those nearby. */
     private void ward(Player p) {
         potion(p, "resistance", 100, 1);
         for (Player near : p.getWorld().getPlayers()) {
@@ -961,7 +961,7 @@ final class CastListener {
 
 
 
-    /** Os {@code effects:} do cast — buff no jogador ou debuff em volta. */
+    /** The cast's {@code effects:} — buff on the player or debuff around. */
     private void applyEffects(Player p, Heart h) {
         for (Heart.CastEffect fx : h.castEffects()) {
             if (fx.self()) {
@@ -988,7 +988,7 @@ final class CastListener {
         }
     }
 
-    // ------------------------------------------------------------------ utilidades
+    // ------------------------------------------------------------------ utilities
 
     private static Vector right(Vector direction) {
         return direction.clone().crossProduct(new Vector(0, 1, 0)).normalize();
@@ -1019,7 +1019,7 @@ final class CastListener {
         target.setVelocity(target.getVelocity().add(dir.normalize().multiply(power).setY(0.3)));
     }
 
-    /** Quem está num raio, do mais perto para o mais longe. */
+    /** Who is within a radius, from nearest to farthest. */
     private static List<LivingEntity> around(Player p, double radius) {
         List<LivingEntity> out = new ArrayList<>();
         for (Entity entity : p.getWorld().getNearbyEntities(p.getLocation(), radius, radius, radius)) {
@@ -1032,7 +1032,7 @@ final class CastListener {
         return out;
     }
 
-    /** O primeiro ser vivo na linha de visão, até {@code reach} blocos. */
+    /** The first living being in the line of sight, up to {@code reach} blocks. */
     private static LivingEntity inFront(Player p, double reach) {
         Vector look = p.getEyeLocation().getDirection().normalize();
         for (Entity entity : p.getWorld().getNearbyEntities(p.getEyeLocation(), reach, reach, reach)) {
@@ -1053,12 +1053,12 @@ final class CastListener {
     }
 
     /**
-     * O alvo mirado, respeitando BLOCO no meio — para alcances longos.
+     * The aimed target, respecting BLOCKS in between — for long ranges.
      *
-     * <p>{@link #inFront} só olha o cone; a 20 blocos isso pega alvo atrás de
-     * parede. Aqui é raio de verdade: {@code rayTraceEntities} sozinho ATRAVESSA
-     * bloco, então o traçado de bloco vem primeiro e limita a distância do de
-     * entidade. O arpão só fisga quem está à vista.
+     * <p>{@link #inFront} only looks at the cone; at 20 blocks that catches a target behind a
+     * wall. Here it is a real ray: {@code rayTraceEntities} alone GOES THROUGH
+     * blocks, so the block trace comes first and limits the entity trace's distance.
+     * The harpoon only hooks whoever is in sight.
      */
     private static LivingEntity rayTarget(Player p, double reach) {
         Location eye = p.getEyeLocation();
@@ -1076,7 +1076,7 @@ final class CastListener {
         return hit != null && hit.getHitEntity() instanceof LivingEntity living ? living : null;
     }
 
-    /** O primeiro ponto seguro olhando para frente, de 8 blocos para 2. */
+    /** The first safe point looking forward, from 8 blocks down to 2. */
     private static Location blinkTarget(Player p) {
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection().normalize();

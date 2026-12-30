@@ -6,18 +6,18 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 
 /**
- * A descrição em português do que um coração FAZ — a fonte das linhas da GUI.
+ * The Portuguese description of what a heart DOES — the source of the GUI lines.
  *
- * <p>Três blocos, sempre na mesma ordem: passiva (o que é sempre), cast (o
- * botão) e ativos de combate (o tempero). Todo texto vem do mesmo {@link Heart}
- * que o motor usa, então não existe descrição que envelheça sem o efeito mudar.
+ * <p>Three blocks, always in the same order: passive (what is always on), cast (the
+ * button) and combat actives (the seasoning). All text comes from the same {@link Heart}
+ * the engine uses, so there is no description that ages without the effect changing.
  */
 final class HeartText {
 
     private HeartText() {
     }
 
-    /** As passivas, uma linha por habilidade/poção. */
+    /** The passives, one line per ability/potion. */
     static List<Component> passives(Heart h) {
         List<Component> out = new ArrayList<>();
         for (String id : h.abilities()) {
@@ -30,11 +30,11 @@ final class HeartText {
     }
 
     /**
-     * O botão do coração: o que faz e a recarga.
+     * The heart button: what it does and the cooldown.
      *
-     * <p>O gatilho NÃO entra aqui: ele é o mesmo para todo coração e aparece
-     * uma vez só, no item "Como usar" da barra da coleção. Repetir "F / 3
-     * agachadas" em 30 lore vira ruído.
+     * <p>The trigger does NOT enter here: it is the same for every heart and appears
+     * only once, on the "Como usar" item in the collection bar. Repeating "F / 3
+     * agachadas" across 30 lore lines becomes noise.
      */
     static List<Component> cast(Heart h) {
         if (h.cast() == null) {
@@ -45,7 +45,7 @@ final class HeartText {
         return List.of(line("Habilidade: ", when));
     }
 
-    /** Os gatilhos ativos, agrupados por momento. */
+    /** The active triggers, grouped by moment. */
     static List<Component> actives(Heart h) {
         List<Component> out = new ArrayList<>();
         addTrigger(out, "Ao acertar: ", h.onHit());
@@ -77,7 +77,7 @@ final class HeartText {
         return seconds + "s";
     }
 
-    /** Uma frase por efeito, com chance e duração quando fazem sentido. */
+    /** One sentence per effect, with chance and duration when they make sense. */
     static String describe(Heart.Effect fx) {
         String chance = percent(fx.chance());
         return switch (fx.type()) {
@@ -151,7 +151,7 @@ final class HeartText {
         return s.isEmpty() ? "?" : Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
-    /** Os ids das poções do coração, na ordem em que o YAML as declarou. */
+    /** The heart's potion ids, in the order YAML declared them. */
     static List<String> potionIds(Heart h) {
         List<String> out = new ArrayList<>();
         for (org.bukkit.potion.PotionEffectType type : h.potions()) {

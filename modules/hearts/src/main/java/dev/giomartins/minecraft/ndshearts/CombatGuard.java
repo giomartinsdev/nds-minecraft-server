@@ -17,38 +17,38 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 
 /**
- * HE9 — a morte "acidental" não vira roubo de coração.
+ * HE9 — "accidental" death does not become heart theft.
  *
- * <p>## O furo
+ * <p>## The hole
  *
- * {@link KillListener} só rolla a perda quando {@code getKiller() == null}.
- * PvP de espada nunca tira coração — mas lava, queda, TNT, void, afogamento e
- * mob também não têm assassino. Quem quer tirar um coração não precisa matar:
- * precisa empurrar, acender ou esperar. A chance (10–60% por morte) faz o resto.
+ * {@link KillListener} only rolls the loss when {@code getKiller() == null}.
+ * Sword PvP never takes a heart — but lava, fall, TNT, void, drowning and
+ * mobs also have no killer. Whoever wants to take a heart does not need to kill:
+ * they need to push, light or wait. The chance (10–60% per death) does the rest.
  *
- * <p>## A regra
+ * <p>## The rule
  *
- * A morte sem assassino só conta como natural se a vítima estiver realmente
- * sozinha: nenhum jogador num raio de {@code guard.witness-radius} no momento
- * da morte e nenhum dano de jogador (inclusive TNT acesa por jogador) nos
- * últimos {@code guard.witness-seconds}. Empurrar para a lava exige estar
- * perto; explodir/logar já é caso de log e moderação.
+ * A death without a killer only counts as natural if the victim is truly
+ * alone: no player within {@code guard.witness-radius} at the moment
+ * of death and no player damage (including TNT lit by a player) in the
+ * last {@code guard.witness-seconds}. Pushing into lava requires being
+ * close; blowing up/logging out is already a case for logs and moderation.
  *
- * <p>## Proteção de respawn
+ * <p>Respawn protection
  *
- * Nos {@code guard.grace-seconds} depois de renascer, o dano é cancelado para
- * impedir spawn kill. Atacar encerra a proteção na hora — senão vira hit grátis
- * em quem está voltando. O VOID não é cancelado de propósito: cancelar deixaria
- * o jogador caindo para sempre abaixo do mundo.
+ * In the {@code guard.grace-seconds} after respawning, damage is cancelled to
+ * prevent spawn kill. Attacking ends the protection immediately — otherwise it becomes a free hit
+ * on someone coming back. VOID is not cancelled on purpose: cancelling it would leave
+ * the player falling forever below the world.
  */
 final class CombatGuard implements Listener {
 
     private final NdsHeartsPlugin plugin;
 
-    /** uuid da vítima -> instante do último dano causado por jogador. */
+    /** victim uuid -> instant of the last damage caused by a player. */
     private final Map<UUID, Long> lastPlayerHit = new ConcurrentHashMap<>();
 
-    /** uuid -> instante em que a proteção de respawn acaba. */
+    /** uuid -> instant when respawn protection ends. */
     private final Map<UUID, Long> graceUntil = new ConcurrentHashMap<>();
 
     CombatGuard(NdsHeartsPlugin plugin) {
@@ -56,7 +56,7 @@ final class CombatGuard implements Listener {
     }
 
     void start() {
-        // Barato: itera só quem está online e, na prática, só quem renasceu.
+        // Cheap: iterates only online players and, in practice, only those who respawned.
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
     }
 
@@ -66,10 +66,10 @@ final class CombatGuard implements Listener {
     }
 
     /**
-     * A vítima estava sozinha o bastante para a morte ser natural?
+     * Was the victim alone enough for the death to be natural?
      *
-     * <p>É o portão de {@link KillListener#onPlayerDeath}. Também usado pelo
-     * log: quando devolve {@code false}, a morte não custa coração.
+     * <p>It is the gate of {@link KillListener#onPlayerDeath}. Also used by the
+     * log: when it returns {@code false}, the death costs no heart.
      */
     boolean aloneAtDeath(Player victim) {
         long now = System.currentTimeMillis();
@@ -78,7 +78,7 @@ final class CombatGuard implements Listener {
         return Rules.naturalAllowed(hitRecently, nearestPlayer(victim), radius());
     }
 
-    /** Começa a proteção de respawn (chamado no {@code PlayerRespawnEvent}). */
+    /** Starts respawn protection (called in {@code PlayerRespawnEvent}). */
     void grace(Player p) {
         int seconds = graceSeconds();
         if (seconds <= 0) {
@@ -90,11 +90,11 @@ final class CombatGuard implements Listener {
     }
 
     /**
-     * Dano de jogador "de verdade": corpo a corpo, projétil e TNT acesa.
+     * "Real" player damage: melee, projectile and lit TNT.
      *
-     * <p>TNT é o caso do incidente: {@code getKiller()} fica nulo, mas o
-     * {@code TNTPrimed} guarda quem acendeu. Contar isso fecha a janela de
-     * "acende e sai de perto".
+     * <p>TNT is the incident case: {@code getKiller()} is null, but
+     * {@code TNTPrimed} remembers who lit it. Counting that closes the window of
+     * "light it and walk away".
      */
     private static Player attacker(Entity damager) {
         if (damager instanceof Player p) {
@@ -143,7 +143,7 @@ final class CombatGuard implements Listener {
         if (!(e.getEntity() instanceof Player p) || !graced(p)) {
             return;
         }
-        // Void: cancelar deixaria o jogador caindo para sempre.
+        // Void: cancelling it would leave the player falling forever.
         if (e.getCause() == EntityDamageEvent.DamageCause.VOID) {
             return;
         }

@@ -231,79 +231,79 @@ func (w *world) setModule(module string, on bool) error {
 }
 
 func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
-	sc.Step(`^o módulo "([^"]*)" está (ligado|desligado)$`, func(module, state string) error {
-		return w.setModule(module, state == "ligado")
+	sc.Step(`^the module "([^"]*)" is (on|off)$`, func(module, state string) error {
+		return w.setModule(module, state == "on")
 	})
 
-	sc.Step(`^o jogador "([^"]*)" abre a coleção de corações$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" opens the heart collection$`, func(player string) error {
 		return w.openHearts("hearts", player, portraitOfAlex())
 	})
 
-	sc.Step(`^o jogador "([^"]*)" abre a lista "quem tem cada coração"$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" opens the list "quem tem cada coração"$`, func(player string) error {
 		return w.openHearts("hearts_catalog", player, portraitOfAlex())
 	})
 
-	sc.Step(`^o jogador "([^"]*)" abre a lista "quem tem cada coração" com (\d+) corações$`,
+	sc.Step(`^the player "([^"]*)" opens the list "quem tem cada coração" with (\d+) hearts$`,
 		func(player string, n int) error {
 			return w.openHearts("hearts_catalog", player, portraitWithHearts(n))
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre a coleção de corações com (\d+) corações$`,
+	sc.Step(`^the player "([^"]*)" opens the heart collection with (\d+) hearts$`,
 		func(player string, n int) error {
 			return w.openHearts("hearts", player, portraitWithHearts(n))
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre a coleção de corações na página (\d+) com (\d+) corações$`,
+	sc.Step(`^the player "([^"]*)" opens the heart collection on page (\d+) with (\d+) hearts$`,
 		func(player string, page, n int) error {
 			return w.openHearts(fmt.Sprintf("hearts:%d", page), player, portraitWithHearts(n))
 		})
 
-	sc.Step(`^o admin "([^"]*)" abre a grade de corações de "([^"]*)" com (\d+) corações$`,
+	sc.Step(`^the admin "([^"]*)" opens the heart grid of "([^"]*)" with (\d+) hearts$`,
 		func(player, target string, n int) error {
 			return w.openHearts("hearts_admin:"+target, player, portraitWithHearts(n))
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre a doação do coração "([^"]*)" com (\d+) jogadores$`,
+	sc.Step(`^the player "([^"]*)" opens the donation of the heart "([^"]*)" with (\d+) players$`,
 		func(player, kind string, n int) error {
 			return w.openHearts("hearts_transfer:"+kind, player, portraitWithPlayers(n))
 		})
 
-	sc.Step(`^o admin "([^"]*)" abre a grade de corações com (\d+) jogadores$`,
+	sc.Step(`^the admin "([^"]*)" opens the heart grid with (\d+) players$`,
 		func(player string, n int) error {
 			return w.openHearts("hearts_admin", player, portraitWithPlayers(n))
 		})
 
-	sc.Step(`^o admin "([^"]*)" clica na chave "([^"]*)" com o retrato de corações$`,
+	sc.Step(`^the admin "([^"]*)" clicks the key "([^"]*)" with the hearts portrait$`,
 		func(player, key string) error {
 			return w.clickHearts(w.render.Screen, player, key, nil)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre a coleção de corações sem catálogo$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" opens the heart collection without a catalog$`, func(player string) error {
 		empty := portraitOf{roster: portraitOfAlex().roster}
 		return w.openHearts("hearts", player, empty)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" abre a doação do coração "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" opens the donation of the heart "([^"]*)"$`,
 		func(player, kind string) error {
 			portrait := portraitOfAlex()
 			if kind == "skeleton" {
-				// O retrato chega sem o coração: ele saiu da mão do jogador
-				// enquanto a coleção estava aberta.
+				// The portrait arrives without the heart: it left the player's hand
+				// while the collection was open.
 				portrait = withOwned("zombie", "blaze")
 			}
 			return w.openHearts("hearts_transfer:"+kind, player, portrait)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre a doação do coração "([^"]*)" sem a venda$`,
+	sc.Step(`^the player "([^"]*)" opens the donation of the heart "([^"]*)" without selling$`,
 		func(player, kind string) error {
-			// Jar antigo: o handshake `trade` não veio, então a tela não pode
-			// desenhar uma linha que o plugin não sabe aplicar.
+			// Old jar: the `trade` handshake did not arrive, so the screen cannot
+			// draw a line the plugin does not know how to apply.
 			portrait := portraitOfAlex()
 			portrait.trade = false
 			return w.openHearts("hearts_transfer:"+kind, player, portrait)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre a doação de um coração sem trocas restantes$`,
+	sc.Step(`^the player "([^"]*)" opens the donation of a heart with no transfers left$`,
 		func(player string) error {
 			portrait := portraitOfAlex()
 			portrait.transfers = map[string]int{"zombie": 5}
@@ -312,7 +312,7 @@ func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
 
 	// Selling a heart no longer opens a numeric keypad: the click asks for the
 	// price through a chat/Bigorna prompt whose id carries the heart kind.
-	sc.Step(`^o jogador "([^"]*)" clica em vender o coração "([^"]*)" na loja$`,
+	sc.Step(`^the player "([^"]*)" clicks sell the heart "([^"]*)" in the shop$`,
 		func(player, kind string) error {
 			if err := w.clickHearts(w.render.Screen, player, "hearts.sell."+kind, nil); err != nil {
 				return err
@@ -331,7 +331,7 @@ func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o jogador "([^"]*)" digita o preço "([^"]*)" no prompt do coração$`,
+	sc.Step(`^the player "([^"]*)" types the price "([^"]*)" at the heart prompt$`,
 		func(player, price string) error {
 			if w.result.Prompt == nil {
 				return fmt.Errorf("no heart price prompt is open: %s", w.body)
@@ -342,7 +342,7 @@ func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
 	// The whole advert through the real screens: open the donation screen, click
 	// "Vender na loja" and answer the price in the prompt. The listing is the SIDE
 	// EFFECT of the answer, exactly like it is for a player.
-	sc.Step(`^o jogador "([^"]*)" anunciou o coração "([^"]*)" por (\d+) NDSCoins$`,
+	sc.Step(`^the player "([^"]*)" listed the heart "([^"]*)" for (\d+) NDSCoins$`,
 		func(player, kind string, price int) error {
 			if err := w.openHearts("hearts_transfer:"+kind, player, portraitOfAlex()); err != nil {
 				return err
@@ -372,7 +372,7 @@ func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
 
 	// Buying from the MARKET, not from the seller's shelf: the market draws a
 	// heart as a single row with the listing key, so the click is the purchase.
-	sc.Step(`^o jogador "([^"]*)" comprou o coração "([^"]*)" na loja$`,
+	sc.Step(`^the player "([^"]*)" bought the heart "([^"]*)" in the shop$`,
 		func(buyer, kind string) error {
 			var id string
 			err := pool.QueryRow(context.Background(),
@@ -390,7 +390,7 @@ func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
 			return w.click("shop", buyer, nil, shop.ListingPrefix+id)
 		})
 
-	sc.Step(`^o anúncio do coração "([^"]*)" está na loja por (\d+) NDSCoins$`,
+	sc.Step(`^the heart listing "([^"]*)" is in the shop for (\d+) NDSCoins$`,
 		func(kind string, price int) error {
 			var got int64
 			err := pool.QueryRow(context.Background(),
@@ -406,7 +406,7 @@ func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^a resposta manda vender o coração "([^"]*)" de "([^"]*)"$`,
+	sc.Step(`^the response commands to sell the heart "([^"]*)" of "([^"]*)"$`,
 		func(kind, seller string) error {
 			want := fmt.Sprintf("hearts vender %s %s", kind, uuidOf(seller))
 			if w.result.Command != want {
@@ -418,28 +418,28 @@ func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
 
 	// A heart sale is a POSSESSION transfer: anything in the deliverable field
 	// would mean the market turned it into an item again.
-	sc.Step(`^a resposta não entrega item$`, func() error {
+	sc.Step(`^the response does not deliver an item$`, func() error {
 		if w.result.Item != nil {
 			return fmt.Errorf("answer delivers an item: %+v (body: %s)", *w.result.Item, w.body)
 		}
 		return nil
 	})
 
-	sc.Step(`^o jogador "([^"]*)" abre a grade de corações$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" opens the heart grid$`, func(player string) error {
 		return w.openHearts("hearts_admin", player, portraitOfAlex())
 	})
 
-	sc.Step(`^o admin "([^"]*)" abre a grade de corações de "([^"]*)"$`,
+	sc.Step(`^the admin "([^"]*)" opens the heart grid of "([^"]*)"$`,
 		func(player, target string) error {
 			return w.openHearts("hearts_admin:"+target, player, portraitOfAlex())
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre a coleção de corações com um coração selado$`,
+	sc.Step(`^the player "([^"]*)" opens the heart collection with a sealed heart$`,
 		func(player string) error {
 			return w.openHearts("hearts", player, portraitWithSeal())
 		})
 
-	sc.Step(`^o jogador "([^"]*)" clica no item "([^"]*)" na coleção de corações$`,
+	sc.Step(`^the player "([^"]*)" clicks the item "([^"]*)" in the heart collection$`,
 		func(player, name string) error {
 			it, ok := w.itemNamed(name)
 			if !ok {
@@ -448,7 +448,7 @@ func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
 			return w.clickHearts(w.render.Screen, player, it.Key, nil)
 		})
 
-	sc.Step(`^o admin "([^"]*)" clica no item "([^"]*)" na grade de corações$`,
+	sc.Step(`^the admin "([^"]*)" clicks the item "([^"]*)" in the heart grid$`,
 		func(player, name string) error {
 			it, ok := w.itemNamed(name)
 			if !ok {
@@ -457,12 +457,12 @@ func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
 			return w.clickHearts(w.render.Screen, player, it.Key, nil)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" clica na chave "([^"]*)" com o retrato de corações$`,
+	sc.Step(`^the player "([^"]*)" clicks the key "([^"]*)" with the hearts portrait$`,
 		func(player, key string) error {
 			return w.clickHearts(w.render.Screen, player, key, nil)
 		})
 
-	sc.Step(`^a resposta devolve o comando "([^"]*)"$`, func(want string) error {
+	sc.Step(`^the response returns the command "([^"]*)"$`, func(want string) error {
 		if w.result.Command != want {
 			return fmt.Errorf("command %q, expected %q (body: %s)",
 				w.result.Command, want, w.body)

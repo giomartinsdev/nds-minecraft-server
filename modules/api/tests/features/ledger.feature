@@ -1,78 +1,78 @@
-Feature: Extrato da carteira
+Feature: Wallet statement
 
-  O extrato é uma leitura pura das tabelas que guardam o dinheiro: `sales` (os
-  dois lados da compra e o imposto), `welcome_bonuses` e `mission_claims`. Zero
-  cópia, zero cron — o extrato não pode discordar do saldo, porque não tem
-  opinião própria. Estornado não some: aparece marcado, para o histórico não
-  mentir.
+  The statement is a pure read of the tables that hold the money: `sales` (both
+  sides of the purchase and the tax), `welcome_bonuses` and `mission_claims`. Zero
+  copy, zero cron — the statement cannot disagree with the balance, because it has no
+  opinion of its own. A refunded entry does not vanish: it appears marked, so the history does not
+  lie.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  Scenario: o extrato vazio é um aviso
-    When o jogador "Alex" abre o menu "ledger"
-    Then o menu aberto tem o item "Carteira parada"
-    And o lore do item "Carteira parada" menciona "missão"
+  Scenario: an empty statement is a warning
+    When the player "Alex" opens the menu "ledger"
+    Then the open menu has the item "Carteira parada"
+    And the lore of the item "Carteira parada" mentions "missão"
 
-  Scenario: o perfil leva ao extrato, e o extrato volta ao perfil
-    When o jogador "Alex" abre o menu "profile" com as estatísticas
-    And o jogador "Alex" clica no item "Extrato"
-    Then o menu aberto é "ledger"
-    And o menu aberto tem o item "Voltar"
-    When o jogador "Alex" clica no item "Voltar"
-    Then o menu aberto é "profile"
+  Scenario: the profile leads to the statement, and the statement goes back to the profile
+    When the player "Alex" opens the menu "profile" with the statistics
+    And the player "Alex" clicks the item "Extrato"
+    Then the open menu is "ledger"
+    And the open menu has the item "Voltar"
+    When the player "Alex" clicks the item "Voltar"
+    Then the open menu is "profile"
 
-  Scenario: compra, bônus e imposto aparecem, cada um no seu lado
-    Given o jogador "Alex" entrou no servidor pela primeira vez
-    And o jogador "Alex" tem 1000 NDSCoins
-    And o jogador "Bia" anunciou 2 unidades de "DIAMOND" a 50 NDSCoins cada
-    And o jogador "Alex" compra 2 unidades de "DIAMOND" de "Bia"
-    When o jogador "Alex" abre o menu "ledger"
-    Then o menu aberto tem o item "DIAMOND"
-    And o lore do item "DIAMOND" menciona "Compra"
-    And o lore do item "DIAMOND" menciona "De: Bia"
-    And o menu aberto tem o item "Bônus de boas-vindas"
-    And o lore do item "Bônus de boas-vindas" menciona "100 NDSC"
-    # A MESMA compra, do lado de quem vendeu: 100 de venda, 5 de imposto.
-    When o jogador "Bia" abre o menu "ledger"
-    Then o lore do item "DIAMOND" menciona "Venda"
-    And o lore do item "DIAMOND" menciona "Para: Alex"
-    And o lore do item "DIAMOND" menciona "95 NDSC"
-    And o menu aberto tem o item "Imposto da venda"
-    And o lore do item "Imposto da venda" menciona "5 NDSC"
+  Scenario: purchase, bonus and tax appear, each on its own side
+    Given the player "Alex" joined the server for the first time
+    And the player "Alex" has 1000 NDSCoins
+    And the player "Bia" announced 2 units of "DIAMOND" at 50 NDSCoins each
+    And the player "Alex" buys 2 units of "DIAMOND" from "Bia"
+    When the player "Alex" opens the menu "ledger"
+    Then the open menu has the item "DIAMOND"
+    And the lore of the item "DIAMOND" mentions "Compra"
+    And the lore of the item "DIAMOND" mentions "De: Bia"
+    And the open menu has the item "Bônus de boas-vindas"
+    And the lore of the item "Bônus de boas-vindas" mentions "100 NDSC"
+    # The SAME purchase, from the seller's side: 100 sale, 5 tax.
+    When the player "Bia" opens the menu "ledger"
+    Then the lore of the item "DIAMOND" mentions "Venda"
+    And the lore of the item "DIAMOND" mentions "Para: Alex"
+    And the lore of the item "DIAMOND" mentions "95 NDSC"
+    And the open menu has the item "Imposto da venda"
+    And the lore of the item "Imposto da venda" mentions "5 NDSC"
 
-  Scenario: a venda estornada aparece marcada, não desaparece
-    Given o jogador "Alex" tem 1000 NDSCoins
-    And o jogador "Bia" anunciou 1 unidades de "DIAMOND" a 50 NDSCoins cada
-    And o jogador "Alex" compra 1 unidades de "DIAMOND" de "Bia"
-    And a venda é estornada porque a entrega falhou
-    When o jogador "Alex" abre o menu "ledger"
-    Then o lore do item "DIAMOND" menciona "Estornado"
-    When o jogador "Bia" abre o menu "ledger"
-    Then o lore do item "DIAMOND" menciona "Estornado"
+  Scenario: a refunded sale appears marked, it does not disappear
+    Given the player "Alex" has 1000 NDSCoins
+    And the player "Bia" announced 1 units of "DIAMOND" at 50 NDSCoins each
+    And the player "Alex" buys 1 units of "DIAMOND" from "Bia"
+    And the sale is refunded because delivery failed
+    When the player "Alex" opens the menu "ledger"
+    Then the lore of the item "DIAMOND" mentions "Estornado"
+    When the player "Bia" opens the menu "ledger"
+    Then the lore of the item "DIAMOND" mentions "Estornado"
 
-  Scenario: o extrato pagina como o Forbes
-    Given o extrato de "Alex" tem "40" vendas antigas
-    When o jogador "Alex" abre o menu "ledger"
-    Then o menu aberto tem "28" linhas do extrato
-    And o menu aberto tem a chave "ledger.page.next"
-    And o menu aberto não tem a chave "ledger.page.prev"
-    When o jogador "Alex" clica no item "Próxima página"
-    Then o menu aberto é "ledger:2"
-    And o menu aberto tem "12" linhas do extrato
-    And o menu aberto tem a chave "ledger.page.prev"
-    And o menu aberto não tem a chave "ledger.page.next"
+  Scenario: the statement pages like Forbes
+    Given the statement of "Alex" has "40" old sales
+    When the player "Alex" opens the menu "ledger"
+    Then the open menu has "28" statement rows
+    And the open menu has the key "ledger.page.next"
+    And the open menu does not have the key "ledger.page.prev"
+    When the player "Alex" clicks the item "Próxima página"
+    Then the open menu is "ledger:2"
+    And the open menu has "12" statement rows
+    And the open menu has the key "ledger.page.prev"
+    And the open menu does not have the key "ledger.page.next"
 
-  Scenario: a missão semanal paga aparece no extrato
-    Given a missão semanal "Mate 300 zumbis" de "Alex" pagou "70" NDSC
-    When o jogador "Alex" abre o menu "ledger"
-    Then o menu aberto tem o item "Missão cumprida"
-    And o lore do item "Missão cumprida" menciona "70 NDSC"
-    And o lore do item "Missão cumprida" menciona "Mate 300 zumbis"
+  Scenario: a paid weekly mission appears in the statement
+    Given the weekly mission "Mate 300 zumbis" of "Alex" paid "70" NDSC
+    When the player "Alex" opens the menu "ledger"
+    Then the open menu has the item "Missão cumprida"
+    And the lore of the item "Missão cumprida" mentions "70 NDSC"
+    And the lore of the item "Missão cumprida" mentions "Mate 300 zumbis"
 
-  Scenario: clicar numa linha do extrato não faz nada além de ler
-    Given o jogador "Alex" entrou no servidor pela primeira vez
-    When o jogador "Alex" abre o menu "ledger"
-    And o jogador "Alex" clica no item "Bônus de boas-vindas"
-    Then a resposta é ok
-    And a mensagem menciona "só leitura"
+  Scenario: clicking a statement row does nothing beyond reading
+    Given the player "Alex" joined the server for the first time
+    When the player "Alex" opens the menu "ledger"
+    And the player "Alex" clicks the item "Bônus de boas-vindas"
+    Then the response is ok
+    And the message mentions "só leitura"

@@ -197,24 +197,24 @@ func main() {
 		// a screen in `/nds`.
 		Guilds: guildsModule,
 
-		// O feed ao vivo que o plugin drena a cada três segundos. Lê as mesmas
-		// linhas derivadas da caixa, filtradas pelas escolhas do jogador.
+		// The live feed the plugin drains every three seconds. Reads the same
+		// rows derived from the inbox, filtered by the player's choices.
 		Notifications: notifyModule,
 
-		// A entrada mais recente do changelog, desenhada no mural do mundo.
+		// The most recent changelog entry, drawn on the world board.
 		Changelog: changelogModule,
 
-		// A config de jogo das montarias: o plugin NDSCommon lê este mapa a
-		// cada sync. O repo é stateless, como o dos ícones.
+		// The mounts game config: the NDSCommon plugin reads this map on each
+		// sync. The repo is stateless, like the icons repo.
 		Mounts: ndscommon.NewRepo(pool),
 
-		// Os ingressos de dimensão: config, compra atômica e sessões. Mesmo
-		// repo stateless; o Postgres guarda a sessão e o débito juntos.
+		// The dimension passes: config, atomic purchase and sessions. Same
+		// stateless repo; Postgres stores the session and the debit together.
 		Dimensions: dimensions.NewRepo(pool),
 
-		// O assistente do `/craude`: só existe quando o gateway de IA e o
-		// leitor read-only do painel estão configurados. Sem eles a rota some e
-		// o plugin estorna os NDSCoins.
+		// The `/craude` assistant: only exists when the AI gateway and the
+		// panel read-only reader are configured. Without them the route disappears
+		// and the plugin refunds the NDSCoins.
 		Craude: craudeSvc,
 
 		ChestSim: chestsim.New(pool),
@@ -305,58 +305,33 @@ func newBalances(log *slog.Logger, pool *pgxpool.Pool, redisURL string) *balance
 	return balance.New(store, cache)
 }
 
-// compose wires the composition root: repositories, domain modules, the kernel and
-// the bus. Every module is registered here and nowhere else, so reading this
-// function tells you the whole feature set of the service.
-// hiddenKeys is the module -> seed rows the kernel hides while that module is
-// off. Today only the hearts door: its button is a seed row and the click
-// action lives inside `screen_items` (`open: hearts`), so removing the row would
-// be a migration for a switch.
+// hiddenKeys maps each module's seed-hidden rows to the module that owns them,
+// so the kernel can hide buttons while that module is off. The click action for
+// a hidden row lives inside `screen_items` (for example `open: hearts`), so
+// removing the row would be a migration for a switch.
 func hiddenKeys() map[string][]menu.Hidden {
 	out := map[string][]menu.Hidden{}
-	for base, keys := range hearts.HiddenKeys() {
-		for _, key := range keys {
-			out[base] = append(out[base], menu.Hidden{Key: key, Module: hearts.Name})
+	add := func(module string, keys map[string][]string) {
+		for base, list := range keys {
+			for _, key := range list {
+				out[base] = append(out[base], menu.Hidden{Key: key, Module: module})
+			}
 		}
 	}
-	for base, keys := range pix.HiddenKeys() {
-		for _, key := range keys {
-			out[base] = append(out[base], menu.Hidden{Key: key, Module: pix.Name})
-		}
-	}
-	for base, keys := range ndscoin.HiddenKeys() {
-		for _, key := range keys {
-			out[base] = append(out[base], menu.Hidden{Key: key, Module: ndscoin.Name})
-		}
-	}
-	for base, keys := range guilds.HiddenKeys() {
-		for _, key := range keys {
-			out[base] = append(out[base], menu.Hidden{Key: key, Module: guilds.Name})
-		}
-	}
-	for base, keys := range notifications.HiddenKeys() {
-		for _, key := range keys {
-			out[base] = append(out[base], menu.Hidden{Key: key, Module: notifications.Name})
-		}
-	}
-	for base, keys := range voice.HiddenKeys() {
-		for _, key := range keys {
-			out[base] = append(out[base], menu.Hidden{Key: key, Module: voice.Name})
-		}
-	}
-	for base, keys := range pets.HiddenKeys() {
-		for _, key := range keys {
-			out[base] = append(out[base], menu.Hidden{Key: key, Module: pets.Name})
-		}
-	}
-	for base, keys := range changelog.HiddenKeys() {
-		for _, key := range keys {
-			out[base] = append(out[base], menu.Hidden{Key: key, Module: changelog.Name})
-		}
-	}
+	add(hearts.Name, hearts.HiddenKeys())
+	add(pix.Name, pix.HiddenKeys())
+	add(ndscoin.Name, ndscoin.HiddenKeys())
+	add(guilds.Name, guilds.HiddenKeys())
+	add(notifications.Name, notifications.HiddenKeys())
+	add(voice.Name, voice.HiddenKeys())
+	add(pets.Name, pets.HiddenKeys())
+	add(changelog.Name, changelog.HiddenKeys())
 	return out
 }
 
+// compose wires the composition root: repositories, domain modules, the kernel and
+// the bus. Every module is registered here and nowhere else, so reading this
+// function tells you the whole feature set of the service.
 func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inbox.Module, *guilds.Module, *notifications.Module, *changelog.Module, []string) {
 	switches := toggles.NewModule(toggles.NewRepo(pool))
 	market := shop.NewModule(shop.NewRepo(pool), time.Now).
@@ -374,14 +349,14 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 	// (`/g`, the feed, the tag map) belong to the same instance the screens use,
 	// so both see the same rows and the same arithmetic.
 	guildClans := guilds.NewModule(guilds.NewRepo(pool))
-	// A mesma instância das missões alimenta a tela e o feed: rotação do dia,
-	// linha de base e "já resgatou" saem de um lugar só.
+	// The same missions instance feeds the screen and the feed: day rotation,
+	// baseline and "já resgatou" come from one place.
 	coin := ndscoin.NewModule(ndscoin.NewRepo(pool), time.Now)
-	// Os contratos do NPC: rotação diária de três contratos, um ativo por
-	// jogador por dia. A tela só abre pelo aldeão; não tem porta no /nds.
+	// The NPC contracts: daily rotation of three contracts, one active per
+	// player per day. The screen opens only from the villager; it has no door in /nds.
 	npcContracts := contracts.NewModule(contracts.NewRepo(pool), time.Now)
-	// A tela de preferências e o feed usam a MESMA instância da caixa: o feed
-	// não pode re-derivar o UNION de novidades num segundo lugar.
+	// The preferences screen and the feed use the SAME inbox instance: the feed
+	// must not re-derive the novelties UNION in a second place.
 	notify := notifications.NewModule(notifications.NewRepo(pool), mail, coin, switches, time.Now)
 	petsModule := pets.NewModule(pets.NewRepo(pool))
 	changelogModule := changelog.NewModule(changelog.NewRepo(pool), switches, time.Now)
@@ -405,12 +380,12 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 		switches,
 		voice.NewModule(),
 		icons,
-		// As montarias: a tela `admin_mounts` do `/ndsa` e as linhas
-		// `ndscommon.*`. A mesma instância desenha e grava; o repo stateless
-		// do handler lê o que ela escreveu.
+		// Mounts: the `admin_mounts` screen in `/ndsa` and the `ndscommon.*` rows.
+		// The same instance draws and writes; the handler's stateless repo reads
+		// what it wrote.
 		ndscommon.NewModule(ndscommon.NewRepo(pool)),
-		// Os ingressos de dimensão: a tela `admin_dimensions` do `/ndsa` e as
-		// linhas `ndsdimensions.*` que o plugin lê em `/v1/nds-dimensions/config`.
+		// The dimension passes: the `admin_dimensions` screen in `/ndsa` and the
+		// `ndsdimensions.*` rows the plugin reads at `/v1/nds-dimensions/config`.
 		dimensions.NewModule(dimensions.NewRepo(pool)),
 		petsModule,
 		changelogModule,
@@ -432,8 +407,8 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 	cqrs.Observe(bus, "journal", journal.NewRecorder(pool).Record)
 	cqrs.Query(bus, kernel.Render)
 	cqrs.Command(bus, kernel.Click)
-	// O chat direto do `/guild <tag> <mensagem>`: uma linha sem abrir menu,
-	// publicando o mesmo evento que o fluxo do baú.
+	// The direct `/guild <tag> <message>` chat: one line without opening a menu,
+	// publishing the same event as the chest flow.
 	cqrs.Command(bus, guildClans.Say)
 	cqrs.Command(bus, market.Refund)
 	cqrs.Command(bus, market.Restore)

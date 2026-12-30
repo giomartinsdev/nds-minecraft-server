@@ -21,9 +21,9 @@ import (
 func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 	ctx := func() context.Context { return context.Background() }
 
-	/* ---------------------------------------------- a venda pelo baú agrupada */
+	/* ----------------------------------------------- grouped sale by chest */
 
-	sc.Step(`^o jogador "([^"]*)" deposita no baú de venda:$`,
+	sc.Step(`^the player "([^"]*)" deposits in the selling chest:$`,
 		func(player string, table *godog.Table) error {
 			items, err := chestItemsFromTable(table)
 			if err != nil {
@@ -32,7 +32,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 			return w.depositSellChest(player, items)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" deposita no baú de venda as "([^"]*)" unidades de "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" deposits the "([^"]*)" units of "([^"]*)" in the selling chest$`,
 		func(player, amount, material string) error {
 			n, err := strconv.Atoi(amount)
 			if err != nil {
@@ -41,7 +41,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 			return w.depositSellChest(player, []ui.ChestItem{chestStack(0, material, material, n)})
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre o baú de venda$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" opens the selling chest$`, func(player string) error {
 		if err := w.open("shop", player); err != nil {
 			return err
 		}
@@ -55,7 +55,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 		return w.click("shop", player, nil, it.Key)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" cancela o baú de venda$`, func(player string) error {
+	sc.Step(`^the player "([^"]*)" cancels the selling chest$`, func(player string) error {
 		chest := w.result.Chest
 		if chest == nil {
 			return fmt.Errorf("no selling chest is open: %s", w.body)
@@ -63,14 +63,14 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 		return w.clickWithChest(chest.Screen, player, chest.CancelKey, nil)
 	})
 
-	sc.Step(`^a resposta não pede texto no chat$`, func() error {
+	sc.Step(`^the response does not ask for text in chat$`, func() error {
 		if w.result.Prompt != nil {
 			return fmt.Errorf("answer asked for chat input %q: %s", w.result.Prompt.ID, w.body)
 		}
 		return nil
 	})
 
-	sc.Step(`^a resposta abre o baú de venda$`, func() error {
+	sc.Step(`^the response opens the selling chest$`, func() error {
 		chest := w.result.Chest
 		if chest == nil {
 			return fmt.Errorf("answer does not open the selling chest: %s", w.body)
@@ -89,7 +89,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a prateleira de "([^"]*)" tem (\d+) linhas$`,
+	sc.Step(`^the shelf of "([^"]*)" has (\d+) rows$`,
 		func(player string, want int) error {
 			var got int
 			if err := pool.QueryRow(ctx(), `
@@ -103,7 +103,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^a prateleira de "([^"]*)" guarda (\d+) unidades de "([^"]*)"$`,
+	sc.Step(`^the shelf of "([^"]*)" stores (\d+) units of "([^"]*)"$`,
 		func(player string, want int, material string) error {
 			var got int
 			if err := pool.QueryRow(ctx(), `
@@ -119,9 +119,9 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	/* ------------------------------------------------ o modo na tela de preço */
+	/* ------------------------------------------------ the mode on the price screen */
 
-	sc.Step(`^o jogador "([^"]*)" escolhe o modo atacado na tela de preço$`,
+	sc.Step(`^the player "([^"]*)" chooses wholesale mode on the price screen$`,
 		func(player string) error {
 			screen := w.render.Screen
 			prefix := shelf.PriceScreen + ":"
@@ -146,7 +146,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o jogador "([^"]*)" define o preço da prateleira no slot "([^"]*)" como "([^"]*)" em "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" sets the shelf price in slot "([^"]*)" to "([^"]*)" in "([^"]*)"$`,
 		func(player, slot, price, modeName string) error {
 			mode, err := pricingModeOf(modeName)
 			if err != nil {
@@ -155,12 +155,12 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 			return w.priceBenchPrompt(player, slot, price, mode)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" tenta definir o preço da prateleira no slot "([^"]*)" em "([^"]*)" no modo atacado$`,
+	sc.Step(`^the player "([^"]*)" tries to set the shelf price in slot "([^"]*)" to "([^"]*)" in wholesale mode$`,
 		func(player, slot, price string) error {
 			return w.priceBenchPrompt(player, slot, price, shop.PriceWholesale)
 		})
 
-	sc.Step(`^a prateleira de "([^"]*)" tem preço de atacado "([^"]*)" no slot "([^"]*)"$`,
+	sc.Step(`^the shelf of "([^"]*)" has wholesale price "([^"]*)" in slot "([^"]*)"$`,
 		func(player, price, slot string) error {
 			id, err := benchIDAt(uuidOf(player), slot)
 			if err != nil {
@@ -188,7 +188,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^a prateleira de "([^"]*)" não tem preço de atacado no slot "([^"]*)"$`,
+	sc.Step(`^the shelf of "([^"]*)" has no wholesale price in slot "([^"]*)"$`,
 		func(player, slot string) error {
 			id, err := benchIDAt(uuidOf(player), slot)
 			if err != nil {
@@ -205,14 +205,14 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	/* -------------------------------------------------- anunciar em atacado */
+	/* ---------------------------------------------------- announce wholesale */
 
-	sc.Step(`^o jogador "([^"]*)" anuncia a prateleira no slot "([^"]*)" em atacado por "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" announces the shelf in slot "([^"]*)" at wholesale for "([^"]*)"$`,
 		func(player, slot, price string) error {
 			return w.announceBenchMode(player, slot, price, shop.PriceWholesale)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" anunciou (\d+) unidades de "([^"]*)" em atacado por (\d+) NDSCoins$`,
+	sc.Step(`^the player "([^"]*)" announced (\d+) units of "([^"]*)" at wholesale for (\d+) NDSCoins$`,
 		func(player string, qty int, material string, price int) error {
 			_, err := pool.Exec(ctx(), `
 				INSERT INTO shop_listings
@@ -224,7 +224,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 			return err
 		})
 
-	sc.Step(`^o anúncio de "([^"]*)" é de atacado$`, func(player string) error {
+	sc.Step(`^the listing of "([^"]*)" is wholesale$`, func(player string) error {
 		var mode string
 		if err := pool.QueryRow(ctx(), `
 			SELECT price_mode FROM shop_listings
@@ -238,7 +238,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o anúncio de "([^"]*)" vale (\d+) NDSC$`, func(player string, want int) error {
+	sc.Step(`^the listing of "([^"]*)" is worth (\d+) NDSC$`, func(player string, want int) error {
 		var got int64
 		if err := pool.QueryRow(ctx(), `
 			SELECT unit_price FROM shop_listings
@@ -252,19 +252,19 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	/* ---------------------------------------------------- comprar o atacado */
+	/* --------------------------------------------------------- buy wholesale */
 
-	sc.Step(`^o jogador "([^"]*)" clica no anúncio de "([^"]*)" de "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" clicks the listing of "([^"]*)" from "([^"]*)"$`,
 		func(buyer, material, seller string) error {
 			return w.clickListing(buyer, material, seller)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" compra o atacado de "([^"]*)" de "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" buys the wholesale of "([^"]*)" from "([^"]*)"$`,
 		func(buyer, material, seller string) error {
 			return w.clickListing(buyer, material, seller)
 		})
 
-	sc.Step(`^o jogador "([^"]*)" confirma "([^"]*)" unidades no prompt de compra do atacado de "([^"]*)" de "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" confirms "([^"]*)" units at the purchase prompt for the wholesale of "([^"]*)" from "([^"]*)"$`,
 		func(buyer, qty, material, seller string) error {
 			id, err := listingIDOf(uuidOf(seller), material)
 			if err != nil {
@@ -276,7 +276,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 	// The seller answering the purchase prompt of their OWN listing: the click
 	// that would open the prompt never happens (the owner click removes the
 	// advert), so only the handler can refuse it.
-	sc.Step(`^o jogador "([^"]*)" responde a compra do anúncio dele com "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" answers the purchase of their listing with "([^"]*)"$`,
 		func(seller, qty string) error {
 			id, err := liveListingOfSeller(uuidOf(seller))
 			if err != nil {

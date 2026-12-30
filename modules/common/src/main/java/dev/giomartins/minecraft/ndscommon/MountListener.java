@@ -14,11 +14,11 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 
 /**
- * A porta de entrada das montarias: clique direito, desmonte e limpeza.
+ * The entry point for mounts: right-click, dismount and cleanup.
  *
- * <p>O listener não decide regra: ele traduz o evento para o {@link Mounts}.
- * Assim a mesma regra vale no clique, no comando e no fim do mundo, e um
- * evento novo (por exemplo um NPC que monta) entra sem duplicar a tabela.
+ * <p>The listener decides no rule: it translates the event to {@link Mounts}.
+ * That way the same rule applies on click, on command and at world end, and a new
+ * event (for example an NPC that mounts) enters without duplicating the table.
  */
 public final class MountListener implements Listener {
 
@@ -68,9 +68,9 @@ public final class MountListener implements Listener {
     }
 
     /**
-     * Montaria domada não morre de queda. O cavalo vanilla já absorve a queda
-     * do próprio jogador; a galinha e a tartaruga não, e perder o bicho por um
-     * salto seria uma punição que o jogador não vê chegando.
+     * A tamed mount does not die from falling. A vanilla horse already absorbs the
+     * player's fall; a chicken and a turtle do not, and losing the animal to a
+     * jump would be a punishment the player does not see coming.
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onFallDamage(EntityDamageEvent event) {

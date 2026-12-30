@@ -1,74 +1,73 @@
-# language: pt
-Funcionalidade: Estatísticas de todos os jogadores, enviadas em lote pelo CronJob
+Feature: Statistics for all players, sent in batch by the CronJob
 
-  O placar lê o cache `player_stats`, e hoje esse cache só aprende sobre um
-  jogador quando ELE abre o próprio perfil. Quem nunca abre o perfil fica fora do
-  ranking para sempre — o placar mostra três nomes de um servidor com cinquenta.
+  The scoreboard reads the `player_stats` cache, and today this cache only learns about a
+  player when THEY open their own profile. Whoever never opens the profile stays out of
+  the ranking forever — the scoreboard shows three names of a server with fifty.
 
-  O `stats-sweep` (um CronJob) resolve isso sem tocar no servidor de jogo: ele lê
-  os arquivos que o Paper JÁ grava em `world/players/stats/*.json`, no mesmo PVC,
-  montado read-only. Não há RCON, não há plugin, não há thread do servidor
-  envolvida — se o CronJob morrer, o jogo não sente.
+  The `stats-sweep` (a CronJob) solves this without touching the game server: it reads
+  the files Paper ALREADY writes to `world/players/stats/*.json`, on the same PVC,
+  mounted read-only. There is no RCON, no plugin, no server thread
+  involved — if the CronJob dies, the game doesn't feel it.
 
-  ## Por que em lote, e não uma requisição por jogador
+  ## Why in batch, and not one request per player
 
-  Cinquenta jogadores são cinquenta round trips a cada 15 minutos, e cinquenta
-  transações para gravar o que é um único retrato. Um lote é uma transação: ou o
-  retrato inteiro entra, ou nada entra e a próxima execução tenta de novo.
+  Fifty players are fifty round trips every 15 minutes, and fifty
+  transactions to write what is a single snapshot. A batch is one transaction: either the
+  whole snapshot enters, or nothing enters and the next run tries again.
 
-  ## Por que só o que mudou
+  ## Why only what changed
 
-  A maioria dos arquivos não muda entre duas execuções (quem não jogou continua
-  igual). O job manda o retrato inteiro — decidir "mudou" no job exigiria baixar
-  o estado atual da API primeiro, o que dobra a conversa para economizar uma
-  escrita que o Postgres já resolve com `WHERE ... IS DISTINCT FROM`.
+  Most files don't change between two runs (whoever didn't play stays
+  the same). The job sends the whole snapshot — deciding "changed" in the job would require downloading
+  the current state from the API first, which doubles the conversation to save a
+  write that Postgres already handles with `WHERE ... IS DISTINCT FROM`.
 
-  Cenário: o lote grava o retrato de todo mundo
-    Dado um servidor de teste com o seed aplicado
-    Quando o CronJob envia o retrato de "Alex" com 3600 segundos jogados
-    E o CronJob envia o retrato de "Bia" com 7200 segundos jogados
-    Então a resposta é 200
-    E o retrato gravado de "Alex" tem 3600 segundos jogados
-    E o retrato gravado de "Bia" tem 7200 segundos jogados
+  Scenario: the batch writes everyone's snapshot
+    Given a test server with the seed applied
+    When the CronJob sends the snapshot of "Alex" with 3600 seconds played
+    And the CronJob sends the snapshot of "Bia" with 7200 seconds played
+    Then the response is 200
+    And the stored snapshot of "Alex" has 3600 seconds played
+    And the stored snapshot of "Bia" has 7200 seconds played
 
-  Cenário: o ranking passa a incluir quem nunca abriu o perfil
-    Dado um servidor de teste com o seed aplicado
-    Quando o CronJob envia o retrato de "Alex" com 100 segundos jogados
-    E o CronJob envia o retrato de "Bia" com 900 segundos jogados
-    Então o ranking de tempo jogado começa com "Bia"
+  Scenario: the ranking now includes whoever never opened the profile
+    Given a test server with the seed applied
+    When the CronJob sends the snapshot of "Alex" with 100 seconds played
+    And the CronJob sends the snapshot of "Bia" with 900 seconds played
+    Then the playtime ranking starts with "Bia"
 
-  Cenário: um retrato novo substitui o antigo, não soma
-    Dado um servidor de teste com o seed aplicado
-    Quando o CronJob envia o retrato de "Alex" com 500 segundos jogados
-    E o CronJob envia o retrato de "Alex" com 900 segundos jogados
-    Então o retrato gravado de "Alex" tem 900 segundos jogados
+  Scenario: a new snapshot replaces the old one, doesn't add
+    Given a test server with the seed applied
+    When the CronJob sends the snapshot of "Alex" with 500 seconds played
+    And the CronJob sends the snapshot of "Alex" with 900 seconds played
+    Then the stored snapshot of "Alex" has 900 seconds played
 
-  Cenário: um número que não muda não vira escrita nova
-    Dado um servidor de teste com o seed aplicado
-    Quando o CronJob envia o retrato de "Alex" com 500 segundos jogados
-    Então o retrato foi atualizado
-    Quando o CronJob envia o MESMO retrato de "Alex"
-    Então o retrato não foi atualizado
+  Scenario: a number that doesn't change doesn't become a new write
+    Given a test server with the seed applied
+    When the CronJob sends the snapshot of "Alex" with 500 seconds played
+    Then the snapshot was updated
+    When the CronJob sends the SAME snapshot of "Alex"
+    Then the snapshot was not updated
 
-  Cenário: lote vazio responde 200, não erro
-    Dado um servidor de teste com o seed aplicado
-    Quando o CronJob envia um lote sem jogador
-    Então a resposta é 200
-    E a resposta tem 0 jogadores
+  Scenario: an empty batch answers 200, not an error
+    Given a test server with the seed applied
+    When the CronJob sends a batch without a player
+    Then the response is 200
+    And the response has 0 players
 
-  Cenário: lote sem a chave da API é recusado
-    Dado um servidor de teste com o seed aplicado
-    Quando o CronJob envia um lote sem a chave
-    Então a resposta é 401
+  Scenario: a batch without the API key is refused
+    Given a test server with the seed applied
+    When the CronJob sends a batch without the key
+    Then the response is 401
 
-  Cenário: UUID inválido derruba o lote inteiro
-    Dado um servidor de teste com o seed aplicado
-    Quando o CronJob envia um lote com o UUID "nao-e-um-uuid"
-    Então a resposta é 400
-    E a mensagem menciona "uuid"
+  Scenario: an invalid UUID takes down the whole batch
+    Given a test server with the seed applied
+    When the CronJob sends a batch with the UUID "nao-e-um-uuid"
+    Then the response is 400
+    And the message mentions "uuid"
 
-  Cenário: jogador sem nome é recusado
-    Dado um servidor de teste com o seed aplicado
-    Quando o CronJob envia um lote com um jogador sem nome
-    Então a resposta é 400
-    E a mensagem menciona "nome"
+  Scenario: a player without a name is refused
+    Given a test server with the seed applied
+    When the CronJob sends a batch with a player without a name
+    Then the response is 400
+    And the message mentions "nome"

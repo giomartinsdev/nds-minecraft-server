@@ -1,7 +1,7 @@
-> **Note (2026-12):** this document came from `gio-random-projects` along with
-> the Minecraft stack. Paths were rewritten for this repository's layout
-> (`deploy/`, `modules/`); passages recounting old incidents may still use the
-> names from back then.
+> **Note (historical):** this document records the pre-v2 migration snapshot
+> (2026-12-07) from an earlier cluster layout. Paths and commands were adapted
+> or genericized for this public repository; current backups live under
+> `deploy/apps/prd/nds-minecraft-backup-whatsapp/`.
 
 # Database backup before v2
 
@@ -14,8 +14,8 @@ at **03:26 UTC** (see "Cleanup executed" below).
 
 | layer | where | size | what for |
 |---|---|---|---|
-| schema `backup_v1` | Postgres `minecraft` (cluster, `persistence`) | 461 MB | query without leaving the database; copy table by table back |
-| logical dump (`pg_dump -Fc`) | VPS `/home/ubuntu/backups/` and Mac `~/Backups/minecraft/` | 36 MB | restore the whole database somewhere else |
+| schema `backup_v1` | Postgres application database (cluster) | 461 MB | query without leaving the database; copy table by table back |
+| logical dump (`pg_dump -Fc`) | operator workstation and offline backup storage | 36 MB | restore the whole database somewhere else |
 
 The schema is the "hot" copy (it is in the same Postgres, subject to the same
 disk); the dump is the copy outside the cluster. One does not replace the other.
@@ -34,7 +34,7 @@ receiving writes):
 
 The backup tables have **no** FKs or triggers (`LIKE` does not copy them), so
 touching them does not touch `public`. The schema is not used by the
-application; the `minecraft-api` role has no privilege on it.
+application; the API database role has no privilege on it.
 
 What is **not** here because it is not database: the world, `scoreboard.dat`,
 `playerdata` (already reset), and NDSProfessions' `professions.db` (SQLite, it
@@ -43,34 +43,26 @@ separately.
 
 ## Dump files
 
-```
-/home/ubuntu/backups/minecraft-pre-v2-20261207T032020Z.dump
-   sha256 fcc8f527eb6eb14229704f24f8120bfebe7f7b9f3886f36255567cf9821b6a87
+The operator kept three `custom format` dumps outside the repository:
 
-/home/ubuntu/backups/minecraft-pre-wipe-20261207T032615Z.dump
-   sha256 b5c67079002bc167b1cea9e3c13267267a1b08562aeb4b9392a12e12479ef80a
+- `minecraft-pre-v2-<timestamp>.dump` — earlier snapshot, matching the
+  `backup_v1` schema;
+- `minecraft-pre-wipe-<timestamp>.dump` — exact state at cleanup time, server
+  stopped;
+- `minecraft_dev-pre-v2-<timestamp>.dump` — development database copy.
 
-/home/ubuntu/backups/minecraft_dev-pre-v2-20261207T032020Z.dump
-   sha256 31864bb8c89225ef42356c0b2ef39bd6e8e1ba79732d2b37a2fa9da23a5ef79c
-```
-
-`pre-wipe` is the exact state at the instant of the cleanup (server stopped,
-72 MB); `pre-v2` is the earlier snapshot, with the corresponding `backup_v1`
-schema.
-
-Identical copy in `~/Backups/minecraft/` on the local machine (same checksums).
-The dump is `custom format` (`-Fc`), 164 objects in the TOC — validated with
-`pg_restore -l`.
+Validate any dump with `pg_restore -l` and keep checksums in restricted
+operator storage; do not commit dump files, paths or checksums to the public
+repository.
 
 ## Checking
 
-```bash
-ssh ubuntu@168.138.135.6 '
-  POD=$(sudo -n k3s kubectl -n persistence get pod -l app.kubernetes.io/name=postgres -o jsonpath="{.items[0].metadata.name}")
-  U=$(sudo -n k3s kubectl -n persistence get secret postgres -o jsonpath="{.data.POSTGRES_USER}" | base64 -d)
-  sudo -n k3s kubectl -n persistence exec $POD -- psql -U "$U" -d minecraft \
-    -c "select * from backup_v1.snapshot_info" \
-    -c "select count(*) from backup_v1.wallets"'
+Use the cluster role/cluster credentials from your secret manager without
+printing them. Generic SQL check:
+
+```sql
+SELECT * FROM backup_v1.snapshot_info;
+SELECT count(*) FROM backup_v1.wallets;
 ```
 
 ## Cleanup executed (03:26 UTC)
@@ -85,7 +77,8 @@ Game server stopped, a single `TRUNCATE` (57 ms) on the player tables:
 - **polls/votes**: `polls`, `poll_options`, `poll_votes`
 - **inbox**: `inbox_reads`
 - **old town-hall shop**: `special_purchases`, `special_shop_balance`,
-  `treasury`, `treasury_payouts`
+  `treasury`, `treasury_payouts` (all later dropped by the schema's retired
+  tables cleanup)
 - **NDSHearts**: `nds_hearts_owners`, `nds_hearts_progress`,
   `nds_hearts_cooldowns`
 
@@ -93,8 +86,6 @@ Kept on purpose:
 
 - **UI/config**: `screens`, `screen_items`, `ui_icons`, `server_settings`,
   `module_flags`, `dev_bootstrap`
-- **old shop config** (inert, no code reads it): `special_shop_items`,
-  `special_shop_overrides`
 - **financial history**: `pix_transfers` (0 rows at the time)
 - **trail**: `audit_journal` (274,201 rows, append-only) — preserves what
   happened in v1
@@ -106,16 +97,9 @@ Verified by count (23 tables at zero) and via the API with the server back up:
 
 ## Restoring
 
-Whole database, into a new database (does not overwrite `minecraft`):
-
-```bash
-ssh ubuntu@168.138.135.6 '
-  POD=$(sudo -n k3s kubectl -n persistence get pod -l app.kubernetes.io/name=postgres -o jsonpath="{.items[0].metadata.name}")
-  U=$(sudo -n k3s kubectl -n persistence get secret postgres -o jsonpath="{.data.POSTGRES_USER}" | base64 -d)
-  sudo -n k3s kubectl -n persistence exec $POD -- createdb -U "$U" minecraft_restore
-  sudo -n k3s kubectl -n persistence exec -i $POD -- pg_restore -U "$U" -d minecraft_restore --no-owner \
-    < /home/ubuntu/backups/minecraft-pre-v2-20261207T032020Z.dump'
-```
+Whole database, into a new database (does not overwrite the live database):
+run `createdb` and then `pg_restore -d <new-db> --no-owner <dump-file>` using a
+matching Postgres client version. Keep the dump file outside the repository.
 
 A specific table, from the schema (after v2 has already reset):
 

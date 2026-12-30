@@ -1,66 +1,65 @@
-# language: pt
-Funcionalidade: Placar de corações
+Feature: Heart leaderboard
 
-  A posse dos corações vive no Postgres (`nds_hearts_owners`): o plugin espelha
-  cada mudança, então o Placar ranqueia quem está offline também. O que só o
-  mundo sabe — quais estão ATIVOS, quais estão SELADOS e o bônus de vida — chega
-  no retrato do plugin e aparece na linha de quem está online.
+  Heart ownership lives in Postgres (`nds_hearts_owners`): the plugin mirrors
+  every change, so the Leaderboard also ranks offline players. What only the
+  world knows — which are ACTIVE, which are SEALED and the health bonus — arrives
+  in the plugin snapshot and appears on the line of whoever is online.
 
-  ## Por que este eixo não é um `rank_*` do módulo de estatísticas
+  ## Why this axis is not a `rank_*` in the stats module
 
-  Os outros eixos leem o cache `player_stats`, que só conhece quem abriu o
-  perfil. A posse de corações já é uma tabela de verdade, escrita pelo plugin a
-  cada mudança: o ranking dela não é um retrato do último perfil, é a posse
-  atual. Por isso a linha de um jogador offline continua certa.
+  The other axes read the `player_stats` cache, which only knows whoever opened the
+  profile. Heart ownership is already a real table, written by the plugin on
+  every change: its ranking is not a snapshot of the last profile, it is the current
+  ownership. That is why an offline player's line remains correct.
 
-  Contexto:
-    Dado um servidor de teste com o seed aplicado
-    E o módulo "hearts" está ligado
+  Background:
+    Given a test server with the seed applied
+    And the module "hearts" is on
 
-  Cenário: o placar abre o ranking de corações
-    Quando o jogador "Alex" abre o menu "ranks"
-    Então o menu aberto tem o item "Corações"
-    Quando o jogador "Alex" clica no item "Corações"
-    Então o menu aberto é "rank_hearts"
-    E o menu aberto tem o item "Voltar"
+  Scenario: the leaderboard opens the heart ranking
+    When the player "Alex" opens the menu "ranks"
+    Then the open menu has the item "Corações"
+    When the player "Alex" clicks the item "Corações"
+    Then the open menu is "rank_hearts"
+    And the open menu has the item "Voltar"
 
-  Cenário: o ranking conta os corações e ordena do maior para o menor
-    Dado que "Bia" tem os corações "zombie, blaze, creeper"
-    E que "Alex" tem os corações "skeleton"
-    E que "PedroDkk" não tem coração nenhum
-    Quando o jogador "Alex" abre o menu "rank_hearts"
-    Então o item do slot 10 é "Bia"
-    E o lore do item "Bia" menciona "Corações: 3"
-    E o item do slot 16 é "Alex"
-    E o lore do item "Alex" menciona "Corações: 1"
-    E o lore do item "Alex" menciona "Este é você."
-    E o menu aberto não tem o item "PedroDkk"
+  Scenario: the ranking counts hearts and sorts from highest to lowest
+    Given that "Bia" has the hearts "zombie, blaze, creeper"
+    And that "Alex" has the hearts "skeleton"
+    And that "PedroDkk" has no hearts
+    When the player "Alex" opens the menu "rank_hearts"
+    Then the item in slot 10 is "Bia"
+    And the lore of the item "Bia" mentions "Corações: 3"
+    And the item in slot 16 is "Alex"
+    And the lore of the item "Alex" mentions "Corações: 1"
+    And the lore of the item "Alex" mentions "Este é você."
+    And the open menu does not have the item "PedroDkk"
 
-  Cenário: o retrato acrescenta ativos, selados e bônus de vida
-    Dado que "Bia" tem os corações "zombie, blaze, creeper"
-    Quando o jogador "Alex" abre o menu "rank_hearts" com o retrato
-    Então o lore do item "Bia" menciona "Corações: 3"
-    E o lore do item "Bia" menciona "Ativos: 1"
-    E o lore do item "Bia" menciona "Selados: 2"
-    E o lore do item "Bia" menciona "Bônus: +2 HP"
+  Scenario: the snapshot adds active, sealed and health bonus
+    Given that "Bia" has the hearts "zombie, blaze, creeper"
+    When the player "Alex" opens the menu "rank_hearts" with the portrait
+    Then the lore of the item "Bia" mentions "Corações: 3"
+    And the lore of the item "Bia" mentions "Ativos: 1"
+    And the lore of the item "Bia" mentions "Selados: 2"
+    And the lore of the item "Bia" mentions "Bônus: +2 HP"
 
-  Cenário: um placar sem coração nenhum é um aviso
-    Quando o jogador "Alex" abre o menu "rank_hearts"
-    Então o menu aberto tem o item "Ninguém ainda"
-    E o lore do item "Ninguém ainda" menciona "Nenhum coração saiu"
+  Scenario: a leaderboard with no hearts at all is a warning
+    When the player "Alex" opens the menu "rank_hearts"
+    Then the open menu has the item "Ninguém ainda"
+    And the lore of the item "Ninguém ainda" mentions "Nenhum coração saiu"
 
-  Cenário: o placar de corações pagina e volta
-    Dado "40" jogadores têm corações
-    Quando o jogador "Alex" abre o menu "rank_hearts"
-    Então o menu aberto tem "28" jogadores no placar de corações
-    E o item do slot 52 é "Próxima página"
-    E o item do slot 52 usa um banner de controle
-    Quando o jogador "Alex" clica no item "Próxima página"
-    Então o menu aberto é "rank_hearts:2"
-    E o menu aberto tem "12" jogadores no placar de corações
-    E o menu aberto não tem o item "Próxima página"
-    E o item do slot 51 é "Página anterior"
-    E o item do slot 51 usa um banner de controle
-    Quando o jogador "Alex" clica no item "Página anterior"
-    Então o menu aberto é "rank_hearts"
-    E o menu aberto tem "28" jogadores no placar de corações
+  Scenario: the heart leaderboard pages and goes back
+    Given "40" players have hearts
+    When the player "Alex" opens the menu "rank_hearts"
+    Then the open menu has "28" players in the hearts scoreboard
+    And the item in slot 52 is "Próxima página"
+    And the item in slot 52 uses a control banner
+    When the player "Alex" clicks the item "Próxima página"
+    Then the open menu is "rank_hearts:2"
+    And the open menu has "12" players in the hearts scoreboard
+    And the open menu does not have the item "Próxima página"
+    And the item in slot 51 is "Página anterior"
+    And the item in slot 51 uses a control banner
+    When the player "Alex" clicks the item "Página anterior"
+    Then the open menu is "rank_hearts"
+    And the open menu has "28" players in the hearts scoreboard

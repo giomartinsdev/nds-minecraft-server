@@ -1,94 +1,106 @@
-# Uma trilha só
+# One single trail
 #
-# Antes havia QUATRO tabelas de auditoria: `audit_journal` (o trigger, com
-# before/after), `event_journal` (o evento, com autor e intenção),
-# `storage_audit_log` (só SYNC/SYNC_CONFLICT) e `ui_icons_audit` (troca de
-# ícone). Quatro respostas para "o que aconteceu" é uma a mais do que alguém
-# consegue reconciliar: no dia em que duas discordarem, ninguém sabe qual vale.
+# Before there were FOUR audit tables: `audit_journal` (the trigger, with
+# before/after), `event_journal` (the event, with author and intent),
+# `storage_audit_log` (only SYNC/SYNC_CONFLICT) and `ui_icons_audit` (icon
+# change). Four answers to "what happened" is one more than someone
+# can reconcile: on the day two disagree, nobody knows which is valid.
 #
-# ## A coluna que separa
+# ## The separating column
 #
-# Sobrou `audit_journal` com uma coluna `source`:
+# `audit_journal` remains with a `source` column:
 #
-#   trigger  a linha da tabela mudou (before/after completos, escritos pelo banco)
-#   event    o jogador FEZ algo (payload do evento, escrito pelo observador do bus)
-#   app      um fluxo que não é nem linha nem evento (SYNC, troca de ícone)
+#   trigger  the table row changed (complete before/after, written by the database)
+#   event    the player DID something (event payload, written by the bus observer)
+#   app      a flow that is neither row nor event (SYNC, icon change)
 #
-# As três continuam respondendo perguntas diferentes — é o MESMO livro, com
-# páginas de tipos diferentes. `entity` diz sobre o quê: a tabela (trigger), o
-# nome do evento (event) ou o fluxo (app).
+# The three keep answering different questions — it is the SAME book, with
+# pages of different types. `entity` says about what: the table (trigger), the
+# event name (event) or the flow (app).
 #
-# ## O que este arquivo protege
+# ## What this file protects
 #
-# 1. Toda escrita nova cai na tabela única, com a origem certa.
-# 2. As tabelas antigas não voltam.
-# 3. A trilha continua append-only, inclusive para as linhas de evento.
+# 1. Every new write lands in the single table, with the right origin.
+# 2. The old tables do not come back.
+# 3. The trail remains append-only, including for event rows.
 
-Feature: Trilha de auditoria única
+Feature: Single audit trail
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
   # ------------------------------------------------------------------ trigger
 
-  Scenario: o depósito grava com origem "trigger"
-    Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
-    When o jogador "Alex" deposita as "64" unidades de "diamond" no baú
-    Then a trilha tem 1 registro com origem "trigger" em "storage_slots"
-    And o registro de trigger guarda o "before" e o "after"
+  Scenario: the deposit writes with origin "trigger"
+    Given the player "Alex" has 64 units of "diamond" in the backpack
+    When the player "Alex" deposits the "64" units of "diamond" in the chest
+    Then the trail has 1 record with source "trigger" in "storage_slots"
+    And the trigger record keeps the "before" and the "after"
 
   # -------------------------------------------------------------------- event
 
-  Scenario: o evento do depósito cai na MESMA tabela, com origem "event"
-    Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
-    When o jogador "Alex" deposita as "64" unidades de "diamond" no baú
-    Then a trilha tem 1 registro com origem "event" em "storage.item_stored"
-    And o registro de evento "storage.item_stored" guarda o payload
-    And o registro de evento "storage.item_stored" tem o autor "Alex"
+  Scenario: the deposit event lands in the SAME table, with origin "event"
+    Given the player "Alex" has 64 units of "diamond" in the backpack
+    When the player "Alex" deposits the "64" units of "diamond" in the chest
+    Then the trail has 1 record with source "event" in "storage.item_stored"
+    And the event record "storage.item_stored" keeps the payload
+    And the event record "storage.item_stored" has the author "Alex"
 
   # ---------------------------------------------------------------------- app
 
-  Scenario: o sync do baú grava na mesma tabela, com origem "app"
-    Given o jogador "Alex" guardou 64 unidades de "diamond" no baú
-    When o jogador "Alex" sincroniza o baú nativo da versão 1 com os itens:
+  Scenario: the chest sync writes in the same table, with origin "app"
+    Given the player "Alex" stored 64 units of "diamond" in the chest
+    When the player "Alex" syncs the native chest version 1 with the items:
       | slot | material | name      | qty |
       | 0    | emerald  | Esmeralda | 32  |
-    Then o status do sync é 200
-    And a trilha tem 1 registro com origem "app" em "SYNC"
-    And o registro de app guarda a versão anterior e a nova
+    Then the sync status is 200
+    And the trail has 1 record with source "app" in "SYNC"
+    And the app record keeps the previous and the new version
 
-  Scenario: o sync recusado por versão velha também registra, com origem "app"
-    Given o jogador "Alex" guardou 64 unidades de "diamond" no baú
-    When o jogador "Alex" sincroniza o baú nativo da versão 1 com os itens:
+  Scenario: the sync refused by an old version also records, with origin "app"
+    Given the player "Alex" stored 64 units of "diamond" in the chest
+    When the player "Alex" syncs the native chest version 1 with the items:
       | slot | material | name      | qty |
       | 0    | emerald  | Esmeralda | 32  |
-    And o jogador "Alex" tenta sincronizar o baú nativo da versão antiga 1 com os itens:
+    And the player "Alex" tries to sync the native chest old version 1 with the items:
       | slot | material | name     | qty |
       | 0    | diamond  | Diamante | 64  |
-    Then o status do sync é 409
-    And a trilha tem 1 registro com origem "app" em "SYNC_CONFLICT"
+    Then the sync status is 409
+    And the trail has 1 record with source "app" in "SYNC_CONFLICT"
 
-  Scenario: a troca de ícone grava na mesma tabela, com origem "app"
-    When o admin "PedroDkk" segura um "GOLD_INGOT"
-    And o admin "PedroDkk" clica no ícone "back"
-    Then a resposta é ok
-    And a trilha tem 1 registro com origem "app" em "set"
-    And o registro de app guarda o ícone "back"
+  Scenario: the icon change writes in the same table, with origin "app"
+    When the admin "PedroDkk" holds a "GOLD_INGOT"
+    And the admin "PedroDkk" clicks the icon "back"
+    Then the response is ok
+    And the trail has 1 record with source "app" in "set"
+    And the app record keeps the icon "back"
 
-  # ------------------------------------------------------------------ imutável
+  # ------------------------------------------------------------------ immutable
 
-  Scenario: a linha de evento também é imutável
-    Given o jogador "Alex" tem 64 unidades de "diamond" na mochila
-    And o jogador "Alex" deposita as "64" unidades de "diamond" no baú
-    When o banco tenta apagar a linha de evento da trilha
-    Then a remoção da linha de evento é recusada
+  Scenario: the event row is also immutable
+    Given the player "Alex" has 64 units of "diamond" in the backpack
+    And the player "Alex" deposits the "64" units of "diamond" in the chest
+    When the database tries to delete the trail event row
+    Then the removal of the event row is refused
 
   # -------------------------------------------------------------------- schema
 
-  Scenario: só existe uma tabela de trilha
-    Then só existe "audit_journal" como tabela de trilha
+  Scenario: there is only one trail table
+    Then only "audit_journal" exists as a trail table
 
-  Scenario: as tabelas antigas de trilha não existem mais
-    Then a tabela "event_journal" não existe
-    And a tabela "storage_audit_log" não existe
-    And a tabela "ui_icons_audit" não existe
+  Scenario: the old trail tables no longer exist
+    Then the table "event_journal" does not exist
+    And the table "storage_audit_log" does not exist
+    And the table "ui_icons_audit" does not exist
+
+  Scenario: the retired legacy tables no longer exist
+    Then the table "notification_prefs" does not exist
+    And the table "special_shop_items" does not exist
+    And the table "special_shop_overrides" does not exist
+    And the table "special_shop_balance" does not exist
+    And the table "special_purchases" does not exist
+    And the table "treasury" does not exist
+    And the table "treasury_payouts" does not exist
+    And the table "votes" does not exist
+    And the table "candidates" does not exist
+    And the table "elections" does not exist

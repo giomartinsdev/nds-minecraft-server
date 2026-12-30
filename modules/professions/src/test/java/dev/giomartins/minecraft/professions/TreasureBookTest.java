@@ -160,16 +160,16 @@ class TreasureBookTest {
     @Test
     @DisplayName("o teto do livro segue o nível da profissão, com máximo 3")
     void ceilingFollowsTheProfession() {
-        // Sem o nó (ou dado ausente) o teto é I — o efeito nem está ativo.
+        // Without the node (or missing data) the cap is I — the effect is not even active.
         assertEquals(1, AbilityEngine.maxTreasureBookLevel(0));
         assertEquals(1, AbilityEngine.maxTreasureBookLevel(14));
-        // Nó de nível 15: o primeiro livro é nível I.
+        // Level 15 node: the first book is level I.
         assertEquals(1, AbilityEngine.maxTreasureBookLevel(15));
         assertEquals(1, AbilityEngine.maxTreasureBookLevel(16));
-        // Nível 17: já sai nível II.
+        // Level 17: it already comes out level II.
         assertEquals(2, AbilityEngine.maxTreasureBookLevel(17));
         assertEquals(2, AbilityEngine.maxTreasureBookLevel(18));
-        // Nível 19+: o teto, III. Nunca acima disso.
+        // Level 19+: the cap, III. Never above that.
         assertEquals(3, AbilityEngine.maxTreasureBookLevel(19));
         assertEquals(3, AbilityEngine.maxTreasureBookLevel(20));
         assertEquals(3, AbilityEngine.maxTreasureBookLevel(30));

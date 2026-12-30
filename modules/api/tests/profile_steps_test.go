@@ -51,10 +51,6 @@ type statLine struct {
 	icon  string
 }
 
-func (s stats) topMobs() []statLine   { return s.mobs }
-func (s stats) topBlocks() []statLine { return s.blocks }
-func (s stats) topItems() []statLine  { return s.items }
-
 // body is what only the CLICK carries.
 func (s stats) body() map[string]any {
 	out := map[string]any{
@@ -165,19 +161,19 @@ func (s stats) query() string {
 
 func registerPerfilSteps(sc *godog.ScenarioContext, w *world) {
 	// Open the profile SENDING statistics: the normal path, what the plugin does.
-	sc.Step(`^o jogador "([^"]*)" abre o menu "([^"]*)" com as estatísticas$`,
+	sc.Step(`^the player "([^"]*)" opens the menu "([^"]*)" with the statistics$`,
 		func(player, screen string) error {
 			return w.openWithStats(screen, player, statsOfTaldoJovis())
 		})
 
 	// Zeroed statistics: a new player, or the plugin could not read them. It must
 	// not become an item with no lore or an invented highlight.
-	sc.Step(`^o jogador "([^"]*)" abre o menu "([^"]*)" com estatística zerada$`,
+	sc.Step(`^the player "([^"]*)" opens the menu "([^"]*)" with zeroed statistics$`,
 		func(player, screen string) error {
 			return w.openWithStats(screen, player, stats{})
 		})
 
-	sc.Step(`^o jogador "([^"]*)" abre o menu "([^"]*)" com (\d+) segundos jogados$`,
+	sc.Step(`^the player "([^"]*)" opens the menu "([^"]*)" with (\d+) seconds played$`,
 		func(player, screen string, secs int) error {
 			return w.openWithStats(screen, player, stats{playSeconds: secs})
 		})
@@ -185,7 +181,7 @@ func registerPerfilSteps(sc *godog.ScenarioContext, w *world) {
 	// The head in the centre of the profile is the one of WHO OPENED it. If the
 	// service uses the wrong head, the player sees somebody else's profile with
 	// his numbers.
-	sc.Step(`^o perfil não tem cabeça$`, func() error {
+	sc.Step(`^the profile has no head$`, func() error {
 		heads := headNames(w)
 		if len(heads) > 0 {
 			return fmt.Errorf("profile has heads: %v", heads)
@@ -197,31 +193,31 @@ func registerPerfilSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The production ranking: numbers measured in the world file, with three mobs
 	// so the order has something to prove (enderman > zombie > cow).
-	sc.Step(`^o jogador "([^"]*)" clica no item "([^"]*)" com as estatísticas$`,
+	sc.Step(`^the player "([^"]*)" clicks the item "([^"]*)" with the statistics$`,
 		func(player, name string) error {
 			return w.clickNamedWithStats(name, player, statsOfTaldoJovis())
 		})
 
-	sc.Step(`^o jogador "([^"]*)" clica no item "([^"]*)" com estatística zerada$`,
+	sc.Step(`^the player "([^"]*)" clicks the item "([^"]*)" with zeroed statistics$`,
 		func(player, name string) error {
 			return w.clickNamedWithStats(name, player, stats{})
 		})
 
 	// A list longer than the screen (50 mobs in a 54 chest with header and
 	// buttons): proves the cut is by free slot, not by "it fits".
-	sc.Step(`^o jogador "([^"]*)" abre o menu "([^"]*)" com uma lista de (\d+) mobs$`,
+	sc.Step(`^the player "([^"]*)" opens the menu "([^"]*)" with a list of (\d+) mobs$`,
 		func(player, screen string, n int) error {
 			return w.openWithStats(screen, player, statsWithManyMobs(n))
 		})
 
-	sc.Step(`^o jogador "([^"]*)" clica no item "([^"]*)" com uma lista de (\d+) mobs$`,
+	sc.Step(`^the player "([^"]*)" clicks the item "([^"]*)" with a list of (\d+) mobs$`,
 		func(player, name string, n int) error {
 			return w.clickNamedWithStats(name, player, statsWithManyMobs(n))
 		})
 
 	// List order: the ranking goes from largest to smallest. Without it, the detail
 	// would be an alphabetical list — true and useless.
-	sc.Step(`^o item "([^"]*)" aparece antes de "([^"]*)"$`,
+	sc.Step(`^the item "([^"]*)" appears before "([^"]*)"$`,
 		func(first, second string) error {
 			a, okA := w.itemNamed(first)
 			b, okB := w.itemNamed(second)
@@ -238,7 +234,7 @@ func registerPerfilSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o menu aberto tem no máximo (\d+) itens$`, func(max int) error {
+	sc.Step(`^the open menu has at most (\d+) items$`, func(max int) error {
 		if len(w.render.Items) > max {
 			return fmt.Errorf("menu has %d items, expected at most %d", len(w.render.Items), max)
 		}
@@ -249,7 +245,7 @@ func registerPerfilSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The icon is the difference between "the list looks like the game" and "the
 	// list looks like a bug": a Steve head next to "Enderman" communicates nothing.
-	sc.Step(`^o item "([^"]*)" tem o material "([^"]*)"$`, func(name, material string) error {
+	sc.Step(`^the item "([^"]*)" has the material "([^"]*)"$`, func(name, material string) error {
 		it, ok := w.itemNamed(name)
 		if !ok {
 			return fmt.Errorf("menu %q has no %q", w.render.Screen, name)
@@ -260,7 +256,7 @@ func registerPerfilSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^nenhum item da lista tem cabeça$`, func() error {
+	sc.Step(`^no item in the list has a head$`, func() error {
 		for _, it := range w.render.Items {
 			if it.Head != nil {
 				return fmt.Errorf("item %q (slot %d) has a head: %+v", it.Name, it.Slot, it.Head)
@@ -271,7 +267,7 @@ func registerPerfilSteps(sc *godog.ScenarioContext, w *world) {
 
 	// A list with a single mob, with a name the game does not know: proves the
 	// unknown icon degrades to BARRIER instead of taking the screen down.
-	sc.Step(`^o jogador "([^"]*)" clica no item "([^"]*)" com uma lista de 1 mob$`,
+	sc.Step(`^the player "([^"]*)" clicks the item "([^"]*)" with a list of 1 mob$`,
 		func(player, name string) error {
 			s := statsOfTaldoJovis()
 			// No icon: the case of a mob the game does not know.

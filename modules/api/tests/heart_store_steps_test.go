@@ -107,18 +107,18 @@ func (w *world) heartListHas(kind, player string, want bool) error {
 
 func registerHeartStoreSteps(sc *godog.ScenarioContext, w *world) {
 	// ---------------------------------------------------------------- owners
-	sc.Step(`^o plugin grava que o coração "([^"]*)" é do jogador "([^"]*)"$`,
+	sc.Step(`^the plugin records that the heart "([^"]*)" belongs to the player "([^"]*)"$`,
 		func(kind, player string) error {
 			return w.putHeartOwner(kind, player)
 		})
 
-	sc.Step(`^o plugin grava que o coração "([^"]*)" é do jogador "([^"]*)" com (\d+) trocas$`,
+	sc.Step(`^the plugin records that the heart "([^"]*)" belongs to the player "([^"]*)" with (\d+) transfers$`,
 		func(kind, player string, transfers int) error {
 			return w.heartDo(http.MethodPut, "/v1/nds-hearts/owners/"+kind,
 				map[string]any{"owner": uuidOf(player), "transfers": transfers}, apiKey)
 		})
 
-	sc.Step(`^o coração "([^"]*)" é do jogador "([^"]*)" com (\d+) trocas$`,
+	sc.Step(`^the heart "([^"]*)" belongs to the player "([^"]*)" with (\d+) transfers$`,
 		func(kind, player string, transfers int) error {
 			if err := w.heartDo(http.MethodPut, "/v1/nds-hearts/owners/"+kind,
 				map[string]any{"owner": uuidOf(player), "transfers": transfers}, apiKey); err != nil {
@@ -127,7 +127,7 @@ func registerHeartStoreSteps(sc *godog.ScenarioContext, w *world) {
 			return w.wantHeartStatus(http.StatusNoContent)
 		})
 
-	sc.Step(`^a lista mostra o coração "([^"]*)" do jogador "([^"]*)" com (\d+) trocas$`,
+	sc.Step(`^the list shows the heart "([^"]*)" of the player "([^"]*)" with (\d+) transfers$`,
 		func(kind, player string, transfers int) error {
 			owners, err := w.heartOwners()
 			if err != nil {
@@ -145,13 +145,13 @@ func registerHeartStoreSteps(sc *godog.ScenarioContext, w *world) {
 			return fmt.Errorf("heart %q of %q not found (body: %s)", kind, player, w.body)
 		})
 
-	sc.Step(`^o plugin grava que o coração "([^"]*)" é do uuid "([^"]*)"$`,
+	sc.Step(`^the plugin records that the heart "([^"]*)" belongs to the uuid "([^"]*)"$`,
 		func(kind, id string) error {
 			return w.heartDo(http.MethodPut, "/v1/nds-hearts/owners/"+kind,
 				map[string]string{"owner": id}, apiKey)
 		})
 
-	sc.Step(`^o coração "([^"]*)" é do jogador "([^"]*)"$`,
+	sc.Step(`^the heart "([^"]*)" belongs to the player "([^"]*)"$`,
 		func(kind, player string) error {
 			if err := w.putHeartOwner(kind, player); err != nil {
 				return err
@@ -159,7 +159,7 @@ func registerHeartStoreSteps(sc *godog.ScenarioContext, w *world) {
 			return w.wantHeartStatus(http.StatusNoContent)
 		})
 
-	sc.Step(`^o plugin grava de novo que o coração "([^"]*)" é do jogador "([^"]*)"$`,
+	sc.Step(`^the plugin records again that the heart "([^"]*)" belongs to the player "([^"]*)"$`,
 		func(kind, player string) error {
 			if err := w.putHeartOwner(kind, player); err != nil {
 				return err
@@ -167,20 +167,20 @@ func registerHeartStoreSteps(sc *godog.ScenarioContext, w *world) {
 			return w.wantHeartStatus(http.StatusNoContent)
 		})
 
-	sc.Step(`^a API devolve os donos dos corações$`, func() error {
+	sc.Step(`^the API returns the heart owners$`, func() error {
 		return w.heartDo(http.MethodGet, "/v1/nds-hearts/owners", nil, apiKey)
 	})
 
-	sc.Step(`^a API recebe um pedido de donos sem a chave$`, func() error {
+	sc.Step(`^the API receives an owners request without the key$`, func() error {
 		return w.heartDo(http.MethodGet, "/v1/nds-hearts/owners", nil, "")
 	})
 
-	sc.Step(`^a lista contém o coração "([^"]*)" do jogador "([^"]*)"$`,
+	sc.Step(`^the list contains the heart "([^"]*)" of the player "([^"]*)"$`,
 		func(kind, player string) error {
 			return w.heartListHas(kind, player, true)
 		})
 
-	sc.Step(`^a lista não contém o coração "([^"]*)"$`, func(kind string) error {
+	sc.Step(`^the list does not contain the heart "([^"]*)"$`, func(kind string) error {
 		for _, player := range []string{"Alex", "Bia", "Caio", "PedroDkk"} {
 			owners, err := w.heartOwners()
 			if err != nil {
@@ -195,7 +195,7 @@ func registerHeartStoreSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a lista tem (\d+) coração(?:ões)?$`, func(want int) error {
+	sc.Step(`^the list has (\d+) heart(?:s)?$`, func(want int) error {
 		owners, err := w.heartOwners()
 		if err != nil {
 			return err
@@ -206,13 +206,13 @@ func registerHeartStoreSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o plugin tenta tirar o coração "([^"]*)" do jogador "([^"]*)"$`,
+	sc.Step(`^the plugin tries to remove the heart "([^"]*)" from the player "([^"]*)"$`,
 		func(kind, player string) error {
 			return w.heartDo(http.MethodDelete,
 				"/v1/nds-hearts/owners/"+kind+"?owner="+uuidOf(player), nil, apiKey)
 		})
 
-	sc.Step(`^a API não apagou nada$`, func() error {
+	sc.Step(`^the API deleted nothing$`, func() error {
 		var body struct {
 			Deleted bool `json:"deleted"`
 		}
@@ -225,13 +225,13 @@ func registerHeartStoreSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o plugin apaga todos os corações do jogador "([^"]*)"$`,
+	sc.Step(`^the plugin deletes all hearts of the player "([^"]*)"$`,
 		func(player string) error {
 			return w.heartDo(http.MethodDelete,
 				"/v1/nds-hearts/owners?owner="+uuidOf(player), nil, apiKey)
 		})
 
-	sc.Step(`^a API apagou (\d+) coração(?:ões)?$`, func(want int) error {
+	sc.Step(`^the API deleted (\d+) heart(?:s)?$`, func(want int) error {
 		var body struct {
 			Deleted int `json:"deleted"`
 		}
@@ -245,25 +245,25 @@ func registerHeartStoreSteps(sc *godog.ScenarioContext, w *world) {
 	})
 
 	// -------------------------------------------------------------- progress
-	sc.Step(`^o plugin grava o progresso (\d+) do jogador "([^"]*)" no coração "([^"]*)"$`,
+	sc.Step(`^the plugin records the progress (\d+) of the player "([^"]*)" in the heart "([^"]*)"$`,
 		func(value int, player, kind string) error {
 			return w.heartDo(http.MethodPut,
 				"/v1/nds-hearts/progress/"+uuidOf(player)+"/"+kind,
 				map[string]int{"progress": value}, apiKey)
 		})
 
-	sc.Step(`^o plugin tenta gravar o progresso (-?\d+) do jogador "([^"]*)" no coração "([^"]*)"$`,
+	sc.Step(`^the plugin tries to record the progress (-?\d+) of the player "([^"]*)" in the heart "([^"]*)"$`,
 		func(value int, player, kind string) error {
 			return w.heartDo(http.MethodPut,
 				"/v1/nds-hearts/progress/"+uuidOf(player)+"/"+kind,
 				map[string]int{"progress": value}, apiKey)
 		})
 
-	sc.Step(`^a API devolve o progresso do jogador "([^"]*)"$`, func(player string) error {
+	sc.Step(`^the API returns the progress of the player "([^"]*)"$`, func(player string) error {
 		return w.heartDo(http.MethodGet, "/v1/nds-hearts/progress/"+uuidOf(player), nil, apiKey)
 	})
 
-	sc.Step(`^o progresso do coração "([^"]*)" é (\d+)$`, func(kind string, want int) error {
+	sc.Step(`^the progress of the heart "([^"]*)" is (\d+)$`, func(kind string, want int) error {
 		var body struct {
 			Progress []struct {
 				Kind     string `json:"kind"`
@@ -285,25 +285,25 @@ func registerHeartStoreSteps(sc *godog.ScenarioContext, w *world) {
 	})
 
 	// ------------------------------------------------------------- cooldowns
-	sc.Step(`^o plugin grava a recarga (\d+) do jogador "([^"]*)" na habilidade "([^"]*)"$`,
+	sc.Step(`^the plugin records the cooldown (\d+) of the player "([^"]*)" for the ability "([^"]*)"$`,
 		func(readyAt int64, player, ability string) error {
 			return w.heartDo(http.MethodPut,
 				"/v1/nds-hearts/cooldowns/"+uuidOf(player)+"/"+ability,
 				map[string]int64{"ready_at": readyAt}, apiKey)
 		})
 
-	sc.Step(`^a API devolve a recarga do jogador "([^"]*)" na habilidade "([^"]*)"$`,
+	sc.Step(`^the API returns the cooldown of the player "([^"]*)" for the ability "([^"]*)"$`,
 		func(player, ability string) error {
 			return w.heartDo(http.MethodGet,
 				"/v1/nds-hearts/cooldowns/"+uuidOf(player)+"/"+ability, nil, apiKey)
 		})
 
-	sc.Step(`^a API devolve todas as recargas do jogador "([^"]*)"$`, func(player string) error {
+	sc.Step(`^the API returns all cooldowns of the player "([^"]*)"$`, func(player string) error {
 		return w.heartDo(http.MethodGet,
 			"/v1/nds-hearts/cooldowns/"+uuidOf(player), nil, apiKey)
 	})
 
-	sc.Step(`^a recarga da habilidade "([^"]*)" é (\d+)$`, func(ability string, want int64) error {
+	sc.Step(`^the cooldown of the ability "([^"]*)" is (\d+)$`, func(ability string, want int64) error {
 		var body struct {
 			Cooldowns []struct {
 				Ability string `json:"ability"`
@@ -325,7 +325,7 @@ func registerHeartStoreSteps(sc *godog.ScenarioContext, w *world) {
 		return fmt.Errorf("no cooldown for %q (body: %s)", ability, w.body)
 	})
 
-	sc.Step(`^a recarga é (\d+)$`, func(want int64) error {
+	sc.Step(`^the cooldown is (\d+)$`, func(want int64) error {
 		var body struct {
 			ReadyAt int64 `json:"ready_at"`
 		}

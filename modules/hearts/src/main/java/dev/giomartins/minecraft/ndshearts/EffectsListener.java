@@ -22,29 +22,29 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
 /**
- * Os efeitos de combate dos corações: {@code on_hit}, {@code on_crit} e
+ * The hearts' combat effects: {@code on_hit}, {@code on_crit} and
  * {@code on_damaged}.
  *
- * <p>## Por que um handler só
+ * <p>## Why a single handler
  *
- * {@code EntityDamageByEntityEvent} estende {@code EntityDamageEvent}. Dois
- * handlers (um para cada) seriam chamados no mesmo evento e a ordem entre eles
- * viraria a ordem de registro — frágil. Aqui entra tudo por {@code EntityDamageEvent}
- * e o caso “quem bateu” é um {@code instanceof} no meio.
+ * {@code EntityDamageByEntityEvent} extends {@code EntityDamageEvent}. Two
+ * handlers (one for each) would be called on the same event and the order between them
+ * would become registration order — fragile. Here everything enters through {@code EntityDamageEvent}
+ * and the "who hit" case is an {@code instanceof} in the middle.
  *
- * <p>## Crítico sem API de crítico
+ * <p>## Crit without a crit API
  *
- * O Bukkit não expõe “este golpe foi crítico”. As condições da vanilla são
- * conhecidas: caindo (fall distance > 0), fora do chão, fora da água, sem
- * veículo. É a mesma checagem que o servidor usa para desenhar a partícula de
- * crítico — aproximação suficiente para um gatilho de catálogo.
+ * Bukkit does not expose "this hit was a crit". The vanilla conditions are
+ * known: falling (fall distance > 0), off the ground, out of water, no
+ * vehicle. It is the same check the server uses to draw the crit
+ * particle — enough approximation for a catalog trigger.
  *
- * <p>## Por que o {@link #APPLYING} existe
+ * <p>## Why {@link #APPLYING} exists
  *
- * {@code damage} e {@code explosion} chamam {@code damage()} da vítima, que
- * dispara OUTRO evento. Sem a trava, o efeito de “+dano” reentraria e viraria
- * loop. A trava só impede os EFEITOS do plugin no evento aninhado; o dano base
- * do servidor continua valendo.
+ * {@code damage} and {@code explosion} call the victim's {@code damage()}, which
+ * fires ANOTHER event. Without the lock, the "+damage" effect would re-enter and become a
+ * loop. The lock only prevents the plugin's EFFECTS on the nested event; the server's base
+ * damage still applies.
  */
 final class EffectsListener implements Listener {
 
@@ -74,7 +74,7 @@ final class EffectsListener implements Listener {
             return;
         }
 
-        // ---------------------------------------------------------- quem leva
+        // ---------------------------------------------------------- who takes
         if (target instanceof Player victim) {
             LivingEntity damager = e instanceof EntityDamageByEntityEvent be
                     ? meleeDamager(be.getDamager())
@@ -94,7 +94,7 @@ final class EffectsListener implements Listener {
             }
         }
 
-        // ---------------------------------------------------------- quem bate
+        // ---------------------------------------------------------- who hits
         if (!(e instanceof EntityDamageByEntityEvent be)) {
             return;
         }
@@ -120,10 +120,10 @@ final class EffectsListener implements Listener {
     }
 
     /**
-     * Um efeito de defesa.
+     * A defense effect.
      *
-     * @return {@code true} se o golpe foi cancelado (esquiva/desvio) e o resto
-     *         do evento deve parar
+     * @return {@code true} if the hit was cancelled (dodge/deflect) and the rest
+     *         of the event should stop
      */
     private boolean damaged(Player victim, LivingEntity damager, Heart.Effect fx,
             EntityDamageEvent e) {
@@ -200,11 +200,11 @@ final class EffectsListener implements Listener {
     }
 
     /**
-     * Explosão pequena: efeito visual + dano + empurrão, SEM quebrar bloco.
+     * Small explosion: visual effect + damage + knockback, WITHOUT breaking blocks.
      *
-     * <p>Uma {@code createExplosion} de verdade destruiria o terreno em PvP e
-     * acertaria o próprio atacante. O que o jogador sente é a mesma coisa: boom,
-     * dano a mais e a vítima voando.
+     * <p>A real {@code createExplosion} would destroy terrain in PvP and
+     * hit the attacker themselves. What the player feels is the same thing: boom,
+     * extra damage and the victim flying.
      */
     private void explosion(Player attacker, LivingEntity target, Heart.Effect fx) {
         Location at = target.getLocation();
@@ -238,7 +238,7 @@ final class EffectsListener implements Listener {
     }
 
     /**
-     * Crítico da vanilla: caindo, fora do chão, fora da água, sem veículo.
+     * Vanilla crit: falling, off the ground, out of water, no vehicle.
      */
     static boolean isCritical(Player p) {
         return p.getFallDistance() > 0
@@ -247,7 +247,7 @@ final class EffectsListener implements Listener {
                 && p.getVehicle() == null;
     }
 
-    /** O jogador por trás do golpe, inclusive flecha/tridente. */
+    /** The player behind the hit, including arrow/trident. */
     static Player attackerOf(Entity damager) {
         if (damager instanceof Player p) {
             return p;
@@ -258,7 +258,7 @@ final class EffectsListener implements Listener {
         return null;
     }
 
-    /** A entidade viva por trás do golpe (para fogo, espinhos, tinta). */
+    /** The living entity behind the hit (for fire, thorns, ink). */
     private static LivingEntity meleeDamager(Entity damager) {
         if (damager instanceof LivingEntity living) {
             return living;

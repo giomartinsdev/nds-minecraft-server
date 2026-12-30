@@ -20,36 +20,36 @@ import (
 // draw is the only truth that matters.
 
 func registerIconSteps(sc *godog.ScenarioContext, w *world) {
-	/* ------------------------------------------------------------- a mão */
+	/* -------------------------------------------------------------- the hand */
 
 	// The admin holds an item: the same payload the plugin serializes from the
 	// main hand and rides EVERY click. No patterns = a plain item.
-	sc.Step(`^o admin "([^"]*)" segura um "([^"]*)"$`, func(_, material string) error {
+	sc.Step(`^the admin "([^"]*)" holds a "([^"]*)"$`, func(_, material string) error {
 		w.held = heldItem(strings.ToUpper(material), 1)
 		return nil
 	})
 
 	// A banner with layers: what the plugin extracts from BannerMeta and the
 	// API cannot read out of the opaque payload.
-	sc.Step(`^o admin "([^"]*)" segura um banner "([^"]*)" com os padrões "([^"]*)"$`,
+	sc.Step(`^the admin "([^"]*)" holds a banner "([^"]*)" with the patterns "([^"]*)"$`,
 		func(_, material, want string) error {
 			w.held = heldItem(strings.ToUpper(material), 1)
 			w.held.BannerPatterns = parsePatterns(want)
 			return nil
 		})
 
-	sc.Step(`^o admin "([^"]*)" tem a mão vazia$`, func(_ string) error {
+	sc.Step(`^the admin "([^"]*)" has an empty hand$`, func(_ string) error {
 		w.held = nil
 		return nil
 	})
 
-	/* ------------------------------------------------------------ o clique */
+	/* --------------------------------------------------------------- the click */
 
 	// The step is self-sufficient: it opens the editor first, so a scenario can
 	// chain several clicks without an "abre o menu" between them. The catalog
 	// paginates, and the click works on any id from either page: the step
 	// searches page 1 first, then page 2.
-	sc.Step(`^o admin "([^"]*)" clica no ícone "([^"]*)"$`, func(player, id string) error {
+	sc.Step(`^the admin "([^"]*)" clicks the icon "([^"]*)"$`, func(player, id string) error {
 		for _, screen := range []string{"admin_icons", "admin_icons:2"} {
 			if err := w.open(screen, player); err != nil {
 				return err
@@ -65,13 +65,13 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 
 	// A plain player trying the same click: goes through the click path with
 	// admin=false, so the kernel's guard answers.
-	sc.Step(`^o jogador "([^"]*)" clica no ícone "([^"]*)"$`, func(player, id string) error {
+	sc.Step(`^the player "([^"]*)" clicks the icon "([^"]*)"$`, func(player, id string) error {
 		return w.click("admin_icons", player, nil, "icon."+id)
 	})
 
-	/* ---------------------------------------------------------- as provas */
+	/* -------------------------------------------------------- the assertions */
 
-	sc.Step(`^o ícone "([^"]*)" usa o material "([^"]*)"$`, func(id, material string) error {
+	sc.Step(`^the icon "([^"]*)" uses the material "([^"]*)"$`, func(id, material string) error {
 		it, ok := w.itemByKey("icon." + id)
 		if !ok {
 			return fmt.Errorf("menu %q has no icon %q", w.render.Screen, id)
@@ -82,7 +82,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o ícone "([^"]*)" tem os padrões "([^"]*)"$`, func(id, want string) error {
+	sc.Step(`^the icon "([^"]*)" has the patterns "([^"]*)"$`, func(id, want string) error {
 		it, ok := w.itemByKey("icon." + id)
 		if !ok {
 			return fmt.Errorf("menu %q has no icon %q", w.render.Screen, id)
@@ -90,7 +90,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 		return assertBannerPatterns(it, want)
 	})
 
-	sc.Step(`^o ícone "([^"]*)" do editor usa o material "([^"]*)" e brilha$`,
+	sc.Step(`^the icon "([^"]*)" of the editor uses the material "([^"]*)" and glows$`,
 		func(id, material string) error {
 			if err := stepIconMaterial(w, id, material); err != nil {
 				return err
@@ -102,7 +102,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o ícone "([^"]*)" do editor usa o material "([^"]*)" e não brilha$`,
+	sc.Step(`^the icon "([^"]*)" of the editor uses the material "([^"]*)" and does not glow$`,
 		func(id, material string) error {
 			if err := stepIconMaterial(w, id, material); err != nil {
 				return err
@@ -114,7 +114,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^nenhum ícone do catálogo brilha$`, func() error {
+	sc.Step(`^no catalog icon glows$`, func() error {
 		for _, it := range w.render.Items {
 			if strings.HasPrefix(it.Key, "icon.") && it.Glow {
 				return fmt.Errorf("icon %q glows with no override in the database", it.Key)
@@ -125,7 +125,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The audit is visible IN the editor: the lore of an overridden icon says
 	// who applied the current look and when.
-	sc.Step(`^o lore do ícone "([^"]*)" do editor menciona "([^"]*)"$`, func(id, needle string) error {
+	sc.Step(`^the lore of the icon "([^"]*)" of the editor mentions "([^"]*)"$`, func(id, needle string) error {
 		it, ok := w.itemByKey("icon." + id)
 		if !ok {
 			return fmt.Errorf("menu %q has no icon %q", w.render.Screen, id)
@@ -138,7 +138,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 		return fmt.Errorf("lore of icon %q never mentions %q (lore: %v)", id, needle, it.Lore)
 	})
 
-	sc.Step(`^o lore do ícone "([^"]*)" do editor não menciona "([^"]*)"$`, func(id, needle string) error {
+	sc.Step(`^the lore of the icon "([^"]*)" of the editor does not mention "([^"]*)"$`, func(id, needle string) error {
 		it, ok := w.itemByKey("icon." + id)
 		if !ok {
 			return fmt.Errorf("menu %q has no icon %q", w.render.Screen, id)
@@ -153,7 +153,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The editor's ear mark: an apply sounds different from a reset. The API
 	// only names the vanilla sound key; the plugin owns the speakers.
-	sc.Step(`^a resposta toca o som "([^"]*)"$`, func(sound string) error {
+	sc.Step(`^the response plays the sound "([^"]*)"$`, func(sound string) error {
 		if w.result.Sound != sound {
 			return fmt.Errorf("result plays %q, expected %q", w.result.Sound, sound)
 		}
@@ -163,14 +163,14 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 	// Key assertions, because the editor draws a CATALOG item and a NAVIGATION
 	// arrow that can share a display name ("Página anterior"): the key never
 	// repeats, so it is the honest handle.
-	sc.Step(`^o menu aberto tem a chave "([^"]*)"$`, func(key string) error {
+	sc.Step(`^the open menu has the key "([^"]*)"$`, func(key string) error {
 		if _, ok := w.itemByKey(key); !ok {
 			return fmt.Errorf("menu %q has no item keyed %q", w.render.Screen, key)
 		}
 		return nil
 	})
 
-	sc.Step(`^o menu aberto não tem a chave "([^"]*)"$`, func(key string) error {
+	sc.Step(`^the open menu does not have the key "([^"]*)"$`, func(key string) error {
 		if _, ok := w.itemByKey(key); ok {
 			return fmt.Errorf("menu %q has item keyed %q, expected it absent", w.render.Screen, key)
 		}
@@ -180,7 +180,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 	// A row written OUTSIDE the editor: the direct-database case the kernel's
 	// second barrier exists for. Material comes as the scenario says it, even
 	// blank — that is the whole point.
-	sc.Step(`^existe um override "([^"]*)" com o material "([^"]*)" no banco$`, func(id, material string) error {
+	sc.Step(`^there is an override "([^"]*)" with the material "([^"]*)" in the database$`, func(id, material string) error {
 		_, err := pool.Exec(context.Background(),
 			`INSERT INTO ui_icons (icon, material) VALUES ($1, $2)
 			 ON CONFLICT (icon) DO UPDATE SET material = EXCLUDED.material`,
@@ -190,7 +190,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The override must reach the OTHER screens too — the editor is not a
 	// special case but the proof the overlay runs for every render.
-	sc.Step(`^o item do slot (\d+) usa o material "([^"]*)"$`, func(slot int, material string) error {
+	sc.Step(`^the item in slot (\d+) uses the material "([^"]*)"$`, func(slot int, material string) error {
 		it, ok := w.item(slot)
 		if !ok {
 			return fmt.Errorf("slot %d is empty", slot)
@@ -201,7 +201,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o item chamado "([^"]*)" usa o material "([^"]*)"$`, func(name, material string) error {
+	sc.Step(`^the item named "([^"]*)" uses the material "([^"]*)"$`, func(name, material string) error {
 		it, ok := w.itemNamed(name)
 		if !ok {
 			return fmt.Errorf("item %q not found", name)
@@ -215,7 +215,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 	// The item-model id is the resource-pack look: the plugin resolves it as
 	// `nascerdosol:<model>`. The assertion is the wire value, because that is
 	// what decides which texture the client draws.
-	sc.Step(`^o item chamado "([^"]*)" usa o modelo "([^"]*)"$`, func(name, model string) error {
+	sc.Step(`^the item named "([^"]*)" uses the model "([^"]*)"$`, func(name, model string) error {
 		it, ok := w.itemNamed(name)
 		if !ok {
 			return fmt.Errorf("item %q not found", name)
@@ -228,7 +228,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 
 	// A heart the pack has no art for must keep the vanilla icon instead of
 	// pointing at a missing model (which renders as the missing-texture cube).
-	sc.Step(`^o item chamado "([^"]*)" não usa modelo$`, func(name string) error {
+	sc.Step(`^the item named "([^"]*)" does not use a model$`, func(name string) error {
 		it, ok := w.itemNamed(name)
 		if !ok {
 			return fmt.Errorf("item %q not found", name)
@@ -242,7 +242,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 	// The API names the model; the pack is in another tree. This check is what
 	// keeps the two halves from drifting: a renamed PNG becomes a purple cube
 	// in every menu, with no server error to notice.
-	sc.Step(`^o modelo "([^"]*)" existe no resource pack$`, func(model string) error {
+	sc.Step(`^the model "([^"]*)" exists in the resource pack$`, func(model string) error {
 		root := filepath.Join("..", "..", "..", "deploy", "apps", "dev",
 			"nds-minecraft-server", "gui-pack", "assets", "nascerdosol")
 		for _, rel := range []string{
@@ -257,7 +257,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o item do slot (\d+) tem os padrões vazios$`, func(slot int) error {
+	sc.Step(`^the item in slot (\d+) has empty patterns$`, func(slot int) error {
 		it, ok := w.item(slot)
 		if !ok {
 			return fmt.Errorf("slot %d is empty", slot)
@@ -268,14 +268,14 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	/* -------------------------------------------------- a rota /v1/icons */
+	/* --------------------------------------------------- the /v1/icons route */
 
 	// The route the NATIVE CHEST reads: it draws its own "Voltar" in Java, so
 	// the overrides must travel outside a menu render too.
 	//
 	// A raw GET and not `w.get`: that helper prepends /v1/screens — this step
 	// talks to the PLUGIN route, which has no screen id.
-	sc.Step(`^a API responde "GET" em "([^"]*)"$`, func(path string) error {
+	sc.Step(`^the API responds "GET" at "([^"]*)"$`, func(path string) error {
 		req, err := http.NewRequest(http.MethodGet, w.server.URL+path, nil)
 		if err != nil {
 			return err
@@ -291,7 +291,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 		return err
 	})
 
-	sc.Step(`^a rota entrega o override "([^"]*)" com material "([^"]*)"$`, func(id, material string) error {
+	sc.Step(`^the route delivers the override "([^"]*)" with material "([^"]*)"$`, func(id, material string) error {
 		icons, err := parseIconsBody(w.body)
 		if err != nil {
 			return err
@@ -306,7 +306,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a rota não entrega o override "([^"]*)"$`, func(id string) error {
+	sc.Step(`^the route does not deliver the override "([^"]*)"$`, func(id string) error {
 		icons, err := parseIconsBody(w.body)
 		if err != nil {
 			return err

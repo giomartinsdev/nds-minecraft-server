@@ -642,7 +642,7 @@ final class ThirdAbilityEngine implements Listener {
      * and create the item entities themselves; snapshotting the nearby items
      * first lets the noble cut pick up exactly what this death spawned.
      */
-    private record NobleCutPending(UUID killerId, Location where, Set<UUID> before,
+    private record NobleCutPending(Location where, Set<UUID> before,
             long expiresAt) {
     }
 
@@ -679,7 +679,7 @@ final class ThirdAbilityEngine implements Listener {
         long now = System.currentTimeMillis();
         noblePending.entrySet().removeIf(entry -> entry.getValue().expiresAt() < now);
         noblePending.put(victim.getUniqueId(), new NobleCutPending(
-                killer.getUniqueId(), where, before, now + 2000L));
+                where, before, now + 2000L));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

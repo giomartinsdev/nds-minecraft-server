@@ -73,7 +73,7 @@ var searchAliases = map[string]string{
 }
 
 var stopWords = map[string]bool{
-	// Português
+	// Portuguese
 	"a": true, "o": true, "as": true, "os": true, "um": true, "uma": true,
 	"de": true, "da": true, "do": true, "das": true, "dos": true,
 	"em": true, "no": true, "na": true, "nos": true, "nas": true,

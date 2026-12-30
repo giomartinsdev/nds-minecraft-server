@@ -100,7 +100,7 @@ func removed(row map[string]any) bool { return row != nil && row["removed_at"] !
 func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 	ctx := func() context.Context { return context.Background() }
 
-	sc.Step(`^o diário registra (\d+) cria(?:ção|ções) em "([^"]*)" de "([^"]*)"$`,
+	sc.Step(`^the journal records (\d+) creation(?:s)? in "([^"]*)" by "([^"]*)"$`,
 		func(want int, table, player string) error {
 			rows, err := journalRows(table, uuidOf(player))
 			if err != nil {
@@ -119,7 +119,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o diário registra (\d+) altera(?:ção|ções) em "([^"]*)" de "([^"]*)"$`,
+	sc.Step(`^the journal records (\d+) change(?:s)? in "([^"]*)" by "([^"]*)"$`,
 		func(want int, table, player string) error {
 			rows, err := journalRows(table, uuidOf(player))
 			if err != nil {
@@ -141,7 +141,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 	// A wallet is created on first use, so "an alteration" is what the scenario
 	// asserts: INSERT for a brand-new wallet, UPDATE when it moves. The two
 	// steps are separate because godog has no optional capture.
-	sc.Step(`^o diário registra uma alteração em "([^"]*)" de "([^"]*)"$`,
+	sc.Step(`^the journal records a change in "([^"]*)" by "([^"]*)"$`,
 		func(table, player string) error {
 			rows, err := journalRows(table, uuidOf(player))
 			if err != nil {
@@ -155,7 +155,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 
 	// A table with no owner column (`module_flags` holds the switch, not the
 	// admin) is asserted without a player.
-	sc.Step(`^o diário registra uma alteração em "([^"]*)"$`,
+	sc.Step(`^the journal records a change in "([^"]*)"$`,
 		func(table string) error {
 			rows, err := journalRows(table, "")
 			if err != nil {
@@ -171,7 +171,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 	// the city shop is gone, so a sale between players must not move the
 	// treasury any more. Asserting the absence is the only way to notice a
 	// subsidy that came back.
-	sc.Step(`^o diário não registra nenhuma alteração em "([^"]*)"$`,
+	sc.Step(`^the journal records no change in "([^"]*)"$`,
 		func(table string) error {
 			rows, err := journalRows(table, "")
 			if err != nil {
@@ -183,7 +183,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o diário não tem cria(?:ção|ções) em "([^"]*)" de "([^"]*)"$`,
+	sc.Step(`^the journal has no creation(?:s)? in "([^"]*)" by "([^"]*)"$`,
 		func(table, player string) error {
 			rows, err := journalRows(table, uuidOf(player))
 			if err != nil {
@@ -198,7 +198,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o diário mostra (\d+) unidades de "([^"]*)" na criação do slot (\d+) de "([^"]*)"$`,
+	sc.Step(`^the journal shows (\d+) units of "([^"]*)" at the creation of slot (\d+) of "([^"]*)"$`,
 		func(qty int, material string, slot int, player string) error {
 			row, err := lastJournalRow("storage_slots", uuidOf(player), func(r journalRow) bool {
 				return r.op == "INSERT" && journalInt(r.after, "slot") == slot
@@ -217,7 +217,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o diário guarda o payload e o material da criação do slot (\d+) de "([^"]*)"$`,
+	sc.Step(`^the journal keeps the payload and the material of the creation of slot (\d+) of "([^"]*)"$`,
 		func(slot int, player string) error {
 			row, err := lastJournalRow("storage_slots", uuidOf(player), func(r journalRow) bool {
 				return r.op == "INSERT" && journalInt(r.after, "slot") == slot
@@ -235,7 +235,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	sc.Step(`^o diário mostra a saída do slot (\d+) de "([^"]*)"$`,
+	sc.Step(`^the journal shows the removal of slot (\d+) of "([^"]*)"$`,
 		func(slot int, player string) error {
 			_, err := lastJournalRow("storage_slots", uuidOf(player), func(r journalRow) bool {
 				return r.op == "UPDATE" && journalInt(r.after, "slot") == slot &&
@@ -244,7 +244,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 			return err
 		})
 
-	sc.Step(`^o diário mostra a volta do slot (\d+) de "([^"]*)"$`,
+	sc.Step(`^the journal shows the return of slot (\d+) of "([^"]*)"$`,
 		func(slot int, player string) error {
 			_, err := lastJournalRow("storage_slots", uuidOf(player), func(r journalRow) bool {
 				return r.op == "UPDATE" && journalInt(r.after, "slot") == slot &&
@@ -255,7 +255,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The hole the journal closes: `Trim` overwrites `qty`, so without the
 	// BEFORE the original stack would not exist anywhere.
-	sc.Step(`^o diário mostra a quantidade do slot (\d+) de "([^"]*)" mudando de (\d+) para (\d+)$`,
+	sc.Step(`^the journal shows the quantity of slot (\d+) of "([^"]*)" changing from (\d+) to (\d+)$`,
 		func(slot int, player string, from, to int) error {
 			_, err := lastJournalRow("storage_slots", uuidOf(player), func(r journalRow) bool {
 				return r.op == "UPDATE" && journalInt(r.after, "slot") == slot &&
@@ -264,9 +264,9 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 			return err
 		})
 
-	/* -------------------------------------------------------------- eventos */
+	/* --------------------------------------------------------------- events */
 
-	sc.Step(`^o diário de eventos registra "([^"]*)" de "([^"]*)"$`,
+	sc.Step(`^the event journal records "([^"]*)" of "([^"]*)"$`,
 		func(name, player string) error {
 			var got int
 			err := pool.QueryRow(ctx(), `
@@ -282,9 +282,9 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 			return nil
 		})
 
-	/* ------------------------------------------------------------ imutável */
+	/* ------------------------------------------------------------ immutable */
 
-	sc.Step(`^o banco tenta alterar o diário$`, func() error {
+	sc.Step(`^the database tries to change the journal$`, func() error {
 		_, err := pool.Exec(ctx(), `
 			UPDATE audit_journal SET actor_name = 'forged'
 			WHERE id = (SELECT id FROM audit_journal ORDER BY id LIMIT 1)`)
@@ -294,7 +294,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o banco tenta apagar o diário$`, func() error {
+	sc.Step(`^the database tries to delete the journal$`, func() error {
 		_, err := pool.Exec(ctx(), `
 			DELETE FROM audit_journal
 			WHERE id = (SELECT id FROM audit_journal ORDER BY id LIMIT 1)`)
@@ -304,7 +304,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o banco tenta apagar o diário de eventos$`, func() error {
+	sc.Step(`^the database tries to delete the event journal$`, func() error {
 		_, err := pool.Exec(ctx(), `
 			DELETE FROM audit_journal
 			WHERE id = (SELECT id FROM audit_journal WHERE source = 'event' ORDER BY id LIMIT 1)`)
@@ -314,7 +314,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a altera(?:ção|ções) do diário é recusada$`, func() error {
+	sc.Step(`^the journal change(?:s)? is refused$`, func() error {
 		// The step above only returns nil when the UPDATE failed, so reaching
 		// here already proves the refusal. Re-reading proves nothing changed.
 		var got int
@@ -328,7 +328,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a remo(?:ção|ções) do diário é recusada$`, func() error {
+	sc.Step(`^the journal removal(?:s)? is refused$`, func() error {
 		var got int
 		if err := pool.QueryRow(ctx(), `SELECT count(*) FROM audit_journal`).Scan(&got); err != nil {
 			return err

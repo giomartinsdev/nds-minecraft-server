@@ -202,8 +202,8 @@ func TestNotifications(t *testing.T) { runFeature(t, "notifications.feature") }
 // plugin polls only the latest entry, and publishing never gets a write route.
 func TestChangelog(t *testing.T) { runFeature(t, "changelog.feature") }
 
-// TestDimensions covers the /ndsa dimensions screen: preço/duração em
-// server_settings, validação e o contrato público que o plugin lê.
+// TestDimensions covers the /ndsa dimensions screen: price/duration in
+// server_settings, validation and the public contract the plugin reads.
 func TestDimensions(t *testing.T) { runFeature(t, "dimensions.feature") }
 
 // TestPollAnnounce is the END of a poll: the queue the plugin broadcasts and the
@@ -356,7 +356,7 @@ type world struct {
 	announcements announcementList
 	// balances is the wallet aggregate the sidebar reads. cache is the same cache
 	// the router uses — a scenario proves the invalidation by changing the
-	// database behind its back. cacheOff disables it mid-scenario ("sem Redis"),
+	// database behind its back. cacheOff disables it mid-scenario ("without Redis"),
 	// and balanceReads counts the reads that actually reached Postgres.
 	// statsBatch is the answer to the CronJob's bulk snapshot, and lastStatsBatch
 	// remembers what a scenario sent so it can repeat the SAME rows.
@@ -425,7 +425,7 @@ func (w *world) reset() error {
 		          pix_transfers,
 		          daily_claims, wallets, poll_votes, poll_options, polls,
 		          ui_icons, module_flags, server_settings, player_stats, inbox_reads,
-		          notices, notification_prefs, changelog,
+		          notices, changelog,
 		          welcome_bonuses, mission_baselines, mission_claims, contract_accepts,
 		          mission_week_baselines, mission_week_claims,
 		          dev_bootstrap,
@@ -471,7 +471,7 @@ func (w *world) reset() error {
 		w.storage, w.shelf, w.guilds)
 
 	// A fresh registry and a fresh log buffer per scenario: a counter incremented
-	// by the previous scenario would make "pelo menos 1 requisição" pass without
+	// by the previous scenario would make "at least 1 request" pass without
 	// this one making a request.
 	w.metrics = w.metricsForTests()
 	w.metricsBody = ""
@@ -595,7 +595,7 @@ func composeForTests(
 	cqrs.Observe(bus, "journal", journal.NewRecorder(pool).Record)
 	cqrs.Query(bus, kernel.Render)
 	cqrs.Command(bus, kernel.Click)
-	// O chat direto do `/guild <tag> <mensagem>`, fora do menu.
+	// The direct `/guild <tag> <message>` chat, outside the menu.
 	cqrs.Command(bus, clans.Say)
 	// One module instance, used for both commands: `Restore` and `Refund` are
 	// handlers on the same object, and a second `NewModule` would work but makes
@@ -792,9 +792,9 @@ func (w *world) answer(screen, player, prompt, text string) error {
 }
 
 func (w *world) postClick(payload map[string]any) error {
-	// O elenco online viaja NO CLIQUE, como o plugin manda ao abrir uma tela que
-	// desenha cabeças. O `hearts` explícito de um clique (o `clickHearts` do
-	// Pix) tem prioridade: um retrato vazio é um caso que o teste quer provar.
+	// The online roster travels ON CLICK, as the plugin sends when opening a screen that
+	// draws heads. The explicit `hearts` of a click (Pix's `clickHearts`)
+	// takes precedence: an empty portrait is a case the test wants to prove.
 	if _, explicit := payload["hearts"]; !explicit && len(w.hearts.Roster) > 0 {
 		payload["hearts"] = w.hearts
 	}
@@ -899,24 +899,24 @@ func (w *world) now() time.Time { return time.Now() }
 /* -------------------------------------------------------------------- steps */
 
 func registerSteps(sc *godog.ScenarioContext, w *world) {
-	sc.Step(`^um servidor de teste com o seed aplicado$`, func() error {
+	sc.Step(`^a test server with the seed applied$`, func() error {
 		// reset already ran in Before; nothing to do but confirm the seed landed.
-		// A casa agora é a v2; `main` foi removida de propósito.
+		// The home is now v2; `main` was deliberately removed.
 		if _, _, err := w.screens.Screen(context.Background(), "nds"); err != nil {
 			return fmt.Errorf("seed has no nds screen: %w", err)
 		}
 		return nil
 	})
 
-	sc.Step(`^o jogador "([^"]*)" abre o menu "([^"]*)"$`, func(player, screen string) error {
+	sc.Step(`^the player "([^"]*)" opens the menu "([^"]*)"$`, func(player, screen string) error {
 		return w.open(screen, player)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" clica no slot (\d+)$`, func(player string, slot int) error {
+	sc.Step(`^the player "([^"]*)" clicks slot (\d+)$`, func(player string, slot int) error {
 		return w.click(w.render.Screen, player, ptr(slot), "")
 	})
 
-	sc.Step(`^o jogador "([^"]*)" clica na chave do slot (\d+)$`, func(player string, slot int) error {
+	sc.Step(`^the player "([^"]*)" clicks the key of slot (\d+)$`, func(player string, slot int) error {
 		it, ok := w.item(slot)
 		if !ok {
 			return fmt.Errorf("slot %d is not rendered", slot)
@@ -924,7 +924,7 @@ func registerSteps(sc *godog.ScenarioContext, w *world) {
 		return w.click(w.render.Screen, player, nil, it.Key)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" clica no item "([^"]*)"$`, func(player, name string) error {
+	sc.Step(`^the player "([^"]*)" clicks the item "([^"]*)"$`, func(player, name string) error {
 		it, ok := w.itemNamed(name)
 		if !ok {
 			return fmt.Errorf("menu %q has no item %q", w.render.Screen, name)
@@ -932,87 +932,87 @@ func registerSteps(sc *godog.ScenarioContext, w *world) {
 		return w.click(w.render.Screen, player, nil, it.Key)
 	})
 
-	sc.Step(`^o jogador "([^"]*)" digita "([^"]*)" na pergunta "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" types "([^"]*)" at the prompt "([^"]*)"$`,
 		func(player, text, prompt string) error {
 			return w.answer(w.render.Screen, player, prompt, text)
 		})
 
-	sc.Step(`^a resposta é (\d+)$`, func(code int) error {
+	sc.Step(`^the response is (\d+)$`, func(code int) error {
 		if w.status != code {
 			return fmt.Errorf("status %d, expected %d (body: %s)", w.status, code, w.body)
 		}
 		return nil
 	})
 
-	sc.Step(`^o jogador "([^"]*)" tenta clicar na chave "([^"]*)" do menu "([^"]*)"$`,
+	sc.Step(`^the player "([^"]*)" tries to click the key "([^"]*)" of the menu "([^"]*)"$`,
 		func(player, key, screen string) error {
 			return w.click(screen, player, nil, key)
 		})
 
-	sc.Step(`^a resposta é ok$`, func() error {
+	sc.Step(`^the response is ok$`, func() error {
 		if !w.result.OK {
 			return fmt.Errorf("result not ok: %s", w.body)
 		}
 		return nil
 	})
 
-	sc.Step(`^a resposta não é ok$`, func() error {
+	sc.Step(`^the response is not ok$`, func() error {
 		if w.result.OK {
 			return fmt.Errorf("result ok, expected refusal: %s", w.body)
 		}
 		return nil
 	})
 
-	sc.Step(`^a resposta fecha o menu$`, func() error {
+	sc.Step(`^the response closes the menu$`, func() error {
 		if !w.result.Close {
 			return fmt.Errorf("result does not close: %s", w.body)
 		}
 		return nil
 	})
 
-	sc.Step(`^a resposta não abre menu$`, func() error {
+	sc.Step(`^the response does not open a menu$`, func() error {
 		if w.result.Open != nil {
 			return fmt.Errorf("result opened %q, expected nothing", w.result.Open.Screen)
 		}
 		return nil
 	})
 
-	sc.Step(`^o menu aberto é "([^"]*)"$`, func(screen string) error {
+	sc.Step(`^the open menu is "([^"]*)"$`, func(screen string) error {
 		if w.render.Screen != screen {
 			return fmt.Errorf("open menu %q, expected %q", w.render.Screen, screen)
 		}
 		return nil
 	})
 
-	sc.Step(`^o menu aberto não é "([^"]*)"$`, func(screen string) error {
+	sc.Step(`^the open menu is not "([^"]*)"$`, func(screen string) error {
 		if w.render.Screen == screen {
 			return fmt.Errorf("open menu is %q, and it should not be", screen)
 		}
 		return nil
 	})
 
-	sc.Step(`^o menu aberto tem o título "([^"]*)"$`, func(title string) error {
+	sc.Step(`^the open menu has the title "([^"]*)"$`, func(title string) error {
 		if w.render.Title != title {
 			return fmt.Errorf("title %q, expected %q", w.render.Title, title)
 		}
 		return nil
 	})
 
-	sc.Step(`^o menu aberto tem (\d+) slots$`, func(size int) error {
+	sc.Step(`^the open menu has (\d+) slots$`, func(size int) error {
 		if w.render.Size != size {
 			return fmt.Errorf("size %d, expected %d", w.render.Size, size)
 		}
 		return nil
 	})
 
-	sc.Step(`^o menu aberto tem o item "([^"]*)"$`, func(name string) error {
+	sc.Step(`^the open menu has the item "([^"]*)"$`, func(name string) error {
 		if _, ok := w.itemNamed(name); !ok {
 			return fmt.Errorf("menu %q has no item %q", w.render.Screen, name)
 		}
 		return nil
 	})
 
-	sc.Step(`^o menu aberto não tem o item "([^"]*)"$`, func(name string) error {
+	sc.Step(`^the open menu does not have the item "([^"]*)"$`, func(name string) error {
 		if _, ok := w.itemNamed(name); ok {
 			return fmt.Errorf("menu %q has item %q, expected it absent", w.render.Screen, name)
 		}
@@ -1022,7 +1022,7 @@ func registerSteps(sc *godog.ScenarioContext, w *world) {
 	// A PLAYER_HEAD without a `head` is Steve for everybody: the plugin draws
 	// the default skin when the item carries no name and UUID. The assertion
 	// reads both fields, because a head with the wrong UUID is as wrong as none.
-	sc.Step(`^o item "([^"]*)" tem a cabeça de "([^"]*)"$`, func(item, player string) error {
+	sc.Step(`^the item "([^"]*)" has the head of "([^"]*)"$`, func(item, player string) error {
 		it, ok := w.itemNamed(item)
 		if !ok {
 			return fmt.Errorf("menu %q has no item %q", w.render.Screen, item)
@@ -1045,7 +1045,7 @@ func registerSteps(sc *godog.ScenarioContext, w *world) {
 
 	// The same head rule, addressed by SLOT: a control that moved rows must
 	// still carry the viewer's skin where the seed put the face.
-	sc.Step(`^o item do slot (\d+) tem a cabeça de "([^"]*)"$`, func(slot int, player string) error {
+	sc.Step(`^the item in slot (\d+) has the head of "([^"]*)"$`, func(slot int, player string) error {
 		it, ok := w.item(slot)
 		if !ok {
 			return fmt.Errorf("slot %d is empty, expected the head of %q", slot, player)
@@ -1065,7 +1065,7 @@ func registerSteps(sc *godog.ScenarioContext, w *world) {
 	// A slot is one key in the map the plugin draws: two items in the same slot
 	// means one overwrites the other in the client — whoever arrives later wins,
 	// and the player sees a menu the API did not "send".
-	sc.Step(`^o menu aberto não tem dois itens no mesmo slot$`, func() error {
+	sc.Step(`^the open menu does not have two items in the same slot$`, func() error {
 		seen := map[int]string{}
 		for _, it := range w.render.Items {
 			if prev, ok := seen[it.Slot]; ok {
@@ -1076,21 +1076,21 @@ func registerSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^a mensagem menciona "([^"]*)"$`, func(needle string) error {
+	sc.Step(`^the message mentions "([^"]*)"$`, func(needle string) error {
 		if !strings.Contains(strings.ToLower(ui.StripColors(w.result.Message)), strings.ToLower(needle)) {
 			return fmt.Errorf("message %q does not mention %q", w.result.Message, needle)
 		}
 		return nil
 	})
 
-	sc.Step(`^a mensagem não menciona "([^"]*)"$`, func(needle string) error {
+	sc.Step(`^the message does not mention "([^"]*)"$`, func(needle string) error {
 		if strings.Contains(strings.ToLower(ui.StripColors(w.result.Message)), strings.ToLower(needle)) {
 			return fmt.Errorf("message %q mentions %q", w.result.Message, needle)
 		}
 		return nil
 	})
 
-	sc.Step(`^a resposta pede um texto no chat$`, func() error {
+	sc.Step(`^the response asks for text in chat$`, func() error {
 		if w.result.Prompt == nil {
 			return fmt.Errorf("result without prompt: %s", w.body)
 		}
@@ -1100,7 +1100,7 @@ func registerSteps(sc *godog.ScenarioContext, w *world) {
 	// The value the anvil field is pre-filled with. It is what makes "type the
 	// word" a "take the item": the player reads the expected answer instead of
 	// typing over a placeholder.
-	sc.Step(`^a pergunta espera o texto "([^"]*)"$`, func(value string) error {
+	sc.Step(`^the prompt expects the text "([^"]*)"$`, func(value string) error {
 		if w.result.Prompt == nil {
 			return fmt.Errorf("result without prompt: %s", w.body)
 		}
@@ -1111,26 +1111,26 @@ func registerSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^eu peço o menu "([^"]*)" sem a chave da API$`, func(screen string) error {
+	sc.Step(`^I request the menu "([^"]*)" without the API key$`, func(screen string) error {
 		return w.get(screen, nil)
 	})
 
-	sc.Step(`^eu peço o menu "([^"]*)" com a chave da API errada$`, func(screen string) error {
+	sc.Step(`^I request the menu "([^"]*)" with the wrong API key$`, func(screen string) error {
 		return w.get(screen, map[string]string{"X-Api-Key": "not-this-one"})
 	})
 
-	sc.Step(`^eu peço o menu "([^"]*)" com o uuid "([^"]*)"$`, func(screen, uuid string) error {
+	sc.Step(`^I request the menu "([^"]*)" with the uuid "([^"]*)"$`, func(screen, uuid string) error {
 		return w.get(screen+"?uuid="+uuid+"&name=Alex", map[string]string{"X-Api-Key": apiKey})
 	})
 
-	sc.Step(`^um menu "([^"]*)" definido só no banco com o item do slot (\d+) abrindo "([^"]*)"$`,
+	sc.Step(`^a menu "([^"]*)" defined only in the database with the item in slot (\d+) opening "([^"]*)"$`,
 		func(screen string, slot int, target string) error {
 			return w.insertScreen(screen, "&aExtra", map[int]string{
 				slot: fmt.Sprintf(`{"type":"open","screen":%q}`, target),
 			})
 		})
 
-	sc.Step(`^um menu "([^"]*)" com o item do slot (\d+) mostrando o nome do jogador$`,
+	sc.Step(`^a menu "([^"]*)" with the item in slot (\d+) showing the player's name$`,
 		func(screen string, slot int) error {
 			ctx := context.Background()
 			if err := w.insertScreen(screen, "&aExtra", nil); err != nil {
@@ -1144,7 +1144,7 @@ func registerSteps(sc *godog.ScenarioContext, w *world) {
 			return err
 		})
 
-	sc.Step(`^o item do slot (\d+) tem a ação "([^"]*)"$`, func(slot int, want string) error {
+	sc.Step(`^the item in slot (\d+) has the action "([^"]*)"$`, func(slot int, want string) error {
 		it, ok := w.item(slot)
 		if !ok {
 			return fmt.Errorf("slot %d is not rendered", slot)
@@ -1159,7 +1159,7 @@ func registerSteps(sc *godog.ScenarioContext, w *world) {
 		return nil
 	})
 
-	sc.Step(`^o lore do slot (\d+) menciona "([^"]*)"$`, func(slot int, needle string) error {
+	sc.Step(`^the lore of slot (\d+) mentions "([^"]*)"$`, func(slot int, needle string) error {
 		it, ok := w.item(slot)
 		if !ok {
 			return fmt.Errorf("slot %d is not rendered", slot)
@@ -1167,7 +1167,7 @@ func registerSteps(sc *godog.ScenarioContext, w *world) {
 		return loreContains(it.Lore, needle)
 	})
 
-	sc.Step(`^o lore do item "([^"]*)" menciona "([^"]*)"$`, func(name, needle string) error {
+	sc.Step(`^the lore of the item "([^"]*)" mentions "([^"]*)"$`, func(name, needle string) error {
 		it, ok := w.itemNamed(name)
 		if !ok {
 			return fmt.Errorf("menu %q has no item %q", w.render.Screen, name)
@@ -1175,7 +1175,7 @@ func registerSteps(sc *godog.ScenarioContext, w *world) {
 		return loreContains(it.Lore, needle)
 	})
 
-	sc.Step(`^o lore do item "([^"]*)" não menciona "([^"]*)"$`, func(name, needle string) error {
+	sc.Step(`^the lore of the item "([^"]*)" does not mention "([^"]*)"$`, func(name, needle string) error {
 		it, ok := w.itemNamed(name)
 		if !ok {
 			return fmt.Errorf("menu %q has no item %q", w.render.Screen, name)
@@ -1190,7 +1190,7 @@ func registerSteps(sc *godog.ScenarioContext, w *world) {
 }
 
 func loreContains(lore []string, needle string) error {
-	// Case-insensitive like `a mensagem menciona`: "mentions" does not ask for
+	// Case-insensitive like `the message mentions`: "mentions" does not ask for
 	// case, and a bold lore starts with a capital for style.
 	for _, l := range lore {
 		if strings.Contains(strings.ToLower(ui.StripColors(l)), strings.ToLower(needle)) {

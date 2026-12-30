@@ -1,285 +1,285 @@
 Feature: Voice Mobile (DVC)
 
-  A voz do servidor é um comando que ninguém acerta: `/dvc start`, `/dvc stop`,
-  `/dvc group join <id> <senha>`. Quem joga no celular não tem o Simple Voice
-  Chat no cliente, e erra o comando com mais frequência ainda — é justamente
-  quem depende da ponte do Discord.
+  Server voice is a command nobody gets right: `/dvc start`, `/dvc stop`,
+  `/dvc group join <id> <senha>`. Mobile players don't have Simple Voice
+  Chat on the client, and get the command wrong even more often — they are
+  precisely the ones who rely on the Discord bridge.
 
-  Esta aba é um proxy: o menu mostra um item por ação e devolve o comando certo.
-  O estado de verdade (sessão aberta, grupos, senha, membros) mora no plugin do
-  voice chat e no DVC, não no banco: o plugin lê pela API do Simple Voice Chat e
-  manda um retrato junto da requisição, do mesmo jeito que o perfil manda as
-  estatísticas do Paper. O banco só guarda o esqueleto da tela.
+  This tab is a proxy: the menu shows one item per action and returns the right
+  command. The real state (open session, groups, password, members) lives in the
+  voice chat plugin and in DVC, not in the database: the plugin reads it through
+  the Simple Voice Chat API and sends a snapshot with the request, the same way
+  the profile sends Paper's statistics. The database only stores the screen
 
-  Duas consequências que os cenários abaixo fixam:
+  Two consequences that the scenarios below pin down:
 
-  1. O LIMITE DE SESSÕES não aparece na tela. Ele é o número de bots no
-     `config.yml` do DVC, e muda sem código. Cravar "3" seria mentir no dia
-     seguinte; quem recusa é o DVC, com a mensagem dele.
-  2. O menu não inventa estado: sem sessão, mostra "Iniciar"; com sessão, mostra
-     "Parar" e os grupos. Quem sabe se a sessão está aberta é o plugin.
+  1. The SESSION LIMIT does not appear on the screen. It is the number of bots in
+     DVC's `config.yml`, and changes without code. Hardcoding "3" would be a lie
+     the next day; the one who refuses is DVC, with its own message.
+  2. The menu does not invent state: without a session, it shows "Iniciar"; with
+     a session, it shows "Parar" and the groups. The one that knows whether the session is open is the plugin.
 
   Background:
-    Given um servidor de teste com o seed aplicado
+    Given a test server with the seed applied
 
-  # -------------------------------------------------------- o item na home
+  # -------------------------------------------------------- the home item
 
-  Scenario: a home tem o atalho do Voice Mobile
-    When o jogador "Alex" abre o menu "nds"
-    Then a resposta é 200
-    And o menu aberto tem o item "VoiceMobile"
-    And o menu aberto tem a chave "main.voice"
-    And o menu aberto não tem o item "Ranking de jogadores"
+  Scenario: the home has the Voice Mobile shortcut
+    When the player "Alex" opens the menu "nds"
+    Then the response is 200
+    And the open menu has the item "VoiceMobile"
+    And the open menu has the key "main.voice"
+    And the open menu does not have the item "Ranking de jogadores"
 
-  Scenario: clicar no Voice Mobile abre a tela de voz
-    When o jogador "Alex" abre o menu "nds"
-    And o jogador "Alex" clica no item "VoiceMobile"
-    Then a resposta é ok
-    And o menu aberto é "voice"
+  Scenario: clicking Voice Mobile opens the voice screen
+    When the player "Alex" opens the menu "nds"
+    And the player "Alex" clicks the item "VoiceMobile"
+    Then the response is ok
+    And the open menu is "voice"
 
-  Scenario: desligar o módulo de voz esconde a porta da home
-    Given o módulo "voice" está desligado
-    When o jogador "Alex" abre o menu "nds"
-    Then o menu aberto não tem o item "VoiceMobile"
-    And o menu aberto não tem a chave "main.voice"
+  Scenario: disabling the voice module hides the home entry
+    Given the module "voice" is off
+    When the player "Alex" opens the menu "nds"
+    Then the open menu does not have the item "VoiceMobile"
+    And the open menu does not have the key "main.voice"
 
-  # ------------------------------------------------------- a tela de voz
+  # ------------------------------------------------------- the voice screen
 
-  Scenario: sem sessão, só existe "iniciar"
-    When o jogador "Alex" abre a tela de voz sem sessão ativa
-    Then a resposta é 200
-    And o menu aberto é "voice"
-    And o menu aberto tem o item "Iniciar voice"
-    And o menu aberto não tem o item "Parar voice"
-    And o menu aberto não tem o item "Juntar a um grupo"
+  Scenario: without a session, only "iniciar" exists
+    When the player "Alex" opens the voice screen without an active session
+    Then the response is 200
+    And the open menu is "voice"
+    And the open menu has the item "Iniciar voice"
+    And the open menu does not have the item "Parar voice"
+    And the open menu does not have the item "Juntar a um grupo"
 
-  Scenario: com sessão, o item vira "parar" e os grupos aparecem
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    Then o menu aberto tem o item "Parar voice"
-    And o menu aberto não tem o item "Iniciar voice"
-    And o menu aberto tem o item "Juntar a um grupo"
+  Scenario: with a session, the item becomes "parar" and the groups appear
+    When the player "Alex" opens the voice screen with an active session
+    Then the open menu has the item "Parar voice"
+    And the open menu does not have the item "Iniciar voice"
+    And the open menu has the item "Juntar a um grupo"
 
-  Scenario: o limite de bots não é exibido na tela
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    Then nenhum item do menu fala de limite de sessões
+  Scenario: the bot limit is not shown on the screen
+    When the player "Alex" opens the voice screen with an active session
+    Then no menu item talks about a session limit
 
-  Scenario: quem já está num grupo vê como sair
-    When o jogador "Alex" abre a tela de voz com sessão ativa em um grupo
-    Then o menu aberto tem o item "Sair do grupo"
+  Scenario: someone already in a group sees how to leave
+    When the player "Alex" opens the voice screen with an active session in a group
+    Then the open menu has the item "Sair do grupo"
 
-  Scenario: sem o plugin de voz, a tela avisa em vez de prometer
-    When o jogador "Alex" abre a tela de voz com a voz indisponível
-    Then a resposta é 200
-    And o menu aberto tem o item "Voice indisponível"
-    And o menu aberto não tem o item "Iniciar voice"
+  Scenario: without the voice plugin, the screen warns instead of promising
+    When the player "Alex" opens the voice screen with voice unavailable
+    Then the response is 200
+    And the open menu has the item "Voice indisponível"
+    And the open menu does not have the item "Iniciar voice"
 
-  Scenario: sem o DVC, o item de iniciar continua honesto
-    When o jogador "Alex" abre a tela de voz sem a ponte do Discord
-    Then o lore do item "Iniciar voice" menciona "não está instalada"
+  Scenario: without DVC, the start item stays honest
+    When the player "Alex" opens the voice screen without the Discord bridge
+    Then the lore of the item "Iniciar voice" mentions "não está instalada"
 
-  # --------------------------------------------- o mod no cliente do jogador
+  # --------------------------------------------- the mod on the player's client
 
-  # O Simple Voice Chat sabe DUAS coisas sobre o cliente de cada jogador, e a
-  # tela nunca perguntava nenhuma delas: `isInstalled()` diz se o mod está no
-  # cliente, `isConnected()` se ele já falou com o servidor de voz. Sem esse
-  # retrato, quem tem o mod instalado via exatamente a mesma tela de quem não
-  # tem — e a conclusão era "o menu não reconhece o mod".
+  # Simple Voice Chat knows TWO things about each player's client, and the
+  # screen never asked either of them: `isInstalled()` says whether the mod is on
+  # the client, `isConnected()` whether it has already talked to the voice server.
+  # Without that snapshot, someone with the mod installed saw exactly the same
+  # screen as someone without it — and the conclusion was "the menu doesn't recognize the mod".
 
-  Scenario: o jogador com o mod conectado é reconhecido
-    When o jogador "Alex" abre a tela de voz com o mod conectado
-    Then a resposta é 200
-    And o menu aberto tem o item "Mod detectado"
-    And o menu aberto não tem o item "Iniciar voice"
+  Scenario: the player with the mod connected is recognized
+    When the player "Alex" opens the voice screen with the mod connected
+    Then the response is 200
+    And the open menu has the item "Mod detectado"
+    And the open menu does not have the item "Iniciar voice"
 
-  Scenario: com o mod conectado não há nada para iniciar na ponte
-    When o jogador "Alex" abre a tela de voz com o mod conectado
-    And o jogador "Alex" clica no item "Mod detectado"
-    Then a resposta é ok
-    And a resposta não executa nenhum comando
+  Scenario: with the mod connected there is nothing to start on the bridge
+    When the player "Alex" opens the voice screen with the mod connected
+    And the player "Alex" clicks the item "Mod detectado"
+    Then the response is ok
+    And the response runs no command
 
-  Scenario: com o mod conectado, entra no grupo sem iniciar a ponte
-    When o jogador "Alex" abre a tela de voz com o mod conectado
-    And o jogador "Alex" clica no item "Juntar a um grupo"
-    Then o menu aberto é "voice_groups"
-    And o jogador "Alex" clica no item "Sala do café"
-    And o jogador "Alex" clica no item "Juntar-se"
-    Then a resposta é ok
-    And a resposta executa o comando "voicechat join aaaaaaaa-0000-0000-0000-000000000001"
+  Scenario: with the mod connected, joins the group without starting the bridge
+    When the player "Alex" opens the voice screen with the mod connected
+    And the player "Alex" clicks the item "Juntar a um grupo"
+    Then the open menu is "voice_groups"
+    And the player "Alex" clicks the item "Sala do café"
+    And the player "Alex" clicks the item "Juntar-se"
+    Then the response is ok
+    And the response runs the command "voicechat join aaaaaaaa-0000-0000-0000-000000000001"
 
-  Scenario: o mod instalado mas ainda desconectado pede para conectar
-    When o jogador "Alex" abre a tela de voz com o mod instalado mas desconectado
-    Then o menu aberto tem o item "Mod detectado"
-    And o lore do item "Mod detectado" menciona "conectar"
+  Scenario: the installed but still disconnected mod asks to connect
+    When the player "Alex" opens the voice screen with the mod installed but disconnected
+    Then the open menu has the item "Mod detectado"
+    And the lore of the item "Mod detectado" mentions "conectar"
 
-  Scenario: o jogador sem o mod continua vendo a ponte como caminho
-    When o jogador "Alex" abre a tela de voz sem o mod no cliente
-    Then o menu aberto tem o item "Iniciar voice"
-    And o menu aberto não tem o item "Mod detectado"
+  Scenario: the player without the mod still sees the bridge as a path
+    When the player "Alex" opens the voice screen without the mod in the client
+    Then the open menu has the item "Iniciar voice"
+    And the open menu does not have the item "Mod detectado"
 
-  Scenario: a tela de voz tem voltar e fechar, e um item por slot
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    Then o menu aberto tem o item "Voltar"
-    And o menu aberto tem o item "Fechar"
-    And o menu aberto não tem dois itens no mesmo slot
+  Scenario: the voice screen has back and close, and one item per slot
+    When the player "Alex" opens the voice screen with an active session
+    Then the open menu has the item "Voltar"
+    And the open menu has the item "Fechar"
+    And the open menu does not have two items in the same slot
 
-  # ------------------------------------------------ proxy dos comandos
+  # ------------------------------------------------ command proxy
 
-  Scenario: "iniciar voice" manda o comando de iniciar do DVC
-    When o jogador "Alex" abre a tela de voz sem sessão ativa
-    And o jogador "Alex" clica no item "Iniciar voice"
-    Then a resposta é ok
-    And a resposta executa o comando "dvc start"
+  Scenario: "iniciar voice" sends DVC's start command
+    When the player "Alex" opens the voice screen without an active session
+    And the player "Alex" clicks the item "Iniciar voice"
+    Then the response is ok
+    And the response runs the command "dvc start"
 
-  Scenario: "parar voice" manda o comando de parar
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    And o jogador "Alex" clica no item "Parar voice"
-    Then a resposta é ok
-    And a resposta executa o comando "dvc stop"
+  Scenario: "parar voice" sends the stop command
+    When the player "Alex" opens the voice screen with an active session
+    And the player "Alex" clicks the item "Parar voice"
+    Then the response is ok
+    And the response runs the command "dvc stop"
 
-  Scenario: "sair do grupo" manda sair
-    When o jogador "Alex" abre a tela de voz com sessão ativa em um grupo
-    And o jogador "Alex" clica no item "Sair do grupo"
-    Then a resposta é ok
-    And a resposta executa o comando "dvc group leave"
+  Scenario: "sair do grupo" tells it to leave
+    When the player "Alex" opens the voice screen with an active session in a group
+    And the player "Alex" clicks the item "Sair do grupo"
+    Then the response is ok
+    And the response runs the command "dvc group leave"
 
-  # ------------------------------------------------------- a lista de grupos
+  # ------------------------------------------------------- the group list
 
-  Scenario: "juntar a um grupo" lista os grupos abertos
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    And o jogador "Alex" clica no item "Juntar a um grupo"
-    Then a resposta é ok
-    And o menu aberto é "voice_groups"
-    And o menu aberto tem o item "Sala do café"
-    And o menu aberto tem o item "Sala trancada"
+  Scenario: "juntar a um grupo" lists the open groups
+    When the player "Alex" opens the voice screen with an active session
+    And the player "Alex" clicks the item "Juntar a um grupo"
+    Then the response is ok
+    And the open menu is "voice_groups"
+    And the open menu has the item "Sala do café"
+    And the open menu has the item "Sala trancada"
 
-  Scenario: o grupo com senha avisa que tem senha
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    And o jogador "Alex" clica no item "Juntar a um grupo"
-    Then o lore do item "Sala trancada" menciona "senha"
+  Scenario: a password-protected group says it has a password
+    When the player "Alex" opens the voice screen with an active session
+    And the player "Alex" clicks the item "Juntar a um grupo"
+    Then the lore of the item "Sala trancada" mentions "senha"
 
-  Scenario: o grupo sem senha avisa que é livre
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    And o jogador "Alex" clica no item "Juntar a um grupo"
-    Then o lore do item "Sala do café" menciona "sem senha"
+  Scenario: a group without a password says it is open
+    When the player "Alex" opens the voice screen with an active session
+    And the player "Alex" clicks the item "Juntar a um grupo"
+    Then the lore of the item "Sala do café" mentions "sem senha"
 
-  Scenario: sem nenhum grupo aberto, a tela diz isso
-    When o jogador "Alex" abre a tela de voz com sessão ativa e sem grupos
-    And o jogador "Alex" clica no item "Juntar a um grupo"
-    Then o menu aberto é "voice_groups"
-    And o menu aberto tem o item "Nenhum grupo aberto"
+  Scenario: with no open group, the screen says so
+    When the player "Alex" opens the voice screen with an active session and no groups
+    And the player "Alex" clicks the item "Juntar a um grupo"
+    Then the open menu is "voice_groups"
+    And the open menu has the item "Nenhum grupo aberto"
 
-  # ---------------------------------------------------- o detalhe do grupo
+  # ---------------------------------------------------- the group detail
 
-  Scenario: clicar num grupo mostra quem está nele
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    And o jogador "Alex" clica no item "Juntar a um grupo"
-    And o jogador "Alex" clica no item "Sala do café"
-    Then a resposta é ok
-    And o menu aberto é "voice_group:aaaaaaaa-0000-0000-0000-000000000001"
-    And o menu de voz mostra o membro "Bia"
+  Scenario: clicking a group shows who is in it
+    When the player "Alex" opens the voice screen with an active session
+    And the player "Alex" clicks the item "Juntar a um grupo"
+    And the player "Alex" clicks the item "Sala do café"
+    Then the response is ok
+    And the open menu is "voice_group:aaaaaaaa-0000-0000-0000-000000000001"
+    And the voice menu shows the member "Bia"
 
-  Scenario: clicar num membro do grupo responde quem é, não "Slot vazio"
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    And o jogador "Alex" clica no item "Juntar a um grupo"
-    And o jogador "Alex" clica no item "Sala do café"
-    And o jogador "Alex" clica no item "Bia"
-    Then a resposta é ok
-    And a mensagem menciona "Bia"
-    And a mensagem não menciona "Slot vazio"
+  Scenario: clicking a group member answers who they are, not "Slot vazio"
+    When the player "Alex" opens the voice screen with an active session
+    And the player "Alex" clicks the item "Juntar a um grupo"
+    And the player "Alex" clicks the item "Sala do café"
+    And the player "Alex" clicks the item "Bia"
+    Then the response is ok
+    And the message mentions "Bia"
+    And the message does not mention "Slot vazio"
 
-  # O /voicechat join recusa quem não tem o mod no cliente (isCompatible). Quem
-  # joga no celular pelo DVC só entra pelo comando do DVC, com o ID amigável que
-  # o plugin manda no retrato.
-  Scenario: juntar-se a um grupo sem senha não pede nada
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    And o jogador "Alex" clica no item "Juntar a um grupo"
-    And o jogador "Alex" clica no item "Sala do café"
-    And o jogador "Alex" clica no item "Juntar-se"
-    Then a resposta é ok
-    And a resposta executa o comando "dvc group join 1"
+  # /voicechat join refuses anyone without the mod on the client (isCompatible).
+  # Mobile players using DVC can only join through the DVC command, with the friendly ID
+  # the plugin sends in the snapshot.
+  Scenario: joining a group without a password asks for nothing
+    When the player "Alex" opens the voice screen with an active session
+    And the player "Alex" clicks the item "Juntar a um grupo"
+    And the player "Alex" clicks the item "Sala do café"
+    And the player "Alex" clicks the item "Juntar-se"
+    Then the response is ok
+    And the response runs the command "dvc group join 1"
 
-  Scenario: grupo sem ID do DVC não devolve comando que não funciona
-    When o jogador "Alex" abre a tela de voz com sessão ativa sem ID do DVC para o grupo "aaaaaaaa-0000-0000-0000-000000000001"
-    And o jogador "Alex" clica no item "Juntar a um grupo"
-    And o jogador "Alex" clica no item "Sala do café"
-    And o jogador "Alex" clica no item "Juntar-se"
-    Then a resposta não é ok
-    And a mensagem menciona "DVC"
-    And a resposta não executa nenhum comando
+  Scenario: a group without a DVC ID does not return a command that doesn't work
+    When the player "Alex" opens the voice screen with an active session without a DVC ID for the group "aaaaaaaa-0000-0000-0000-000000000001"
+    And the player "Alex" clicks the item "Juntar a um grupo"
+    And the player "Alex" clicks the item "Sala do café"
+    And the player "Alex" clicks the item "Juntar-se"
+    Then the response is not ok
+    And the message mentions "DVC"
+    And the response runs no command
 
-  Scenario: grupo com senha pede a senha antes de entrar
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    And o jogador "Alex" clica no item "Juntar a um grupo"
-    And o jogador "Alex" clica no item "Sala trancada"
-    And o jogador "Alex" clica no item "Juntar-se"
-    Then a resposta é ok
-    And a resposta pede um texto no chat
-    And a pergunta menciona "senha"
-    And a resposta não junta o jogador a nenhum grupo
+  Scenario: a password-protected group asks for the password before joining
+    When the player "Alex" opens the voice screen with an active session
+    And the player "Alex" clicks the item "Juntar a um grupo"
+    And the player "Alex" clicks the item "Sala trancada"
+    And the player "Alex" clicks the item "Juntar-se"
+    Then the response is ok
+    And the response asks for text in chat
+    And the prompt mentions "senha"
+    And the response does not join the player to any group
 
-  Scenario: com a senha digitada, o jogador entra no grupo
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    And o jogador "Alex" clica no item "Juntar a um grupo"
-    And o jogador "Alex" clica no item "Sala trancada"
-    And o jogador "Alex" clica no item "Juntar-se"
-    And o jogador "Alex" responde a senha "abacaxi"
-    Then a resposta é ok
-    And a resposta executa o comando "dvc group join 2 abacaxi"
+  Scenario: with the password typed, the player joins the group
+    When the player "Alex" opens the voice screen with an active session
+    And the player "Alex" clicks the item "Juntar a um grupo"
+    And the player "Alex" clicks the item "Sala trancada"
+    And the player "Alex" clicks the item "Juntar-se"
+    And the player "Alex" answers the password "abacaxi"
+    Then the response is ok
+    And the response runs the command "dvc group join 2 abacaxi"
 
-  Scenario: cancelar a senha não entra em nada
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    And o jogador "Alex" clica no item "Juntar a um grupo"
-    And o jogador "Alex" clica no item "Sala trancada"
-    And o jogador "Alex" clica no item "Juntar-se"
-    And o jogador "Alex" responde a senha "cancelar"
-    Then a resposta é ok
-    And a resposta não junta o jogador a nenhum grupo
-    And a mensagem menciona "cancel"
+  Scenario: cancelling the password joins nothing
+    When the player "Alex" opens the voice screen with an active session
+    And the player "Alex" clicks the item "Juntar a um grupo"
+    And the player "Alex" clicks the item "Sala trancada"
+    And the player "Alex" clicks the item "Juntar-se"
+    And the player "Alex" answers the password "cancelar"
+    Then the response is ok
+    And the response does not join the player to any group
+    And the message mentions "cancel"
 
-  # ------------------------------------------------------------- bordas
+  # ------------------------------------------------------------- edges
 
-  Scenario: juntar-se sem sessão de voz é recusado
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    And o jogador "Alex" clica no item "Juntar a um grupo"
-    And o jogador "Alex" clica no item "Sala do café"
-    And o jogador "Alex" tenta juntar-se ao grupo sem sessão de voz
-    Then a resposta não é ok
-    And a mensagem menciona "ative"
+  Scenario: joining without a voice session is refused
+    When the player "Alex" opens the voice screen with an active session
+    And the player "Alex" clicks the item "Juntar a um grupo"
+    And the player "Alex" clicks the item "Sala do café"
+    And the player "Alex" tries to join the group without a voice session
+    Then the response is not ok
+    And the message mentions "ative"
 
-  # ------------------------------------------------- os comandos crus do DVC
+  # ------------------------------------------------- the raw DVC commands
 
-  Scenario: listar grupos no DVC manda o comando do DVC
-    When o jogador "Alex" abre a tela de voz sem sessão ativa
-    And o jogador "Alex" clica no item "Listar grupos no DVC"
-    Then a resposta é ok
-    And a resposta executa o comando "dvc group list"
+  Scenario: listing DVC groups sends the DVC command
+    When the player "Alex" opens the voice screen without an active session
+    And the player "Alex" clicks the item "Listar grupos no DVC"
+    Then the response is ok
+    And the response runs the command "dvc group list"
 
-  Scenario: sem a ponte do Discord não oferece os comandos crus
-    When o jogador "Alex" abre a tela de voz sem a ponte do Discord
-    Then o menu aberto não tem o item "Listar grupos no DVC"
-    And o menu aberto não tem a chave "voice.dvc_list"
+  Scenario: without the Discord bridge, the raw commands are not offered
+    When the player "Alex" opens the voice screen without the Discord bridge
+    Then the open menu does not have the item "Listar grupos no DVC"
+    And the open menu does not have the key "voice.dvc_list"
 
-  Scenario: info do grupo só aparece para quem está num grupo
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    Then o menu aberto não tem o item "Info do grupo"
-    When o jogador "Alex" abre a tela de voz com sessão ativa em um grupo
-    And o jogador "Alex" clica no item "Info do grupo"
-    Then a resposta é ok
-    And a resposta executa o comando "dvc group info"
+  Scenario: group info only appears to someone in a group
+    When the player "Alex" opens the voice screen with an active session
+    Then the open menu does not have the item "Info do grupo"
+    When the player "Alex" opens the voice screen with an active session in a group
+    And the player "Alex" clicks the item "Info do grupo"
+    Then the response is ok
+    And the response runs the command "dvc group info"
 
-  Scenario: a chave de refresh reabre a tela de voz com retrato novo
-    When o jogador "Alex" abre a tela de voz com sessão ativa
-    And o jogador "Alex" tenta clicar na chave "voice.refresh" do menu "voice"
-    Then a resposta é ok
-    And o menu aberto é "voice"
-    And o menu aberto tem o item "Parar voice"
+  Scenario: the refresh key reopens the voice screen with a fresh snapshot
+    When the player "Alex" opens the voice screen with an active session
+    And the player "Alex" tries to click the key "voice.refresh" of the menu "voice"
+    Then the response is ok
+    And the open menu is "voice"
+    And the open menu has the item "Parar voice"
 
-  Scenario: um grupo que fechou entre o clique e a abertura dá 404
-    When o jogador "Alex" abre a tela do grupo "aaaaaaaa-0000-0000-0000-000000000099" sem esse grupo
-    Then a resposta é 404
+  Scenario: a group that closed between the click and the opening gives 404
+    When the player "Alex" opens the group screen "aaaaaaaa-0000-0000-0000-000000000099" without that group
+    Then the response is 404
 
-  Scenario: um plugin antigo que não manda estado de voz não derruba a tela
-    When o jogador "Alex" abre o menu "voice"
-    Then a resposta é 200
-    And o menu aberto é "voice"
-    And o menu aberto tem o item "Voice indisponível"
+  Scenario: an old plugin that sends no voice state does not break the screen
+    When the player "Alex" opens the menu "voice"
+    Then the response is 200
+    And the open menu is "voice"
+    And the open menu has the item "Voice indisponível"
