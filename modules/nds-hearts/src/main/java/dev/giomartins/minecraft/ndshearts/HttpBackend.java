@@ -71,16 +71,15 @@ final class HttpBackend {
 
     // ------------------------------------------------------------------ read
 
-    /** One row of `nds_hearts_owners`: the owner and how many trades the ownership has had. */
+    /** One row of `nds_hearts_owners`: the owner and its current trade counter. */
     record OwnerRow(UUID owner, int transfers) {}
 
     /**
      * The ownership portrait the jar loads at boot.
      *
-     * <p>{@code transfers} is the PERMANENT counter of each heart, including those
-     * in the pool. It is separate from {@code owners} because a heart returned to the world has no
-     * owner, but remains retired — and whoever crafts it again cannot start from
-     * zero.
+     * <p>{@code transfers} mirrors the trade counter of each ownership cycle. A heart
+     * returned to the pool has no owner and no counter; the next acquisition starts at
+     * 0/5.
      */
     record Snapshot(Map<String, OwnerRow> owners, Map<String, Integer> transfers) {}
 
@@ -115,16 +114,16 @@ final class HttpBackend {
     }
 
     /**
-     * The permanent counter of each heart. An old API does not send the list;
+     * The trade counter of currently owned hearts. An old API does not send the list;
      * in that case it returns empty and the jar only knows the counter of hearts that
-     * have an owner (which is still the case for every retired heart today).
+     * have an owner.
      */
     private Map<String, Integer> parseTransfers(JsonObject body) {
         Map<String, Integer> out = new LinkedHashMap<>();
         JsonArray rows = array(body, "transfers");
         if (rows == null) {
-            log.warning("a API não devolveu o contador permanente de trocas;"
-                    + " corações no pool podem parecer novos até o próximo deploy");
+            log.warning("a API não devolveu a lista de trocas;"
+                    + " corações no pool podem carregar contador antigo até o próximo deploy");
             return out;
         }
         for (JsonElement row : rows) {

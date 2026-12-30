@@ -32,12 +32,24 @@ Feature: NDSHearts persistence through the API
     And the list contains the heart "blaze" of the player "Bia"
     And the list does not contain the heart "zombie"
 
-  Scenario: the trade counter survives the heart returning to the pool
+  Scenario: deleting all hearts of a player resets their trade counters
+    Given the heart "zombie" belongs to the player "Alex" with 5 transfers
+    And the heart "blaze" belongs to the player "Bia" with 5 transfers
+    When the plugin deletes all hearts of the player "Alex"
+    Then the pool trade counter of the heart "zombie" is 0
+    And the pool trade counter of the heart "blaze" is 5
+
+  Scenario: returning a heart to the pool resets its trade counter
+    Given the heart "zombie" belongs to the player "Alex" with 5 transfers
+    When the plugin tries to remove the heart "zombie" from the player "Alex"
+    Then the pool trade counter of the heart "zombie" is 0
+
+  Scenario: the next owner of a released heart starts with zero transfers
     Given the heart "zombie" belongs to the player "Alex" with 5 transfers
     When the plugin tries to remove the heart "zombie" from the player "Alex"
     And the plugin records that the heart "zombie" belongs to the player "Bia"
     And the API returns the heart owners
-    Then the list shows the heart "zombie" of the player "Bia" with 5 transfers
+    Then the list shows the heart "zombie" of the player "Bia" with 0 transfers
 
   Scenario: progress is an upsert per player and kind
     When the plugin records the progress 7 of the player "Alex" in the heart "zombie"

@@ -46,7 +46,8 @@ import org.bukkit.potion.PotionEffectType;
  * craft (or kill N mobs) -> the heart is yours (Postgres, one owner per kind)
  *   -> +2 HP per heart and passive effects, forever
  *   -> donate, or list the OWNERSHIP in the shop -> ownership changes owner
- *      (up to {@link Store#MAX_TRADES} trades; after that, only letting go)
+ *      (up to {@link Store#MAX_TRADES} trades per ownership; after that, only letting go,
+ *      which returns it to the pool and resets the counter for the next owner)
  *   -> kill another player -> steals NOTHING
  *   -> die to mob/lava/fall -> may return 1 to the pool (never the last)
  * </pre>
@@ -703,7 +704,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         if (trade == Store.Trade.RETIRED) {
             from.sendMessage(Catalog.MM.deserialize("<red>Esse coração já trocou de dono <white>"
                     + Store.MAX_TRADES + "<red> vezes. Agora só resta abrir mão dele."
-                    + " <gray>O limite não zera."));
+                    + " <gray>Ele volta ao pool e o contador zera para o próximo dono."));
             return false;
         }
         heartAcquired(h.kind());
@@ -758,7 +759,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         if (trade == Store.Trade.RETIRED) {
             buyer.sendMessage(Catalog.MM.deserialize("<red>Esse coração já trocou de dono <white>"
                     + Store.MAX_TRADES + "<red> vezes e não pode mais ser vendido."
-                    + " <gray>O limite não zera."));
+                    + " <gray>Se o dono abrir mão, ele volta ao pool e o contador zera."));
             return false;
         }
         heartAcquired(h.kind());
@@ -1057,8 +1058,9 @@ public final class NdsHeartsPlugin extends JavaPlugin {
      * {@code hearts abrirmao <kind>} — returns the heart to the world.
      *
      * <p>It is the exit after the trade limit, and has always been the voluntary exit:
-     * ownership disappears, the heart can be acquired again, and the player does not
-     * receive an item or NDSC. No inventory involved: there is nothing to refuse.
+     * ownership disappears, the heart can be acquired again with a fresh 0/5 trade
+     * counter, and the player does not receive an item or NDSC. No inventory involved:
+     * there is nothing to refuse.
      */
     private List<String> releaseVerb(Player actor, String[] parts) {
         List<String> out = new ArrayList<>();
@@ -1078,11 +1080,7 @@ public final class NdsHeartsPlugin extends JavaPlugin {
         reconcileSeals(actor.getUniqueId());
         applyState(actor);
         out.add("&7Você abriu mão de " + plain(h.name())
-                + "&7. Ele voltou ao mundo.");
-        if (store.transfers(h.kind()) >= Store.MAX_TRADES) {
-            out.add("&8Ele já bateu o limite de trocas: quem o conquistar de novo"
-                    + " recebe um coração aposentado — o contador não zera.");
-        }
+                + "&7. Ele voltou ao mundo e o contador de trocas zerou.");
         return out;
     }
 

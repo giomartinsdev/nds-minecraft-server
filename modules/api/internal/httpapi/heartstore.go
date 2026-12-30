@@ -72,9 +72,9 @@ func (h *Handlers) requireHearts(w http.ResponseWriter) bool {
 	return true
 }
 
-// ListHeartOwners answers the whole ownership table plus the permanent trade
-// counter of every heart, owned or not. Called once on plugin boot: the jar must
-// know that a heart back in the pool is still retired before it grants it again.
+// ListHeartOwners answers the whole ownership table plus the trade counter of
+// currently owned hearts. Called once on plugin boot: the jar knows how many
+// trades each ownership spent and starts a fresh 0/5 when a heart leaves the pool.
 func (h *Handlers) ListHeartOwners(w http.ResponseWriter, r *http.Request) {
 	if !h.requireHearts(w) {
 		return
@@ -108,8 +108,8 @@ func (h *Handlers) PutHeartOwner(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Owner string `json:"owner"`
-		// Transfers is the counter the jar keeps. Omitted by an old jar, which
-		// means "zero" — the same value a fresh acquisition has.
+		// Transfers is the counter of the current ownership cycle. Omitted by an
+		// old jar, which means zero — the same value a fresh acquisition has.
 		Transfers int `json:"transfers"`
 	}
 	if !decodeHeartBody(w, r, &body) {
@@ -131,9 +131,10 @@ func (h *Handlers) PutHeartOwner(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// DeleteHeartOwner removes a heart only when the caller is its owner. A 200 with
-// `deleted:false` is not an error: the plugin's revoke is a no-op when somebody
-// else owns the heart, and the caller does not need to distinguish the cases.
+// DeleteHeartOwner removes a heart only when the caller is its owner and resets
+// its trade counter in the same transaction. A 200 with `deleted:false` is not
+// an error: the plugin's revoke is a no-op when somebody else owns the heart,
+// and the caller does not need to distinguish the cases.
 func (h *Handlers) DeleteHeartOwner(w http.ResponseWriter, r *http.Request) {
 	if !h.requireHearts(w) {
 		return
@@ -156,7 +157,8 @@ func (h *Handlers) DeleteHeartOwner(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"deleted": deleted})
 }
 
-// DeleteHeartOwners removes every heart of one player — the admin "take all".
+// DeleteHeartOwners removes every heart of one player — the admin "take all" —
+// and resets each returned heart's trade counter.
 func (h *Handlers) DeleteHeartOwners(w http.ResponseWriter, r *http.Request) {
 	if !h.requireHearts(w) {
 		return

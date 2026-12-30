@@ -86,6 +86,30 @@ func (w *world) heartOwners() ([]heartOwnerRow, error) {
 	return body.Owners, nil
 }
 
+// heartPoolTransfer returns the separate transfer counter list for one heart.
+// A released heart must be absent from it (which reads as zero): this proves
+// DeleteOwner reset the durable counter, not just the next PutOwner.
+func (w *world) heartPoolTransfer(kind string) (int, error) {
+	if err := w.heartDo(http.MethodGet, "/v1/nds-hearts/owners", nil, apiKey); err != nil {
+		return 0, err
+	}
+	var body struct {
+		Transfers []struct {
+			Kind      string `json:"kind"`
+			Transfers int    `json:"transfers"`
+		} `json:"transfers"`
+	}
+	if err := json.Unmarshal(w.body, &body); err != nil {
+		return 0, fmt.Errorf("decode transfers: %w (body: %s)", err, w.body)
+	}
+	for _, row := range body.Transfers {
+		if row.Kind == kind {
+			return row.Transfers, nil
+		}
+	}
+	return 0, nil
+}
+
 func (w *world) heartListHas(kind, player string, want bool) error {
 	owners, err := w.heartOwners()
 	if err != nil {
@@ -125,6 +149,19 @@ func registerHeartStoreSteps(sc *godog.ScenarioContext, w *world) {
 				return err
 			}
 			return w.wantHeartStatus(http.StatusNoContent)
+		})
+
+	sc.Step(`^the pool trade counter of the heart "([^"]*)" is (\d+)$`,
+		func(kind string, want int) error {
+			got, err := w.heartPoolTransfer(kind)
+			if err != nil {
+				return err
+			}
+			if got != want {
+				return fmt.Errorf("pool heart %q has %d transfers, expected %d (body: %s)",
+					kind, got, want, w.body)
+			}
+			return nil
 		})
 
 	sc.Step(`^the list shows the heart "([^"]*)" of the player "([^"]*)" with (\d+) transfers$`,

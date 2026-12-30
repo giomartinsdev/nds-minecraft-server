@@ -27,15 +27,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// MaxTransfers is how many times a heart may change hands before it can only be
-// released back to the world.
+// MaxTransfers is how many times a heart may change hands during the current
+// ownership before it can only be released back to the world.
 //
 // The limit is a rule of the mechanic: after five trades a heart becomes
-// untradeable for good. It lives here because this package owns the durable
-// counter — the jar refuses the sixth transfer, and the shop refuses to list a
-// heart that already spent its trades. The counter is NOT reset when the heart
-// goes back to the pool: otherwise a craftable heart could be released and
-// crafted again to trade forever.
+// untradeable for the current owner; releasing it returns it to the pool with a
+// fresh 0/5 counter for whoever conquers it next. There is no crafting path
+// anymore, so resetting cannot launder a retired heart back into the market.
 const MaxTransfers = 5
 
 // Owner is one heart and who holds it. `Owner` is a uuid in text form because
@@ -44,13 +42,14 @@ type Owner struct {
 	Kind       string    `json:"kind"`
 	Owner      string    `json:"owner"`
 	AcquiredAt time.Time `json:"acquired_at"`
-	// Transfers is how many times this heart already changed hands. It lives in
-	// its own table, so it survives the possession going back to the pool.
+	// Transfers is how many times this ownership already changed hands. It
+	// resets to zero when the heart returns to the pool.
 	Transfers int `json:"transfers"`
 }
 
-// Transfer is the permanent trade counter of one heart. It is listed apart from
-// the owners because a heart released to the world has a count but no owner.
+// Transfer is the durable trade counter of one currently owned heart. It is
+// listed apart from the owners because the API can query it directly, but a
+// heart returned to the pool has its counter reset and is not listed here.
 type Transfer struct {
 	Kind      string `json:"kind"`
 	Transfers int    `json:"transfers"`
@@ -105,15 +104,16 @@ func (r *Repo) Owners(ctx context.Context) ([]Owner, error) {
 	return out, rows.Err()
 }
 
-// Transfers lists the permanent trade counter of EVERY heart, including the ones
-// back in the pool. The jar loads this on boot: a heart that was released at the
-// limit and is crafted again must not look new.
+// Transfers lists the non-zero trade counter of currently owned hearts. The jar
+// loads this on boot to know how many trades each ownership already spent; a
+// heart returned to the pool has no row here because its cycle reset to 0.
 func (r *Repo) Transfers(ctx context.Context) ([]Transfer, error) {
 	rows, err := r.pool.Query(ctx, `
-		select kind, transfers
-		from nds_hearts_transfers
-		where transfers > 0
-		order by kind`)
+		select t.kind, t.transfers
+		from nds_hearts_transfers t
+		join nds_hearts_owners o on o.kind = t.kind
+		where t.transfers > 0
+		order by t.kind`)
 	if err != nil {
 		return nil, fmt.Errorf("list heart transfers: %w", err)
 	}
@@ -154,11 +154,11 @@ func (r *Repo) OwnerOf(ctx context.Context, kind string) (Owner, bool, error) {
 // decided in the jar before it calls here.
 //
 // `transfers` is written by the jar, which owns the counter: a donation or a sale
-// increments it. The counter itself lives in `nds_hearts_transfers` and is NEVER
-// lowered here — a heart released at the limit that is crafted again arrives with
-// 0 from an old jar, and that must not launder it back into the market. The
-// column in `nds_hearts_owners` is kept as a compatibility mirror for the jar's
-// direct-JDBC mode and for the schema backfill.
+// increments it and a fresh acquisition sends 0. Both tables are overwritten
+// with that value because the counter belongs to the current ownership cycle;
+// returning to the pool resets it. The column in `nds_hearts_owners` stays as a
+// compatibility mirror for the jar's direct-JDBC mode and for the schema
+// backfill.
 func (r *Repo) PutOwner(ctx context.Context, kind, owner string, transfers int) error {
 	if transfers < 0 {
 		transfers = 0
@@ -185,7 +185,7 @@ func (r *Repo) PutOwner(ctx context.Context, kind, owner string, transfers int) 
 		insert into nds_hearts_transfers (kind, transfers)
 		values ($1, $2)
 		on conflict (kind) do update
-		  set transfers = greatest(nds_hearts_transfers.transfers, excluded.transfers)`,
+		  set transfers = excluded.transfers`,
 		kind, transfers); err != nil {
 		return fmt.Errorf("put heart transfers %q: %w", kind, err)
 	}
@@ -195,28 +195,77 @@ func (r *Repo) PutOwner(ctx context.Context, kind, owner string, transfers int) 
 	return nil
 }
 
-// DeleteOwner removes the heart only if the caller is its real owner. The guard
-// is in the WHERE, not in a read-then-write: two clicks racing must not remove
-// somebody else's heart.
+// DeleteOwner removes the heart only if the caller is its real owner and resets
+// its trade counter in the same transaction. The guard is in the WHERE of the
+// delete, not in a read-then-write: two clicks racing must not remove somebody
+// else's heart or clear another player's trade cycle.
 func (r *Repo) DeleteOwner(ctx context.Context, kind, owner string) (bool, error) {
-	tag, err := r.pool.Exec(ctx, `
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("begin delete heart owner %q: %w", kind, err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	tag, err := tx.Exec(ctx, `
 		delete from nds_hearts_owners
 		where kind = $1 and owner = $2::uuid`, kind, owner)
 	if err != nil {
 		return false, fmt.Errorf("delete heart owner %q: %w", kind, err)
 	}
-	return tag.RowsAffected() > 0, nil
+	deleted := tag.RowsAffected() > 0
+	if deleted {
+		if _, err := tx.Exec(ctx, `
+			delete from nds_hearts_transfers
+			where kind = $1`, kind); err != nil {
+			return false, fmt.Errorf("reset heart transfers %q: %w", kind, err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("commit delete heart owner %q: %w", kind, err)
+	}
+	return deleted, nil
 }
 
-// DeleteOwners removes every heart of one player — the admin "take all".
+// DeleteOwners removes every heart of one player — the admin "take all" — and
+// resets each returned heart's trade counter in the same transaction.
 func (r *Repo) DeleteOwners(ctx context.Context, owner string) (int64, error) {
-	tag, err := r.pool.Exec(ctx, `
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("begin delete heart owners of %q: %w", owner, err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	rows, err := tx.Query(ctx, `
 		delete from nds_hearts_owners
-		where owner = $1::uuid`, owner)
+		where owner = $1::uuid
+		returning kind`, owner)
 	if err != nil {
 		return 0, fmt.Errorf("delete heart owners of %q: %w", owner, err)
 	}
-	return tag.RowsAffected(), nil
+	kinds := make([]string, 0)
+	for rows.Next() {
+		var kind string
+		if err := rows.Scan(&kind); err != nil {
+			rows.Close()
+			return 0, fmt.Errorf("scan deleted heart kind of %q: %w", owner, err)
+		}
+		kinds = append(kinds, kind)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("iterate deleted hearts of %q: %w", owner, err)
+	}
+	if len(kinds) > 0 {
+		if _, err := tx.Exec(ctx, `
+			delete from nds_hearts_transfers
+			where kind = any($1::text[])`, kinds); err != nil {
+			return 0, fmt.Errorf("reset heart transfers of %q: %w", owner, err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("commit delete heart owners of %q: %w", owner, err)
+	}
+	return int64(len(kinds)), nil
 }
 
 // Progress lists one player's progress. Called on join, so the plugin never

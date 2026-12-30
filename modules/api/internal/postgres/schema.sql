@@ -1046,36 +1046,41 @@ CREATE TABLE IF NOT EXISTS nds_hearts_owners (
   acquired_at timestamptz not null default now()
 );
 
--- How many times this heart's POSSESSION has already changed owners.
+-- How many times this heart's CURRENT POSSESSION has already changed owners.
 --
--- The counter belongs to the heart, not the player: what is limited is its useful life in the
--- market (5 trades). It starts at 0 on a new heart; rises by 1 on each donation/sale;
--- the jar refuses the sixth and only lets the owner "give it up" (return to the world).
+-- The counter belongs to the current ownership cycle: what is limited is how
+-- many times this owner may donate or sell it (5 trades). It starts at 0 when
+-- a heart is acquired; rises by 1 on each donation/sale; the jar refuses the
+-- sixth and only lets the owner "give it up" (return to the world). Returning
+-- to the pool resets the counter to 0 for whoever conquers it next.
 --
 -- This column is a compatibility mirror (jar direct JDBC mode and
--- backfill). The DURABLE and permanent copy is `nds_hearts_transfers`, right below.
+-- backfill). The DURABLE copy is `nds_hearts_transfers`, right below.
 ALTER TABLE nds_hearts_owners ADD COLUMN IF NOT EXISTS transfers INTEGER NOT NULL DEFAULT 0;
 
--- The PERMANENT owner-transfer counter.
+-- The DURABLE trade counter of currently owned hearts.
 --
--- It lives outside `nds_hearts_owners` because possession can return to the pool (give up,
--- death, expired seal) and the counter must NOT return with it. Without separating the two,
--- a craftable heart would have the most obvious comeback in the world: get the ingredients
--- ready, hit the limit, give it up and recraft — swapping forever.
---
--- Whoever returns to the pool stays retired. It only leaves the table by staff
--- decision (manual `DELETE`); the API never resets it on release, death or seal.
+-- It lives outside `nds_hearts_owners` so the API can list counters separately
+-- and support the jar's direct-JDBC compatibility, but it follows the SAME
+-- ownership cycle: the plugin and the API reset it to zero when the heart
+-- returns to the pool (give up, death, expired seal, admin take). There is no
+-- crafting path anymore, so a fresh acquisition cannot launder a retired heart.
 CREATE TABLE IF NOT EXISTS nds_hearts_transfers (
   kind      text primary key,
   transfers integer not null default 0
 );
 
--- Backfill of the counters that already lived on the possession row. `GREATEST` protects
--- the durable copy from a delayed write with a smaller counter.
+-- Backfill of the counters that already lived on the possession row, followed by
+-- a cleanup of pool hearts left behind by the old permanent-counter rule.
 INSERT INTO nds_hearts_transfers (kind, transfers)
 SELECT kind, transfers FROM nds_hearts_owners
 ON CONFLICT (kind) DO UPDATE
   SET transfers = GREATEST(nds_hearts_transfers.transfers, EXCLUDED.transfers);
+
+DELETE FROM nds_hearts_transfers t
+WHERE NOT EXISTS (
+  SELECT 1 FROM nds_hearts_owners o WHERE o.kind = t.kind
+);
 
 CREATE TABLE IF NOT EXISTS nds_hearts_progress (
   uuid     uuid not null,

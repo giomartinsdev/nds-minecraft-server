@@ -98,12 +98,37 @@ public final class StoreApiCheck {
         store.flush();
         fresh = new Store(log);
         fresh.loadOwners();
-        ok(ID.equals(fresh.ownerOf(kind)), "assign persistiu pela API");
+        ok(ID.equals(fresh.ownerOf(kind)), "assign persisted through the API");
+
+        // 7. returning to the pool resets the trade counter for the next owner
+        UUID current = ID;
+        UUID other = OTHER;
+        for (int i = 1; i <= Store.MAX_TRADES; i++) {
+            ok(store.trade(kind, current, other) == Store.Trade.OK, "trade " + i);
+            UUID swapped = current;
+            current = other;
+            other = swapped;
+        }
+        ok(store.trade(kind, current, other) == Store.Trade.RETIRED,
+                "the sixth trade is refused");
+        ok(store.transfers(kind) == Store.MAX_TRADES, "the test heart reached the limit");
+        store.release(kind);
+        store.flush();
+        fresh = new Store(log);
+        fresh.loadOwners();
+        ok(fresh.ownerOf(kind) == null, "the heart returned to the pool");
+        ok(fresh.transfers(kind) == 0, "the pool reset the trade counter through the API");
+        ok(fresh.grant(kind, current), "the next owner acquires the heart");
+        ok(fresh.transfers(kind) == 0, "the next ownership starts at 0 trades");
+        fresh.flush();
+        Store reopened = new Store(log);
+        reopened.loadOwners();
+        ok(reopened.transfers(kind) == 0, "the next owner starts at 0 trades via the API");
 
         // cleanup
-        store.release(kind);
-        store.deleteProgress(ID);
-        store.flush();
+        fresh.release(kind);
+        fresh.deleteProgress(ID);
+        fresh.flush();
 
         System.out.println("StoreApiCheck OK");
     }

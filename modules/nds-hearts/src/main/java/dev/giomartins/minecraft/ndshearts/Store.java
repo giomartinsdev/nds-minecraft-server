@@ -21,7 +21,7 @@ import java.util.logging.Level;
  *
  * <pre>
  *   nds_hearts_owners    (kind pk, owner, acquired_at)  — "who owns this heart"
- *   nds_hearts_transfers (kind pk, transfers)           — "how many times it has traded"
+ *   nds_hearts_transfers (kind pk, transfers)           — "trades in the current ownership"
  *   nds_hearts_progress  (uuid, kind, progress)         — "how much is left to acquire"
  * </pre>
  *
@@ -30,8 +30,9 @@ import java.util.logging.Level;
  * duplicate. Killing another player is an {@code update ... where owner = vezima}
  * and exclusivity lives in the database, not in a check.
  *
- * <p>The counter lives in its own table because ownership and lifetime have different
- * cycles: ownership returns to the pool, the counter does not. See {@link #transfers}.
+ * <p>The trade counter is reset when the heart returns to the pool. A heart released at the
+ * limit and acquired again starts at 0/5; the limit applies only to the current
+ * ownership. See {@link #transfers}.
  *
  * <p>## Why the cache is authoritative and writes are asynchronous
  *
@@ -48,7 +49,8 @@ import java.util.logging.Level;
 final class Store {
 
     /**
-     * How many times a heart can change owner before becoming untouchable.
+     * How many times the CURRENT ownership can change owner before the heart
+     * can only be released back to the pool.
      *
      * <p>It is a mechanic rule, not configuration: the API draws the same number on the
      * button ("Trocas: 2/5"), so changing it here requires changing the contract with it.
@@ -95,14 +97,13 @@ final class Store {
     /** kind -> owner. The in-memory truth, mirror of {@code nds_hearts_owners}. */
     private final Map<String, UUID> owners = new ConcurrentHashMap<>();
     /**
-     * kind -> how many times ownership has changed owner.
+     * kind -> how many times ownership has changed in the current cycle.
      *
      * <p>The trade limit is a mechanic rule: after {@link #MAX_TRADES}
      * the heart is no longer donated or sold, only returned to the world
-     * ({@link #release}). The counter belongs to the HEART, not to ownership: it does NOT reset
-     * when the heart returns to the pool. Without that, a craftable heart would have the most
-     * obvious return in the world — keep the ingredients, hit the limit,
-     * let go and recraft. The durable mirror is {@code nds_hearts_transfers}.
+     * ({@link #release}). Returning to the pool resets the counter to 0: the next
+     * acquisition starts fresh, because there is no crafting path to launder a retired heart.
+     * The durable mirror is {@code nds_hearts_transfers}.
      */
     private final Map<String, Integer> transfers = new ConcurrentHashMap<>();
     /** owner -> kinds. Reverse index to apply health without scanning the table. */
@@ -217,6 +218,10 @@ final class Store {
                   set transfers = greatest(nds_hearts_transfers.transfers, excluded.transfers)
                 """,
                 """
+                delete from nds_hearts_transfers
+                where kind not in (select kind from nds_hearts_owners)
+                """,
+                """
                 create table if not exists nds_hearts_cooldowns (
                   uuid     uuid not null,
                   ability  text not null,
@@ -291,7 +296,11 @@ final class Store {
                 }
             }
             try (PreparedStatement ps = c.prepareStatement(
-                    "select kind, transfers from nds_hearts_transfers");
+                    """
+                    select t.kind, t.transfers
+                    from nds_hearts_transfers t
+                    join nds_hearts_owners o on o.kind = t.kind
+                    """);
                     ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     transfers.merge(rs.getString(1), rs.getInt(2), Math::max);
@@ -408,9 +417,9 @@ final class Store {
             return false;
         }
         index(kind, owner);
-        // Acquiring does NOT reset the counter: if the heart already hit the limit and returned
-        // to the pool, whoever acquires it again gets a retired heart. That is
-        // what prevents "let go and recraft" from becoming infinite trading.
+        // A free heart is starting a new ownership cycle: any counter from the
+        // previous owner must not follow it out of the pool.
+        transfers.remove(kind);
         writeOwnerAsync(kind, owner);
         return true;
     }
@@ -431,6 +440,10 @@ final class Store {
             if (set != null) {
                 set.remove(kind);
             }
+        } else {
+            // Taking a heart from the pool starts the new owner at 0/MAX_TRADES.
+            // Taking directly from another owner preserves the current cycle.
+            transfers.remove(kind);
         }
         index(kind, owner);
         writeOwnerAsync(kind, owner);
@@ -442,7 +455,7 @@ final class Store {
      *
      * <p>It is the GAME path (donation and sale), different from {@link #assign}, which
      * is an admin act and does not charge a trade: a staff correction cannot burn the
-     * lifetime of a heart.
+     * current ownership cycle of a heart.
      *
      * @return {@link Trade#NOT_OWNER} if {@code from} is no longer the owner,
      *         {@link Trade#RETIRED} if the heart already spent all
@@ -484,6 +497,7 @@ final class Store {
             return false;
         }
         owners.remove(kind);
+        transfers.remove(kind);
         Set<String> set = byOwner.get(owner);
         if (set != null) {
             set.remove(kind);
@@ -506,6 +520,7 @@ final class Store {
         }
         for (String kind : owned) {
             owners.remove(kind);
+            transfers.remove(kind);
         }
         deleteOwnersAsync(owner);
     }
@@ -591,8 +606,9 @@ final class Store {
         if (previous == null) {
             return null;
         }
-        // The counter STAYS. The heart can be acquired/crafted again, but
-        // does not become tradable again: 5 trades is the end of its market life.
+        // Returning to the pool resets the ownership cycle: the next player to
+        // conquer this heart starts at 0/5 trades.
+        transfers.remove(kind);
         Set<String> set = byOwner.get(previous);
         if (set != null) {
             set.remove(kind);
@@ -671,8 +687,7 @@ final class Store {
         if (http != null) {
             writer.execute(() -> http.deleteOwner(owner, kind));
         } else if (configured()) {
-            writer.execute(() -> run2(
-                    "delete from nds_hearts_owners where kind = ? and owner = ?", kind, owner));
+            writer.execute(() -> deleteOwner(owner, kind));
         }
     }
 
@@ -680,7 +695,7 @@ final class Store {
         if (http != null) {
             writer.execute(() -> http.deleteOwners(owner));
         } else if (configured()) {
-            writer.execute(() -> run("delete from nds_hearts_owners where owner = ?", owner));
+            writer.execute(() -> deleteOwners(owner));
         }
     }
 
@@ -764,13 +779,14 @@ final class Store {
                     ps.setInt(3, count);
                     ps.executeUpdate();
                 }
-                // The counter never decreases: an old jar (or a delayed
-                // write) with 0 cannot "unretire" a heart.
+                // The counter belongs to the current ownership cycle and resets
+                // when the heart returns to the pool, so a fresh write of 0 is
+                // legitimate and must replace the old value.
                 try (PreparedStatement ps = c.prepareStatement("""
                         insert into nds_hearts_transfers (kind, transfers)
                         values (?, ?)
                         on conflict (kind) do update
-                          set transfers = greatest(nds_hearts_transfers.transfers, excluded.transfers)
+                          set transfers = excluded.transfers
                         """)) {
                     ps.setString(1, kind);
                     ps.setInt(2, count);
@@ -785,6 +801,70 @@ final class Store {
             }
         } catch (SQLException e) {
             log.log(Level.WARNING, "falha ao gravar o dono de " + kind, e);
+        }
+    }
+
+    private void deleteOwner(UUID owner, String kind) {
+        try (Connection c = connect()) {
+            boolean auto = c.getAutoCommit();
+            c.setAutoCommit(false);
+            try {
+                // Only reset the counter if the guarded owner row really exists:
+                // a stale release must not clear somebody else's trade cycle.
+                try (PreparedStatement ps = c.prepareStatement("""
+                        delete from nds_hearts_transfers t
+                        using nds_hearts_owners o
+                        where o.kind = ? and o.owner = ? and t.kind = o.kind
+                        """)) {
+                    ps.setString(1, kind);
+                    ps.setObject(2, owner);
+                    ps.executeUpdate();
+                }
+                try (PreparedStatement ps = c.prepareStatement(
+                        "delete from nds_hearts_owners where kind = ? and owner = ?")) {
+                    ps.setString(1, kind);
+                    ps.setObject(2, owner);
+                    ps.executeUpdate();
+                }
+                c.commit();
+            } catch (SQLException e) {
+                c.rollback();
+                throw e;
+            } finally {
+                c.setAutoCommit(auto);
+            }
+        } catch (SQLException e) {
+            log.log(Level.WARNING, "falha ao remover o dono de " + kind, e);
+        }
+    }
+
+    private void deleteOwners(UUID owner) {
+        try (Connection c = connect()) {
+            boolean auto = c.getAutoCommit();
+            c.setAutoCommit(false);
+            try {
+                try (PreparedStatement ps = c.prepareStatement("""
+                        delete from nds_hearts_transfers t
+                        using nds_hearts_owners o
+                        where o.owner = ? and t.kind = o.kind
+                        """)) {
+                    ps.setObject(1, owner);
+                    ps.executeUpdate();
+                }
+                try (PreparedStatement ps = c.prepareStatement(
+                        "delete from nds_hearts_owners where owner = ?")) {
+                    ps.setObject(1, owner);
+                    ps.executeUpdate();
+                }
+                c.commit();
+            } catch (SQLException e) {
+                c.rollback();
+                throw e;
+            } finally {
+                c.setAutoCommit(auto);
+            }
+        } catch (SQLException e) {
+            log.log(Level.WARNING, "falha ao remover os donos de " + owner, e);
         }
     }
 
@@ -820,17 +900,6 @@ final class Store {
         try (Connection c = connect();
                 PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setObject(1, value);
-            ps.executeUpdate();
-        } catch (SQLException e) {
-            log.log(Level.WARNING, "falha ao executar limpeza no NDSHearts", e);
-        }
-    }
-
-    private void run2(String sql, Object first, Object second) {
-        try (Connection c = connect();
-                PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setObject(1, first);
-            ps.setObject(2, second);
             ps.executeUpdate();
         } catch (SQLException e) {
             log.log(Level.WARNING, "falha ao executar limpeza no NDSHearts", e);

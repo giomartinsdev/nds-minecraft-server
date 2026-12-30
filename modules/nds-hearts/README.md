@@ -30,11 +30,18 @@ at a time, and there is no path in the game that creates a second copy:
 - admin (`/ndsa coracoes dar`) transfers ownership from whoever had it;
 - the collection lets you **donate** a heart of yours to another online player.
 
+Donating or selling spends one of the **5 trades of the current ownership**. At
+5/5 the heart can only be released ("abrir mão"). A heart returned to the pool
+starts at **0/5** for whoever conquers it next: the counter belongs to the
+ownership cycle, not to the heart's lifetime, because there is no crafting path
+anymore.
+
 ## What lives in each place
 
 | place | what it stores | why |
 |---|---|---|
 | `nds_hearts_owners` | `kind` → `owner` | the "one owner per heart" rule is a constraint |
+| `nds_hearts_transfers` | `kind` → trades in the current ownership | reset to 0 when the heart returns to the pool |
 | `nds_hearts_progress` | `(uuid, kind)` → progress | killing 150 skeletons is progress, not ownership |
 | `nds_hearts_cooldowns` | `(uuid, ability)` → ready at (epoch ms) | relog and restart do not give the button back |
 | `config.yml` | catalog (icon, life, effects, encounter) | adding a heart is one section, no Java |

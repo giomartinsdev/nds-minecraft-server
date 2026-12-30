@@ -840,7 +840,8 @@ func (m *Module) ResolveKey(ctx context.Context, key string, req menu.Request) (
 		if max := req.Hearts.TradeMax; max > 0 && req.Hearts.Transfers[kind] >= max {
 			return ui.Action{Type: "message", Text: fmt.Sprintf(
 				"&cEsse coração já trocou de dono &f%d&c vezes: "+
-					"agora só resta abrir mão dele. &7O limite não zera.", max)}, true
+					"agora só resta abrir mão dele. &7Ao voltar ao pool, o contador zera.",
+				max)}, true
 		}
 		return ui.Action{Type: ActionHeartPrice, Ref: kind}, true
 	}
@@ -1121,12 +1122,12 @@ func (m *Module) purchase(ctx context.Context, req menu.Request, listing Listing
 		_, _ = m.repo.RemoveListing(ctx, listing.ID, listing.SellerID)
 		return refused("&cEsse coração não está mais com o vendedor. O anúncio saiu da loja."), nil, nil
 	case errors.Is(err, ErrHeartRetired):
-		// Same dead advert, other cause: the heart spent its trades. From now on
-		// the only exit is releasing it, so the market line cannot stay.
+		// Same dead advert, other cause: the current owner spent its trades.
+		// From now on the only exit is releasing it, so the market line cannot stay.
 		_, _ = m.repo.RemoveListing(ctx, listing.ID, listing.SellerID)
 		return refused(fmt.Sprintf("&cEsse coração já trocou de dono &f%d&c vezes "+
 			"e não pode mais ser vendido. O anúncio saiu da loja: o dono só pode abrir mão dele. "+
-			"&7O limite não zera.", heartstore.MaxTransfers)), nil, nil
+			"&7Ao voltar ao pool, o contador zera.", heartstore.MaxTransfers)), nil, nil
 	case errors.Is(err, ErrInsufficientFunds):
 		// The total is computed BEFORE the transaction: the failed purchase
 		// returns an empty Sale, and reading its Total would tell the player

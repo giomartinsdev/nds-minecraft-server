@@ -82,16 +82,16 @@ Feature: The heart is listed and sold as ownership, without becoming an item
     And the message mentions "abrir mão"
     And the player "Alex" has 0 listings
 
-  Scenario: a retired heart that returned to the pool does not return to the shop
+  Scenario: a released heart resets its trades for the next owner
     Given the plugin records that the heart "zombie" belongs to the player "Alex" with 5 transfers
     And the plugin tries to remove the heart "zombie" from the player "Alex"
     And the plugin records that the heart "zombie" belongs to the player "Alex"
     When the player "Alex" opens the donation of the heart "zombie"
     And the player "Alex" clicks sell the heart "zombie" in the shop
     And the player "Alex" types the price "25" at the heart prompt
-    Then the response is not ok
-    And the message mentions "abrir mão"
-    And the player "Alex" has 0 listings
+    Then the response is ok
+    And the open menu is "hearts_transfer:zombie"
+    And the heart listing "zombie" is in the shop for 25 NDSCoins
 
   Scenario: a heart that left the seller removes the listing from the shop
     Given the player "Alex" listed the heart "zombie" for 25 NDSCoins

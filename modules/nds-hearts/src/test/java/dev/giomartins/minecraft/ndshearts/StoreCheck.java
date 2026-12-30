@@ -40,6 +40,7 @@ public final class StoreCheck {
         grantNeverTakesFromAnotherOwner();
         releaseReturnsThePreviousOwner();
         tradeStopsAtTheLimit();
+        adminRevokeResetsTheCounter();
         tradeRefusesAStranger();
 
         System.out.println("StoreCheck OK");
@@ -92,17 +93,38 @@ public final class StoreCheck {
             from = to;
             to = swapped;
         }
-        ok(store.trade("y", from, to) == Store.Trade.RETIRED, "a sexta troca é recusada");
-        ok(store.transfers("y") == Store.MAX_TRADES, "o limite não estoura");
-        ok(store.ownerOf("y").equals(from), "a recusa não muda o dono");
-        ok(store.release("y").equals(from), "release devolve o dono atual");
-        ok(store.transfers("y") == Store.MAX_TRADES, "release NÃO zera o contador");
-        ok(store.grant("y", first), "o coração volta ao pool conquistável");
-        ok(store.transfers("y") == Store.MAX_TRADES, "quem conquista de novo herda o limite");
-        // The cycle the separate table prevents: hitting the limit, letting go,
-        // recrafting and trying to trade again.
-        ok(store.trade("y", first, second) == Store.Trade.RETIRED,
-                "coração aposentado continua aposentado depois do pool");
+        ok(store.trade("y", from, to) == Store.Trade.RETIRED, "the sixth trade is refused");
+        ok(store.transfers("y") == Store.MAX_TRADES, "the limit does not overflow");
+        ok(store.ownerOf("y").equals(from), "the refusal does not change the owner");
+        ok(store.release("y").equals(from), "release returns the current owner");
+        ok(store.transfers("y") == 0, "returning to the pool resets the trade counter");
+        ok(store.grant("y", first), "the heart returns to the pool and can be acquired");
+        ok(store.transfers("y") == 0, "the next owner starts at 0 trades");
+        ok(store.trade("y", first, second) == Store.Trade.OK,
+                "the fresh ownership can trade again");
+        ok(store.transfers("y") == 1, "the new cycle starts counting from 1");
+    }
+
+    /** Admin revoke/revokeAll return hearts to the pool with a fresh counter. */
+    private static void adminRevokeResetsTheCounter() {
+        Store store = new Store(Logger.getLogger("StoreCheck"));
+        if (store.configured()) {
+            return;
+        }
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID third = UUID.randomUUID();
+        ok(store.grant("r", first), "grant r");
+        ok(store.grant("s", first), "grant s");
+        ok(store.trade("r", first, second) == Store.Trade.OK, "trade r");
+        ok(store.trade("s", first, second) == Store.Trade.OK, "trade s");
+        ok(store.revoke(second, "r"), "revoke r by its owner");
+        ok(store.transfers("r") == 0, "revoke resets the counter");
+        ok(store.grant("r", third), "reacquire r from the pool");
+        ok(store.transfers("r") == 0, "reacquired r starts at 0 trades");
+        store.revokeAll(second);
+        ok(store.transfers("s") == 0, "revokeAll resets the counter");
+        ok(store.ownerOf("s") == null, "revokeAll returned s to the pool");
     }
 
     /** Only the owner trades: a request from someone else does not move ownership. */

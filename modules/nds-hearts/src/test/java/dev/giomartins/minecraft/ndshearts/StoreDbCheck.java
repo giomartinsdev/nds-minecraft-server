@@ -68,14 +68,39 @@ public final class StoreDbCheck {
         store.loadProgress(a);
         ok(store.progress(a, kind) == 0, "reset limpou o progresso");
 
-        // 6. Admin transfers (assign), even with a current owner.
+        // 6. admin transfers (assign), even with a current owner.
         UUID previous = store.assign(kind, a);
-        ok(previous.equals(b), "assign devolve o dono anterior");
+        ok(previous.equals(b), "assign returns the previous owner");
         ok(store.ownedBy(a).contains(kind) && store.ownedBy(b).isEmpty(),
-                "assign move a posse, sem cópia");
+                "assign moves ownership without copying");
         store.flush();
         store.loadOwners();
-        ok(store.ownedBy(a).contains(kind), "assign persistiu");
+        ok(store.ownedBy(a).contains(kind), "assign persisted");
+
+        // 7. returning to the pool resets the trade counter, both in memory and in
+        // the database; the next owner starts at 0/5.
+        store.assign(kind, b);
+        UUID current = b;
+        UUID other = a;
+        for (int i = 1; i <= Store.MAX_TRADES; i++) {
+            ok(store.trade(kind, current, other) == Store.Trade.OK, "trade " + i);
+            UUID swapped = current;
+            current = other;
+            other = swapped;
+        }
+        ok(store.trade(kind, current, other) == Store.Trade.RETIRED,
+                "the sixth trade is refused");
+        ok(store.transfers(kind) == Store.MAX_TRADES, "the heart reached the limit");
+        store.release(kind);
+        ok(store.transfers(kind) == 0, "release resets the counter in memory");
+        store.flush();
+        store.loadOwners();
+        ok(store.ownerOf(kind) == null, "the released heart is free in the database");
+        ok(store.grant(kind, current), "the heart can be acquired again");
+        ok(store.transfers(kind) == 0, "the next ownership starts at 0 trades");
+        store.flush();
+        store.loadOwners();
+        ok(store.transfers(kind) == 0, "the reset persisted in the database");
 
         // Cleanup: deletes what this check created.
         store.release(kind);
