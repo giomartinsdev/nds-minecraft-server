@@ -303,7 +303,7 @@ spec:
               mountPath: /data
 
         - name: ndsprofessions
-          image: registry.giomartins.dev:5000/ndsprofessions@sha256:0e022200ccf6b914307f71e4c1411b0fe26709155f579cf60aba60abf21d4074
+          image: registry.giomartins.dev:5000/ndsprofessions@sha256:2a5a08bdbe33b84a970f0121d42c9a618bbda3fdfb4157f24be30d4211e5b9a3
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
