@@ -373,7 +373,7 @@ spec:
               readOnly: true
 
         - name: ndschestlock
-          image: registry.giomartins.dev:5000/ndschestlock:latest
+          image: registry.giomartins.dev:5000/ndschestlock@sha256:29e760e92ea4ffe61460447a3650c76e8ec3ec874651ab405ea0f6d1521c56a4
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
