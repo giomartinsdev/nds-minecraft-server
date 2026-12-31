@@ -19,7 +19,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: api
-          image: registry.giomartins.dev:5000/nds-minecraft-api@sha256:599cbe852bddaf367e839119f5d1da7399302ffe70b7dcb5a3f85073045d5c39
+          image: registry.giomartins.dev:5000/nds-minecraft-api@sha256:effe8c48ead38eb2ea92f04bd4d08a821059d61357002745549f17a72ed1ee76
           ports:
             - name: http
               containerPort: 8099
