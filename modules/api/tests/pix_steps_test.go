@@ -29,7 +29,7 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 	// migration scenario proves the seed moves both rows.
 	sc.Step(`^a database with Pix on the home and the NDSCoin door in the left column$`, func() error {
 		if _, err := pool.Exec(ctx(), `
-			INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+			INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
 			VALUES ('nds', 22, 'main.pix', 'GOLD_NUGGET', '&a&lPix', '[]'::jsonb, 1,
 			        '{"type":"open","screen":"pix"}'::jsonb)
 			ON CONFLICT (screen_id, slot) DO UPDATE
@@ -38,7 +38,7 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 			return fmt.Errorf("plant the home Pix: %w", err)
 		}
 		if _, err := pool.Exec(ctx(), `
-			UPDATE screen_items SET slot = 20
+			UPDATE content.screen_items SET slot = 20
 			WHERE screen_id = 'ndscoin' AND key = 'ndscoin.pix'`); err != nil {
 			return fmt.Errorf("move the NDSCoin Pix back: %w", err)
 		}
@@ -144,7 +144,7 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 		func(player string, want int) error {
 			var got int64
 			err := pool.QueryRow(ctx(),
-				`SELECT balance FROM wallets WHERE player_uuid = $1`, uuidOf(player)).Scan(&got)
+				`SELECT balance FROM coins.wallets WHERE player_uuid = $1`, uuidOf(player)).Scan(&got)
 			if err != nil {
 				return fmt.Errorf("wallet of %q: %w", player, err)
 			}
@@ -156,7 +156,7 @@ func registerPixSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the database recorded (\d+) pix$`, func(want int) error {
 		var got int
-		if err := pool.QueryRow(ctx(), `SELECT count(*) FROM pix_transfers`).Scan(&got); err != nil {
+		if err := pool.QueryRow(ctx(), `SELECT count(*) FROM coins.pix_transfers`).Scan(&got); err != nil {
 			return fmt.Errorf("count pix transfers: %w", err)
 		}
 		if got != want {

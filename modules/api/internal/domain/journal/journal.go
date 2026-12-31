@@ -54,7 +54,7 @@ func (r *Recorder) Record(ctx context.Context, event cqrs.Event) error {
 		occurred = time.Now()
 	}
 	if _, err := r.db.Exec(ctx, `
-		INSERT INTO audit_journal
+		INSERT INTO ops.audit_journal
 			(at, source, entity, op, actor_uuid, actor_name, payload)
 		VALUES ($1, 'event', $2, 'EVENT', $3, $4, $5)`,
 		occurred, event.Name(), actorUUID, actorName, payload); err != nil {

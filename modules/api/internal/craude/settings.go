@@ -36,7 +36,7 @@ func (r *SettingsRepo) Search(ctx context.Context, term string) ([]Setting, erro
 		return nil, nil
 	}
 	rows, err := r.db.Query(ctx,
-		`SELECT key, value FROM server_settings
+		`SELECT key, value FROM ops.server_settings
 		 WHERE key ILIKE '%' || $1 || '%' OR value ILIKE '%' || $1 || '%'
 		 ORDER BY key LIMIT 50`, term)
 	if err != nil {

@@ -99,7 +99,7 @@ func NewRepo(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 func (r *Repo) SeenAt(ctx context.Context, playerUUID string) (time.Time, bool, error) {
 	var seen time.Time
 	err := r.db.QueryRow(ctx,
-		`SELECT seen_at FROM inbox_reads WHERE player_uuid = $1`, playerUUID).
+		`SELECT seen_at FROM content.inbox_reads WHERE player_uuid = $1`, playerUUID).
 		Scan(&seen)
 	switch {
 	case err == nil:
@@ -115,7 +115,7 @@ func (r *Repo) SeenAt(ctx context.Context, playerUUID string) (time.Time, bool, 
 // first read with the CURRENT instant, never backdated.
 func (r *Repo) MarkRead(ctx context.Context, playerUUID string, at time.Time) error {
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO inbox_reads (player_uuid, seen_at)
+		INSERT INTO content.inbox_reads (player_uuid, seen_at)
 		VALUES ($1, $2)
 		ON CONFLICT (player_uuid) DO UPDATE SET seen_at = EXCLUDED.seen_at`,
 		playerUUID, at)
@@ -139,29 +139,29 @@ func (r *Repo) Count(ctx context.Context, playerUUID string, since, now time.Tim
 	var n int
 	err := r.db.QueryRow(ctx, `
 		SELECT (
-		  (SELECT count(*) FROM sales s
+		  (SELECT count(*) FROM shop.sales s
 		   WHERE s.seller_uuid = $1 AND s.created_at > $2 AND s.refunded_at IS NULL)
-		  + (SELECT count(*) FROM sales s
+		  + (SELECT count(*) FROM shop.sales s
 		     WHERE s.buyer_uuid = $1 AND s.created_at > $2)
-		  + (SELECT count(*) FROM shop_order_fulfillments f
-		     JOIN shop_orders o ON o.id = f.order_id
+		  + (SELECT count(*) FROM shop.order_fulfillments f
+		     JOIN shop.orders o ON o.id = f.order_id
 		     WHERE o.requester_uuid = $1 AND f.created_at > $2 AND f.qty > 0)
-		  + (SELECT count(*) FROM welcome_bonuses w
+		  + (SELECT count(*) FROM coins.welcome_bonuses w
 		     WHERE w.player_uuid = $1 AND w.granted_at > $2)
-		  + (SELECT count(*) FROM mission_claims m
+		  + (SELECT count(*) FROM missions.daily_claims m
 		     WHERE m.player_uuid = $1 AND m.claimed_at > $2)
-		  + (SELECT count(*) FROM mission_week_claims m
+		  + (SELECT count(*) FROM missions.weekly_claims m
 		     WHERE m.player_uuid = $1 AND m.claimed_at > $2)
-		  + (SELECT count(*) FROM daily_claims c
+		  + (SELECT count(*) FROM coins.daily_claims c
 		     WHERE c.player_uuid = $1 AND c.claimed_at > $2)
-		  + (SELECT count(*) FROM pix_transfers p
+		  + (SELECT count(*) FROM coins.pix_transfers p
 		     WHERE p.to_uuid = $1 AND p.created_at > $2)
-		  + (SELECT count(*) FROM pix_transfers p
+		  + (SELECT count(*) FROM coins.pix_transfers p
 		     WHERE p.from_uuid = $1 AND p.created_at > $2)
-		  + (SELECT count(*) FROM notices n
+		  + (SELECT count(*) FROM content.notices n
 		     WHERE n.created_at > $2
 		       AND (n.target_uuid IS NULL OR n.target_uuid = $1))
-		  + (SELECT count(*) FROM polls p
+		  + (SELECT count(*) FROM content.polls p
 		     WHERE `+pollConcerns+`
 		           AND p.ends_at > $2 AND p.ends_at <= $3)
 		)`, playerUUID, since, now).Scan(&n)
@@ -176,7 +176,7 @@ func (r *Repo) Count(ctx context.Context, playerUUID string, since, now time.Tim
 // badge that counts a row the list does not draw is worse than no badge.
 const pollConcerns = `p.ends_at IS NOT NULL AND (
 		  p.owner_uuid = $1
-		  OR EXISTS (SELECT 1 FROM poll_votes pv
+		  OR EXISTS (SELECT 1 FROM content.poll_votes pv
 		             WHERE pv.poll_slug = p.slug AND pv.voter_uuid = $1)
 		)`
 
@@ -185,8 +185,8 @@ const pollConcerns = `p.ends_at IS NOT NULL AND (
 // line is what tells the voter who won.
 const winner = `LEFT JOIN LATERAL (
 		  SELECT o.label, count(v.voter_uuid) AS votes
-		  FROM poll_options o
-		  LEFT JOIN poll_votes v ON v.option_id = o.id
+		  FROM content.poll_options o
+		  LEFT JOIN content.poll_votes v ON v.option_id = o.id
 		  WHERE o.poll_slug = p.slug
 		  GROUP BY o.id, o.label, o.position
 		  ORDER BY votes DESC, o.position ASC, o.id ASC
@@ -213,7 +213,7 @@ func (r *Repo) Events(ctx context.Context, playerUUID string, since, now time.Ti
 		         s.buyer_name || ' comprou ' || s.qty || 'x por '
 		         || s.total || ' NDSC' AS detail,
 		         s.material
-		  FROM sales s
+		  FROM shop.sales s
 		  WHERE s.seller_uuid = $1 AND s.created_at > $2 AND s.refunded_at IS NULL
 		  UNION ALL
 		  SELECT 'buy:' || s.id, 'buy', s.created_at, s.item_name,
@@ -222,7 +222,7 @@ func (r *Repo) Events(ctx context.Context, playerUUID string, since, now time.Ti
 		         || CASE WHEN s.refunded_at IS NOT NULL
 		                 THEN ' (reembolsado)' ELSE '' END,
 		         s.material
-		  FROM sales s
+		  FROM shop.sales s
 		  WHERE s.buyer_uuid = $1 AND s.created_at > $2
 		  UNION ALL
 		  SELECT 'order:' || f.id, 'order', f.created_at,
@@ -230,53 +230,53 @@ func (r *Repo) Events(ctx context.Context, playerUUID string, since, now time.Ti
 		         f.provider_name || ' entregou ' || f.qty || 'x '
 		         || f.item_name || ' — resgate em Loja › Ordens.',
 		         f.material
-		  FROM shop_order_fulfillments f
-		  JOIN shop_orders o ON o.id = f.order_id
+		  FROM shop.order_fulfillments f
+		  JOIN shop.orders o ON o.id = f.order_id
 		  WHERE o.requester_uuid = $1 AND f.created_at > $2 AND f.qty > 0
 		  UNION ALL
 		  SELECT 'welcome:' || w.player_uuid, 'welcome', w.granted_at,
 		         'Bônus de boas-vindas',
 		         '+ ' || w.amount || ' NDSC por entrar no servidor.',
 		         'SUNFLOWER'
-		  FROM welcome_bonuses w
+		  FROM coins.welcome_bonuses w
 		  WHERE w.player_uuid = $1 AND w.granted_at > $2
 		  UNION ALL
 		  SELECT 'mission:' || m.claim_date::text || ':' || m.mission_id,
 		         'mission', m.claimed_at, 'Missão cumprida',
 		         m.mission_name || ' — + ' || m.reward || ' NDSC',
 		         'EXPERIENCE_BOTTLE'
-		  FROM mission_claims m
+		  FROM missions.daily_claims m
 		  WHERE m.player_uuid = $1 AND m.claimed_at > $2
 		  UNION ALL
 		  SELECT 'mission_week:' || m.week_start::text || ':' || m.mission_id,
 		         'mission', m.claimed_at, 'Missão semanal cumprida',
 		         m.mission_name || ' — + ' || m.reward || ' NDSC',
 		         'NETHER_STAR'
-		  FROM mission_week_claims m
+		  FROM missions.weekly_claims m
 		  WHERE m.player_uuid = $1 AND m.claimed_at > $2
 		  UNION ALL
 		  SELECT 'daily:' || c.claim_date::text, 'daily', c.claimed_at,
 		         'Resgate diário', '+ ' || c.amount || ' NDSC', 'SUNFLOWER'
-		  FROM daily_claims c
+		  FROM coins.daily_claims c
 		  WHERE c.player_uuid = $1 AND c.claimed_at > $2
 		  UNION ALL
 		  SELECT 'pix:' || p.id || ':in', 'pix_in', p.created_at,
 		         'Pix recebido',
 		         p.from_name || ' te enviou ' || p.amount || ' NDSC',
 		         'GOLD_NUGGET'
-		  FROM pix_transfers p
+		  FROM coins.pix_transfers p
 		  WHERE p.to_uuid = $1 AND p.created_at > $2
 		  UNION ALL
 		  SELECT 'pix:' || p.id || ':out', 'pix_out', p.created_at,
 		         'Pix enviado',
 		         'Você enviou ' || p.amount || ' NDSC para ' || p.to_name,
 		         'GOLD_NUGGET'
-		  FROM pix_transfers p
+		  FROM coins.pix_transfers p
 		  WHERE p.from_uuid = $1 AND p.created_at > $2
 		  UNION ALL
 		  SELECT 'notice:' || n.id, 'notice', n.created_at,
 		         'Aviso do servidor', n.text, 'BELL'
-		  FROM notices n
+		  FROM content.notices n
 		  WHERE n.created_at > $2
 		    AND (n.target_uuid IS NULL OR n.target_uuid = $1)
 		  UNION ALL
@@ -286,7 +286,7 @@ func (r *Repo) Events(ctx context.Context, playerUUID string, since, now time.Ti
 		                   || ' voto(s). Veja o resultado.'
 		              ELSE p.title || ' — encerrada sem votos. Veja o resultado.' END,
 		         'BOOK'
-		  FROM polls p `+winner+`
+		  FROM content.polls p `+winner+`
 		  WHERE `+pollConcerns+`
 		        AND p.ends_at > $2 AND p.ends_at <= $3
 		) t

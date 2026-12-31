@@ -76,7 +76,7 @@ const (
 // SeedFlag is the DEFAULT of a new database, applied right after the schema.
 // `DO NOTHING` and not an upsert: this is not the admin's state, and flipping
 // the switch in the panel must survive every restart.
-const SeedFlag = `INSERT INTO module_flags (module, enabled) VALUES ('hearts', false)
+const SeedFlag = `INSERT INTO ops.module_flags (module, enabled) VALUES ('hearts', false)
 ON CONFLICT (module) DO NOTHING;`
 
 // HiddenKeys maps a screen BASE id to the seed keys this module hides while it

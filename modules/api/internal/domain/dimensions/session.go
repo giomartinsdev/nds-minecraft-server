@@ -23,7 +23,7 @@ func (r *Repo) EndSession(ctx context.Context, sessionID, playerUUID, reason str
 		reason = reason[:64]
 	}
 	_, err := r.db.Exec(ctx, `
-		UPDATE dimension_sessions
+		UPDATE content.dimension_sessions
 		SET status = 'ended',
 		    ended_at = COALESCE(ended_at, now()),
 		    end_reason = CASE WHEN status = 'active' THEN $3 ELSE end_reason END,
@@ -42,7 +42,7 @@ func (r *Repo) ClaimReturn(ctx context.Context, playerUUID string) (bool, error)
 	var claimed bool
 	err := r.db.QueryRow(ctx, `
 		WITH claimed AS (
-			UPDATE dimension_sessions
+			UPDATE content.dimension_sessions
 			SET return_on_join = false,
 			    return_consumed_at = now()
 			WHERE player_uuid = $1 AND return_on_join = true
@@ -63,7 +63,7 @@ func (r *Repo) Active(ctx context.Context, playerUUID string) (Session, bool, er
 	err := r.db.QueryRow(ctx, `
 		SELECT id::text, player_uuid, player_name, dimension, price,
 		       duration_seconds, purchased_at, expires_at
-		FROM dimension_sessions
+		FROM content.dimension_sessions
 		WHERE player_uuid = $1 AND status = 'active'
 		ORDER BY purchased_at DESC
 		LIMIT 1`, playerUUID).Scan(

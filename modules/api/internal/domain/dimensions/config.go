@@ -157,7 +157,7 @@ func NewRepo(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 func (r *Repo) Config(ctx context.Context) (Config, error) {
 	cfg := DefaultConfig()
 	rows, err := r.db.Query(ctx,
-		`SELECT key, value FROM server_settings WHERE key LIKE $1`, Prefix+"%")
+		`SELECT key, value FROM ops.server_settings WHERE key LIKE $1`, Prefix+"%")
 	if err != nil {
 		return Config{}, fmt.Errorf("read dimension settings: %w", err)
 	}
@@ -295,7 +295,7 @@ func (r *Repo) SetSpawn(ctx context.Context, dim string, spawn Spawn) error {
 	defer func() { _ = tx.Rollback(ctx) }()
 	for field, value := range values {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO server_settings (key, value)
+			INSERT INTO ops.server_settings (key, value)
 			VALUES ($1, $2)
 			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value,
 			                              updated_at = now()`,
@@ -335,7 +335,7 @@ func (r *Repo) Purchase(ctx context.Context, player ui.Player, dim string) (Purc
 	// A session whose clock already ended must not block a new purchase even if
 	// the plugin never got to report the timeout.
 	if _, err := tx.Exec(ctx, `
-		UPDATE dimension_sessions
+		UPDATE content.dimension_sessions
 		SET status = 'ended', ended_at = now(), end_reason = 'expired'
 		WHERE player_uuid = $1 AND status = 'active' AND expires_at <= now()`,
 		player.UUID); err != nil {
@@ -344,7 +344,7 @@ func (r *Repo) Purchase(ctx context.Context, player ui.Player, dim string) (Purc
 
 	var activeID string
 	err = tx.QueryRow(ctx, `
-		SELECT id::text FROM dimension_sessions
+		SELECT id::text FROM content.dimension_sessions
 		WHERE player_uuid = $1 AND status = 'active'
 		FOR UPDATE`, player.UUID).Scan(&activeID)
 	if err == nil {
@@ -360,7 +360,7 @@ func (r *Repo) Purchase(ctx context.Context, player ui.Player, dim string) (Purc
 	}
 	if price > 0 {
 		tag, err := tx.Exec(ctx, `
-			UPDATE wallets
+			UPDATE coins.wallets
 			SET balance = balance - $2,
 			    player_name = $3,
 			    updated_at = now()
@@ -377,7 +377,7 @@ func (r *Repo) Purchase(ctx context.Context, player ui.Player, dim string) (Purc
 		// Price zero still needs a wallet row so the plugin has a balance to
 		// display and the audit trail has the owner name.
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO wallets (player_uuid, player_name, balance)
+			INSERT INTO coins.wallets (player_uuid, player_name, balance)
 			VALUES ($1, $2, 0)
 			ON CONFLICT (player_uuid) DO UPDATE
 			SET player_name = EXCLUDED.player_name, updated_at = now()`,
@@ -394,7 +394,7 @@ func (r *Repo) Purchase(ctx context.Context, player ui.Player, dim string) (Purc
 	expiresAt := time.Now().Add(time.Duration(durationSeconds) * time.Second)
 	sessionID := newSessionID()
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO dimension_sessions
+		INSERT INTO content.dimension_sessions
 			(id, player_uuid, player_name, dimension, price, duration_seconds,
 			 purchased_at, expires_at, status)
 		VALUES ($1, $2, $3, $4, $5, $6, now(), $7, 'active')`,
@@ -426,7 +426,7 @@ func (r *Repo) Purchase(ctx context.Context, player ui.Player, dim string) (Purc
 func balanceIn(ctx context.Context, tx pgx.Tx, playerUUID string) (int64, error) {
 	var balance int64
 	err := tx.QueryRow(ctx,
-		`SELECT balance FROM wallets WHERE player_uuid = $1`, playerUUID).Scan(&balance)
+		`SELECT balance FROM coins.wallets WHERE player_uuid = $1`, playerUUID).Scan(&balance)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}

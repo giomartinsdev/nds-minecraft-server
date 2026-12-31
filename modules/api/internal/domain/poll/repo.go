@@ -25,7 +25,7 @@ func NewRepo(db pgxdb.Querier) *Repo {
 
 const pollColumns = `p.slug, p.title, p.owner_uuid, p.owner_name, p.ends_at, p.hide_results, p.position,
                      p.announced_at,
-                     (SELECT count(*) FROM poll_options o WHERE o.poll_slug = p.slug)`
+                     (SELECT count(*) FROM content.poll_options o WHERE o.poll_slug = p.slug)`
 
 func scanPoll(row pgx.Row) (Poll, error) {
 	var p Poll
@@ -38,7 +38,7 @@ func scanPoll(row pgx.Row) (Poll, error) {
 // (the item would "jump" under the player's finger).
 func (r *Repo) List(ctx context.Context) ([]Poll, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT `+pollColumns+` FROM polls p
+		SELECT `+pollColumns+` FROM content.polls p
 		ORDER BY p.position ASC, p.slug ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("list polls: %w", err)
@@ -59,7 +59,7 @@ func (r *Repo) List(ctx context.Context) ([]Poll, error) {
 // Get reads one poll by slug.
 func (r *Repo) Get(ctx context.Context, slug string) (Poll, error) {
 	poll, err := scanPoll(r.db.QueryRow(ctx,
-		`SELECT `+pollColumns+` FROM polls p WHERE p.slug = $1`, slug))
+		`SELECT `+pollColumns+` FROM content.polls p WHERE p.slug = $1`, slug))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Poll{}, errs.ErrNotFound
 	}
@@ -85,8 +85,8 @@ func (r *Repo) Create(ctx context.Context, title, ownerUUID, ownerName string) (
 		// Position = end of the queue. Two simultaneous creations can tie; the
 		// slug tiebreak keeps the order stable either way.
 		poll, err := scanPoll(r.db.QueryRow(ctx, `
-			INSERT INTO polls (slug, title, owner_uuid, owner_name, position)
-			VALUES ($1, $2, $3, $4, COALESCE((SELECT max(position) + 10 FROM polls), 10))
+			INSERT INTO content.polls (slug, title, owner_uuid, owner_name, position)
+			VALUES ($1, $2, $3, $4, COALESCE((SELECT max(position) + 10 FROM content.polls), 10))
 			ON CONFLICT (slug) DO NOTHING
 			RETURNING slug, title, owner_uuid, owner_name, ends_at, hide_results, position, NULL, 0`,
 			slug, title, ownerUUID, ownerName))
@@ -104,7 +104,7 @@ func (r *Repo) Create(ctx context.Context, title, ownerUUID, ownerName string) (
 // SetHideResults turns suspense on or off.
 func (r *Repo) SetHideResults(ctx context.Context, slug string, hide bool) error {
 	tag, err := r.db.Exec(ctx, `
-		UPDATE polls SET hide_results = $2, updated_at = now() WHERE slug = $1`, slug, hide)
+		UPDATE content.polls SET hide_results = $2, updated_at = now() WHERE slug = $1`, slug, hide)
 	if err != nil {
 		return fmt.Errorf("set suspense of %q: %w", slug, err)
 	}
@@ -121,7 +121,7 @@ func (r *Repo) SetHideResults(ctx context.Context, slug string, hide bool) error
 // was already broadcast would silence its second result forever.
 func (r *Repo) SetEndsAt(ctx context.Context, slug string, endsAt *time.Time) error {
 	tag, err := r.db.Exec(ctx, `
-		UPDATE polls SET ends_at = $2, announced_at = NULL, updated_at = now()
+		UPDATE content.polls SET ends_at = $2, announced_at = NULL, updated_at = now()
 		WHERE slug = $1`, slug, endsAt)
 	if err != nil {
 		return fmt.Errorf("set deadline of %q: %w", slug, err)
@@ -135,7 +135,7 @@ func (r *Repo) SetEndsAt(ctx context.Context, slug string, endsAt *time.Time) er
 // Count is the total number of polls (`{total_polls}` placeholder).
 func (r *Repo) Count(ctx context.Context) (int, error) {
 	var total int
-	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM polls`).Scan(&total); err != nil {
+	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM content.polls`).Scan(&total); err != nil {
 		return 0, fmt.Errorf("count polls: %w", err)
 	}
 	return total, nil
@@ -154,7 +154,7 @@ func (r *Repo) Count(ctx context.Context) (int, error) {
 // instant somebody happened to look.
 func (r *Repo) PendingAnnouncements(ctx context.Context, now time.Time) ([]Poll, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT `+pollColumns+` FROM polls p
+		SELECT `+pollColumns+` FROM content.polls p
 		WHERE p.ends_at IS NOT NULL AND p.ends_at <= $1
 		  AND p.announced_at IS NULL
 		ORDER BY p.ends_at ASC, p.slug ASC`, now)
@@ -179,7 +179,7 @@ func (r *Repo) PendingAnnouncements(ctx context.Context, now time.Time) ([]Poll,
 // timeout that had already committed.
 func (r *Repo) MarkAnnounced(ctx context.Context, slug string, at time.Time) error {
 	tag, err := r.db.Exec(ctx, `
-		UPDATE polls SET announced_at = $2, updated_at = now() WHERE slug = $1`, slug, at)
+		UPDATE content.polls SET announced_at = $2, updated_at = now() WHERE slug = $1`, slug, at)
 	if err != nil {
 		return fmt.Errorf("mark %q announced: %w", slug, err)
 	}
@@ -204,8 +204,8 @@ func (r *Repo) Options(ctx context.Context, slug string, orderByVotes bool) ([]O
 	}
 	rows, err := r.db.Query(ctx, `
 		SELECT o.id, o.poll_slug, o.label, o.position, count(v.voter_uuid) AS votes
-		FROM poll_options o
-		LEFT JOIN poll_votes v ON v.option_id = o.id
+		FROM content.poll_options o
+		LEFT JOIN content.poll_votes v ON v.option_id = o.id
 		WHERE o.poll_slug = $1
 		GROUP BY o.id, o.poll_slug, o.label, o.position
 		`+order, slug)
@@ -232,8 +232,8 @@ func (r *Repo) OptionByID(ctx context.Context, id string) (Option, error) {
 	var o Option
 	err := r.db.QueryRow(ctx, `
 		SELECT o.id, o.poll_slug, o.label, o.position, count(v.voter_uuid)
-		FROM poll_options o
-		LEFT JOIN poll_votes v ON v.option_id = o.id
+		FROM content.poll_options o
+		LEFT JOIN content.poll_votes v ON v.option_id = o.id
 		WHERE o.id = $1
 		GROUP BY o.id, o.poll_slug, o.label, o.position`, id).
 		Scan(&o.ID, &o.PollSlug, &o.Label, &o.Position, &o.Votes)
@@ -254,7 +254,7 @@ func (r *Repo) OptionByID(ctx context.Context, id string) (Option, error) {
 // which is the only one that makes sense here (the UUID is not a name).
 func (r *Repo) Voters(ctx context.Context, slug string) (map[string][]string, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT option_id, voter_name FROM poll_votes
+		SELECT option_id, voter_name FROM content.poll_votes
 		WHERE poll_slug = $1
 		ORDER BY lower(voter_name) ASC, voter_name ASC`, slug)
 	if err != nil {
@@ -277,7 +277,7 @@ func (r *Repo) Voters(ctx context.Context, slug string) (map[string][]string, er
 // that is gone must not leave rows behind that the next read would have to
 // remember to ignore.
 func (r *Repo) Delete(ctx context.Context, slug string) error {
-	tag, err := r.db.Exec(ctx, `DELETE FROM polls WHERE slug = $1`, slug)
+	tag, err := r.db.Exec(ctx, `DELETE FROM content.polls WHERE slug = $1`, slug)
 	if err != nil {
 		return fmt.Errorf("delete poll %q: %w", slug, err)
 	}
@@ -295,15 +295,15 @@ func (r *Repo) Delete(ctx context.Context, slug string) error {
 func (r *Repo) AddOption(ctx context.Context, slug, label string) (Option, bool, error) {
 	var id string
 	err := r.db.QueryRow(ctx, `
-		INSERT INTO poll_options (id, poll_slug, label, position)
-		VALUES ($1, $2, $3, COALESCE((SELECT max(position) + 10 FROM poll_options WHERE poll_slug = $2), 10))
+		INSERT INTO content.poll_options (id, poll_slug, label, position)
+		VALUES ($1, $2, $3, COALESCE((SELECT max(position) + 10 FROM content.poll_options WHERE poll_slug = $2), 10))
 		ON CONFLICT (poll_slug, label) DO NOTHING
 		RETURNING id`, "opt_"+pgxdb.ShortID(), slug, label).Scan(&id)
 	created := true
 	if errors.Is(err, pgx.ErrNoRows) {
 		created = false
 		if err := r.db.QueryRow(ctx, `
-			SELECT id FROM poll_options WHERE poll_slug = $1 AND label = $2`, slug, label).
+			SELECT id FROM content.poll_options WHERE poll_slug = $1 AND label = $2`, slug, label).
 			Scan(&id); err != nil {
 			return Option{}, false, fmt.Errorf("read existing option: %w", err)
 		}
@@ -330,7 +330,7 @@ func (r *Repo) AddOption(ctx context.Context, slug, label string) (Option, bool,
 func (r *Repo) Vote(ctx context.Context, slug, voterUUID, voterName, optionID string) (bool, error) {
 	var previous string
 	err := r.db.QueryRow(ctx, `
-		SELECT option_id FROM poll_votes WHERE poll_slug = $1 AND voter_uuid = $2`,
+		SELECT option_id FROM content.poll_votes WHERE poll_slug = $1 AND voter_uuid = $2`,
 		slug, voterUUID).Scan(&previous)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -343,7 +343,7 @@ func (r *Repo) Vote(ctx context.Context, slug, voterUUID, voterName, optionID st
 	}
 
 	_, err = r.db.Exec(ctx, `
-		INSERT INTO poll_votes (poll_slug, voter_uuid, voter_name, option_id)
+		INSERT INTO content.poll_votes (poll_slug, voter_uuid, voter_name, option_id)
 		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (poll_slug, voter_uuid) DO UPDATE
 		SET option_id  = EXCLUDED.option_id,
@@ -360,7 +360,7 @@ func (r *Repo) Vote(ctx context.Context, slug, voterUUID, voterName, optionID st
 func (r *Repo) VoteOf(ctx context.Context, slug, voterUUID string) (string, error) {
 	var id string
 	err := r.db.QueryRow(ctx, `
-		SELECT option_id FROM poll_votes WHERE poll_slug = $1 AND voter_uuid = $2`,
+		SELECT option_id FROM content.poll_votes WHERE poll_slug = $1 AND voter_uuid = $2`,
 		slug, voterUUID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil

@@ -47,23 +47,23 @@
 -- the real rows were moving INTO — and the profile's `ON CONFLICT DO NOTHING`
 -- skipped them, so "Tempo jogado" and "Mortes" were simply missing from the
 -- screen (found in dev). Both patterns are dropped here.
-DELETE FROM screen_items WHERE key LIKE '%.filler.%' OR key LIKE '%.glass.%';
+DELETE FROM content.screen_items WHERE key LIKE '%.filler.%' OR key LIKE '%.glass.%';
 
 -- The old numeric keypads (purchase, heart price and order quantity)
 -- became prompts. The screens and rows that still exist in a seeded
 -- database are removed here so no old id opens an empty grid.
-DELETE FROM screen_items WHERE screen_id IN ('shop_buy', 'hearts_price', 'shop_order_qty');
-DELETE FROM screens WHERE id IN ('shop_buy', 'hearts_price', 'shop_order_qty');
+DELETE FROM content.screen_items WHERE screen_id IN ('shop_buy', 'hearts_price', 'shop_order_qty');
+DELETE FROM content.screens WHERE id IN ('shop_buy', 'hearts_price', 'shop_order_qty');
 
 -- The NDSCommon mounts panel was retired. Remove the screen and the door rows
 -- from databases seeded before the removal so no old id opens an empty grid or
 -- links to a dead screen, and drop its feature-owned settings so stale rows do
 -- not leak to `/nds ai`.
-DELETE FROM screen_items WHERE screen_id = 'admin_mounts' OR key IN ('ndsa.mounts', 'domain.mounts');
-DELETE FROM screens WHERE id = 'admin_mounts';
-DELETE FROM server_settings WHERE key LIKE 'ndscommon.%';
+DELETE FROM content.screen_items WHERE screen_id = 'admin_mounts' OR key IN ('ndsa.mounts', 'domain.mounts');
+DELETE FROM content.screens WHERE id = 'admin_mounts';
+DELETE FROM ops.server_settings WHERE key LIKE 'ndscommon.%';
 
-INSERT INTO screens (id, title, size, renderer, config) VALUES
+INSERT INTO content.screens (id, title, size, renderer, config) VALUES
     ('polls', '&e&lEnquetes', 54, 'polls',
      '{}'::jsonb),
     ('poll', '&e&lEnquete &8› &e&lEnquetes', 54, 'poll',
@@ -258,7 +258,7 @@ SET title = EXCLUDED.title, size = EXCLUDED.size, config = EXCLUDED.config,
 -- left sitting on a control slot (45, 49, 53) goes too — every insert below
 -- draws controls first and fillers after, so the glass is re-inserted only
 -- where no control lives.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE key LIKE '%.back' OR key LIKE '%.close' OR key LIKE '%.home'
    OR (key LIKE '%.filler.%' AND slot IN (45, 49, 53));
 
@@ -280,7 +280,7 @@ WHERE key LIKE '%.back' OR key LIKE '%.close' OR key LIKE '%.home'
 -- around a head at 13) and again when the band became seven centred columns. A plain
 -- `ON CONFLICT DO NOTHING` would leave every existing database with the old
 -- geometry, so the owned rows are deleted first — the same trick as the home.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE screen_id = 'profile'
   AND (key IN ('profile.playtime', 'profile.mobs', 'profile.blocks',
                'profile.items', 'profile.deaths', 'profile.distance',
@@ -292,7 +292,7 @@ WHERE screen_id = 'profile'
         ('profile.distance', 21), ('profile.pvp', 23), ('profile.ledger', 25),
         ('profile.back', 45), ('profile.close', 53));
 
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('profile', 10, 'profile.playtime', 'CLOCK', '&e&lTempo jogado',
      '["&7Você já jogou &f{st_play_time}&7.","","&8Só o tempo com o servidor aberto."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
@@ -342,7 +342,7 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- The old geometry left filler rows at 45 and 49; the Back/Home rows replace
 -- them, so the owned slots are cleared first (a plain DO NOTHING would keep the
 -- glass and silently skip the buttons).
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE screen_id IN ('profile_mobs', 'profile_blocks', 'profile_items')
   AND (key LIKE 'profile_m%.filler.%' OR key LIKE 'profile_b%.filler.%' OR key LIKE 'profile_i%.filler.%'
        OR key LIKE 'profile_%.back' OR key LIKE 'profile_%.close' OR key LIKE 'profile_%.home')
@@ -354,7 +354,7 @@ WHERE screen_id IN ('profile_mobs', 'profile_blocks', 'profile_items')
 -- Header of the three detail screens. The LIST (slots 18..50) is not here: the
 -- service derives it from what the plugin sent on the click. With no data the
 -- service puts a notice in the first slot instead of leaving a hole.
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('profile_mobs', 4, 'profile_mobs.info', 'IRON_SWORD', '&c&lMobs mortos',
      '["&7Cada tipo de mob que você","&7matou, do maior para o menor.","","&7Total: &f{st_mobs}"]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
@@ -369,21 +369,21 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- Back (45), Home (49) and Close (53): the same row everywhere. From here,
 -- "Voltar" goes up one level, to the profile; "Menu principal" jumps straight
 -- to the home without walking back through the profile first.
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
 SELECT t.screen_id, 45, t.screen_id || '.back', 'BLACK_BANNER', '&cVoltar',
        '["&7Volta ao seu perfil."]'::jsonb, 1,
        '{"type":"open","screen":"profile"}'::jsonb
 FROM (VALUES ('profile_mobs'), ('profile_blocks'), ('profile_items')) AS t(screen_id)
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
 SELECT t.screen_id, 49, t.screen_id || '.home', 'NETHER_STAR', '&f&lMenu principal',
        '["&7Volta direto ao menu principal."]'::jsonb, 1,
        '{"type":"open","screen":"nds"}'::jsonb
 FROM (VALUES ('profile_mobs'), ('profile_blocks'), ('profile_items')) AS t(screen_id)
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
 SELECT t.screen_id, 53, t.screen_id || '.close', 'BLACK_BANNER', '&cFechar',
        '["&7Fecha o menu."]'::jsonb, 1,
        '{"type":"close"}'::jsonb
@@ -398,8 +398,8 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- options and everybody votes on one. The old screens and their rows are
 -- removed here so the removal survives the restart, exactly like the Voice
 -- Mobile button did on the home.
-DELETE FROM screen_items WHERE screen_id IN ('elections', 'election', 'admin_election');
-DELETE FROM screens WHERE id IN ('elections', 'election', 'admin_election');
+DELETE FROM content.screen_items WHERE screen_id IN ('elections', 'election', 'admin_election');
+DELETE FROM content.screens WHERE id IN ('elections', 'election', 'admin_election');
 
 /* ------------------------------------------------------------------ polls */
 
@@ -407,7 +407,7 @@ DELETE FROM screens WHERE id IN ('elections', 'election', 'admin_election');
 -- are the header, the navigation and the CREATE button — anyone can create, so
 -- the button is a plain database row whose action the poll module handles.
 -- 51/52 stay glass: the pager arrows the service draws go over them.
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('polls', 4, 'polls.info', 'PAPER', '&e&lComo funciona',
      '["&7Qualquer jogador cria uma enquete","&7com as opções que quiser;","&7quem criou controla os prazos.","","&7Enquetes abertas: &f{total_polls}"]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
@@ -429,7 +429,7 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- the live count in the lore, paginated over the whole band. The owner row is
 -- drawn by the service OVER the glass at 46/47/48/49/50 — for everybody else those
 -- stay glass, which is how a poll never shows controls that are not yours.
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('poll', 4, 'poll.info', 'PAPER', '&e&lEnquete',
      '["&7Pergunta: &f{poll}","","&7Prazo: &f{deadline}","&7Seu voto: &f{my_vote}","","&7Clique numa opção para votar."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
@@ -454,15 +454,15 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- list rows under screen `admin`, and the delete makes the rename survive the
 -- restart (the old rows would otherwise sit forever under `ON CONFLICT DO
 -- NOTHING`).
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE (screen_id = 'admin' AND key LIKE 'admin.%')
    OR screen_id IN ('admin_polls', 'admin_modules', 'admin_special',
                     'admin_special_item');
 -- The two city hall shop screens leave the database: the seed no longer creates them, and
 -- a screen that only has glass still answers an old id with an empty grid.
-DELETE FROM screens WHERE id IN ('admin_special', 'admin_special_item', 'shop_special');
+DELETE FROM content.screens WHERE id IN ('admin_special', 'admin_special_item', 'shop_special');
 
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('admin', 4, 'admin.info', 'PAPER', '&c&lCentral do admin',
      '["&7O painel central do servidor:","&7um módulo por botão.","","&cSó para admins."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
@@ -497,7 +497,7 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- the poll with the owner's controls (the admin badge counts as ownership
 -- inside the poll). The list paginates like the polls screen, and "Nova
 -- enquete" is the same prompt any player gets on the polls list.
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('admin_polls', 4, 'admin_polls.info', 'PAPER', '&c&lPainel do admin',
      '["&7Todas as enquetes do servidor.","&7Clique numa para abrir como dono.","","&7Enquetes cadastradas: &f{total_polls}"]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
@@ -517,7 +517,7 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 
 -- The switchboard. The rows are derived per render (renderer `admin_modules`):
 -- one per module, ON first; the skeleton here is the header and the controls.
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('admin_modules', 4, 'admin_modules.info', 'LEVER', '&4&lMódulos do servidor',
      '["&7Liga e desliga cada módulo","&7sem deploy, na hora.","","&7Status atual: &f{enabled_modules}&7/","&f{total_modules}&7 ligados.","","&8Desligar não apaga nada."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
@@ -535,7 +535,7 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- The icon editor. The catalog (43 ids, two pages) is drawn by the renderer
 -- over slots 9..44 (36 per page); the skeleton is only the instruction header,
 -- the reset button and the navigation.
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('admin_icons', 4, 'admin_icons.info', 'PAINTING', '&6&lÍcones do sistema',
      '["&7Segure o item na mão e clique","&7num ícone para aplicá-lo a","&7TODOS os menus, para todo mundo.","","&7Mão vazia: volta ao padrão.","&7O brilho marca os trocados.","","&7A lore de um ícone trocado","&7mostra quem aplicou e quando."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
@@ -553,7 +553,7 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- The catalog grew twice: 33..44 used to be glass when the editor stopped at
 -- 24, then 28 ids. Page 1 now fills 9..44, and slot 49 is the reset button.
 -- The DELETE-first is what keeps the filler from fighting the new rows.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE screen_id = 'admin_icons'
   AND key LIKE 'admin_icons.filler.%'
   AND slot IN (33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 49);
@@ -571,7 +571,7 @@ WHERE screen_id = 'admin_icons'
 -- the same time — the same reason as the poll panel.
 -- The grid moved on all three screens: "Voltar" 51 -> 45, and the screens whose
 -- Voltar does not go to the home gain "Menu principal" at 49.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE screen_id IN ('voice', 'voice_groups', 'voice_group')
   AND ((key IN ('voice.back', 'voice.close', 'voice_groups.back', 'voice_groups.close',
                 'voice_group.back', 'voice_group.close'))
@@ -581,7 +581,7 @@ WHERE screen_id IN ('voice', 'voice_groups', 'voice_group')
         ('voice_groups.back', 45), ('voice_groups.close', 53),
         ('voice_group.back', 45), ('voice_group.close', 53));
 
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('voice', 4, 'voice.info', 'NOTE_BLOCK', '&b&lVoice Mobile',
      '["&7Sem o mod instalado, é por aqui","&7que você fala e ouve no celular.","","&8Inicie, pare e entre em grupos","&8de voz pelos botões abaixo."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
@@ -646,7 +646,7 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- The grid moved: "Voltar" 51 -> 45 and "Menu principal" at 49 (the Forbes'
 -- Voltar goes to Loja, not to the home). The old glass at 45/49 is cleared
 -- first, or the new rows would be silently skipped by `DO NOTHING`.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE screen_id IN ('shop', 'forbes')
   AND (key IN ('forbes.back', 'forbes.home')
        OR (key LIKE '%.filler.%' AND slot IN (45, 48, 49)))
@@ -655,9 +655,9 @@ WHERE screen_id IN ('shop', 'forbes')
 -- The wallet/statement left the shop: money now lives on the root screen
 -- `ndscoin`. DELETE by key removes the row from an already seeded database, without
 -- depending on the old slot.
-DELETE FROM screen_items WHERE screen_id = 'shop' AND key = 'shop.wallet';
+DELETE FROM content.screen_items WHERE screen_id = 'shop' AND key = 'shop.wallet';
 
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('shop', 53, 'shop.close', 'BLACK_BANNER', '&cFechar',
      '["&7Fecha o menu."]'::jsonb, 1,
      '{"type":"close"}'::jsonb),
@@ -704,12 +704,12 @@ SET key = EXCLUDED.key, material = EXCLUDED.material, name = EXCLUDED.name,
 -- everything and inserts fresh. `inbox.read` sits at 49 where the filler glass
 -- of the others is — the delete of the filler runs first, the same trick as the
 -- Forbes' back.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE screen_id IN ('ranks', 'rank_playtime', 'rank_mobs', 'rank_blocks',
                     'rank_items', 'rank_deaths', 'rank_distance', 'rank_pvp',
                     'rank_professions', 'rank_hearts', 'ledger', 'inbox');
 
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('ranks', 4, 'ranks.info', 'GOLD_BLOCK', '&6&lPlacar do servidor',
      '["&7Os recordes de quem joga:","&7tempo, mobs, blocos, mortes,","&7distância, PVP e profissão.","","&8Cada jogador atualiza a","&8própria linha ao abrir","&8o perfil."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
@@ -875,13 +875,13 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- `rank_professions` axis of the Placar. The old screens (the sub one and the old list) are
 -- DELETED, not just ignored — a database from before the deploy would still have them, and
 -- an orphan screen still answers an old id.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE screen_id IN ('professions', 'professions_choose', 'professions_change',
                     'professions_sub', 'professions_ranking', 'professions_trail',
                     'professions_compare');
-DELETE FROM screens WHERE id IN ('professions_ranking', 'professions_sub');
+DELETE FROM content.screens WHERE id IN ('professions_ranking', 'professions_sub');
 
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('professions', 4, 'professions.info', 'IRON_PICKAXE', '&b&lProfissões',
      '["&7Níveis 10, 15 e 25 abrem uma","&7habilidade que fica para sempre.","","&8Nível, carisma e trilha moram","&8no plugin NDSProfessions."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
@@ -949,14 +949,14 @@ SET key = EXCLUDED.key, material = EXCLUDED.material, name = EXCLUDED.name,
 
 -- Banner designs are part of the item contract, not just the material. The
 -- updates are idempotent and cover static controls in every seeded screen.
-UPDATE screen_items
+UPDATE content.screen_items
 SET banner_patterns = jsonb_build_array(
     jsonb_build_object('pattern', 'rhombus', 'color', 'white'),
     jsonb_build_object('pattern', 'half_vertical_right', 'color', 'black'),
     jsonb_build_object('pattern', 'border', 'color', 'black'))
 WHERE key LIKE '%.back';
 
-UPDATE screen_items
+UPDATE content.screen_items
 SET banner_patterns = jsonb_build_array(
     jsonb_build_object('pattern', 'cross', 'color', 'red'),
     jsonb_build_object('pattern', 'border', 'color', 'black'))
@@ -977,10 +977,10 @@ WHERE key LIKE '%.close';
 -- noise, and the menu is supposed to breathe (a site layout, not a packed
 -- chest). On Bedrock the same rows become a native form, where decorations do
 -- not exist at all.
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
 SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
        '{"type":"noop"}'::jsonb
-FROM screens s, generate_series(0, 53) AS g(slot)
+FROM content.screens s, generate_series(0, 53) AS g(slot)
 WHERE s.size = 54
   AND s.id NOT IN ('nds', 'nds_shop', 'ndsa', 'admin_professions',
                    'hearts', 'hearts_catalog', 'hearts_transfer', 'hearts_admin', 'pix',
@@ -993,7 +993,7 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- live here; the list, members, chat and scoreboard are drawn by the
 -- renderer (one per viewer). DELETE by screen guarantees a layout change
 -- reaches an already seeded database — INSERT alone does not move a row.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE screen_id IN ('guilds', 'guild', 'guild_members', 'guild_invites', 'tags',
                     'tag_colors',
                     'guild_invite_pick', 'guild_coleader_pick', 'guild_kick_confirm',
@@ -1008,12 +1008,12 @@ WHERE screen_id IN ('guilds', 'guild', 'guild_members', 'guild_invites', 'tags',
 -- The guild doors in screens that already exist travel by key + wrong slot:
 -- a database seeded before this module does not have the row, and a database seeded in an
 -- earlier version keeps it in the old slot.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE screen_id = 'ranks' AND key = 'ranks.guilds' AND slot <> 31;
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE screen_id = 'profile' AND key = 'profile.tags' AND slot <> 31;
 
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     -- The player hub: THEIR guilds. The Create/Invites/Tags buttons are
     -- derived by the renderer; here only the exit.
     ('guilds', 45, 'guilds.back', 'BLACK_BANNER', '&cVoltar',
@@ -1242,19 +1242,19 @@ SET key = EXCLUDED.key, material = EXCLUDED.material, name = EXCLUDED.name,
 -- blocks above use `ON CONFLICT DO NOTHING` (the rows belong to the database), and
 -- a new INSERT would not move an existing row. The UPDATE is what makes the home
 -- change arrive without erasing anyone's customization — and it is idempotent.
-UPDATE screen_items
+UPDATE content.screen_items
 SET action = '{"type":"open","screen":"nds"}'::jsonb
 WHERE action = '{"type":"open","screen":"main"}'::jsonb;
 
 -- The old home ('main') no longer exists. The DROP is what removes the screen from an
 -- already seeded database: `screen_items` falls with it (ON DELETE CASCADE), and the history
 -- of admin adjustments on that screen has nowhere to return to.
-DELETE FROM screens WHERE id = 'main';
+DELETE FROM content.screens WHERE id = 'main';
 
 -- The Pix "Voltar" button now leads to NDSCoin (that is where it opens). The
 -- INSERT above is DO NOTHING: in an already seeded database the old row keeps
 -- pointing to the home, so the UPDATE is what moves the destination.
-UPDATE screen_items
+UPDATE content.screen_items
 SET action = '{"type":"open","screen":"ndscoin"}'::jsonb,
     lore   = '["&7Volta à NDSCoin."]'::jsonb
 WHERE key = 'pix.back';
@@ -1264,7 +1264,7 @@ WHERE key = 'pix.back';
 -- does not fix the button destination, so the UPDATE rewrites the destination BEFORE
 -- the screen disappears. `jsonb_set` changes the field, not the text: `jsonb::text`
 -- spacing is not a contract.
-UPDATE screen_items
+UPDATE content.screen_items
 SET action = jsonb_set(action, '{screen}', to_jsonb(
         CASE action->>'screen'
             WHEN 'ndsv2_shop' THEN 'nds_shop'
@@ -1273,14 +1273,14 @@ SET action = jsonb_set(action, '{screen}', to_jsonb(
         END))
 WHERE action->>'screen' IN ('ndsv2_shop', 'ndsv2a', 'ndsv2');
 
-DELETE FROM screens WHERE id IN ('ndsv2', 'ndsv2_shop', 'ndsv2a');
+DELETE FROM content.screens WHERE id IN ('ndsv2', 'ndsv2_shop', 'ndsv2a');
 
 -- The two hearts buttons were born as `noop`/intercepted in the jar. Now the
 -- collection is an API screen: the UPDATE reaches the database that already has the rows.
-UPDATE screen_items
+UPDATE content.screen_items
 SET action = '{"type":"open","screen":"hearts"}'::jsonb
 WHERE key = 'main.hearts' AND action = '{"type":"noop"}'::jsonb;
-UPDATE screen_items
+UPDATE content.screen_items
 SET action = '{"type":"open","screen":"hearts_admin"}'::jsonb
 WHERE key = 'admin.hearts';
 
@@ -1308,7 +1308,7 @@ WHERE key = 'admin.hearts';
 -- the new one. A seed that overwrites on every boot would erase exactly that edit.
 -- For fixing the layout in code, change the slot and restart: DELETE by
 -- key + wrong slot (below) moves the row and INSERT recreates it in place.
-INSERT INTO screens (id, title, size, renderer, config) VALUES
+INSERT INTO content.screens (id, title, size, renderer, config) VALUES
     ('nds', '&6☀ &e&lNascer do Sol &8› &fMenu', 54, 'static', '{}'::jsonb),
     ('nds_shop', '&6&lLoja &8› &fMenu', 54, 'static', '{}'::jsonb),
     ('ndsa', '&c&lCentral do admin &8› &fMenu', 54, 'static', '{}'::jsonb),
@@ -1359,7 +1359,7 @@ ON CONFLICT (id) DO NOTHING;
 -- art (`gui/nds_home.png`) draws the cards and labels; the item only receives the
 -- click, the icon and the tooltip. Guilds, professions, polls, Pix, inbox,
 -- header and Fechar have no card in the image; they live in their own screens.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE screen_id = 'nds'
   AND key IN ('nds.profile', 'nds.polls', 'nds.shop', 'nds.mine',
               'nds.storage', 'nds.professions', 'nds.ranks',
@@ -1368,7 +1368,7 @@ WHERE screen_id = 'nds'
 -- Moves the doors that stayed in the old layout and rewrites the Pets action
 -- (an old database may point to the album with shop). DELETE by key +
 -- wrong slot never erases the row of whoever is already on the right card.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE screen_id = 'nds'
   AND (
        (key = 'main.profile'       AND slot <> 1)
@@ -1383,7 +1383,7 @@ WHERE screen_id = 'nds'
   );
 -- Voice was once in slot 40 with the old name ("Voice Mobile"); the promotion
 -- changes that card's label without touching the other home rows.
-UPDATE screen_items
+UPDATE content.screen_items
 SET material = 'NOTE_BLOCK', name = '&b&lVoiceMobile',
     lore = '["&7Fale e ouça no celular pela","&7ponte do Discord. Inicie, pare","&7e entre em grupos de voz.","","&eClique para abrir."]'::jsonb,
     action = '{"type":"open","screen":"voice"}'::jsonb
@@ -1391,28 +1391,28 @@ WHERE screen_id = 'nds' AND key = 'main.voice' AND slot = 40
   AND name = '&b&lVoice Mobile';
 -- The NDSCoin door left the left column (20) for the center (22), in the
 -- missions column. DELETE by key + wrong slot moves the existing row.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE screen_id = 'ndscoin'
   AND key = 'ndscoin.pix'
   AND slot <> 22;
 -- The guilds door in the admin central, for the same reason: it is a v2 row,
 -- so the seed moves the existing one and never overwrites what the admin edited.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE screen_id = 'ndsa' AND key = 'ndsa.guilds' AND slot <> 32;
 
 -- The shop "Minha Loja" button key is `shop.mine`, the SAME as in the icon
 -- catalog (it was born as a home shortcut and now themes this button). The DELETE
 -- removes both keys in an already seeded database; without it slot 20 would keep
 -- both rows, or the old CHEST version that `DO NOTHING` does not swap.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE screen_id = 'nds_shop' AND key IN ('nds_shop.mine', 'shop.mine');
 
 -- The give/take XP head selector is born after the generic glass: in an already
 -- seeded database the glass would occupy 20/45/53 and `DO NOTHING` would discard the real
 -- frame. Glass carries no state; DELETE by screen gives the spots back.
-DELETE FROM screen_items WHERE screen_id = 'admin_professions_pick';
+DELETE FROM content.screen_items WHERE screen_id = 'admin_professions_pick';
 
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     -- The home 3x3 grid. The keys are the same as the icon catalog and the
     -- derived modules (hearts, pets, voice, notifications, NDSCoin).
     ('nds', 1, 'main.profile', 'PLAYER_HEAD', '&f&lPerfil',
@@ -1594,7 +1594,7 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- The already seeded database stores the inbox "Voltar" pointing to the home; the inbox
 -- became a sub-screen of notifications. The INSERT below does not update (DO NOTHING),
 -- so the fix for whoever already has the row is this UPDATE.
-UPDATE screen_items
+UPDATE content.screen_items
 SET action = '{"type":"open","screen":"notifications"}'::jsonb
 WHERE screen_id = 'inbox' AND key = 'inbox.back'
   AND action IS DISTINCT FROM '{"type":"open","screen":"notifications"}'::jsonb;
@@ -1608,7 +1608,7 @@ WHERE screen_id = 'inbox' AND key = 'inbox.back'
 -- Voltar/Fechar disappeared in production while the suite, which seeds
 -- from scratch, kept passing. Glass carries no state: deleting the slots this
 -- block occupies just gives the spot back.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE key LIKE '%.glass.%'
   AND ((screen_id = 'notifications' AND slot IN (4, 8, 45, 53))
     OR (screen_id = 'admin_notices' AND slot IN (4, 20, 22, 45, 53)));
@@ -1620,13 +1620,13 @@ WHERE key LIKE '%.glass.%'
 -- The head selector is born after the generic glass: in an already seeded database the
 -- glass occupies 20/45/53 and `DO NOTHING` would discard the real row. Glass
 -- carries no state, so DELETE by screen gives the spots back.
-DELETE FROM screen_items WHERE screen_id = 'notice_pick';
+DELETE FROM content.screen_items WHERE screen_id = 'notice_pick';
 -- The "Avisar jogador" button changed text (it now opens the head list). In an
 -- already seeded database the old row would stay forever because of DO NOTHING.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE screen_id = 'admin_notices' AND key = 'notice.player';
 
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('notice_pick', 49, 'notice_pick.typed', 'NAME_TAG', '&e&lDigitar nome',
      '["&7Para avisar alguém que está","&7offline, digite o nome no campo.","","&eClique para escrever."]'::jsonb, 1,
      '{"type":"notice_player_typed"}'::jsonb),
@@ -1673,7 +1673,7 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- Orders: additive screens. The renderer draws the content; the seed only guarantees the
 -- frame (Voltar/Fechar) and the door in the Shop. `ON CONFLICT DO NOTHING` preserves
 -- any edit made in the database.
-INSERT INTO screens (id, title, size, renderer, config) VALUES
+INSERT INTO content.screens (id, title, size, renderer, config) VALUES
     ('shop_orders', '&6&lOrdens &8› &6&lLoja', 54, 'shop_orders',
      '{"list_slots": [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
                       24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
@@ -1685,7 +1685,7 @@ INSERT INTO screens (id, title, size, renderer, config) VALUES
     ('shop_order_price', '&e&lPreço do pedido', 54, 'shop_order_price', '{}'::jsonb)
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('nds_shop', 22, 'shop.orders', 'WRITABLE_BOOK', '&6&lOrdens',
      '["&7Pedidos de compra de todos os","&7jogadores: atenda ou crie o seu.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"shop_orders"}'::jsonb),
@@ -1712,7 +1712,7 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- ---------------------------------------------------------------------------
 -- Pets: album, shop, manage and admin panel screens. The list is derived from
 -- the portrait the plugin sends; the seed only keeps the frame and the doors.
-INSERT INTO screens (id, title, size, renderer, config) VALUES
+INSERT INTO content.screens (id, title, size, renderer, config) VALUES
     ('pets', '&a&lPets', 54, 'pets', '{}'::jsonb),
     ('pets_shop', '&a&lLoja de Pets', 54, 'pets_shop', '{}'::jsonb),
     ('pets_manage', '&a&lMeu pet', 54, 'pets_manage', '{}'::jsonb),
@@ -1723,7 +1723,7 @@ ON CONFLICT (id) DO NOTHING;
 -- The Corvo already existed in production with the old catalog (1500); the UPDATE
 -- below only moves it when the values are STILL those of the old seed, so it does not
 -- overwrite a price/description the admin edited later.
-UPDATE pet_species
+UPDATE pets.species
 SET display_name = 'Corvo',
     description = 'Um corvo fiel que voa ao redor do dono e sai em defesa de quem ele acompanha.',
     price = 300,
@@ -1731,7 +1731,7 @@ SET display_name = 'Corvo',
     updated_at = now()
 WHERE id = 'corvo' AND price = 1500 AND description = 'Um corvo fiel que voa ao seu redor e espanta o perigo.';
 
-INSERT INTO pet_species (id, display_name, description, price, enabled, sort_order) VALUES
+INSERT INTO pets.species (id, display_name, description, price, enabled, sort_order) VALUES
     ('corvo', 'Corvo', 'Um corvo fiel que voa ao redor do dono e sai em defesa de quem ele acompanha.', 300, TRUE, 10),
     ('capivara', 'Capivara', 'A capivara mais tranquila do servidor. Nada, descansa e encara todo mundo com a maior paz.', 400, TRUE, 20),
     ('panda_vermelho', 'Panda-vermelho', 'Um panda-vermelho fofinho de cauda listrada, sempre curioso e ágil como quem vive nas árvores.', 500, TRUE, 30),
@@ -1752,7 +1752,7 @@ ON CONFLICT (id) DO NOTHING;
 
 -- Technical description of each species' ability (`habilidade` column of the
 -- catalog). It only fills when still empty: an edit made in the database wins.
-UPDATE pet_species AS p
+UPDATE pets.species AS p
 SET ability_description = v.ability,
     updated_at = now()
 FROM (VALUES
@@ -1777,13 +1777,13 @@ WHERE p.id = v.id AND p.ability_description = '';
 
 -- The generic glass already occupied the admin door slot in a database seeded before
 -- this block; glass carries no state, so the spot is given back beforehand.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE key LIKE '%.glass.%' AND screen_id = 'admin' AND slot = 25;
 
 -- The generic glass (which runs before this block) also occupied the
 -- Voltar/Guia/Fechar (and Loja) spots in an already seeded database with the pets screens.
 -- Glass carries no state; the spots are given back before the controls.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE key LIKE '%.glass.%' AND (
     (screen_id = 'pets' AND slot IN (45, 46, 49, 53)) OR
     (screen_id IN ('pets_shop', 'pets_manage', 'admin_pets') AND slot IN (45, 46, 53))
@@ -1791,10 +1791,10 @@ WHERE key LIKE '%.glass.%' AND (
 
 -- The Pets screen is now opened only by the world NPC: "Voltar" closes the menu
 -- instead of opening /nds. DELETE by key swaps the row in an old database.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE screen_id = 'pets' AND key = 'pets.back';
 
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('ndsa', 40, 'ndsa.pets', 'BONE', '&a&lPets',
      '["&7Dê ou solte pets de jogadores","&7e configure a loja.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_pets"}'::jsonb),
@@ -1844,16 +1844,16 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 
 -- Glass frame of the new screens (the generic fill runs before them
 -- in the seed; in an already seeded database the real rows above win the conflict).
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
 SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
        '{"type":"noop"}'::jsonb
-FROM screens s, generate_series(0, 53) AS g(slot)
+FROM content.screens s, generate_series(0, 53) AS g(slot)
 WHERE s.id IN ('pets', 'pets_shop', 'pets_manage', 'admin_pets', 'contracts')
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- Mural de avisos (changelog): a tela do admin e a porta no /ndsa.
-INSERT INTO screens (id, title, size, renderer, config) VALUES
+INSERT INTO content.screens (id, title, size, renderer, config) VALUES
     ('admin_changelog', '&6&lMural de avisos &8› &c&lCentral', 54, 'admin_changelog',
      '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25,
                       28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb)
@@ -1862,12 +1862,12 @@ ON CONFLICT (id) DO NOTHING;
 -- The screen is born after the generic glass fill; in an already
 -- seeded database the glass can occupy the real spots. Glass carries no state:
 -- deleting the slots this block uses just gives the slot back.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE key LIKE '%.glass.%'
   AND ((screen_id = 'admin_changelog' AND slot IN (4, 45, 49, 53))
     OR (screen_id = 'ndsa' AND slot = 36));
 
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('ndsa', 36, 'ndsa.changelog', 'WRITABLE_BOOK', '&e&lMural de avisos',
      '["&7Publique avisos que aparecem","&7no mural do servidor e no","&7histórico do painel.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_changelog"}'::jsonb),
@@ -1887,10 +1887,10 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 
 -- Glass frame of the new changelog screen (in a new database the generic glass
 -- runs before the screen is created).
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
 SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
        '{"type":"noop"}'::jsonb
-FROM screens s, generate_series(0, 53) AS g(slot)
+FROM content.screens s, generate_series(0, 53) AS g(slot)
 WHERE s.id = 'admin_changelog'
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
@@ -1900,19 +1900,19 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- draws the derived catalog (prices and durations) and writes to `server_settings`
 -- under `ndsdimensions.*`, the same rows the plugin reads in the config. The seed only
 -- guarantees the frame and the door in /ndsa.
-INSERT INTO screens (id, title, size, renderer, config) VALUES
+INSERT INTO content.screens (id, title, size, renderer, config) VALUES
     ('admin_dimensions', '&6&lDimensões &8› &c&lCentral', 54, 'admin_dimensions',
      '{}'::jsonb)
 ON CONFLICT (id) DO NOTHING;
 
 -- In an already seeded database the generic glass can occupy the real spots; glass does not
 -- carry state, so we give the spots back before inserting the controls.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE key LIKE '%.glass.%'
   AND ((screen_id = 'admin_dimensions' AND slot IN (4, 45, 53))
     OR (screen_id = 'ndsa' AND slot = 42));
 
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('ndsa', 42, 'ndsa.dimensions', 'ENDER_EYE', '&6&lDimensões',
      '["&7Preços e duração dos ingressos","&7de Nether e The End.","","&7O plugin aplica em segundos.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_dimensions"}'::jsonb),
@@ -1929,10 +1929,10 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 
 -- Glass frame of the new screen (in a new database the generic glass runs before the
 -- screen creation).
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
 SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
        '{"type":"noop"}'::jsonb
-FROM screens s, generate_series(0, 53) AS g(slot)
+FROM content.screens s, generate_series(0, 53) AS g(slot)
 WHERE s.id = 'admin_dimensions'
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
@@ -1940,21 +1940,21 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- Central domain editor: economy, currency, heart rules and profession rules in
 -- `server_settings`. The list is derived from the Go catalogue; the seed owns
 -- only the frame, the two cross-links and the door in /ndsa.
-INSERT INTO screens (id, title, size, renderer, config) VALUES
+INSERT INTO content.screens (id, title, size, renderer, config) VALUES
     ('admin_domain', '&6&lDomínio &8› &c&lCentral', 54, 'admin_domain',
      '{}'::jsonb)
 ON CONFLICT (id) DO NOTHING;
 
 -- Re-seeding replaces only this derived screen's seed-owned chrome. No player
 -- data lives here; renderer rows are never stored in screen_items.
-DELETE FROM screen_items WHERE screen_id = 'admin_domain';
-DELETE FROM screen_items WHERE screen_id = 'ndsa' AND key = 'ndsa.domain';
+DELETE FROM content.screen_items WHERE screen_id = 'admin_domain';
+DELETE FROM content.screen_items WHERE screen_id = 'ndsa' AND key = 'ndsa.domain';
 -- The slot was glass in an older seed before the /ndsa frame stopped carrying
 -- generic panes; glass has no state, so the door owns the spot.
-DELETE FROM screen_items
+DELETE FROM content.screen_items
 WHERE key LIKE '%.glass.%' AND screen_id = 'ndsa' AND slot = 12;
 
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('ndsa', 12, 'ndsa.domain', 'COMPASS', '&6&lCentral de domínio',
      '["&7Preços, impostos, moeda e regras","&7do servidor num só lugar.","","&7Taxa, bônus, corações e profissões.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_domain"}'::jsonb),
@@ -1972,19 +1972,19 @@ INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, ac
      '{"type":"close"}'::jsonb)
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
-INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
 SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
        '{"type":"noop"}'::jsonb
-FROM screens s, generate_series(0, 53) AS g(slot)
+FROM content.screens s, generate_series(0, 53) AS g(slot)
 WHERE s.id = 'admin_domain'
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
 -- /ndsa header refresh for databases seeded before the central domain page.
-UPDATE screen_items
+UPDATE content.screen_items
 SET lore = '["&7Os controles do servidor,","&7sem sair do jogo.","","&8Domínio, módulos, enquetes e","&8ferramentas de staff."]'::jsonb
 WHERE screen_id = 'ndsa' AND key = 'ndsa.info';
 
 -- The canary home was promoted to `nds`; in a database that already ran the test
 -- seed, the temporary screen and its rows are removed.
-DELETE FROM screen_items WHERE screen_id = 'nds_canary';
-DELETE FROM screens WHERE id = 'nds_canary';
+DELETE FROM content.screen_items WHERE screen_id = 'nds_canary';
+DELETE FROM content.screens WHERE id = 'nds_canary';

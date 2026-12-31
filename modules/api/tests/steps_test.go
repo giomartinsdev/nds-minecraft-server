@@ -431,29 +431,29 @@ func (w *world) reset() error {
 	// TRUNCATE and not DELETE: the seed is reapplied right after, and a scenario
 	// that created its own menu must not leak into the next one.
 	if _, err := pool.Exec(ctx,
-		`TRUNCATE sales, shop_listings, shop_shelf, shop_order_fulfillments, shop_orders, shelf_state, storage_slots,
-		          storage_state,
-		          pix_transfers,
-		          daily_claims, wallets, poll_votes, poll_options, polls,
-		          ui_icons, module_flags, server_settings, player_stats, inbox_reads,
-		          notices, changelog,
-		          welcome_bonuses, mission_baselines, mission_claims, contract_accepts,
-		          mission_week_baselines, mission_week_claims,
-		          dev_bootstrap,
-		          guild_messages, guild_invites, guild_members, guild_tags,
-		          guild_tag_choices, guild_creations, guilds,
-		          nds_hearts_owners, nds_hearts_transfers, nds_hearts_progress,
-		          nds_hearts_cooldowns,
-		          nds_professions_players, nds_professions_settings,
-		          nds_professions_blocks,
-		          pet_purchases, pet_species,
-		          screen_items, screens CASCADE`); err != nil {
+		`TRUNCATE shop.sales, shop.listings, shop.shelf_items, shop.order_fulfillments, shop.orders, shop.shelf_state, storage.virtual_slots,
+		          storage.virtual_state,
+		          coins.pix_transfers,
+		          coins.daily_claims, coins.wallets, content.poll_votes, content.poll_options, content.polls,
+		          content.icons, ops.module_flags, ops.server_settings, content.player_stats, content.inbox_reads,
+		          content.notices, content.changelog,
+		          coins.welcome_bonuses, missions.daily_baselines, missions.daily_claims, missions.contract_accepts,
+		          missions.weekly_baselines, missions.weekly_claims,
+		          ops.dev_bootstrap,
+		          guild.messages, guild.invites, guild.members, guild.tags,
+		          guild.tag_choices, guild.creations, guild.registry,
+		          hearts.owners, hearts.transfers, hearts.progress,
+		          hearts.cooldowns,
+		          professions.players, professions.settings,
+		          professions.blocks,
+		          pets.purchases, pets.species,
+		          content.screen_items, content.screens CASCADE`); err != nil {
 		return fmt.Errorf("clean database: %w", err)
 	}
 	// The journal refuses DELETE by trigger (append-only), so TRUNCATE is the
 	// only way to empty it — the same reason there is no cleanup path in
 	// production.
-	if _, err := pool.Exec(ctx, `TRUNCATE audit_journal`); err != nil {
+	if _, err := pool.Exec(ctx, `TRUNCATE ops.audit_journal`); err != nil {
 		return fmt.Errorf("clean journals: %w", err)
 	}
 	// Seed only: the schema is already applied for the whole run in TestMain.
@@ -465,7 +465,7 @@ func (w *world) reset() error {
 	// creates it here — a Given, not the seed. The owner is Alex: inside
 	// `poll:mayor` HE is the one who sees the controls.
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO polls (slug, title, owner_uuid, owner_name, position)
+		INSERT INTO content.polls (slug, title, owner_uuid, owner_name, position)
 		VALUES ('mayor', '&e&lMelhor mob do servidor', $1, 'Alex', 10)
 		ON CONFLICT (slug) DO NOTHING`, uuidAlex); err != nil {
 		return fmt.Errorf("fixture poll: %w", err)
@@ -1153,7 +1153,7 @@ func registerSteps(sc *godog.ScenarioContext, w *world) {
 				return err
 			}
 			_, err := pool.Exec(ctx, `
-				INSERT INTO screen_items (screen_id, slot, key, material, name, lore)
+				INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore)
 				VALUES ($1, $2, 'extra.profile', 'PAPER', '&eOlá, {player}', '["&7Jogador: &f{player}"]')
 				ON CONFLICT (screen_id, slot) DO UPDATE
 				SET name = EXCLUDED.name, lore = EXCLUDED.lore`, screen, slot)
@@ -1228,14 +1228,14 @@ func baseScreen(id string) string {
 func (w *world) insertScreen(id, title string, items map[int]string) error {
 	ctx := context.Background()
 	_, err := pool.Exec(ctx, `
-		INSERT INTO screens (id, title, size) VALUES ($1, $2, 27)
+		INSERT INTO content.screens (id, title, size) VALUES ($1, $2, 27)
 		ON CONFLICT (id) DO NOTHING`, id, title)
 	if err != nil {
 		return err
 	}
 	for slot, action := range items {
 		_, err = pool.Exec(ctx, `
-			INSERT INTO screen_items (screen_id, slot, key, material, name, action)
+			INSERT INTO content.screen_items (screen_id, slot, key, material, name, action)
 			VALUES ($1, $2, $3, 'PAPER', '&fItem', $4::jsonb)
 			ON CONFLICT (screen_id, slot) DO UPDATE SET action = EXCLUDED.action`,
 			id, slot, fmt.Sprintf("%s.item.%d", id, slot), action)

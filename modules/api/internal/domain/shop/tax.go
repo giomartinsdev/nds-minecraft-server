@@ -53,7 +53,7 @@ func (r *Repo) TaxPercent(ctx context.Context) (int64, error) {
 func taxPercent(ctx context.Context, q pgxdb.Querier) (int64, error) {
 	var raw string
 	err := q.QueryRow(ctx,
-		`SELECT value FROM server_settings WHERE key = $1`, SettingTaxPercent).Scan(&raw)
+		`SELECT value FROM ops.server_settings WHERE key = $1`, SettingTaxPercent).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SaleTaxPercent, nil
 	}
@@ -77,7 +77,7 @@ func (r *Repo) SetTaxPercent(ctx context.Context, percent int64) error {
 		return ErrTaxOutOfRange
 	}
 	if _, err := r.db.Exec(ctx, `
-		INSERT INTO server_settings (key, value)
+		INSERT INTO ops.server_settings (key, value)
 		VALUES ($1, $2)
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value,
 		                              updated_at = now()`,

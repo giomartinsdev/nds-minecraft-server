@@ -86,7 +86,7 @@ func registerStatsSweepSteps(sc *godog.ScenarioContext, w *world) {
 		func(player string, want int) error {
 			var got int64
 			if err := pool.QueryRow(ctx(),
-				`SELECT play_seconds FROM player_stats WHERE player_uuid = $1`,
+				`SELECT play_seconds FROM content.player_stats WHERE player_uuid = $1`,
 				uuidOf(player)).Scan(&got); err != nil {
 				return fmt.Errorf("read stats of %q: %w", player, err)
 			}
@@ -123,7 +123,7 @@ func registerStatsSweepSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the playtime ranking starts with "([^"]*)"$`, func(player string) error {
 		var name string
 		if err := pool.QueryRow(ctx(), `
-			SELECT player_name FROM player_stats
+			SELECT player_name FROM content.player_stats
 			ORDER BY play_seconds DESC, lower(player_name) ASC LIMIT 1`).Scan(&name); err != nil {
 			return fmt.Errorf("read ranking: %w", err)
 		}

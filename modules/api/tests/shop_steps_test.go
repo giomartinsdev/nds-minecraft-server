@@ -48,7 +48,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the player "([^"]*)" has (\d+) NDSCoins$`, func(player string, amount int) error {
 		_, err := pool.Exec(ctx(), `
-			INSERT INTO wallets (player_uuid, player_name, balance)
+			INSERT INTO coins.wallets (player_uuid, player_name, balance)
 			VALUES ($1, $2, $3)
 			ON CONFLICT (player_uuid) DO UPDATE
 			SET balance = EXCLUDED.balance, player_name = EXCLUDED.player_name`,
@@ -59,7 +59,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the wallet of "([^"]*)" has (\d+) NDSCoins$`, func(player string, want int) error {
 		var got int64
 		err := pool.QueryRow(ctx(),
-			`SELECT COALESCE((SELECT balance FROM wallets WHERE player_uuid = $1), 0)`,
+			`SELECT COALESCE((SELECT balance FROM coins.wallets WHERE player_uuid = $1), 0)`,
 			uuidOf(player)).Scan(&got)
 		if err != nil {
 			return err
@@ -72,7 +72,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the total NDSCoins on the server is (\d+)$`, func(want int) error {
 		var got int64
-		if err := pool.QueryRow(ctx(), `SELECT COALESCE(sum(balance), 0) FROM wallets`).Scan(&got); err != nil {
+		if err := pool.QueryRow(ctx(), `SELECT COALESCE(sum(balance), 0) FROM coins.wallets`).Scan(&got); err != nil {
 			return err
 		}
 		if got != int64(want) {
@@ -130,7 +130,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the shelf of "([^"]*)" has exactly one row$`, func(player string) error {
 		var got int
 		if err := pool.QueryRow(ctx(), `
-			SELECT count(*) FROM shop_shelf
+			SELECT count(*) FROM shop.shelf_items
 			WHERE seller_uuid = $1 AND removed_at IS NULL`, uuidOf(player)).Scan(&got); err != nil {
 			return err
 		}
@@ -143,7 +143,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the shelf of "([^"]*)" is full$`, func(player string) error {
 		for slot := 0; slot < shelf.Slots; slot++ {
 			if _, err := pool.Exec(ctx(), `
-				INSERT INTO shop_shelf
+				INSERT INTO shop.shelf_items
 					(id, seller_uuid, seller_name, material, item_name, item_data, qty, slot)
 				VALUES ($1, $2, $3, 'STONE', 'STONE', $4, 1, $5)`,
 				fmt.Sprintf("shelf_seed_full_%s_%d", player, slot),
@@ -167,7 +167,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the player "([^"]*)" announced (\d+) units of "([^"]*)" at (\d+) NDSCoins each$`,
 		func(player string, qty int, material string, price int) error {
 			_, err := pool.Exec(ctx(), `
-				INSERT INTO shop_listings
+				INSERT INTO shop.listings
 					(id, seller_uuid, seller_name, material, item_name, item_data, qty, unit_price)
 				VALUES ($1, $2, $3, $4, $4, $5, $6, $7)`,
 				"list_test_"+uuidOf(player)[:8]+material, uuidOf(player), player, material,
@@ -181,7 +181,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the player "([^"]*)" announced (\d+) units of "([^"]*)" at (\d+) NDSCoins for the batch$`,
 		func(player string, qty int, material string, price int) error {
 			_, err := pool.Exec(ctx(), `
-				INSERT INTO shop_listings
+				INSERT INTO shop.listings
 					(id, seller_uuid, seller_name, material, item_name, item_data, qty, unit_price, price_mode)
 				VALUES ($1, $2, $3, $4, $4, $5, $6, $7, 'wholesale')`,
 				"list_test_"+uuidOf(player)[:8]+material, uuidOf(player), player, material,
@@ -190,7 +190,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		})
 
 	sc.Step(`^the listing of "([^"]*)" was removed$`, func(player string) error {
-		_, err := pool.Exec(ctx(), `DELETE FROM shop_listings WHERE seller_uuid = $1`, uuidOf(player))
+		_, err := pool.Exec(ctx(), `DELETE FROM shop.listings WHERE seller_uuid = $1`, uuidOf(player))
 		return err
 	})
 
@@ -202,7 +202,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^"(\d+)" players have NDSCoins$`, func(want int) error {
 		for i := 0; i < want; i++ {
 			if _, err := pool.Exec(ctx(), `
-				INSERT INTO wallets (player_uuid, player_name, balance)
+				INSERT INTO coins.wallets (player_uuid, player_name, balance)
 				VALUES ($1, $2, $3)
 				ON CONFLICT (player_uuid) DO UPDATE
 				SET balance = EXCLUDED.balance, player_name = EXCLUDED.player_name`,
@@ -285,14 +285,14 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		// A real spend, not a zeroed balance: the wallet must still be a valid
 		// one after the drain, which is what makes the refund's guard fire.
 		_, err := pool.Exec(ctx(),
-			`UPDATE wallets SET balance = 0 WHERE player_uuid = $1`, uuidOf(player))
+			`UPDATE coins.wallets SET balance = 0 WHERE player_uuid = $1`, uuidOf(player))
 		return err
 	})
 
 	sc.Step(`^the player "([^"]*)" has (\d+) listings?$`, func(player string, want int) error {
 		var got int
 		if err := pool.QueryRow(ctx(),
-			`SELECT count(*) FROM shop_listings WHERE seller_uuid = $1 AND removed_at IS NULL`, uuidOf(player)).Scan(&got); err != nil {
+			`SELECT count(*) FROM shop.listings WHERE seller_uuid = $1 AND removed_at IS NULL`, uuidOf(player)).Scan(&got); err != nil {
 			return err
 		}
 		if got != want {
@@ -304,7 +304,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the listing of "([^"]*)" has (\d+) units$`, func(player string, want int) error {
 		var got int
 		err := pool.QueryRow(ctx(),
-			`SELECT COALESCE((SELECT sum(qty) FROM shop_listings WHERE seller_uuid = $1 AND removed_at IS NULL), 0)`,
+			`SELECT COALESCE((SELECT sum(qty) FROM shop.listings WHERE seller_uuid = $1 AND removed_at IS NULL), 0)`,
 			uuidOf(player)).Scan(&got)
 		if err != nil {
 			return err
@@ -334,7 +334,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the sale is refunded because delivery failed$`, func() error {
 		var id string
-		err := pool.QueryRow(ctx(), `SELECT id FROM sales ORDER BY created_at DESC LIMIT 1`).Scan(&id)
+		err := pool.QueryRow(ctx(), `SELECT id FROM shop.sales ORDER BY created_at DESC LIMIT 1`).Scan(&id)
 		if err != nil {
 			return fmt.Errorf("no sale to refund: %w", err)
 		}
@@ -352,7 +352,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^no sale was recorded$`, func() error {
 		var got int
-		if err := pool.QueryRow(ctx(), `SELECT count(*) FROM sales`).Scan(&got); err != nil {
+		if err := pool.QueryRow(ctx(), `SELECT count(*) FROM shop.sales`).Scan(&got); err != nil {
 			return err
 		}
 		if got != 0 {
@@ -408,7 +408,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 			return fmt.Errorf("listing answer carries no listing id: %s", w.body)
 		}
 		var stored string
-		if err := pool.QueryRow(ctx(), `SELECT id FROM shop_listings WHERE id = $1`,
+		if err := pool.QueryRow(ctx(), `SELECT id FROM shop.listings WHERE id = $1`,
 			w.result.ListingID).Scan(&stored); err != nil {
 			return fmt.Errorf("listing id %q from the answer is not in the database: %w",
 				w.result.ListingID, err)
@@ -421,7 +421,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 			return fmt.Errorf("purchase answer carries no sale id: %s", w.body)
 		}
 		var stored string
-		if err := pool.QueryRow(ctx(), `SELECT id FROM sales WHERE id = $1`, w.result.SaleID).
+		if err := pool.QueryRow(ctx(), `SELECT id FROM shop.sales WHERE id = $1`, w.result.SaleID).
 			Scan(&stored); err != nil {
 			return fmt.Errorf("sale id %q from the answer is not in the database: %w",
 				w.result.SaleID, err)
@@ -461,7 +461,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the listing of "([^"]*)" is restored without having been removed$`, func(seller string) error {
 		var id string
 		err := pool.QueryRow(ctx(),
-			`SELECT id FROM shop_listings WHERE seller_uuid = $1 ORDER BY created_at LIMIT 1`,
+			`SELECT id FROM shop.listings WHERE seller_uuid = $1 ORDER BY created_at LIMIT 1`,
 			uuidOf(seller)).Scan(&id)
 		if err != nil {
 			return fmt.Errorf("no listing of %s: %w", seller, err)
@@ -505,7 +505,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		func(taken int) error {
 			var id string
 			err := pool.QueryRow(ctx(),
-				`SELECT id FROM shop_listings ORDER BY created_at DESC LIMIT 1`).Scan(&id)
+				`SELECT id FROM shop.listings ORDER BY created_at DESC LIMIT 1`).Scan(&id)
 			if err != nil {
 				return fmt.Errorf("no listing to cancel: %w", err)
 			}
@@ -516,7 +516,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		func(seller string, taken int) error {
 			var id string
 			err := pool.QueryRow(ctx(),
-				`SELECT id FROM shop_listings WHERE seller_uuid = $1 ORDER BY created_at LIMIT 1`,
+				`SELECT id FROM shop.listings WHERE seller_uuid = $1 ORDER BY created_at LIMIT 1`,
 				uuidOf(seller)).Scan(&id)
 			if err != nil {
 				return fmt.Errorf("no listing of %s: %w", seller, err)
@@ -537,7 +537,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		func(caller, seller string, taken int) error {
 			var id string
 			err := pool.QueryRow(ctx(),
-				`SELECT id FROM shop_listings WHERE seller_uuid = $1 ORDER BY created_at LIMIT 1`,
+				`SELECT id FROM shop.listings WHERE seller_uuid = $1 ORDER BY created_at LIMIT 1`,
 				uuidOf(seller)).Scan(&id)
 			if err != nil {
 				return fmt.Errorf("no listing of %s: %w", seller, err)
@@ -549,7 +549,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		func(caller, seller string) error {
 			var id string
 			err := pool.QueryRow(ctx(),
-				`SELECT id FROM shop_listings WHERE seller_uuid = $1 ORDER BY created_at LIMIT 1`,
+				`SELECT id FROM shop.listings WHERE seller_uuid = $1 ORDER BY created_at LIMIT 1`,
 				uuidOf(seller)).Scan(&id)
 			if err != nil {
 				return fmt.Errorf("no listing of %s: %w", seller, err)
@@ -578,7 +578,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 		func(buyerA string, buyerB string, qty int, material, seller string) error {
 			var listingID string
 			err := pool.QueryRow(ctx(),
-				`SELECT id FROM shop_listings WHERE seller_uuid = $1 ORDER BY created_at LIMIT 1`,
+				`SELECT id FROM shop.listings WHERE seller_uuid = $1 ORDER BY created_at LIMIT 1`,
 				uuidOf(seller)).Scan(&listingID)
 			if err != nil {
 				return fmt.Errorf("no listing of %s: %w", seller, err)
@@ -614,7 +614,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^exactly (\d+) purchases? (?:was completed|were completed)$`, func(want int) error {
 		var got int
-		if err := pool.QueryRow(ctx(), `SELECT count(*) FROM sales`).Scan(&got); err != nil {
+		if err := pool.QueryRow(ctx(), `SELECT count(*) FROM shop.sales`).Scan(&got); err != nil {
 			return err
 		}
 		if got != want {
@@ -625,7 +625,7 @@ func registerShopSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^no wallet went negative$`, func() error {
 		var negative int
-		if err := pool.QueryRow(ctx(), `SELECT count(*) FROM wallets WHERE balance < 0`).Scan(&negative); err != nil {
+		if err := pool.QueryRow(ctx(), `SELECT count(*) FROM coins.wallets WHERE balance < 0`).Scan(&negative); err != nil {
 			return err
 		}
 		if negative != 0 {
@@ -807,7 +807,7 @@ func (w *world) cancelListing(listingID string, taken int) error {
 func ownerOf(listingID string) (string, error) {
 	var owner string
 	err := pool.QueryRow(context.Background(),
-		`SELECT seller_uuid FROM shop_listings WHERE id = $1`, listingID).Scan(&owner)
+		`SELECT seller_uuid FROM shop.listings WHERE id = $1`, listingID).Scan(&owner)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return "", nil
@@ -973,7 +973,7 @@ func (w *world) buy(buyer, qty, material, seller string) error {
 func (w *world) listingIDOf(seller string) (string, error) {
 	var id string
 	err := pool.QueryRow(context.Background(),
-		`SELECT id FROM shop_listings WHERE seller_uuid = $1 AND removed_at IS NULL
+		`SELECT id FROM shop.listings WHERE seller_uuid = $1 AND removed_at IS NULL
 		 ORDER BY created_at DESC, id DESC LIMIT 1`, uuidOf(seller)).Scan(&id)
 	if err != nil {
 		return "", fmt.Errorf("find the listing of %s: %w", seller, err)

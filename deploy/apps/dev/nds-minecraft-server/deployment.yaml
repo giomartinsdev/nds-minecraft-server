@@ -35,7 +35,7 @@ spec:
 
       initContainers:
         - name: ndsconfig
-          image: registry.giomartins.dev:5000/ndsconfig:latest
+          image: registry.giomartins.dev:5000/ndsconfig@sha256:e0ab1dd388c064fb63ab3d8673fea624910bd269a4e7ace96b777972c47b4559
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -79,7 +79,7 @@ spec:
               readOnly: true
 
         - name: ndsstats
-          image: registry.giomartins.dev:5000/ndsstats:latest
+          image: registry.giomartins.dev:5000/ndsstats@sha256:9482fa913d7f8832d0a3f808693b975361e9da07891c792165eb23089f30aeab
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -99,7 +99,7 @@ spec:
               mountPath: /data
 
         - name: ndspets
-          image: registry.giomartins.dev:5000/ndspets:latest
+          image: registry.giomartins.dev:5000/ndspets@sha256:2ab6ee093191a223a838c41e068cee31ba60511b3cf2dc3aff7ac18bf9201582
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -119,7 +119,7 @@ spec:
               mountPath: /data
 
         - name: ndsnotify
-          image: registry.giomartins.dev:5000/ndsnotify:latest
+          image: registry.giomartins.dev:5000/ndsnotify@sha256:005d05e5269821511f295a9a987429d3a0f915368b7a24b9acf5089396fd8dc2
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -139,7 +139,7 @@ spec:
               mountPath: /data
 
         - name: ndsguilds
-          image: registry.giomartins.dev:5000/ndsguilds:latest
+          image: registry.giomartins.dev:5000/ndsguilds@sha256:f790212fea6afc9fb3feade26b76a9f10ad76b39904cc9c62dbab80130d9eb78
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -159,7 +159,7 @@ spec:
               mountPath: /data
 
         - name: ndsstorage
-          image: registry.giomartins.dev:5000/ndsstorage:latest
+          image: registry.giomartins.dev:5000/ndsstorage@sha256:d0de87e7fb73661d2a2b6a7c7b8c75f964477ed4e8e06f21a7cd8b3f839670f0
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -179,7 +179,7 @@ spec:
               mountPath: /data
 
         - name: ndseconomy
-          image: registry.giomartins.dev:5000/ndseconomy:latest
+          image: registry.giomartins.dev:5000/ndseconomy@sha256:2c396e234343326a235b0e9d9bdc4c5476f7f13536999eca41aa723972f611ef
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -199,7 +199,7 @@ spec:
               mountPath: /data
 
         - name: ndsworldmanagement
-          image: registry.giomartins.dev:5000/ndsworldmanagement:latest
+          image: registry.giomartins.dev:5000/ndsworldmanagement@sha256:efd624a609d1bb32e34db73f346378bffe84beffa367fb5f1c697d07e4cebab1
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -258,7 +258,7 @@ spec:
               readOnly: true
 
         - name: ndsai
-          image: registry.giomartins.dev:5000/ndsai:latest
+          image: registry.giomartins.dev:5000/ndsai@sha256:05913f8cb080a611ddf71e67855f185df722e38c916194aab114d1da9b01780f
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -278,7 +278,7 @@ spec:
               mountPath: /data
 
         - name: ndshearts
-          image: registry.giomartins.dev:5000/ndshearts@sha256:3120cf10fcb8e4cee2c04d0de42a363d0332810ad9b0e3ac7a8a86d5a98fcec2
+          image: registry.giomartins.dev:5000/ndshearts@sha256:8e6344eb38eafcfa75d01424c44b13c3bdf169c2d91a235fd3fd70cda4b1fe71
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -303,7 +303,7 @@ spec:
               mountPath: /data
 
         - name: ndsprofessions
-          image: registry.giomartins.dev:5000/ndsprofessions@sha256:0e022200ccf6b914307f71e4c1411b0fe26709155f579cf60aba60abf21d4074
+          image: registry.giomartins.dev:5000/ndsprofessions@sha256:2a5a08bdbe33b84a970f0121d42c9a618bbda3fdfb4157f24be30d4211e5b9a3
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -338,7 +338,7 @@ spec:
               readOnly: true
 
         - name: ndsdimensions
-          image: registry.giomartins.dev:5000/ndsdimensions@sha256:42b58b3c2727f16529176b57eb4594b2ab19abd8cc1bde1bc9c5ae0cdd34eb6d
+          image: registry.giomartins.dev:5000/ndsdimensions@sha256:0bf45245fee0ff4a9abd840d00e18e4f9f75e821665f0e4fd603abfadb82b4e5
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -373,7 +373,7 @@ spec:
               readOnly: true
 
         - name: ndschestlock
-          image: registry.giomartins.dev:5000/ndschestlock:latest
+          image: registry.giomartins.dev:5000/ndschestlock@sha256:29e760e92ea4ffe61460447a3650c76e8ec3ec874651ab405ea0f6d1521c56a4
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -408,7 +408,7 @@ spec:
               readOnly: true
 
         - name: ndsui
-          image: registry.giomartins.dev:5000/ndsui:latest
+          image: registry.giomartins.dev:5000/ndsui@sha256:ba7b387f37e639aef447a3500784c9301705b204f6c64d82f64eedb6118599c5
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:

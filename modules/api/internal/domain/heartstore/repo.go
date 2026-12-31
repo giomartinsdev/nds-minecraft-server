@@ -85,8 +85,8 @@ func NewRepo(pool *pgxpool.Pool) *Repo {
 func (r *Repo) Owners(ctx context.Context) ([]Owner, error) {
 	rows, err := r.pool.Query(ctx, `
 		select o.kind, o.owner::text, o.acquired_at, coalesce(t.transfers, o.transfers)
-		from nds_hearts_owners o
-		left join nds_hearts_transfers t on t.kind = o.kind
+		from hearts.owners o
+		left join hearts.transfers t on t.kind = o.kind
 		order by o.kind`)
 	if err != nil {
 		return nil, fmt.Errorf("list heart owners: %w", err)
@@ -110,8 +110,8 @@ func (r *Repo) Owners(ctx context.Context) ([]Owner, error) {
 func (r *Repo) Transfers(ctx context.Context) ([]Transfer, error) {
 	rows, err := r.pool.Query(ctx, `
 		select t.kind, t.transfers
-		from nds_hearts_transfers t
-		join nds_hearts_owners o on o.kind = t.kind
+		from hearts.transfers t
+		join hearts.owners o on o.kind = t.kind
 		where t.transfers > 0
 		order by t.kind`)
 	if err != nil {
@@ -137,8 +137,8 @@ func (r *Repo) OwnerOf(ctx context.Context, kind string) (Owner, bool, error) {
 	var o Owner
 	err := r.pool.QueryRow(ctx, `
 		select o.kind, o.owner::text, o.acquired_at, coalesce(t.transfers, o.transfers)
-		from nds_hearts_owners o
-		left join nds_hearts_transfers t on t.kind = o.kind
+		from hearts.owners o
+		left join hearts.transfers t on t.kind = o.kind
 		where o.kind = $1`, kind).Scan(&o.Kind, &o.Owner, &o.AcquiredAt, &o.Transfers)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Owner{}, false, nil
@@ -156,7 +156,7 @@ func (r *Repo) OwnerOf(ctx context.Context, kind string) (Owner, bool, error) {
 // `transfers` is written by the jar, which owns the counter: a donation or a sale
 // increments it and a fresh acquisition sends 0. Both tables are overwritten
 // with that value because the counter belongs to the current ownership cycle;
-// returning to the pool resets it. The column in `nds_hearts_owners` stays as a
+// returning to the pool resets it. The column in `hearts.owners` stays as a
 // compatibility mirror for the jar's direct-JDBC mode and for the schema
 // backfill.
 func (r *Repo) PutOwner(ctx context.Context, kind, owner string, transfers int) error {
@@ -173,7 +173,7 @@ func (r *Repo) PutOwner(ctx context.Context, kind, owner string, transfers int) 
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if _, err := tx.Exec(ctx, `
-		insert into nds_hearts_owners (kind, owner, transfers)
+		insert into hearts.owners (kind, owner, transfers)
 		values ($1, $2::uuid, $3)
 		on conflict (kind) do update
 		  set owner = excluded.owner,
@@ -182,7 +182,7 @@ func (r *Repo) PutOwner(ctx context.Context, kind, owner string, transfers int) 
 		return fmt.Errorf("put heart owner %q: %w", kind, err)
 	}
 	if _, err := tx.Exec(ctx, `
-		insert into nds_hearts_transfers (kind, transfers)
+		insert into hearts.transfers (kind, transfers)
 		values ($1, $2)
 		on conflict (kind) do update
 		  set transfers = excluded.transfers`,
@@ -207,7 +207,7 @@ func (r *Repo) DeleteOwner(ctx context.Context, kind, owner string) (bool, error
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	tag, err := tx.Exec(ctx, `
-		delete from nds_hearts_owners
+		delete from hearts.owners
 		where kind = $1 and owner = $2::uuid`, kind, owner)
 	if err != nil {
 		return false, fmt.Errorf("delete heart owner %q: %w", kind, err)
@@ -215,7 +215,7 @@ func (r *Repo) DeleteOwner(ctx context.Context, kind, owner string) (bool, error
 	deleted := tag.RowsAffected() > 0
 	if deleted {
 		if _, err := tx.Exec(ctx, `
-			delete from nds_hearts_transfers
+			delete from hearts.transfers
 			where kind = $1`, kind); err != nil {
 			return false, fmt.Errorf("reset heart transfers %q: %w", kind, err)
 		}
@@ -236,7 +236,7 @@ func (r *Repo) DeleteOwners(ctx context.Context, owner string) (int64, error) {
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	rows, err := tx.Query(ctx, `
-		delete from nds_hearts_owners
+		delete from hearts.owners
 		where owner = $1::uuid
 		returning kind`, owner)
 	if err != nil {
@@ -257,7 +257,7 @@ func (r *Repo) DeleteOwners(ctx context.Context, owner string) (int64, error) {
 	}
 	if len(kinds) > 0 {
 		if _, err := tx.Exec(ctx, `
-			delete from nds_hearts_transfers
+			delete from hearts.transfers
 			where kind = any($1::text[])`, kinds); err != nil {
 			return 0, fmt.Errorf("reset heart transfers of %q: %w", owner, err)
 		}
@@ -273,7 +273,7 @@ func (r *Repo) DeleteOwners(ctx context.Context, owner string) (int64, error) {
 func (r *Repo) Progress(ctx context.Context, id string) ([]Progress, error) {
 	rows, err := r.pool.Query(ctx, `
 		select uuid::text, kind, progress
-		from nds_hearts_progress
+		from hearts.progress
 		where uuid = $1::uuid
 		order by kind`, id)
 	if err != nil {
@@ -294,7 +294,7 @@ func (r *Repo) Progress(ctx context.Context, id string) ([]Progress, error) {
 
 func (r *Repo) PutProgress(ctx context.Context, id, kind string, value int) error {
 	_, err := r.pool.Exec(ctx, `
-		insert into nds_hearts_progress (uuid, kind, progress)
+		insert into hearts.progress (uuid, kind, progress)
 		values ($1::uuid, $2, $3)
 		on conflict (uuid, kind) do update set progress = excluded.progress`,
 		id, kind, value)
@@ -306,7 +306,7 @@ func (r *Repo) PutProgress(ctx context.Context, id, kind string, value int) erro
 
 func (r *Repo) DeleteProgressKind(ctx context.Context, id, kind string) error {
 	_, err := r.pool.Exec(ctx, `
-		delete from nds_hearts_progress
+		delete from hearts.progress
 		where uuid = $1::uuid and kind = $2`, id, kind)
 	if err != nil {
 		return fmt.Errorf("delete heart progress of %q/%q: %w", id, kind, err)
@@ -316,7 +316,7 @@ func (r *Repo) DeleteProgressKind(ctx context.Context, id, kind string) error {
 
 func (r *Repo) DeleteProgress(ctx context.Context, id string) error {
 	_, err := r.pool.Exec(ctx, `
-		delete from nds_hearts_progress
+		delete from hearts.progress
 		where uuid = $1::uuid`, id)
 	if err != nil {
 		return fmt.Errorf("delete heart progress of %q: %w", id, err)
@@ -329,7 +329,7 @@ func (r *Repo) DeleteProgress(ctx context.Context, id string) error {
 func (r *Repo) Cooldowns(ctx context.Context, id string) ([]Cooldown, error) {
 	rows, err := r.pool.Query(ctx, `
 		select ability, ready_at
-		from nds_hearts_cooldowns
+		from hearts.cooldowns
 		where uuid = $1::uuid
 		order by ability`, id)
 	if err != nil {
@@ -354,7 +354,7 @@ func (r *Repo) Cooldowns(ctx context.Context, id string) ([]Cooldown, error) {
 func (r *Repo) Cooldown(ctx context.Context, id, ability string) (int64, error) {
 	var ready int64
 	err := r.pool.QueryRow(ctx, `
-		select ready_at from nds_hearts_cooldowns
+		select ready_at from hearts.cooldowns
 		where uuid = $1::uuid and ability = $2`, id, ability).Scan(&ready)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
@@ -367,7 +367,7 @@ func (r *Repo) Cooldown(ctx context.Context, id, ability string) (int64, error) 
 
 func (r *Repo) PutCooldown(ctx context.Context, id, ability string, readyAt int64) error {
 	_, err := r.pool.Exec(ctx, `
-		insert into nds_hearts_cooldowns (uuid, ability, ready_at)
+		insert into hearts.cooldowns (uuid, ability, ready_at)
 		values ($1::uuid, $2, $3)
 		on conflict (uuid, ability) do update set ready_at = excluded.ready_at`,
 		id, ability, readyAt)

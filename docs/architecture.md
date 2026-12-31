@@ -83,7 +83,7 @@ Hearts ownership tables have idempotent mirror routes in the API.
   NOTHING`). Seed data creates the official screens and can be extended with
   `INSERT`s; there are no separate migration files yet.
 - **CQRS / events** (`internal/shared/cqrs`): domain mutations publish events on
-  an in-process bus. An audit observer writes every event to `audit_journal`,
+  an in-process bus. An audit observer writes every event to `ops.audit_journal`,
   alongside database triggers that record row-level `before`/`after` images for
   custody, money, vote and operational-state tables.
 - **Observability:** request counter and latency histogram labelled by chi route
@@ -142,7 +142,7 @@ offline fallback or unedited local config.
 
 1. A player runs `/nds` (or `/ndsa` with `nascerdosol.admin`).
 2. `NDSUI` sends `GET /v1/screens/{id}?uuid=...&name=...` with `X-Api-Key`.
-3. The API composes the screen from `screens`/`screen_items` and the relevant
+3. The API composes the screen from `content.screens`/`content.screen_items` and the relevant
    domain renderer (polls, shop, profile, ranks, professions, guilds, ...), and
    returns the full slot list.
 4. Java draws a chest with the font-glyph skin; Bedrock (Floodgate) receives the
@@ -167,12 +167,12 @@ journalled on disk and locked until replayed, with `/nds refresh_chest` and
 - **Statistics:** Paper world stat files are the source of truth. `NDSStats`
   reads them asynchronously (cached key lists, single pass per axis) and sends
   snapshots with the profile request or in clicks; a 15-minute sweep uploads the
-  roster to `player_stats` for rankings/playtime without blocking the tick.
+  roster to `content.player_stats` for rankings/playtime without blocking the tick.
 - **Hearts:** `NDSHearts` decides ownership, progress and cooldowns. In API mode
   those writes go through the idempotent `/v1/nds-hearts/*` mirror; dev can use a
   direct Postgres connection instead.
 - **Dimensions/domain rules:** the API holds the editable numbers in
-  `server_settings` (`ndsdimensions.*`, and the central catalogue
+  `ops.server_settings` (`ndsdimensions.*`, and the central catalogue
   served by `GET /v1/nds-domain/config`); the plugins poll the resolved config
   and apply it without a jar rebuild or game restart.
 

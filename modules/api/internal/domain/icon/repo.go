@@ -40,7 +40,7 @@ type Change struct {
 // a fixed list), so there is no pagination and no filter.
 func (r *Repo) List(ctx context.Context) ([]Icon, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT icon, material, banner_patterns FROM ui_icons ORDER BY icon`)
+		SELECT icon, material, banner_patterns FROM content.icons ORDER BY icon`)
 	if err != nil {
 		return nil, fmt.Errorf("list icon overrides: %w", err)
 	}
@@ -95,7 +95,7 @@ func (r *Repo) Set(ctx context.Context, key, material string, patterns []ui.Bann
 		return fmt.Errorf("encode patterns of icon %q: %w", key, err)
 	}
 	if _, err := r.db.Exec(ctx, `
-		INSERT INTO ui_icons (icon, material, banner_patterns)
+		INSERT INTO content.icons (icon, material, banner_patterns)
 		VALUES ($1, $2, $3)
 		ON CONFLICT (icon) DO UPDATE
 		SET material = EXCLUDED.material,
@@ -110,7 +110,7 @@ func (r *Repo) Set(ctx context.Context, key, material string, patterns []ui.Bann
 // Delete resets one icon to its default. "Reset" and "row missing" are the SAME
 // state: the kernel falls back to `ui.go` when the id has no row.
 func (r *Repo) Delete(ctx context.Context, key string, actor ui.Player) error {
-	if _, err := r.db.Exec(ctx, `DELETE FROM ui_icons WHERE icon = $1`, key); err != nil {
+	if _, err := r.db.Exec(ctx, `DELETE FROM content.icons WHERE icon = $1`, key); err != nil {
 		return fmt.Errorf("reset icon %q: %w", key, err)
 	}
 	return r.audit(ctx, key, "reset", "", nil, actor)
@@ -120,7 +120,7 @@ func (r *Repo) Delete(ctx context.Context, key string, actor ui.Player) error {
 // draws. One click in the editor, not one per icon — resetting 44 ids by hand
 // is exactly the chore that ends half-done.
 func (r *Repo) ResetAll(ctx context.Context, actor ui.Player) error {
-	if _, err := r.db.Exec(ctx, `DELETE FROM ui_icons`); err != nil {
+	if _, err := r.db.Exec(ctx, `DELETE FROM content.icons`); err != nil {
 		return fmt.Errorf("reset all icons: %w", err)
 	}
 	return r.audit(ctx, "*", "reset_all", "", nil, actor)
@@ -138,7 +138,7 @@ func (r *Repo) audit(ctx context.Context, key, action, material string, patterns
 		patterns = []byte("[]")
 	}
 	if _, err := r.db.Exec(ctx, `
-		INSERT INTO audit_journal
+		INSERT INTO ops.audit_journal
 			(source, entity, op, row_key, actor_uuid, actor_name, payload)
 		VALUES ('app', $1, 'APP', $2, $3, $4,
 		        jsonb_build_object('material', $5::text, 'banner_patterns', $6::jsonb))`,
@@ -158,7 +158,7 @@ func (r *Repo) LatestChange(ctx context.Context) (map[string]Change, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT DISTINCT ON (row_key) row_key, entity, actor_name, at,
 		       COALESCE(payload->>'material', '')
-		FROM audit_journal
+		FROM ops.audit_journal
 		WHERE source = 'app' AND entity IN ('set', 'reset', 'reset_all')
 		ORDER BY row_key, at DESC, id DESC`)
 	if err != nil {

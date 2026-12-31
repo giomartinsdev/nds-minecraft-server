@@ -8,12 +8,12 @@ plugin only handles the NPC, GUI, portal blocking, teleporting and countdown.
 
 | What | Where | How it changes |
 | --- | --- | --- |
-| Ticket price and duration | `server_settings`, keys `ndsdimensions.*` | `/ndsa` → **Dimensions** → click the value → enter the number; the plugin rereads every `sync-seconds` (10 s by default) |
+| Ticket price and duration | `ops.server_settings`, keys `ndsdimensions.*` | `/ndsa` → **Dimensions** → click the value → enter the number; the plugin rereads every `sync-seconds` (10 s by default) |
 | Panel catalog (name, icon, range, default) | `modules/api/internal/domain/dimensions/admin.go` | API deploy (`main`) |
-| Texts, GUI title and spawns | `server_settings` / `config.yml` / `/ndsa dimensoes setspawn` | API + plugin reload/sync |
+| Texts, GUI title and spawns | `ops.server_settings` / `config.yml` / `/ndsa dimensoes setspawn` | API + plugin reload/sync |
 | Java code (NPC, portal, sessions) | `modules/nds-dimensions/` | jar release + restart window |
 
-The admin panel writes to `server_settings`, and the public route
+The admin panel writes to `ops.server_settings`, and the public route
 `GET /v1/nds-dimensions/config` returns the resolved configuration that the
 plugin applies. Purchase (`POST /v1/nds-dimensions/purchase`) reads the price and
 duration from the database in the same transaction as the wallet debit, so a

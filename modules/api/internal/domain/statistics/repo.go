@@ -40,7 +40,7 @@ func NewRepo(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 // already carries the whole snapshot, so there is no merge to reason about.
 func (r *Repo) Upsert(ctx context.Context, player ui.Player, stats ui.Stats) error {
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO player_stats (player_uuid, player_name, play_seconds, mobs_killed,
+		INSERT INTO content.player_stats (player_uuid, player_name, play_seconds, mobs_killed,
 		                          blocks_mined, items_used, deaths, distance_cm, players_killed)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT (player_uuid) DO UPDATE
@@ -90,7 +90,7 @@ func (r *Repo) Top(ctx context.Context, axis string, limit int) ([]Row, error) {
 	rows, err := r.db.Query(ctx, fmt.Sprintf(`
 		SELECT player_uuid, player_name, play_seconds, mobs_killed, blocks_mined,
 		       items_used, deaths, distance_cm, players_killed
-		FROM player_stats
+		FROM content.player_stats
 		ORDER BY %s DESC, lower(player_name) ASC
 		LIMIT $1`, column), limit)
 	if err != nil {
@@ -140,7 +140,7 @@ func (r *Repo) UpsertBatch(ctx context.Context, rows []Row) (changed int, err er
 
 	for _, row := range rows {
 		tag, err := tx.Exec(ctx, `
-			INSERT INTO player_stats (player_uuid, player_name, play_seconds, mobs_killed,
+			INSERT INTO content.player_stats (player_uuid, player_name, play_seconds, mobs_killed,
 			                          blocks_mined, items_used, deaths, distance_cm, players_killed)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 			ON CONFLICT (player_uuid) DO UPDATE
@@ -153,9 +153,9 @@ func (r *Repo) UpsertBatch(ctx context.Context, rows []Row) (changed int, err er
 			    distance_cm = EXCLUDED.distance_cm,
 			    players_killed = EXCLUDED.players_killed,
 			    updated_at = now()
-			WHERE (player_stats.player_name, player_stats.play_seconds, player_stats.mobs_killed,
-			       player_stats.blocks_mined, player_stats.items_used, player_stats.deaths,
-			       player_stats.distance_cm, player_stats.players_killed)
+			WHERE (content.player_stats.player_name, content.player_stats.play_seconds, content.player_stats.mobs_killed,
+			       content.player_stats.blocks_mined, content.player_stats.items_used, content.player_stats.deaths,
+			       content.player_stats.distance_cm, content.player_stats.players_killed)
 			      IS DISTINCT FROM
 			      (EXCLUDED.player_name, EXCLUDED.play_seconds, EXCLUDED.mobs_killed,
 			       EXCLUDED.blocks_mined, EXCLUDED.items_used, EXCLUDED.deaths,

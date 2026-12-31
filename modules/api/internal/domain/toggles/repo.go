@@ -38,7 +38,7 @@ func NewRepo(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 // rows and every module starts enabled — the seed owns no rows here).
 func (r *Repo) All(ctx context.Context) (map[string]bool, error) {
 	rows, err := r.db.Query(ctx,
-		`SELECT module, enabled FROM module_flags`)
+		`SELECT module, enabled FROM ops.module_flags`)
 	if err != nil {
 		return nil, fmt.Errorf("module flags: %w", err)
 	}
@@ -60,7 +60,7 @@ func (r *Repo) All(ctx context.Context) (map[string]bool, error) {
 func (r *Repo) Enabled(ctx context.Context, module string) (bool, error) {
 	var on bool
 	err := r.db.QueryRow(ctx,
-		`SELECT enabled FROM module_flags WHERE module = $1`, module).Scan(&on)
+		`SELECT enabled FROM ops.module_flags WHERE module = $1`, module).Scan(&on)
 	if err != nil && !isNoRows(err) {
 		return true, fmt.Errorf("module flag %s: %w", module, err)
 	}
@@ -75,7 +75,7 @@ func (r *Repo) Enabled(ctx context.Context, module string) (bool, error) {
 // should have.
 func (r *Repo) Set(ctx context.Context, module string, enabled bool) error {
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO module_flags (module, enabled)
+		INSERT INTO ops.module_flags (module, enabled)
 		VALUES ($1, $2)
 		ON CONFLICT (module) DO UPDATE SET enabled = EXCLUDED.enabled,
 		                              updated_at = now()`,
@@ -101,7 +101,7 @@ const maintenanceKey = "maintenance"
 func (r *Repo) Maintenance(ctx context.Context) (bool, error) {
 	var value string
 	err := r.db.QueryRow(ctx,
-		`SELECT value FROM server_settings WHERE key = $1`, maintenanceKey).Scan(&value)
+		`SELECT value FROM ops.server_settings WHERE key = $1`, maintenanceKey).Scan(&value)
 	if err != nil && !isNoRows(err) {
 		return false, fmt.Errorf("maintenance flag: %w", err)
 	}
@@ -123,7 +123,7 @@ func (r *Repo) SetMaintenance(ctx context.Context, stopped bool) error {
 		value = "on"
 	}
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO server_settings (key, value)
+		INSERT INTO ops.server_settings (key, value)
 		VALUES ($1, $2)
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value,
 		                              updated_at = now()`,

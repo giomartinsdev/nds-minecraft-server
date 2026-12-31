@@ -182,7 +182,7 @@ func registerIconSteps(sc *godog.ScenarioContext, w *world) {
 	// blank — that is the whole point.
 	sc.Step(`^there is an override "([^"]*)" with the material "([^"]*)" in the database$`, func(id, material string) error {
 		_, err := pool.Exec(context.Background(),
-			`INSERT INTO ui_icons (icon, material) VALUES ($1, $2)
+			`INSERT INTO content.icons (icon, material) VALUES ($1, $2)
 			 ON CONFLICT (icon) DO UPDATE SET material = EXCLUDED.material`,
 			id, material)
 		return err

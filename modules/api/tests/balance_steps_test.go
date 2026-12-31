@@ -76,7 +76,7 @@ func registerBalanceSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the wallet of "([^"]*)" has (\d+) coins$`, func(player string, amount int) error {
 		_, err := pool.Exec(ctx(), `
-			INSERT INTO wallets (player_uuid, player_name, balance)
+			INSERT INTO coins.wallets (player_uuid, player_name, balance)
 			VALUES ($1, $2, $3)
 			ON CONFLICT (player_uuid) DO UPDATE
 				SET balance = EXCLUDED.balance, player_name = EXCLUDED.player_name`,
@@ -92,7 +92,7 @@ func registerBalanceSteps(sc *godog.ScenarioContext, w *world) {
 	// sidebar keeps drawing the old number.
 	sc.Step(`^the wallet of "([^"]*)" now has (\d+) coins$`, func(player string, amount int) error {
 		_, err := pool.Exec(ctx(), `
-			UPDATE wallets SET balance = $2 WHERE player_uuid = $1`,
+			UPDATE coins.wallets SET balance = $2 WHERE player_uuid = $1`,
 			uuidOf(player), amount)
 		if err != nil {
 			return fmt.Errorf("change wallet: %w", err)

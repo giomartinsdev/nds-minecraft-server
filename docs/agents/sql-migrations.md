@@ -13,7 +13,7 @@ SQL must be safe to run repeatedly on production data.
   test fixtures. The only exception is the explicitly approved retired-table
   cleanup block at the end of `schema.sql`, which drops tables from removed
   features with `DROP TABLE IF EXISTS` after any audit history has been
-  absorbed into `audit_journal`.
+  absorbed into `ops.audit_journal`.
 - Use `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `ALTER TABLE
   ... ADD COLUMN IF NOT EXISTS` and `ON CONFLICT DO NOTHING` (or explicit upsert
   for curated data).
@@ -25,15 +25,28 @@ SQL must be safe to run repeatedly on production data.
 - Audit/append-only tables must keep their triggers and constraints; do not
   disable them for convenience.
 
+## Domain schemas
+
+The `minecraft` database is split into ten domain schemas inside the same
+database (`coins`, `ops`, `missions`, `shop`, `storage`, `hearts`,
+`professions`, `guild`, `pets`, `content`). Joins and transactions still work
+across domains, but every runtime query must schema-qualify its table
+(`coins.wallets`, `shop.listings`, `storage.virtual_slots`, ...) — there is no
+global `search_path`, because `coins.daily_claims` and `missions.daily_claims`
+share the same table name. The top of `schema.sql` creates the schemas and
+relocates/renames the legacy `public` tables once, idempotently, before the
+`CREATE TABLE` statements. Trigger audit rows store `entity` as
+`schema.table` (for example `storage.virtual_slots`).
+
 ## Curated data vs player data
 
 | Kind | Examples | Boot behavior |
 | --- | --- | --- |
-| Curated configuration/menu data | `screens`, `screen_items`, `icons`, catalog rows, `server_settings` defaults | Idempotent seed; preserve explicit operator values |
-| Player/progression state | `wallets`, `storage_slots`, `shop_listings`, `poll_votes`, `pets` ownership, heart owners, `audit_journal` | Never reset or overwrite on boot |
-| Operational flags | `module_flags`, maintenance setting | Defaults only if absent; preserve explicit changes |
+| Curated configuration/menu data | `content.screens`, `content.screen_items`, `content.icons`, catalog rows, `ops.server_settings` defaults | Idempotent seed; preserve explicit operator values |
+| Player/progression state | `coins.wallets`, `storage.virtual_slots`, `shop.listings`, `content.poll_votes`, `pets` ownership, heart owners, `ops.audit_journal` | Never reset or overwrite on boot |
+| Operational flags | `ops.module_flags`, maintenance setting | Defaults only if absent; preserve explicit changes |
 
-`server_settings` values set by staff through `/ndsa` must survive a restart and
+`ops.server_settings` values set by staff through `/ndsa` must survive a restart and
 a seed run; code reading them should fall back to a code default when the row is
 absent.
 
