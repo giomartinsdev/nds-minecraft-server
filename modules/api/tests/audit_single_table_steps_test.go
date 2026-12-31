@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/cucumber/godog"
 )
@@ -44,7 +45,7 @@ func trailRows(source, entity string) ([]trailRow, error) {
 		       COALESCE(payload, 'null'::jsonb),
 		       COALESCE(before, 'null'::jsonb),
 		       COALESCE(after, 'null'::jsonb)
-		FROM audit_journal
+		FROM ops.audit_journal
 		WHERE source = $1 AND ($2 = '' OR entity = $2)
 		ORDER BY id`, source, entity)
 	if err != nil {
@@ -78,12 +79,16 @@ func trailRows(source, entity string) ([]trailRow, error) {
 // tableExists asks the catalog, not a query that would fail with a different
 // error for "no permission" and "no table".
 func tableExists(name string) (bool, error) {
+	schema, table := "public", name
+	if before, after, ok := strings.Cut(name, "."); ok {
+		schema, table = before, after
+	}
 	var exists bool
 	err := pool.QueryRow(context.Background(), `
 		SELECT EXISTS (
 			SELECT 1 FROM information_schema.tables
-			 WHERE table_schema = 'public' AND table_name = $1
-		)`, name).Scan(&exists)
+			 WHERE table_schema = $1 AND table_name = $2
+		)`, schema, table).Scan(&exists)
 	return exists, err
 }
 
@@ -104,19 +109,19 @@ func registerSingleTrailSteps(sc *godog.ScenarioContext, w *world) {
 		})
 
 	sc.Step(`^the trigger record keeps the "before" and the "after"$`, func() error {
-		rows, err := trailRows("trigger", "storage_slots")
+		rows, err := trailRows("trigger", "storage.virtual_slots")
 		if err != nil {
 			return err
 		}
 		if len(rows) == 0 {
-			return fmt.Errorf("trail has no trigger row for storage_slots")
+			return fmt.Errorf("trail has no trigger row for storage.virtual_slots")
 		}
 		// The INSERT has no before; the point is that BOTH columns exist on the
 		// row, and the after carries the whole line — including item_data, which
 		// is what lets the chest be rebuilt rather than counted.
 		for _, row := range rows {
 			if row.after == nil {
-				return fmt.Errorf("trigger row of storage_slots has no after")
+				return fmt.Errorf("trigger row of storage.virtual_slots has no after")
 			}
 			if _, ok := row.after["item_data"]; !ok {
 				return fmt.Errorf("trigger row after has no item_data: %v", row.after)
@@ -192,8 +197,8 @@ func registerSingleTrailSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the database tries to delete the trail event row$`, func() error {
 		_, err := pool.Exec(ctx(), `
-			DELETE FROM audit_journal
-			WHERE id = (SELECT id FROM audit_journal WHERE source = 'event' ORDER BY id LIMIT 1)`)
+			DELETE FROM ops.audit_journal
+			WHERE id = (SELECT id FROM ops.audit_journal WHERE source = 'event' ORDER BY id LIMIT 1)`)
 		if err == nil {
 			return fmt.Errorf("the trail accepted a DELETE on an event row: it is not append-only")
 		}
@@ -203,7 +208,7 @@ func registerSingleTrailSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the removal of the event row is refused$`, func() error {
 		var got int
 		if err := pool.QueryRow(ctx(),
-			`SELECT count(*) FROM audit_journal WHERE source = 'event'`).Scan(&got); err != nil {
+			`SELECT count(*) FROM ops.audit_journal WHERE source = 'event'`).Scan(&got); err != nil {
 			return err
 		}
 		if got == 0 {

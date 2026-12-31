@@ -28,11 +28,11 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		func(back, close string) error {
 			ctx := context.Background()
 			if _, err := pool.Exec(ctx,
-				`UPDATE screen_items SET material = $1 WHERE key LIKE '%.back'`, back); err != nil {
+				`UPDATE content.screen_items SET material = $1 WHERE key LIKE '%.back'`, back); err != nil {
 				return fmt.Errorf("age the back buttons: %w", err)
 			}
 			if _, err := pool.Exec(ctx,
-				`UPDATE screen_items SET material = $1 WHERE key LIKE '%.close'`, close); err != nil {
+				`UPDATE content.screen_items SET material = $1 WHERE key LIKE '%.close'`, close); err != nil {
 				return fmt.Errorf("age the close buttons: %w", err)
 			}
 			return nil
@@ -51,11 +51,11 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^an old database with the Pets door in slot 41$`, func() error {
 		ctx := context.Background()
 		if _, err := pool.Exec(ctx,
-			`DELETE FROM screen_items WHERE screen_id = 'nds' AND key = 'main.pets'`); err != nil {
+			`DELETE FROM content.screen_items WHERE screen_id = 'nds' AND key = 'main.pets'`); err != nil {
 			return fmt.Errorf("clear the pets door: %w", err)
 		}
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+			INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
 			VALUES ('nds', 41, 'main.pets', 'BONE', '&a&lPets', '[]'::jsonb, 1,
 			        '{"type":"open","screen":"pets"}'::jsonb)`); err != nil {
 			return fmt.Errorf("plant the pets door: %w", err)
@@ -69,14 +69,14 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^an old database with the spread-out home and the shortcut "([^"]*)"$`, func(shopLabel string) error {
 		ctx := context.Background()
 		if _, err := pool.Exec(ctx,
-			`DELETE FROM screen_items WHERE screen_id = 'nds' AND key IN (
+			`DELETE FROM content.screen_items WHERE screen_id = 'nds' AND key IN (
 			     'main.profile', 'main.ranks', 'main.hearts', 'main.professions',
 			     'main.polls', 'main.shop', 'main.storage', 'main.inbox', 'main.notifications', 'shop.mine',
 			     'main.pix', 'main.guilds', 'main.voice', 'main.ndscoin', 'main.pets')`); err != nil {
 			return fmt.Errorf("clear the new home: %w", err)
 		}
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+			INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
 			VALUES ('nds', 20, 'main.profile', 'PLAYER_HEAD', '&f&lMeu Perfil', '[]'::jsonb, 1, '{"type":"noop"}'::jsonb),
 			       ('nds', 22, 'main.ranks', 'GOLD_BLOCK', '&6&lPlacar', '[]'::jsonb, 1, '{"type":"noop"}'::jsonb),
 			       ('nds', 24, 'main.hearts', 'HEART_OF_THE_SEA', '&d&lCorações', '[]'::jsonb, 1, '{"type":"noop"}'::jsonb),
@@ -97,11 +97,11 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^an old database with the profile one column to the left$`, func() error {
 		ctx := context.Background()
 		if _, err := pool.Exec(ctx,
-			`DELETE FROM screen_items WHERE screen_id = 'profile' AND slot BETWEEN 9 AND 44`); err != nil {
+			`DELETE FROM content.screen_items WHERE screen_id = 'profile' AND slot BETWEEN 9 AND 44`); err != nil {
 			return fmt.Errorf("clear the profile band: %w", err)
 		}
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+			INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
 			VALUES ('profile', 12, 'profile.playtime', 'CLOCK', '&e&lTempo jogado', '[]'::jsonb, 1, '{"type":"noop"}'::jsonb),
 			       ('profile', 13, 'profile.mobs', 'IRON_SWORD', '&c&lMobs mortos', '[]'::jsonb, 1, '{"type":"noop"}'::jsonb),
 			       ('profile', 14, 'profile.blocks', 'DIAMOND_PICKAXE', '&b&lBlocos minerados', '[]'::jsonb, 1, '{"type":"noop"}'::jsonb),
@@ -129,11 +129,11 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		// The OLD seed's geometry, exactly: the eight cards in 10..17 and
 		// hand-written glass everywhere else in the band.
 		if _, err := pool.Exec(ctx,
-			`DELETE FROM screen_items WHERE screen_id = 'profile' AND slot BETWEEN 9 AND 44`); err != nil {
+			`DELETE FROM content.screen_items WHERE screen_id = 'profile' AND slot BETWEEN 9 AND 44`); err != nil {
 			return fmt.Errorf("clear the profile band: %w", err)
 		}
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+			INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
 			SELECT 'profile', slot, 'profile.' || key, 'PAPER', '&f&l' || key, '[]'::jsonb, 1,
 			       '{"type":"noop"}'::jsonb
 			FROM (VALUES (10, 'playtime'), (11, 'mobs'), (12, 'blocks'), (13, 'items'),
@@ -141,7 +141,7 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 			return fmt.Errorf("draw the old nine-column cards: %w", err)
 		}
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+			INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
 			SELECT 'profile', s, 'profile.filler.' || s, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
 			       '{"type":"noop"}'::jsonb
 			FROM generate_series(9, 44) AS s
@@ -160,11 +160,11 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 		ctx := context.Background()
 		for _, screen := range []string{"notifications", "admin_notices"} {
 			if _, err := pool.Exec(ctx,
-				`DELETE FROM screen_items WHERE screen_id = $1`, screen); err != nil {
+				`DELETE FROM content.screen_items WHERE screen_id = $1`, screen); err != nil {
 				return fmt.Errorf("clear %s: %w", screen, err)
 			}
 			if _, err := pool.Exec(ctx, `
-				INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+				INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
 				SELECT $1::text, s, $1::text || '.glass.' || s, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
 				       '{"type":"noop"}'::jsonb
 				FROM generate_series(0, 53) AS s`, screen); err != nil {
@@ -348,7 +348,7 @@ func registerGridSteps(sc *godog.ScenarioContext, w *world) {
 func plantOldGlass(ctx context.Context, screen string, slots ...int) error {
 	for _, slot := range slots {
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO screen_items (screen_id, slot, key, material, name, lore, amount, action)
+			INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
 			VALUES ($1::text, $2::int, $1::text || '.glass.' || $2::text, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
 			        '{"type":"noop"}'::jsonb)`, screen, slot); err != nil {
 			return fmt.Errorf("plant the old glass at %s/%d: %w", screen, slot, err)

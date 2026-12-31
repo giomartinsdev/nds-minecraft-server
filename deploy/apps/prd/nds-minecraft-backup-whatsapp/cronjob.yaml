@@ -50,7 +50,7 @@ spec:
 
                   echo "== dump: $file"
                   pg_dump -Fc -Z 9 -d minecraft \
-                    --exclude-table-data=public.audit_journal \
+                    --exclude-table-data=ops.audit_journal \
                     --exclude-schema=backup_v1 \
                     -f "$file" || fail "pg_dump"
 

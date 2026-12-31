@@ -23,7 +23,7 @@ const entryColumns = `id, title, body, author_uuid, author_name, created_at`
 func (r *Repo) Latest(ctx context.Context) (Entry, bool, error) {
 	entry, err := scanEntry(r.db.QueryRow(ctx, `
 		SELECT `+entryColumns+`
-		FROM changelog
+		FROM content.changelog
 		ORDER BY created_at DESC, id DESC
 		LIMIT 1`))
 	switch {
@@ -43,7 +43,7 @@ func (r *Repo) List(ctx context.Context, limit int) ([]Entry, error) {
 	}
 	rows, err := r.db.Query(ctx, `
 		SELECT `+entryColumns+`
-		FROM changelog
+		FROM content.changelog
 		ORDER BY created_at DESC, id DESC
 		LIMIT $1`, limit)
 	if err != nil {
@@ -64,7 +64,7 @@ func (r *Repo) List(ctx context.Context, limit int) ([]Entry, error) {
 // Add stores one entry and returns it with the database timestamp.
 func (r *Repo) Add(ctx context.Context, title, body, authorUUID, authorName string) (Entry, error) {
 	entry, err := scanEntry(r.db.QueryRow(ctx, `
-		INSERT INTO changelog (title, body, author_uuid, author_name)
+		INSERT INTO content.changelog (title, body, author_uuid, author_name)
 		VALUES ($1, $2, $3, $4)
 		RETURNING `+entryColumns, title, body, authorUUID, authorName))
 	if err != nil {

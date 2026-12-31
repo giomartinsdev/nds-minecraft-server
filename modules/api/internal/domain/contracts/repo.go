@@ -61,7 +61,7 @@ func NewRepo(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 func (r *Repo) Wallet(ctx context.Context, playerUUID string) (Wallet, error) {
 	wallet := Wallet{PlayerUUID: playerUUID}
 	err := r.db.QueryRow(ctx,
-		`SELECT player_name, balance FROM wallets WHERE player_uuid = $1`,
+		`SELECT player_name, balance FROM coins.wallets WHERE player_uuid = $1`,
 		playerUUID).Scan(&wallet.PlayerName, &wallet.Balance)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return wallet, nil
@@ -80,7 +80,7 @@ func (r *Repo) Wallet(ctx context.Context, playerUUID string) (Wallet, error) {
 // later counts from the start of the day instead of from the click.
 func (r *Repo) EnsureBaseline(ctx context.Context, playerUUID, day string, stats ui.Stats) error {
 	if _, err := r.db.Exec(ctx, `
-		INSERT INTO mission_baselines
+		INSERT INTO missions.daily_baselines
 			(player_uuid, claim_date, play_seconds, mobs_killed, blocks_mined,
 			 distance_cm, players_killed, fish_caught)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -123,7 +123,7 @@ func (r *Repo) Accept(ctx context.Context, player ui.Player, contract Contract, 
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO mission_baselines
+		INSERT INTO missions.daily_baselines
 			(player_uuid, claim_date, play_seconds, mobs_killed, blocks_mined,
 			 distance_cm, players_killed, fish_caught)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -135,7 +135,7 @@ func (r *Repo) Accept(ctx context.Context, player ui.Player, contract Contract, 
 
 	var accepted Acceptance
 	err = tx.QueryRow(ctx, `
-		INSERT INTO contract_accepts
+		INSERT INTO missions.contract_accepts
 			(player_uuid, claim_date, contract_id, contract_name, contract_kind, reward)
 		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (player_uuid, claim_date, contract_id) DO NOTHING
@@ -218,7 +218,7 @@ func (r *Repo) claim(ctx context.Context, player ui.Player, contract Contract, d
 	}
 
 	tag, err := tx.Exec(ctx, `
-		UPDATE contract_accepts
+		UPDATE missions.contract_accepts
 		SET claimed_at = now()
 		WHERE player_uuid = $1 AND claim_date = $2 AND contract_id = $3 AND claimed_at IS NULL`,
 		player.UUID, day, contract.ID)
@@ -250,7 +250,7 @@ func baselineIn(ctx context.Context, q queryRower, playerUUID, day string) (Base
 	err := q.QueryRow(ctx, `
 		SELECT play_seconds, mobs_killed, blocks_mined, distance_cm, players_killed,
 		       fish_caught
-		FROM mission_baselines
+		FROM missions.daily_baselines
 		WHERE player_uuid = $1 AND claim_date = $2`,
 		playerUUID, day).Scan(&base.PlaySeconds, &base.MobsKilled, &base.BlocksMined,
 		&base.DistanceCm, &base.PlayersKilled, &base.FishCaught)
@@ -264,7 +264,7 @@ type rowsQuerier interface {
 func acceptancesIn(ctx context.Context, q rowsQuerier, playerUUID, day string) (map[string]*Acceptance, error) {
 	rows, err := q.Query(ctx, `
 		SELECT contract_id, contract_name, contract_kind, reward, claimed_at IS NOT NULL
-		FROM contract_accepts
+		FROM missions.contract_accepts
 		WHERE player_uuid = $1 AND claim_date = $2`,
 		playerUUID, day)
 	if err != nil {
@@ -292,7 +292,7 @@ func acceptanceIn(ctx context.Context, q queryRower, playerUUID, day, contractID
 	var kind string
 	err := q.QueryRow(ctx, `
 		SELECT contract_id, contract_name, contract_kind, reward, claimed_at IS NOT NULL
-		FROM contract_accepts
+		FROM missions.contract_accepts
 		WHERE player_uuid = $1 AND claim_date = $2 AND contract_id = $3`,
 		playerUUID, day, contractID).Scan(&accepted.ContractID, &accepted.Name, &kind,
 		&accepted.Reward, &accepted.Claimed)
@@ -311,7 +311,7 @@ func acceptanceInForUpdate(ctx context.Context, tx pgx.Tx, playerUUID, day, cont
 	var kind string
 	err := tx.QueryRow(ctx, `
 		SELECT contract_id, contract_name, contract_kind, reward, claimed_at IS NOT NULL
-		FROM contract_accepts
+		FROM missions.contract_accepts
 		WHERE player_uuid = $1 AND claim_date = $2 AND contract_id = $3
 		FOR UPDATE`,
 		playerUUID, day, contractID).Scan(&accepted.ContractID, &accepted.Name, &kind,
@@ -326,10 +326,10 @@ func acceptanceInForUpdate(ctx context.Context, tx pgx.Tx, playerUUID, day, cont
 func creditIn(ctx context.Context, tx pgx.Tx, player ui.Player, amount int64) (Wallet, error) {
 	wallet := Wallet{PlayerUUID: player.UUID, PlayerName: player.Name}
 	err := tx.QueryRow(ctx, `
-		INSERT INTO wallets (player_uuid, player_name, balance)
+		INSERT INTO coins.wallets (player_uuid, player_name, balance)
 		VALUES ($1, $2, $3)
 		ON CONFLICT (player_uuid) DO UPDATE
-		SET balance = wallets.balance + EXCLUDED.balance,
+		SET balance = coins.wallets.balance + EXCLUDED.balance,
 		    player_name = EXCLUDED.player_name,
 		    updated_at = now()
 		RETURNING player_name, balance`,

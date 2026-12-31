@@ -39,7 +39,7 @@ func scanOrder(row pgx.Row) (Order, error) {
 // Order reads one order by id.
 func (r *Repo) Order(ctx context.Context, id string) (Order, error) {
 	o, err := scanOrder(r.db.QueryRow(ctx,
-		`SELECT `+orderColumns+` FROM shop_orders WHERE id = $1`, id))
+		`SELECT `+orderColumns+` FROM shop.orders WHERE id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, errs.ErrNotFound
 	}
@@ -53,7 +53,7 @@ func (r *Repo) Order(ctx context.Context, id string) (Order, error) {
 func (r *Repo) ListOrders(ctx context.Context) ([]Order, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT `+orderColumns+`
-		FROM shop_orders
+		FROM shop.orders
 		WHERE status = 'open' AND remaining > 0
 		ORDER BY created_at DESC, id DESC`)
 	if err != nil {
@@ -106,13 +106,13 @@ func (r *Repo) CreateOrder(ctx context.Context, requester Wallet, material, item
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO wallets (player_uuid, player_name) VALUES ($1, $2)
+		INSERT INTO coins.wallets (player_uuid, player_name) VALUES ($1, $2)
 		ON CONFLICT (player_uuid) DO UPDATE SET player_name = EXCLUDED.player_name`,
 		requester.PlayerUUID, requester.PlayerName); err != nil {
 		return Order{}, fmt.Errorf("ensure wallet: %w", err)
 	}
 	tag, err := tx.Exec(ctx, `
-		UPDATE wallets SET balance = balance - $2, updated_at = now()
+		UPDATE coins.wallets SET balance = balance - $2, updated_at = now()
 		WHERE player_uuid = $1 AND balance >= $2`, requester.PlayerUUID, total)
 	if err != nil {
 		return Order{}, fmt.Errorf("debit escrow: %w", err)
@@ -121,7 +121,7 @@ func (r *Repo) CreateOrder(ctx context.Context, requester Wallet, material, item
 		return Order{}, ErrInsufficientFunds
 	}
 	o, err := scanOrder(tx.QueryRow(ctx, `
-		INSERT INTO shop_orders
+		INSERT INTO shop.orders
 			(id, requester_uuid, requester_name, material, item_name, qty, remaining,
 			 unit_price, price_mode, escrow, status)
 		VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8, $9, 'open')
@@ -145,7 +145,7 @@ func (r *Repo) CancelOrder(ctx context.Context, orderID, requesterUUID string) (
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	o, err := scanOrder(tx.QueryRow(ctx, `
-		SELECT `+orderColumns+` FROM shop_orders WHERE id = $1 FOR UPDATE`, orderID))
+		SELECT `+orderColumns+` FROM shop.orders WHERE id = $1 FOR UPDATE`, orderID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, errs.ErrNotFound
 	}
@@ -163,7 +163,7 @@ func (r *Repo) CancelOrder(ctx context.Context, orderID, requesterUUID string) (
 		return Order{}, err
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE shop_orders
+		UPDATE shop.orders
 		SET status = 'cancelled', remaining = 0, escrow = 0,
 		    closed_at = now(), updated_at = now()
 		WHERE id = $1`, o.ID); err != nil {
@@ -198,7 +198,7 @@ func (r *Repo) FulfillOrder(ctx context.Context, orderID string, provider Wallet
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	o, err := scanOrder(tx.QueryRow(ctx, `
-		SELECT `+orderColumns+` FROM shop_orders WHERE id = $1 FOR UPDATE`, orderID))
+		SELECT `+orderColumns+` FROM shop.orders WHERE id = $1 FOR UPDATE`, orderID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Fulfillment{}, Order{}, errs.ErrNotFound
 	}
@@ -259,7 +259,7 @@ func (r *Repo) FulfillOrder(ctx context.Context, orderID string, provider Wallet
 		status = OrderDone
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE shop_orders
+		UPDATE shop.orders
 		SET remaining = $2, escrow = $3, status = $4, updated_at = now(),
 		    closed_at = CASE WHEN $4 = 'done' THEN now() ELSE closed_at END
 		WHERE id = $1`, o.ID, newRemaining, newEscrow, status); err != nil {
@@ -283,7 +283,7 @@ func (r *Repo) FulfillOrder(ctx context.Context, orderID string, provider Wallet
 		Tax:          tax,
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO shop_order_fulfillments
+		INSERT INTO shop.order_fulfillments
 			(id, order_id, provider_uuid, provider_name, material, item_name,
 			 item_data, qty, unit_price, price_mode, total, tax)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
@@ -322,7 +322,7 @@ func (r *Repo) TrimOrderFulfillment(ctx context.Context, fulfillmentID, callerUU
 		SELECT id, order_id, provider_uuid, provider_name, material, item_name,
 		       qty, unit_price, price_mode, total, tax,
 		       trimmed_at IS NOT NULL, claimed_at IS NOT NULL
-		FROM shop_order_fulfillments WHERE id = $1 FOR UPDATE`, fulfillmentID).
+		FROM shop.order_fulfillments WHERE id = $1 FOR UPDATE`, fulfillmentID).
 		Scan(&f.ID, &f.OrderID, &f.ProviderID, &f.ProviderName, &f.Material,
 			&f.ItemName, &f.Qty, &f.UnitPrice, &mode, &f.Total, &f.Tax, &trimmed, &claimed)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -352,7 +352,7 @@ func (r *Repo) TrimOrderFulfillment(ctx context.Context, fulfillmentID, callerUU
 	}
 	if taken == f.Qty {
 		if _, err := tx.Exec(ctx, `
-			UPDATE shop_order_fulfillments
+			UPDATE shop.order_fulfillments
 			SET trimmed_at = COALESCE(trimmed_at, now())
 			WHERE id = $1`, f.ID); err != nil {
 			return Fulfillment{}, fmt.Errorf("mark trimmed fulfillment: %w", err)
@@ -365,7 +365,7 @@ func (r *Repo) TrimOrderFulfillment(ctx context.Context, fulfillmentID, callerUU
 	missing := f.Qty - taken
 
 	o, err := scanOrder(tx.QueryRow(ctx, `
-		SELECT `+orderColumns+` FROM shop_orders WHERE id = $1 FOR UPDATE`, f.OrderID))
+		SELECT `+orderColumns+` FROM shop.orders WHERE id = $1 FOR UPDATE`, f.OrderID))
 	if err != nil {
 		return Fulfillment{}, fmt.Errorf("lock order of fulfillment: %w", err)
 	}
@@ -392,7 +392,7 @@ func (r *Repo) TrimOrderFulfillment(ctx context.Context, fulfillmentID, callerUU
 	overpaid := oldProvider - newProvider
 	if overpaid > 0 {
 		tag, err := tx.Exec(ctx, `
-			UPDATE wallets SET balance = balance - $2, updated_at = now()
+			UPDATE coins.wallets SET balance = balance - $2, updated_at = now()
 			WHERE player_uuid = $1 AND balance >= $2`, f.ProviderID, overpaid)
 		if err != nil {
 			return Fulfillment{}, fmt.Errorf("debit provider on trim: %w", err)
@@ -409,7 +409,7 @@ func (r *Repo) TrimOrderFulfillment(ctx context.Context, fulfillmentID, callerUU
 		return Fulfillment{}, ErrOrderInvalid
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE shop_orders
+		UPDATE shop.orders
 		SET remaining = $2, escrow = escrow + $3, status = 'open',
 		    closed_at = NULL, updated_at = now()
 		WHERE id = $1`, o.ID, newRemaining, refund); err != nil {
@@ -422,7 +422,7 @@ func (r *Repo) TrimOrderFulfillment(ctx context.Context, fulfillmentID, callerUU
 	f.Total = realTotal
 	f.Tax = realTax
 	if _, err := tx.Exec(ctx, `
-		UPDATE shop_order_fulfillments
+		UPDATE shop.order_fulfillments
 		SET qty = $2, total = $3, tax = $4, trimmed_at = now()
 		WHERE id = $1`, f.ID, f.Qty, f.Total, f.Tax); err != nil {
 		return Fulfillment{}, fmt.Errorf("update fulfillment: %w", err)
@@ -439,8 +439,8 @@ func (r *Repo) ListOrderClaims(ctx context.Context, requesterUUID string) ([]Ord
 		SELECT f.id, f.order_id, o.requester_uuid, o.requester_name,
 		       f.provider_name, f.material, f.item_name, f.item_data, f.qty,
 		       f.price_mode, f.created_at
-		FROM shop_order_fulfillments f
-		JOIN shop_orders o ON o.id = f.order_id
+		FROM shop.order_fulfillments f
+		JOIN shop.orders o ON o.id = f.order_id
 		WHERE o.requester_uuid = $1 AND f.claimed_at IS NULL AND f.qty > 0
 		ORDER BY f.created_at ASC, f.id ASC`, requesterUUID)
 	if err != nil {
@@ -479,8 +479,8 @@ func (r *Repo) ClaimOrder(ctx context.Context, fulfillmentID, requesterUUID stri
 		SELECT f.id, f.order_id, o.requester_uuid, o.requester_name,
 		       f.provider_name, f.material, f.item_name, f.item_data, f.qty,
 		       f.price_mode, f.created_at, f.claimed_at IS NOT NULL
-		FROM shop_order_fulfillments f
-		JOIN shop_orders o ON o.id = f.order_id
+		FROM shop.order_fulfillments f
+		JOIN shop.orders o ON o.id = f.order_id
 		WHERE f.id = $1
 		FOR UPDATE OF f`, fulfillmentID).
 		Scan(&c.ID, &c.OrderID, &c.RequesterID, &c.RequesterName,
@@ -500,7 +500,7 @@ func (r *Repo) ClaimOrder(ctx context.Context, fulfillmentID, requesterUUID stri
 		return OrderClaim{}, ErrOrderClaimed
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE shop_order_fulfillments SET claimed_at = now() WHERE id = $1`, c.ID); err != nil {
+		UPDATE shop.order_fulfillments SET claimed_at = now() WHERE id = $1`, c.ID); err != nil {
 		return OrderClaim{}, fmt.Errorf("mark claim redeemed: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -522,8 +522,8 @@ func (r *Repo) RestoreOrderClaim(ctx context.Context, fulfillmentID, requesterUU
 	var claimed bool
 	err = tx.QueryRow(ctx, `
 		SELECT o.requester_uuid, f.claimed_at IS NOT NULL
-		FROM shop_order_fulfillments f
-		JOIN shop_orders o ON o.id = f.order_id
+		FROM shop.order_fulfillments f
+		JOIN shop.orders o ON o.id = f.order_id
 		WHERE f.id = $1
 		FOR UPDATE OF f`, fulfillmentID).Scan(&requesterID, &claimed)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -539,7 +539,7 @@ func (r *Repo) RestoreOrderClaim(ctx context.Context, fulfillmentID, requesterUU
 		return nil
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE shop_order_fulfillments SET claimed_at = NULL WHERE id = $1`, fulfillmentID); err != nil {
+		UPDATE shop.order_fulfillments SET claimed_at = NULL WHERE id = $1`, fulfillmentID); err != nil {
 		return fmt.Errorf("restore claim: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {

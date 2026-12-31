@@ -99,7 +99,7 @@ func (r *Repo) Welcome(ctx context.Context, player ui.Player) (Wallet, bool, int
 
 	var amount int64
 	err = tx.QueryRow(ctx, `
-		INSERT INTO welcome_bonuses (player_uuid, amount)
+		INSERT INTO coins.welcome_bonuses (player_uuid, amount)
 		VALUES ($1, $2)
 		ON CONFLICT (player_uuid) DO NOTHING
 		RETURNING amount`, player.UUID, amountToGrant).Scan(&amount)
@@ -125,7 +125,7 @@ func (r *Repo) Welcome(ctx context.Context, player ui.Player) (Wallet, bool, int
 func (r *Repo) Wallet(ctx context.Context, playerUUID string) (Wallet, error) {
 	wallet := Wallet{PlayerUUID: playerUUID}
 	err := r.db.QueryRow(ctx,
-		`SELECT player_name, balance FROM wallets WHERE player_uuid = $1`,
+		`SELECT player_name, balance FROM coins.wallets WHERE player_uuid = $1`,
 		playerUUID).Scan(&wallet.PlayerName, &wallet.Balance)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return wallet, nil
@@ -148,7 +148,7 @@ func (r *Repo) Wallet(ctx context.Context, playerUUID string) (Wallet, error) {
 // whichever snapshot arrived first.
 func (r *Repo) EnsureBaseline(ctx context.Context, playerUUID, day, week string, stats ui.Stats) error {
 	if _, err := r.db.Exec(ctx, `
-		INSERT INTO mission_baselines
+		INSERT INTO missions.daily_baselines
 			(player_uuid, claim_date, play_seconds, mobs_killed, blocks_mined,
 			 distance_cm, players_killed, fish_caught)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -158,7 +158,7 @@ func (r *Repo) EnsureBaseline(ctx context.Context, playerUUID, day, week string,
 		return fmt.Errorf("record mission baseline: %w", err)
 	}
 	if _, err := r.db.Exec(ctx, `
-		INSERT INTO mission_week_baselines
+		INSERT INTO missions.weekly_baselines
 			(player_uuid, week_start, play_seconds, mobs_killed, blocks_mined,
 			 distance_cm, players_killed, fish_caught)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -206,7 +206,7 @@ func (r *Repo) Snapshot(ctx context.Context, player ui.Player, stats ui.Stats, d
 // dailyClaimed is the set of today's missions already paid.
 func dailyClaimed(ctx context.Context, q queryer, playerUUID, day string) (map[string]bool, error) {
 	rows, err := q.Query(ctx, `
-		SELECT mission_id FROM mission_claims
+		SELECT mission_id FROM missions.daily_claims
 		WHERE player_uuid = $1 AND claim_date = $2`, playerUUID, day)
 	if err != nil {
 		return nil, fmt.Errorf("read mission claims: %w", err)
@@ -218,7 +218,7 @@ func dailyClaimed(ctx context.Context, q queryer, playerUUID, day string) (map[s
 // weeklyClaimed is the set of this week's missions already paid.
 func weeklyClaimed(ctx context.Context, q queryer, playerUUID, week string) (map[string]bool, error) {
 	rows, err := q.Query(ctx, `
-		SELECT mission_id FROM mission_week_claims
+		SELECT mission_id FROM missions.weekly_claims
 		WHERE player_uuid = $1 AND week_start = $2`, playerUUID, week)
 	if err != nil {
 		return nil, fmt.Errorf("read weekly mission claims: %w", err)
@@ -306,7 +306,7 @@ func (r *Repo) AutoClaim(ctx context.Context, player ui.Player, now time.Time, s
 				continue
 			}
 			tag, err := tx.Exec(ctx, `
-				INSERT INTO mission_claims
+				INSERT INTO missions.daily_claims
 					(player_uuid, claim_date, mission_id, mission_name, reward, claimed_at)
 				VALUES ($1, $2, $3, $4, $5, $6)
 				ON CONFLICT (player_uuid, claim_date, mission_id) DO NOTHING`,
@@ -333,7 +333,7 @@ func (r *Repo) AutoClaim(ctx context.Context, player ui.Player, now time.Time, s
 				continue
 			}
 			tag, err := tx.Exec(ctx, `
-				INSERT INTO mission_week_claims
+				INSERT INTO missions.weekly_claims
 					(player_uuid, week_start, mission_id, mission_name, reward, claimed_at)
 				VALUES ($1, $2, $3, $4, $5, $6)
 				ON CONFLICT (player_uuid, week_start, mission_id) DO NOTHING`,
@@ -375,7 +375,7 @@ func (r *Repo) Claim(ctx context.Context, player ui.Player, mission Mission, day
 	var already bool
 	if err := tx.QueryRow(ctx, `
 		SELECT EXISTS (
-			SELECT 1 FROM mission_claims
+			SELECT 1 FROM missions.daily_claims
 			WHERE player_uuid = $1 AND claim_date = $2 AND mission_id = $3)`,
 		player.UUID, day, mission.ID).Scan(&already); err != nil {
 		return Wallet{}, false, fmt.Errorf("check mission claim: %w", err)
@@ -400,7 +400,7 @@ func (r *Repo) Claim(ctx context.Context, player ui.Player, mission Mission, day
 	}
 
 	tag, err := tx.Exec(ctx, `
-		INSERT INTO mission_claims
+		INSERT INTO missions.daily_claims
 			(player_uuid, claim_date, mission_id, mission_name, reward)
 		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (player_uuid, claim_date, mission_id) DO NOTHING`,
@@ -457,7 +457,7 @@ func (r *Repo) Adjust(ctx context.Context, player ui.Player, amount int64) (Wall
 	}
 
 	tag, err := tx.Exec(ctx, `
-		UPDATE wallets
+		UPDATE coins.wallets
 		SET balance = balance + $2,
 		    player_name = $3,
 		    updated_at = now()
@@ -487,7 +487,7 @@ func (r *Repo) Adjust(ctx context.Context, player ui.Player, amount int64) (Wall
 func walletIn(ctx context.Context, tx pgx.Tx, playerUUID string) (Wallet, error) {
 	wallet := Wallet{PlayerUUID: playerUUID}
 	err := tx.QueryRow(ctx,
-		`SELECT player_name, balance FROM wallets WHERE player_uuid = $1`,
+		`SELECT player_name, balance FROM coins.wallets WHERE player_uuid = $1`,
 		playerUUID).Scan(&wallet.PlayerName, &wallet.Balance)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return wallet, nil
@@ -501,10 +501,10 @@ func walletIn(ctx context.Context, tx pgx.Tx, playerUUID string) (Wallet, error)
 func creditIn(ctx context.Context, tx pgx.Tx, player ui.Player, amount int64) (Wallet, error) {
 	wallet := Wallet{PlayerUUID: player.UUID, PlayerName: player.Name}
 	err := tx.QueryRow(ctx, `
-		INSERT INTO wallets (player_uuid, player_name, balance)
+		INSERT INTO coins.wallets (player_uuid, player_name, balance)
 		VALUES ($1, $2, $3)
 		ON CONFLICT (player_uuid) DO UPDATE
-		SET balance = wallets.balance + EXCLUDED.balance,
+		SET balance = coins.wallets.balance + EXCLUDED.balance,
 		    player_name = EXCLUDED.player_name,
 		    updated_at = now()
 		RETURNING player_name, balance`,
@@ -532,7 +532,7 @@ func baselineIn(ctx context.Context, q queryRower, playerUUID, day string) (Base
 	err := q.QueryRow(ctx, `
 		SELECT play_seconds, mobs_killed, blocks_mined, distance_cm, players_killed,
 		       fish_caught
-		FROM mission_baselines
+		FROM missions.daily_baselines
 		WHERE player_uuid = $1 AND claim_date = $2`,
 		playerUUID, day).Scan(&base.PlaySeconds, &base.MobsKilled, &base.BlocksMined,
 		&base.DistanceCm, &base.PlayersKilled, &base.FishCaught)
@@ -544,7 +544,7 @@ func weekBaselineIn(ctx context.Context, q queryRower, playerUUID, week string) 
 	err := q.QueryRow(ctx, `
 		SELECT play_seconds, mobs_killed, blocks_mined, distance_cm, players_killed,
 		       fish_caught
-		FROM mission_week_baselines
+		FROM missions.weekly_baselines
 		WHERE player_uuid = $1 AND week_start = $2`,
 		playerUUID, week).Scan(&base.PlaySeconds, &base.MobsKilled, &base.BlocksMined,
 		&base.DistanceCm, &base.PlayersKilled, &base.FishCaught)

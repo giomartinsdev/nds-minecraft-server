@@ -41,7 +41,7 @@ func (s *Service) Ensure(ctx context.Context, world string, x, y, z int, blockTy
 	id := uuid.NewString()
 	faces := "{}"
 	_, err := s.db.Exec(ctx, `
-		INSERT INTO csi_containers (id, world, x, y, z, block_type, owner_uuid, owner_name, hopper_faces)
+		INSERT INTO storage.chests (id, world, x, y, z, block_type, owner_uuid, owner_name, hopper_faces)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)
 		ON CONFLICT (world, x, y, z) DO NOTHING`,
 		id, world, x, y, z, blockType, ownerUUID, ownerName, faces)
@@ -64,7 +64,7 @@ func (s *Service) DeleteContainer(ctx context.Context, world string, x, y, z int
 	if role != "owner" && role != "trusted" {
 		return ErrForbidden
 	}
-	_, err = s.db.Exec(ctx, `DELETE FROM csi_containers WHERE world=$1 AND x=$2 AND y=$3 AND z=$4`,
+	_, err = s.db.Exec(ctx, `DELETE FROM storage.chests WHERE world=$1 AND x=$2 AND y=$3 AND z=$4`,
 		world, x, y, z)
 	return err
 }
@@ -97,7 +97,7 @@ func (s *Service) MoveContainer(ctx context.Context, world string, from, to Coor
 		return Container{}, err
 	}
 	_, err := s.db.Exec(ctx, `
-		UPDATE csi_containers
+		UPDATE storage.chests
 		SET x=$1, y=$2, z=$3, updated_at=now()
 		WHERE world=$4 AND x=$5 AND y=$6 AND z=$7`,
 		to.X, to.Y, to.Z, world, from.X, from.Y, from.Z)
@@ -118,7 +118,7 @@ func (s *Service) loadContainerAt(ctx context.Context, world string, x, y, z int
 	err := s.db.QueryRow(ctx, `
 		SELECT id, world, x, y, z, block_type, owner_uuid, owner_name,
 		       password_hash, hopper_faces, created_at::text
-		FROM csi_containers WHERE world=$1 AND x=$2 AND y=$3 AND z=$4`,
+		FROM storage.chests WHERE world=$1 AND x=$2 AND y=$3 AND z=$4`,
 		world, x, y, z).Scan(
 		&c.ID, &c.World, &c.X, &c.Y, &c.Z, &c.BlockType, &c.OwnerUUID, &c.OwnerName,
 		&hash, &facesBytes, &c.CreatedAt)
@@ -143,7 +143,7 @@ func (s *Service) loadContainerAt(ctx context.Context, world string, x, y, z int
 
 func (s *Service) passwordAccessOf(ctx context.Context, containerID string) ([]string, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT player_uuid FROM csi_password_access
+		SELECT player_uuid FROM storage.chest_passwords
 		WHERE container_id=$1 ORDER BY player_uuid`, containerID)
 	if err != nil {
 		return nil, fmt.Errorf("load password access: %w", err)
@@ -180,7 +180,7 @@ func decodeFaces(raw []byte) map[string]bool {
 
 func (s *Service) trustedOf(ctx context.Context, containerID string) ([]Trusted, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT player_uuid, player_name FROM csi_trusted
+		SELECT player_uuid, player_name FROM storage.chest_trusted
 		WHERE container_id=$1 ORDER BY player_name`, containerID)
 	if err != nil {
 		return nil, fmt.Errorf("load trusted: %w", err)
@@ -277,7 +277,7 @@ func (s *Service) AddTrusted(ctx context.Context, world string, x, y, z int, act
 		return Container{}, ErrBadRequest
 	}
 	_, err = s.db.Exec(ctx, `
-		INSERT INTO csi_trusted (container_id, player_uuid, player_name)
+		INSERT INTO storage.chest_trusted (container_id, player_uuid, player_name)
 		VALUES ($1,$2,$3)
 		ON CONFLICT (container_id, player_uuid)
 		DO UPDATE SET player_name = EXCLUDED.player_name`, c.ID, target.UUID, target.Name)
@@ -296,7 +296,7 @@ func (s *Service) RemoveTrusted(ctx context.Context, world string, x, y, z int, 
 	if c.OwnerUUID != actorUUID {
 		return Container{}, ErrForbidden
 	}
-	if _, err = s.db.Exec(ctx, `DELETE FROM csi_trusted WHERE container_id=$1 AND player_uuid=$2`,
+	if _, err = s.db.Exec(ctx, `DELETE FROM storage.chest_trusted WHERE container_id=$1 AND player_uuid=$2`,
 		c.ID, targetUUID); err != nil {
 		return Container{}, err
 	}
@@ -322,10 +322,10 @@ func (s *Service) SetPassword(ctx context.Context, world string, x, y, z int, ac
 	if err != nil {
 		return err
 	}
-	if _, err = s.db.Exec(ctx, `UPDATE csi_containers SET password_hash=$1, updated_at=now() WHERE id=$2`, hash, c.ID); err != nil {
+	if _, err = s.db.Exec(ctx, `UPDATE storage.chests SET password_hash=$1, updated_at=now() WHERE id=$2`, hash, c.ID); err != nil {
 		return err
 	}
-	_, err = s.db.Exec(ctx, `DELETE FROM csi_password_access WHERE container_id=$1`, c.ID)
+	_, err = s.db.Exec(ctx, `DELETE FROM storage.chest_passwords WHERE container_id=$1`, c.ID)
 	return err
 }
 
@@ -337,10 +337,10 @@ func (s *Service) RemovePassword(ctx context.Context, world string, x, y, z int,
 	if c.OwnerUUID != actorUUID {
 		return ErrForbidden
 	}
-	if _, err = s.db.Exec(ctx, `UPDATE csi_containers SET password_hash='', updated_at=now() WHERE id=$1`, c.ID); err != nil {
+	if _, err = s.db.Exec(ctx, `UPDATE storage.chests SET password_hash='', updated_at=now() WHERE id=$1`, c.ID); err != nil {
 		return err
 	}
-	_, err = s.db.Exec(ctx, `DELETE FROM csi_password_access WHERE container_id=$1`, c.ID)
+	_, err = s.db.Exec(ctx, `DELETE FROM storage.chest_passwords WHERE container_id=$1`, c.ID)
 	return err
 }
 
@@ -358,7 +358,7 @@ func (s *Service) VerifyPassword(ctx context.Context, world string, x, y, z int,
 	}
 	if actorUUID != "" {
 		if _, err := s.db.Exec(ctx, `
-			INSERT INTO csi_password_access (container_id, player_uuid)
+			INSERT INTO storage.chest_passwords (container_id, player_uuid)
 			VALUES ($1,$2) ON CONFLICT DO NOTHING`, c.ID, actorUUID); err != nil {
 			return AuthResult{}, fmt.Errorf("grant password access: %w", err)
 		}
@@ -386,7 +386,7 @@ func (s *Service) SetHopperFace(ctx context.Context, world string, x, y, z int, 
 		c.HopperFaces[face] = !c.HopperFaces[face]
 	}
 	raw, _ := json.Marshal(c.HopperFaces)
-	if _, err = s.db.Exec(ctx, `UPDATE csi_containers SET hopper_faces=$1::jsonb, updated_at=now() WHERE id=$2`,
+	if _, err = s.db.Exec(ctx, `UPDATE storage.chests SET hopper_faces=$1::jsonb, updated_at=now() WHERE id=$2`,
 		string(raw), c.ID); err != nil {
 		return Container{}, err
 	}
@@ -418,7 +418,7 @@ func (s *Service) SetHopperFaces(ctx context.Context, world string, x, y, z int,
 		c.HopperFaces[f] = enabled
 	}
 	raw, _ := json.Marshal(c.HopperFaces)
-	if _, err = s.db.Exec(ctx, `UPDATE csi_containers SET hopper_faces=$1::jsonb, updated_at=now() WHERE id=$2`,
+	if _, err = s.db.Exec(ctx, `UPDATE storage.chests SET hopper_faces=$1::jsonb, updated_at=now() WHERE id=$2`,
 		string(raw), c.ID); err != nil {
 		return Container{}, err
 	}
@@ -441,7 +441,7 @@ func (s *Service) State(ctx context.Context, world string) (State, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT id, world, x, y, z, block_type, owner_uuid, owner_name,
 		       password_hash, hopper_faces, created_at::text
-		FROM csi_containers
+		FROM storage.chests
 		WHERE ($1 = '' OR world = $1)
 		ORDER BY world, x, y, z`, world)
 	if err != nil {
@@ -471,8 +471,8 @@ func (s *Service) State(ctx context.Context, world string) (State, error) {
 	rows.Close()
 
 	trows, err := s.db.Query(ctx, `
-		SELECT container_id, player_uuid, player_name FROM csi_trusted
-		WHERE container_id IN (SELECT id FROM csi_containers WHERE ($1 = '' OR world = $1))
+		SELECT container_id, player_uuid, player_name FROM storage.chest_trusted
+		WHERE container_id IN (SELECT id FROM storage.chests WHERE ($1 = '' OR world = $1))
 		ORDER BY player_name`, world)
 	if err != nil {
 		return State{}, err
@@ -500,8 +500,8 @@ func (s *Service) State(ctx context.Context, world string) (State, error) {
 	trows.Close()
 
 	arows, err := s.db.Query(ctx, `
-		SELECT container_id, player_uuid FROM csi_password_access
-		WHERE container_id IN (SELECT id FROM csi_containers WHERE ($1 = '' OR world = $1))
+		SELECT container_id, player_uuid FROM storage.chest_passwords
+		WHERE container_id IN (SELECT id FROM storage.chests WHERE ($1 = '' OR world = $1))
 		ORDER BY player_uuid`, world)
 	if err != nil {
 		return State{}, err
@@ -574,13 +574,13 @@ func (s *Service) Migrate(ctx context.Context, req MigrationRequest) (MigrationR
 		}
 		created := time.Now().UTC()
 		_, err := tx.Exec(ctx, `
-			INSERT INTO csi_containers
+			INSERT INTO storage.chests
 				(id, world, x, y, z, block_type, owner_uuid, owner_name, password_hash, hopper_faces, created_at)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11)
 			ON CONFLICT (world, x, y, z) DO UPDATE SET
 				owner_uuid = EXCLUDED.owner_uuid,
 				owner_name = EXCLUDED.owner_name,
-				password_hash = CASE WHEN csi_containers.password_hash = '' THEN EXCLUDED.password_hash ELSE csi_containers.password_hash END,
+				password_hash = CASE WHEN storage.chests.password_hash = '' THEN EXCLUDED.password_hash ELSE storage.chests.password_hash END,
 				hopper_faces = EXCLUDED.hopper_faces,
 				updated_at = now()`,
 			uuid.NewString(), l.World, l.X, l.Y, l.Z, blockType,
@@ -594,8 +594,8 @@ func (s *Service) Migrate(ctx context.Context, req MigrationRequest) (MigrationR
 			continue
 		}
 		tag, err := tx.Exec(ctx, `
-			INSERT INTO csi_trusted (container_id, player_uuid, player_name)
-			SELECT id, $5, $6 FROM csi_containers WHERE world=$1 AND x=$2 AND y=$3 AND z=$4
+			INSERT INTO storage.chest_trusted (container_id, player_uuid, player_name)
+			SELECT id, $5, $6 FROM storage.chests WHERE world=$1 AND x=$2 AND y=$3 AND z=$4
 			ON CONFLICT (container_id, player_uuid) DO NOTHING`,
 			t.World, t.X, t.Y, t.Z, t.TrustedUUID, t.TrustedName)
 		if err != nil {
@@ -605,14 +605,14 @@ func (s *Service) Migrate(ctx context.Context, req MigrationRequest) (MigrationR
 			res.TrustedStored++
 		}
 	}
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM csi_containers`).Scan(&res.LocksStored); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM storage.chests`).Scan(&res.LocksStored); err != nil {
 		return res, err
 	}
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM csi_trusted`).Scan(&res.TrustedStored); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM storage.chest_trusted`).Scan(&res.TrustedStored); err != nil {
 		return res, err
 	}
 	_, err = tx.Exec(ctx, `
-		INSERT INTO csi_migrations (id, result) VALUES ($1, $2::jsonb)
+		INSERT INTO storage.chest_migrations (id, result) VALUES ($1, $2::jsonb)
 		ON CONFLICT (id) DO UPDATE SET applied_at=now(), result=EXCLUDED.result`,
 		strings.TrimSpace(req.Source), mustJSON(res))
 	if err != nil {
@@ -642,10 +642,10 @@ func (s *Service) Stats(ctx context.Context) (Stats, error) {
 	var st Stats
 	err := s.db.QueryRow(ctx, `
 		SELECT
-			(SELECT count(*) FROM csi_containers),
-			(SELECT count(*) FROM csi_trusted),
-			(SELECT count(*) FROM csi_containers WHERE password_hash <> ''),
-			(SELECT count(*) FROM csi_containers WHERE hopper_faces::text LIKE '%true%')
+			(SELECT count(*) FROM storage.chests),
+			(SELECT count(*) FROM storage.chest_trusted),
+			(SELECT count(*) FROM storage.chests WHERE password_hash <> ''),
+			(SELECT count(*) FROM storage.chests WHERE hopper_faces::text LIKE '%true%')
 	`).Scan(&st.Containers, &st.Trusted, &st.Passwords, &st.HopperOn)
 	return st, err
 }

@@ -86,7 +86,7 @@ func registerGuildsSteps(sc *godog.ScenarioContext, w *world) {
 			name := fmt.Sprintf("%s%02d", prefix, i)
 			uuid := fmt.Sprintf("00000000-0000-0000-0000-%012d", 9000+i)
 			if _, err := pool.Exec(context.Background(), `
-				INSERT INTO player_stats (player_uuid, player_name)
+				INSERT INTO content.player_stats (player_uuid, player_name)
 				VALUES ($1, $2)
 				ON CONFLICT (player_uuid) DO UPDATE SET player_name = EXCLUDED.player_name`,
 				uuid, name); err != nil {

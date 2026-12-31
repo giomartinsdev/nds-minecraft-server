@@ -85,7 +85,7 @@ func NewRepo(pool *pgxpool.Pool) *Repo {
 func (r *Repo) Players(ctx context.Context, limit int) ([]Player, error) {
 	query := `
 		select uuid::text, name, main_prof, main_level, main_xp
-		from nds_professions_players
+		from professions.players
 		order by main_level desc, main_xp desc, lower(name) asc`
 	args := []any{}
 	if limit > 0 {
@@ -115,7 +115,7 @@ func (r *Repo) Player(ctx context.Context, id string) (Player, bool, error) {
 	var p Player
 	err := r.pool.QueryRow(ctx, `
 		select uuid::text, name, main_prof, main_level, main_xp
-		from nds_professions_players
+		from professions.players
 		where uuid = $1::uuid`, id).
 		Scan(&p.UUID, &p.Name, &p.MainProf, &p.MainLevel, &p.MainXP)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -146,7 +146,7 @@ func (r *Repo) PutPlayers(ctx context.Context, players []Player) error {
 
 	for _, p := range players {
 		if _, err := tx.Exec(ctx, `
-			insert into nds_professions_players
+			insert into professions.players
 				(uuid, name, main_prof, main_level, main_xp)
 			values ($1::uuid, $2, $3, $4, $5)
 			on conflict (uuid) do update
@@ -169,7 +169,7 @@ func (r *Repo) PutPlayers(ctx context.Context, players []Player) error {
 func (r *Repo) Settings(ctx context.Context) ([]Setting, error) {
 	rows, err := r.pool.Query(ctx, `
 		select key, value
-		from nds_professions_settings
+		from professions.settings
 		order by key`)
 	if err != nil {
 		return nil, fmt.Errorf("list profession settings: %w", err)
@@ -191,7 +191,7 @@ func (r *Repo) Settings(ctx context.Context) ([]Setting, error) {
 func (r *Repo) Setting(ctx context.Context, key string) (string, bool, error) {
 	var value string
 	err := r.pool.QueryRow(ctx, `
-		select value from nds_professions_settings where key = $1`, key).Scan(&value)
+		select value from professions.settings where key = $1`, key).Scan(&value)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
 	}
@@ -204,7 +204,7 @@ func (r *Repo) Setting(ctx context.Context, key string) (string, bool, error) {
 // PutSetting upserts one setting.
 func (r *Repo) PutSetting(ctx context.Context, key, value string) error {
 	_, err := r.pool.Exec(ctx, `
-		insert into nds_professions_settings (key, value)
+		insert into professions.settings (key, value)
 		values ($1, $2)
 		on conflict (key) do update
 		  set value = excluded.value,
@@ -219,7 +219,7 @@ func (r *Repo) PutSetting(ctx context.Context, key, value string) error {
 // idempotent.
 func (r *Repo) DeleteSetting(ctx context.Context, key string) error {
 	_, err := r.pool.Exec(ctx, `
-		delete from nds_professions_settings where key = $1`, key)
+		delete from professions.settings where key = $1`, key)
 	if err != nil {
 		return fmt.Errorf("delete profession setting %q: %w", key, err)
 	}
@@ -229,7 +229,7 @@ func (r *Repo) DeleteSetting(ctx context.Context, key string) error {
 // DeleteSettingsPrefix removes every setting whose key starts with prefix.
 func (r *Repo) DeleteSettingsPrefix(ctx context.Context, prefix string) (int64, error) {
 	tag, err := r.pool.Exec(ctx, `
-		delete from nds_professions_settings
+		delete from professions.settings
 		where starts_with(key, $1)`, prefix)
 	if err != nil {
 		return 0, fmt.Errorf("delete profession settings prefix %q: %w", prefix, err)
@@ -241,7 +241,7 @@ func (r *Repo) DeleteSettingsPrefix(ctx context.Context, prefix string) (int64, 
 func (r *Repo) Blocks(ctx context.Context) ([]Block, error) {
 	rows, err := r.pool.Query(ctx, `
 		select world, x, y, z, kind, owner, data
-		from nds_professions_blocks
+		from professions.blocks
 		order by world, x, y, z`)
 	if err != nil {
 		return nil, fmt.Errorf("list profession blocks: %w", err)
@@ -263,7 +263,7 @@ func (r *Repo) Blocks(ctx context.Context) ([]Block, error) {
 // updates the same row instead of duplicating the block.
 func (r *Repo) PutBlock(ctx context.Context, b Block) error {
 	_, err := r.pool.Exec(ctx, `
-		insert into nds_professions_blocks (world, x, y, z, kind, owner, data)
+		insert into professions.blocks (world, x, y, z, kind, owner, data)
 		values ($1, $2, $3, $4, $5, $6, $7)
 		on conflict (world, x, y, z) do update
 		  set kind = excluded.kind,
@@ -281,7 +281,7 @@ func (r *Repo) PutBlock(ctx context.Context, b Block) error {
 // DeleteBlock removes one placed block by coordinates. Missing is a no-op.
 func (r *Repo) DeleteBlock(ctx context.Context, world string, x, y, z int) error {
 	_, err := r.pool.Exec(ctx, `
-		delete from nds_professions_blocks
+		delete from professions.blocks
 		where world = $1 and x = $2 and y = $3 and z = $4`, world, x, y, z)
 	if err != nil {
 		return fmt.Errorf("delete profession block %s/%d/%d/%d: %w",
@@ -308,7 +308,7 @@ func (r *Repo) ImportLegacy(
 
 	var marker string
 	err = tx.QueryRow(ctx, `
-		select value from nds_professions_settings where key = $1`,
+		select value from professions.settings where key = $1`,
 		LegacyMarker).Scan(&marker)
 	if err == nil {
 		if err := tx.Commit(ctx); err != nil {
@@ -323,7 +323,7 @@ func (r *Repo) ImportLegacy(
 	var result ImportResult
 	for _, p := range players {
 		tag, err := tx.Exec(ctx, `
-			insert into nds_professions_players
+			insert into professions.players
 				(uuid, name, main_prof, main_level, main_xp)
 			values ($1::uuid, $2, $3, $4, $5)
 			on conflict (uuid) do nothing`,
@@ -338,7 +338,7 @@ func (r *Repo) ImportLegacy(
 			continue
 		}
 		tag, err := tx.Exec(ctx, `
-			insert into nds_professions_settings (key, value)
+			insert into professions.settings (key, value)
 			values ($1, $2)
 			on conflict (key) do nothing`, s.Key, s.Value)
 		if err != nil {
@@ -348,7 +348,7 @@ func (r *Repo) ImportLegacy(
 	}
 	for _, b := range blocks {
 		tag, err := tx.Exec(ctx, `
-			insert into nds_professions_blocks (world, x, y, z, kind, owner, data)
+			insert into professions.blocks (world, x, y, z, kind, owner, data)
 			values ($1, $2, $3, $4, $5, $6, $7)
 			on conflict (world, x, y, z) do nothing`,
 			b.World, b.X, b.Y, b.Z, b.Kind, b.Owner, b.Data)
@@ -359,7 +359,7 @@ func (r *Repo) ImportLegacy(
 		result.Blocks += int(tag.RowsAffected())
 	}
 	tag, err := tx.Exec(ctx, `
-		insert into nds_professions_settings (key, value)
+		insert into professions.settings (key, value)
 		values ($1, $2)
 		on conflict (key) do nothing`, LegacyMarker, time.Now().UTC().Format(time.RFC3339))
 	if err != nil {

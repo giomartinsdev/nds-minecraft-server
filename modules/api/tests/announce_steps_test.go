@@ -34,7 +34,7 @@ func registerAnnounceSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the sale from "([^"]*)" to "([^"]*)" happened "(\d+)" days ago$`,
 		func(seller, buyer string, days int) error {
 			_, err := pool.Exec(ctx(), `
-				INSERT INTO sales (id, listing_id, seller_uuid, seller_name,
+				INSERT INTO shop.sales (id, listing_id, seller_uuid, seller_name,
 				                   buyer_uuid, buyer_name, material, item_name,
 				                   item_data, qty, unit_price, total, created_at)
 				VALUES ($1, 'listing_old', $2, $3, $4, $5, 'DIAMOND', 'DIAMOND',

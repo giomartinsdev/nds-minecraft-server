@@ -39,7 +39,7 @@ func (r *Repo) Resolve(ctx context.Context) (map[string]string, map[string]strin
 	}
 	stored := make(map[string]string, len(catalog))
 	rows, err := r.db.Query(ctx,
-		`SELECT key, value FROM server_settings WHERE key = ANY($1::text[])`, keys)
+		`SELECT key, value FROM ops.server_settings WHERE key = ANY($1::text[])`, keys)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read domain settings: %w", err)
 	}
@@ -91,7 +91,7 @@ func (r *Repo) IntValue(ctx context.Context, key string) (int64, error) {
 	}
 	var raw string
 	err := r.db.QueryRow(ctx,
-		`SELECT value FROM server_settings WHERE key = $1`, key).Scan(&raw)
+		`SELECT value FROM ops.server_settings WHERE key = $1`, key).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return strconv.ParseInt(entry.Def, 10, 64)
 	}
@@ -114,7 +114,7 @@ func (r *Repo) Set(ctx context.Context, key, raw string) error {
 		return ErrOutOfRange
 	}
 	if _, err := r.db.Exec(ctx, `
-		INSERT INTO server_settings (key, value)
+		INSERT INTO ops.server_settings (key, value)
 		VALUES ($1, $2)
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value,
 		                              updated_at = now()`, key, value); err != nil {

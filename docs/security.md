@@ -59,7 +59,7 @@ rather than posted publicly with exploit details or live secrets.
   the raw path/id, to avoid unbounded cardinality and leaking screen/sale ids.
 - The API owns CQRS/audit events; row-level changes for custody, money, votes
   and operational tables are captured by Postgres triggers into the append-only
-  `audit_journal` (updates/deletes refused by trigger). The journal contains
+  `ops.audit_journal` (updates/deletes refused by trigger). The journal contains
   before/after JSON including item payloads and is **not** a substitute for
   encrypted backups; access to the database is privileged.
 
@@ -130,7 +130,7 @@ These are enforced by process, not only code:
 - Wallets enforce `CHECK (balance >= 0)`; market operations and refunds are
   transactional/idempotent; refund routes are idempotent and `caller`-scoped so
   one player cannot restore/cancel another player's listing.
-- Audit retention: `audit_journal` is append-only; `archive_mode=off` in the
+- Audit retention: `ops.audit_journal` is append-only; `archive_mode=off` in the
   documented setup means point-in-time recovery is not enabled — daily database
   backups (plus the separate panel backup of the game server) are the disaster
   recovery path.

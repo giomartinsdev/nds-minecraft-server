@@ -16,7 +16,7 @@ func registerTaxSteps(sc *godog.ScenarioContext, w *world) {
 		// the seed never owns this setting, the admin does.
 		var raw string
 		err := pool.QueryRow(context.Background(),
-			`SELECT COALESCE((SELECT value FROM server_settings
+			`SELECT COALESCE((SELECT value FROM ops.server_settings
 			                  WHERE key = 'shop.tax_percent'), '5')`).Scan(&raw)
 		if err != nil {
 			return fmt.Errorf("read configured tax: %w", err)

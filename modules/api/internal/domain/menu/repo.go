@@ -34,7 +34,7 @@ func (r *ScreenRepo) Screen(ctx context.Context, id string) (ui.Screen, []ui.Ite
 		config []byte
 	)
 	err := r.db.QueryRow(ctx, `
-		SELECT id, title, size, renderer, config FROM screens WHERE id = $1`, id).
+		SELECT id, title, size, renderer, config FROM content.screens WHERE id = $1`, id).
 		Scan(&screen.ID, &screen.Title, &screen.Size, &screen.Renderer, &config)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ui.Screen{}, nil, errs.ErrNotFound
@@ -56,7 +56,7 @@ func (r *ScreenRepo) Screen(ctx context.Context, id string) (ui.Screen, []ui.Ite
 
 	rows, err := r.db.Query(ctx, `
 		SELECT slot, key, material, name, lore, amount, glow, banner_patterns, action
-		FROM screen_items WHERE screen_id = $1 ORDER BY slot`, id)
+		FROM content.screen_items WHERE screen_id = $1 ORDER BY slot`, id)
 	if err != nil {
 		return ui.Screen{}, nil, fmt.Errorf("read items of screen %q: %w", id, err)
 	}
@@ -96,14 +96,14 @@ func (r *ScreenRepo) Screen(ctx context.Context, id string) (ui.Screen, []ui.Ite
 // which knows only the slot (it never read the menu from the database).
 func (r *ScreenRepo) ItemAction(ctx context.Context, screenID string, slot int) (ui.Action, error) {
 	return r.readAction(ctx, `
-		SELECT action FROM screen_items WHERE screen_id = $1 AND slot = $2`, screenID, slot)
+		SELECT action FROM content.screen_items WHERE screen_id = $1 AND slot = $2`, screenID, slot)
 }
 
 // ItemActionByKey is the same path, by `key`. It exists because client and
 // server can disagree about a slot after a database edit; the key does not change.
 func (r *ScreenRepo) ItemActionByKey(ctx context.Context, screenID, key string) (ui.Action, error) {
 	return r.readAction(ctx, `
-		SELECT action FROM screen_items WHERE screen_id = $1 AND key = $2`, screenID, key)
+		SELECT action FROM content.screen_items WHERE screen_id = $1 AND key = $2`, screenID, key)
 }
 
 func (r *ScreenRepo) readAction(ctx context.Context, query string, args ...any) (ui.Action, error) {

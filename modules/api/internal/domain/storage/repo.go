@@ -73,7 +73,7 @@ func scanEntry(row pgx.Row) (Entry, error) {
 func (r *Repo) List(ctx context.Context, playerUUID string) ([]Entry, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT `+entryColumns+`
-		FROM storage_slots
+		FROM storage.virtual_slots
 		WHERE player_uuid = $1 AND removed_at IS NULL
 		ORDER BY slot ASC`, playerUUID)
 	if err != nil {
@@ -132,7 +132,7 @@ func (r *Repo) Deposit(ctx context.Context, entry Entry) (Entry, error) {
 	}
 	entry.Slot = slot
 	stored, err := scanEntry(tx.QueryRow(ctx, `
-		INSERT INTO storage_slots
+		INSERT INTO storage.virtual_slots
 			(id, player_uuid, player_name, slot, material, item_name, item_data, qty)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING `+entryColumns,
@@ -162,7 +162,7 @@ func freeSlot(ctx context.Context, tx pgx.Tx, playerUUID string) (int, error) {
 func freeSlotFrom(ctx context.Context, tx pgx.Tx, playerUUID string, prefer int) (int, error) {
 	taken := map[int]bool{}
 	rows, err := tx.Query(ctx,
-		`SELECT slot FROM storage_slots WHERE player_uuid = $1 AND removed_at IS NULL`,
+		`SELECT slot FROM storage.virtual_slots WHERE player_uuid = $1 AND removed_at IS NULL`,
 		playerUUID)
 	if err != nil {
 		return 0, fmt.Errorf("read occupied slots: %w", err)
@@ -217,7 +217,7 @@ func (r *Repo) Remove(ctx context.Context, playerUUID string, slot int) (Entry, 
 
 	entry, err := scanEntry(tx.QueryRow(ctx, `
 		SELECT `+entryColumns+`
-		FROM storage_slots
+		FROM storage.virtual_slots
 		WHERE player_uuid = $1 AND slot = $2 AND removed_at IS NULL
 		FOR UPDATE`, playerUUID, slot))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -228,7 +228,7 @@ func (r *Repo) Remove(ctx context.Context, playerUUID string, slot int) (Entry, 
 	}
 
 	if _, err := tx.Exec(ctx,
-		`UPDATE storage_slots SET removed_at = now() WHERE id = $1`, entry.ID); err != nil {
+		`UPDATE storage.virtual_slots SET removed_at = now() WHERE id = $1`, entry.ID); err != nil {
 		return Entry{}, fmt.Errorf("mark chest row %q removed: %w", entry.ID, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -275,7 +275,7 @@ func (r *Repo) Restore(ctx context.Context, id, ownerUUID string) (Entry, error)
 	var entry Entry
 	var removed *time.Time
 	err = tx.QueryRow(ctx, `
-		SELECT `+entryColumns+`, removed_at FROM storage_slots
+		SELECT `+entryColumns+`, removed_at FROM storage.virtual_slots
 		WHERE id = $1 FOR UPDATE`, id).
 		Scan(&entry.ID, &entry.PlayerUUID, &entry.PlayerName, &entry.Slot,
 			&entry.Material, &entry.ItemName, &entry.ItemData, &entry.Qty, &removed)
@@ -298,7 +298,7 @@ func (r *Repo) Restore(ctx context.Context, id, ownerUUID string) (Entry, error)
 		return Entry{}, err
 	}
 	restored, err := scanEntry(tx.QueryRow(ctx, `
-		UPDATE storage_slots SET removed_at = NULL, slot = $2
+		UPDATE storage.virtual_slots SET removed_at = NULL, slot = $2
 		WHERE id = $1
 		RETURNING `+entryColumns, id, slot))
 	if err != nil {
@@ -313,7 +313,7 @@ func (r *Repo) Restore(ctx context.Context, id, ownerUUID string) (Entry, error)
 // entry reads one row by id, live or not.
 func (r *Repo) entry(ctx context.Context, id string) (Entry, error) {
 	entry, err := scanEntry(r.db.QueryRow(ctx,
-		`SELECT `+entryColumns+` FROM storage_slots WHERE id = $1`, id))
+		`SELECT `+entryColumns+` FROM storage.virtual_slots WHERE id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Entry{}, errs.ErrNotFound
 	}
@@ -353,7 +353,7 @@ func (r *Repo) Trim(ctx context.Context, id, ownerUUID string, taken int) (Entry
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	entry, err := scanEntry(tx.QueryRow(ctx, `
-		SELECT `+entryColumns+` FROM storage_slots
+		SELECT `+entryColumns+` FROM storage.virtual_slots
 		WHERE id = $1 AND removed_at IS NULL
 		FOR UPDATE`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -372,7 +372,7 @@ func (r *Repo) Trim(ctx context.Context, id, ownerUUID string, taken int) (Entry
 
 	if taken == 0 {
 		if _, err := tx.Exec(ctx,
-			`UPDATE storage_slots SET removed_at = now() WHERE id = $1`, id); err != nil {
+			`UPDATE storage.virtual_slots SET removed_at = now() WHERE id = $1`, id); err != nil {
 			return Entry{}, fmt.Errorf("remove chest row %q: %w", id, err)
 		}
 		if err := tx.Commit(ctx); err != nil {
@@ -382,7 +382,7 @@ func (r *Repo) Trim(ctx context.Context, id, ownerUUID string, taken int) (Entry
 		return entry, nil
 	}
 	trimmed, err := scanEntry(tx.QueryRow(ctx, `
-		UPDATE storage_slots SET qty = $2 WHERE id = $1
+		UPDATE storage.virtual_slots SET qty = $2 WHERE id = $1
 		RETURNING `+entryColumns, id, taken))
 	if err != nil {
 		return Entry{}, fmt.Errorf("trim chest row %q: %w", id, err)
@@ -417,7 +417,7 @@ type NativeSyncRequest struct {
 func (r *Repo) GetVersion(ctx context.Context, playerUUID string) (int64, error) {
 	var v int64
 	err := r.db.QueryRow(ctx, `
-		SELECT version FROM storage_state WHERE player_uuid = $1`, playerUUID).Scan(&v)
+		SELECT version FROM storage.virtual_state WHERE player_uuid = $1`, playerUUID).Scan(&v)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 1, nil
 	}
@@ -459,7 +459,7 @@ func (r *Repo) SyncNative(ctx context.Context, req NativeSyncRequest) (int64, er
 	// Lock and check the current version
 	var currentVersion int64
 	err = tx.QueryRow(ctx, `
-		INSERT INTO storage_state (player_uuid, version, updated_at)
+		INSERT INTO storage.virtual_state (player_uuid, version, updated_at)
 		VALUES ($1, 1, now())
 		ON CONFLICT (player_uuid) DO UPDATE
 			SET updated_at = now()
@@ -474,7 +474,7 @@ func (r *Repo) SyncNative(ctx context.Context, req NativeSyncRequest) (int64, er
 		// duplicated/replayed session, and the admin needs to see it.
 		_ = tx.Rollback(ctx)
 		_, _ = r.db.Exec(ctx, `
-			INSERT INTO audit_journal
+			INSERT INTO ops.audit_journal
 				(source, entity, op, row_key, actor_uuid, actor_name, payload)
 			VALUES ('app', 'SYNC_CONFLICT', 'APP', $1, $2, $3,
 			        jsonb_build_object('version_from', $4::bigint,
@@ -487,7 +487,7 @@ func (r *Repo) SyncNative(ctx context.Context, req NativeSyncRequest) (int64, er
 
 	// Remove all previous live slots
 	if _, err := tx.Exec(ctx, `
-		UPDATE storage_slots SET removed_at = now()
+		UPDATE storage.virtual_slots SET removed_at = now()
 		WHERE player_uuid = $1 AND removed_at IS NULL`, req.PlayerUUID); err != nil {
 		return 0, fmt.Errorf("clear live slots: %w", err)
 	}
@@ -498,7 +498,7 @@ func (r *Repo) SyncNative(ctx context.Context, req NativeSyncRequest) (int64, er
 		mat := materialOr(s.Material)
 		name := itemNameOr(s.Name, s.Material)
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO storage_slots
+			INSERT INTO storage.virtual_slots
 				(id, player_uuid, player_name, slot, material, item_name, item_data, qty)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 			id, req.PlayerUUID, req.PlayerName, s.Slot, mat, name, s.Data, s.Qty); err != nil {
@@ -508,14 +508,14 @@ func (r *Repo) SyncNative(ctx context.Context, req NativeSyncRequest) (int64, er
 
 	nextVersion := currentVersion + 1
 	if _, err := tx.Exec(ctx, `
-		UPDATE storage_state SET version = $2, updated_at = now()
+		UPDATE storage.virtual_state SET version = $2, updated_at = now()
 		WHERE player_uuid = $1`, req.PlayerUUID, nextVersion); err != nil {
 		return 0, fmt.Errorf("advance version: %w", err)
 	}
 
 	// Audit trail
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO audit_journal
+		INSERT INTO ops.audit_journal
 			(source, entity, op, row_key, actor_uuid, actor_name, payload)
 		VALUES ('app', 'SYNC', 'APP', $1, $2, $3,
 		        jsonb_build_object('version_from', $4::bigint,

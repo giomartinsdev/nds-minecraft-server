@@ -31,7 +31,7 @@ func NewRepo(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 
 const guildColumns = `
 	g.id, g.name, g.tag, g.color, g.owner_uuid, g.owner_name, g.active, g.created_at,
-	(SELECT count(*) FROM guild_members mm WHERE mm.guild_id = g.id)`
+	(SELECT count(*) FROM guild.members mm WHERE mm.guild_id = g.id)`
 
 func scanGuild(row interface{ Scan(...any) error }) (Guild, error) {
 	var g Guild
@@ -54,7 +54,7 @@ func (r *Repo) Create(ctx context.Context, name, tag, ownerUUID, ownerName strin
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO guilds (id, name, tag, owner_uuid, owner_name)
+		INSERT INTO guild.registry (id, name, tag, owner_uuid, owner_name)
 		VALUES ($1, $2, $3, $4, $5)`, id, name, tag, ownerUUID, ownerName); err != nil {
 		if isUnique(err) {
 			return Guild{}, ErrTagTaken
@@ -62,7 +62,7 @@ func (r *Repo) Create(ctx context.Context, name, tag, ownerUUID, ownerName strin
 		return Guild{}, fmt.Errorf("insert guild: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO guild_members (guild_id, player_uuid, player_name, role)
+		INSERT INTO guild.members (guild_id, player_uuid, player_name, role)
 		VALUES ($1, $2, $3, 'owner')`, id, ownerUUID, ownerName); err != nil {
 		return Guild{}, fmt.Errorf("insert guild owner: %w", err)
 	}
@@ -83,7 +83,7 @@ func isUnique(err error) bool {
 // Get reads one guild, active or not: the detail screen decides what a viewer
 // may do with an inactive one.
 func (r *Repo) Get(ctx context.Context, id string) (Guild, error) {
-	row := r.db.QueryRow(ctx, `SELECT `+guildColumns+` FROM guilds g WHERE g.id = $1`, id)
+	row := r.db.QueryRow(ctx, `SELECT `+guildColumns+` FROM guild.registry g WHERE g.id = $1`, id)
 	return scanGuild(row)
 }
 
@@ -93,8 +93,8 @@ func (r *Repo) Get(ctx context.Context, id string) (Guild, error) {
 func (r *Repo) ListForPlayer(ctx context.Context, playerUUID string) ([]Guild, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT `+guildColumns+`
-		FROM guilds g
-		JOIN guild_members m ON m.guild_id = g.id
+		FROM guild.registry g
+		JOIN guild.members m ON m.guild_id = g.id
 		WHERE m.player_uuid = $1 AND g.active
 		ORDER BY lower(g.name)`, playerUUID)
 	if err != nil {
@@ -108,7 +108,7 @@ func (r *Repo) ListForPlayer(ctx context.Context, playerUUID string) ([]Guild, e
 // the row says `LOB` would be a shift-key bug, not a rule.
 func (r *Repo) ByTag(ctx context.Context, tag string) (Guild, error) {
 	row := r.db.QueryRow(ctx,
-		`SELECT `+guildColumns+` FROM guilds g WHERE upper(g.tag) = upper($1)`,
+		`SELECT `+guildColumns+` FROM guild.registry g WHERE upper(g.tag) = upper($1)`,
 		strings.TrimSpace(tag))
 	return scanGuild(row)
 }
@@ -118,7 +118,7 @@ func (r *Repo) ByTag(ctx context.Context, tag string) (Guild, error) {
 func (r *Repo) ListAll(ctx context.Context) ([]Guild, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT `+guildColumns+`
-		FROM guilds g
+		FROM guild.registry g
 		ORDER BY g.active DESC, lower(g.name)`)
 	if err != nil {
 		return nil, fmt.Errorf("list all guilds: %w", err)
@@ -148,7 +148,7 @@ func collectGuilds(rows interface {
 func (r *Repo) Members(ctx context.Context, guildID string) ([]Member, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT guild_id, player_uuid, player_name, role, joined_at
-		FROM guild_members
+		FROM guild.members
 		WHERE guild_id = $1
 		ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'co_leader' THEN 1 ELSE 2 END,
 		         lower(player_name)`, guildID)
@@ -173,7 +173,7 @@ func (r *Repo) MemberByUUID(ctx context.Context, guildID, playerUUID string) (Me
 	var m Member
 	err := r.db.QueryRow(ctx, `
 		SELECT guild_id, player_uuid, player_name, role, joined_at
-		FROM guild_members
+		FROM guild.members
 		WHERE guild_id = $1 AND player_uuid = $2`, guildID, playerUUID).
 		Scan(&m.GuildID, &m.PlayerUUID, &m.PlayerName, &m.Role, &m.JoinedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -187,7 +187,7 @@ func (r *Repo) MemberByUUID(ctx context.Context, guildID, playerUUID string) (Me
 func (r *Repo) IsMember(ctx context.Context, guildID, playerUUID string) (bool, error) {
 	var exists bool
 	err := r.db.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM guild_members WHERE guild_id = $1 AND player_uuid = $2)`,
+		SELECT EXISTS (SELECT 1 FROM guild.members WHERE guild_id = $1 AND player_uuid = $2)`,
 		guildID, playerUUID).Scan(&exists)
 	return exists, err
 }
@@ -198,7 +198,7 @@ func (r *Repo) IsMember(ctx context.Context, guildID, playerUUID string) (bool, 
 func (r *Repo) RoleOf(ctx context.Context, guildID, playerUUID string) (string, error) {
 	var role string
 	err := r.db.QueryRow(ctx, `
-		SELECT role FROM guild_members WHERE guild_id = $1 AND player_uuid = $2`,
+		SELECT role FROM guild.members WHERE guild_id = $1 AND player_uuid = $2`,
 		guildID, playerUUID).Scan(&role)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
@@ -213,7 +213,7 @@ func (r *Repo) RoleOf(ctx context.Context, guildID, playerUUID string) (string, 
 // SERVICE (model.canKick answers "who may touch whom"); the repo just writes.
 func (r *Repo) SetRole(ctx context.Context, guildID, playerUUID, role string) error {
 	_, err := r.db.Exec(ctx, `
-		UPDATE guild_members SET role = $3
+		UPDATE guild.members SET role = $3
 		WHERE guild_id = $1 AND player_uuid = $2`, guildID, playerUUID, role)
 	if err != nil {
 		return fmt.Errorf("set guild role: %w", err)
@@ -228,7 +228,7 @@ func (r *Repo) AddMember(ctx context.Context, guildID, playerUUID, playerName, r
 		role = "member"
 	}
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO guild_members (guild_id, player_uuid, player_name, role)
+		INSERT INTO guild.members (guild_id, player_uuid, player_name, role)
 		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (guild_id, player_uuid) DO UPDATE
 		SET player_name = EXCLUDED.player_name`, guildID, playerUUID, playerName, role)
@@ -242,7 +242,7 @@ func (r *Repo) AddMember(ctx context.Context, guildID, playerUUID, playerName, r
 // would happily delete the row and orphan the guild.
 func (r *Repo) RemoveMember(ctx context.Context, guildID, playerUUID string) error {
 	_, err := r.db.Exec(ctx, `
-		DELETE FROM guild_members WHERE guild_id = $1 AND player_uuid = $2`,
+		DELETE FROM guild.members WHERE guild_id = $1 AND player_uuid = $2`,
 		guildID, playerUUID)
 	if err != nil {
 		return fmt.Errorf("remove guild member: %w", err)
@@ -260,7 +260,7 @@ func (r *Repo) TransferOwnership(ctx context.Context, guildID, oldOwnerUUID, new
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	tag, err := tx.Exec(ctx, `
-		UPDATE guilds SET owner_uuid = $2, owner_name = $3, updated_at = now()
+		UPDATE guild.registry SET owner_uuid = $2, owner_name = $3, updated_at = now()
 		WHERE id = $1 AND owner_uuid = $4`,
 		guildID, newOwnerUUID, newOwnerName, oldOwnerUUID)
 	if err != nil {
@@ -270,13 +270,13 @@ func (r *Repo) TransferOwnership(ctx context.Context, guildID, oldOwnerUUID, new
 		return ErrOwnerChanged
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE guild_members SET role = 'member'
+		UPDATE guild.members SET role = 'member'
 		WHERE guild_id = $1 AND role = 'owner' AND player_uuid <> $2`,
 		guildID, newOwnerUUID); err != nil {
 		return fmt.Errorf("demote old guild owner: %w", err)
 	}
 	tag, err = tx.Exec(ctx, `
-		UPDATE guild_members SET role = 'owner', player_name = $3
+		UPDATE guild.members SET role = 'owner', player_name = $3
 		WHERE guild_id = $1 AND player_uuid = $2`,
 		guildID, newOwnerUUID, newOwnerName)
 	if err != nil {
@@ -293,7 +293,7 @@ func (r *Repo) TransferOwnership(ctx context.Context, guildID, oldOwnerUUID, new
 
 // Rename changes the display name.
 func (r *Repo) Rename(ctx context.Context, guildID, name string) error {
-	_, err := r.db.Exec(ctx, `UPDATE guilds SET name = $2, updated_at = now() WHERE id = $1`,
+	_, err := r.db.Exec(ctx, `UPDATE guild.registry SET name = $2, updated_at = now() WHERE id = $1`,
 		guildID, name)
 	if err != nil {
 		return fmt.Errorf("rename guild: %w", err)
@@ -303,7 +303,7 @@ func (r *Repo) Rename(ctx context.Context, guildID, name string) error {
 
 // Retag changes the tag, with the same unique rule as creation.
 func (r *Repo) Retag(ctx context.Context, guildID, tag string) error {
-	_, err := r.db.Exec(ctx, `UPDATE guilds SET tag = $2, updated_at = now() WHERE id = $1`,
+	_, err := r.db.Exec(ctx, `UPDATE guild.registry SET tag = $2, updated_at = now() WHERE id = $1`,
 		guildID, tag)
 	if isUnique(err) {
 		return ErrTagTaken
@@ -316,7 +316,7 @@ func (r *Repo) Retag(ctx context.Context, guildID, tag string) error {
 
 // SetActive flips the guild in or out of the lists.
 func (r *Repo) SetActive(ctx context.Context, guildID string, active bool) error {
-	_, err := r.db.Exec(ctx, `UPDATE guilds SET active = $2, updated_at = now() WHERE id = $1`,
+	_, err := r.db.Exec(ctx, `UPDATE guild.registry SET active = $2, updated_at = now() WHERE id = $1`,
 		guildID, active)
 	if err != nil {
 		return fmt.Errorf("set guild active: %w", err)
@@ -328,7 +328,7 @@ func (r *Repo) SetActive(ctx context.Context, guildID string, active bool) error
 // the palette name and the viewer's role (owner or co-leader); the repo just
 // writes. Every member that shows the tag reads the color from here.
 func (r *Repo) SetGuildTagColor(ctx context.Context, guildID, color string) error {
-	_, err := r.db.Exec(ctx, `UPDATE guilds SET color = $2, updated_at = now() WHERE id = $1`,
+	_, err := r.db.Exec(ctx, `UPDATE guild.registry SET color = $2, updated_at = now() WHERE id = $1`,
 		guildID, color)
 	if err != nil {
 		return fmt.Errorf("set guild tag color: %w", err)
@@ -350,9 +350,9 @@ type DirectoryPlayer struct {
 // the invite picker must show them once.
 const directoryCTE = `
 	WITH directory AS (
-		SELECT player_uuid, player_name FROM player_stats WHERE btrim(player_name) <> ''
+		SELECT player_uuid, player_name FROM content.player_stats WHERE btrim(player_name) <> ''
 		UNION
-		SELECT player_uuid, player_name FROM wallets WHERE btrim(player_name) <> ''
+		SELECT player_uuid, player_name FROM coins.wallets WHERE btrim(player_name) <> ''
 	),
 	people AS (
 		SELECT DISTINCT ON (player_uuid) player_uuid, player_name
@@ -367,7 +367,7 @@ func directoryFilter() string {
 		  AND p.player_uuid <> $3
 		  AND lower(p.player_name) <> lower($4)
 		  AND NOT EXISTS (
-			SELECT 1 FROM guild_members m
+			SELECT 1 FROM guild.members m
 			WHERE m.guild_id = $2
 			  AND (m.player_uuid = p.player_uuid OR lower(m.player_name) = lower(p.player_name))
 		  )`
@@ -422,7 +422,7 @@ func (r *Repo) InviteCandidates(ctx context.Context, guildID, query, viewerUUID,
 // refreshes the row instead of creating a second one.
 func (r *Repo) Invite(ctx context.Context, guildID, name, invitedBy string) error {
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO guild_invites (guild_id, invitee, player_name, invited_by)
+		INSERT INTO guild.invites (guild_id, invitee, player_name, invited_by)
 		VALUES ($1, lower($2), $2, $3)
 		ON CONFLICT (guild_id, invitee) DO UPDATE
 		SET player_name = EXCLUDED.player_name,
@@ -438,8 +438,8 @@ func (r *Repo) Invite(ctx context.Context, guildID, name, invitedBy string) erro
 func (r *Repo) InvitesFor(ctx context.Context, name string) ([]Invite, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT i.guild_id, g.name, g.tag, g.color, i.player_name, i.invited_by, i.created_at
-		FROM guild_invites i
-		JOIN guilds g ON g.id = i.guild_id
+		FROM guild.invites i
+		JOIN guild.registry g ON g.id = i.guild_id
 		WHERE g.active AND i.invitee = lower($1)
 		ORDER BY i.created_at DESC`, name)
 	if err != nil {
@@ -461,7 +461,7 @@ func (r *Repo) InvitesFor(ctx context.Context, name string) ([]Invite, error) {
 // DeleteInvite removes the pending invitation of one name in one guild.
 func (r *Repo) DeleteInvite(ctx context.Context, guildID, name string) error {
 	_, err := r.db.Exec(ctx, `
-		DELETE FROM guild_invites WHERE guild_id = $1 AND invitee = lower($2)`,
+		DELETE FROM guild.invites WHERE guild_id = $1 AND invitee = lower($2)`,
 		guildID, name)
 	if err != nil {
 		return fmt.Errorf("delete invite: %w", err)
@@ -474,7 +474,7 @@ func (r *Repo) DeleteInvite(ctx context.Context, guildID, name string) error {
 // Say stores one chat line.
 func (r *Repo) Say(ctx context.Context, guildID, playerUUID, playerName, body string) error {
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO guild_messages (guild_id, player_uuid, player_name, body)
+		INSERT INTO guild.messages (guild_id, player_uuid, player_name, body)
 		VALUES ($1, $2, $3, $4)`, guildID, playerUUID, playerName, body)
 	if err != nil {
 		return fmt.Errorf("guild chat: %w", err)
@@ -490,7 +490,7 @@ func (r *Repo) Messages(ctx context.Context, guildID string, limit int) ([]Messa
 	}
 	rows, err := r.db.Query(ctx, `
 		SELECT id, guild_id, player_uuid, player_name, body, created_at
-		FROM guild_messages
+		FROM guild.messages
 		WHERE guild_id = $1
 		ORDER BY id DESC
 		LIMIT $2`, guildID, limit)
@@ -523,7 +523,7 @@ func (r *Repo) Messages(ctx context.Context, guildID string, limit int) ([]Messa
 // the state between the two chat lines — one row per player, harmless.
 func (r *Repo) SaveDraft(ctx context.Context, playerUUID, name string) error {
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO guild_creations (player_uuid, name)
+		INSERT INTO guild.creations (player_uuid, name)
 		VALUES ($1, $2)
 		ON CONFLICT (player_uuid) DO UPDATE
 		SET name = EXCLUDED.name, created_at = now()`, playerUUID, name)
@@ -537,7 +537,7 @@ func (r *Repo) SaveDraft(ctx context.Context, playerUUID, name string) error {
 func (r *Repo) DraftName(ctx context.Context, playerUUID string) (string, error) {
 	var name string
 	err := r.db.QueryRow(ctx, `
-		SELECT name FROM guild_creations WHERE player_uuid = $1`, playerUUID).Scan(&name)
+		SELECT name FROM guild.creations WHERE player_uuid = $1`, playerUUID).Scan(&name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
@@ -546,7 +546,7 @@ func (r *Repo) DraftName(ctx context.Context, playerUUID string) (string, error)
 
 // ClearDraft removes the draft after a successful creation.
 func (r *Repo) ClearDraft(ctx context.Context, playerUUID string) error {
-	_, err := r.db.Exec(ctx, `DELETE FROM guild_creations WHERE player_uuid = $1`, playerUUID)
+	_, err := r.db.Exec(ctx, `DELETE FROM guild.creations WHERE player_uuid = $1`, playerUUID)
 	return err
 }
 
@@ -555,7 +555,7 @@ func (r *Repo) ClearDraft(ctx context.Context, playerUUID string) error {
 // AdminTags lists the tags an admin granted to one player.
 func (r *Repo) AdminTags(ctx context.Context, playerUUID string) ([]string, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT tag FROM guild_tags WHERE player_uuid = $1 ORDER BY tag`, playerUUID)
+		SELECT tag FROM guild.tags WHERE player_uuid = $1 ORDER BY tag`, playerUUID)
 	if err != nil {
 		return nil, fmt.Errorf("list admin tags: %w", err)
 	}
@@ -574,7 +574,7 @@ func (r *Repo) AdminTags(ctx context.Context, playerUUID string) ([]string, erro
 // AddAdminTag grants one tag.
 func (r *Repo) AddAdminTag(ctx context.Context, playerUUID, tag string) error {
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO guild_tags (player_uuid, tag) VALUES ($1, $2)
+		INSERT INTO guild.tags (player_uuid, tag) VALUES ($1, $2)
 		ON CONFLICT (player_uuid, tag) DO NOTHING`, playerUUID, tag)
 	if err != nil {
 		return fmt.Errorf("grant admin tag: %w", err)
@@ -590,8 +590,8 @@ func (r *Repo) TagChoice(ctx context.Context, playerUUID string) (string, string
 	var tag, color string
 	err := r.db.QueryRow(ctx, `
 		SELECT c.tag, COALESCE(g.color, '')
-		FROM guild_tag_choices c
-		LEFT JOIN guilds g ON upper(g.tag) = upper(c.tag)
+		FROM guild.tag_choices c
+		LEFT JOIN guild.registry g ON upper(g.tag) = upper(c.tag)
 		WHERE c.player_uuid = $1`,
 		playerUUID).Scan(&tag, &color)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -605,11 +605,11 @@ func (r *Repo) TagChoice(ctx context.Context, playerUUID string) (string, string
 // reads to give each guild a starting color.
 func (r *Repo) SetTagChoice(ctx context.Context, playerUUID, tag string) error {
 	if tag == "" {
-		_, err := r.db.Exec(ctx, `DELETE FROM guild_tag_choices WHERE player_uuid = $1`, playerUUID)
+		_, err := r.db.Exec(ctx, `DELETE FROM guild.tag_choices WHERE player_uuid = $1`, playerUUID)
 		return err
 	}
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO guild_tag_choices (player_uuid, tag) VALUES ($1, $2)
+		INSERT INTO guild.tag_choices (player_uuid, tag) VALUES ($1, $2)
 		ON CONFLICT (player_uuid) DO UPDATE SET tag = EXCLUDED.tag`, playerUUID, tag)
 	if err != nil {
 		return fmt.Errorf("choose tag: %w", err)
@@ -625,7 +625,7 @@ func (r *Repo) ClearTagChoiceIf(ctx context.Context, playerUUID, tag string) err
 		return nil
 	}
 	_, err := r.db.Exec(ctx, `
-		DELETE FROM guild_tag_choices
+		DELETE FROM guild.tag_choices
 		WHERE player_uuid = $1 AND upper(tag) = upper($2)`, playerUUID, tag)
 	if err != nil {
 		return fmt.Errorf("clear guild tag choice: %w", err)
@@ -640,7 +640,7 @@ func (r *Repo) ClearTagChoiceIf(ctx context.Context, playerUUID, tag string) err
 // name against the palette; the repo just writes.
 func (r *Repo) SetTagColor(ctx context.Context, playerUUID, color string) error {
 	_, err := r.db.Exec(ctx, `
-		UPDATE guild_tag_choices SET color = $2 WHERE player_uuid = $1`,
+		UPDATE guild.tag_choices SET color = $2 WHERE player_uuid = $1`,
 		playerUUID, color)
 	if err != nil {
 		return fmt.Errorf("choose tag color: %w", err)
@@ -666,15 +666,15 @@ type axisSource struct {
 }
 
 var axisSources = map[string]axisSource{
-	"playtime": {"player_stats", "player_uuid", "play_seconds"},
-	"mobs":     {"player_stats", "player_uuid", "mobs_killed"},
-	"blocks":   {"player_stats", "player_uuid", "blocks_mined"},
-	"items":    {"player_stats", "player_uuid", "items_used"},
-	"deaths":   {"player_stats", "player_uuid", "deaths"},
-	"distance": {"player_stats", "player_uuid", "distance_cm"},
-	"pvp":      {"player_stats", "player_uuid", "players_killed"},
-	"hearts":   {"nds_hearts_owners", "owner::text", "1"},
-	"forbes":   {"wallets", "player_uuid", "balance"},
+	"playtime": {"content.player_stats", "player_uuid", "play_seconds"},
+	"mobs":     {"content.player_stats", "player_uuid", "mobs_killed"},
+	"blocks":   {"content.player_stats", "player_uuid", "blocks_mined"},
+	"items":    {"content.player_stats", "player_uuid", "items_used"},
+	"deaths":   {"content.player_stats", "player_uuid", "deaths"},
+	"distance": {"content.player_stats", "player_uuid", "distance_cm"},
+	"pvp":      {"content.player_stats", "player_uuid", "players_killed"},
+	"hearts":   {"hearts.owners", "owner::text", "1"},
+	"forbes":   {"coins.wallets", "player_uuid", "balance"},
 }
 
 // perPlayerTotal is the named CTE every guild query reads: one row per player,
@@ -703,8 +703,8 @@ func (r *Repo) RankGuilds(ctx context.Context, axis string, limit int) ([]GuildR
 		WITH %s
 		SELECT g.id, g.name, g.tag, count(m.player_uuid),
 		       COALESCE(SUM(t.total), 0)::bigint
-		FROM guilds g
-		JOIN guild_members m ON m.guild_id = g.id
+		FROM guild.registry g
+		JOIN guild.members m ON m.guild_id = g.id
 		LEFT JOIN totals t ON t.player_uuid = m.player_uuid
 		WHERE g.active
 		GROUP BY g.id, g.name, g.tag
@@ -735,7 +735,7 @@ func (r *Repo) RankMembers(ctx context.Context, guildID, axis string) ([]MemberR
 	rows, err := r.db.Query(ctx, fmt.Sprintf(`
 		WITH %s
 		SELECT m.player_uuid, m.player_name, m.role, COALESCE(t.total, 0)::bigint
-		FROM guild_members m
+		FROM guild.members m
 		LEFT JOIN totals t ON t.player_uuid = m.player_uuid
 		WHERE m.guild_id = $1
 		ORDER BY 4 DESC, lower(m.player_name) ASC`, totals), guildID)
@@ -771,8 +771,8 @@ type GuildMemberRef struct {
 func (r *Repo) ActiveGuildMembers(ctx context.Context) ([]GuildMemberRef, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT g.id, g.name, g.tag, m.player_uuid, m.player_name
-		FROM guilds g
-		JOIN guild_members m ON m.guild_id = g.id
+		FROM guild.registry g
+		JOIN guild.members m ON m.guild_id = g.id
 		WHERE g.active
 		ORDER BY lower(g.name), lower(m.player_name)`)
 	if err != nil {
@@ -807,8 +807,8 @@ type ChosenTag struct {
 func (r *Repo) AllTagChoices(ctx context.Context) (map[string]ChosenTag, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT c.player_uuid, c.tag, COALESCE(g.color, '')
-		FROM guild_tag_choices c
-		LEFT JOIN guilds g ON upper(g.tag) = upper(c.tag)
+		FROM guild.tag_choices c
+		LEFT JOIN guild.registry g ON upper(g.tag) = upper(c.tag)
 		WHERE c.tag <> ''`)
 	if err != nil {
 		return nil, fmt.Errorf("list tag choices: %w", err)
@@ -830,7 +830,7 @@ func (r *Repo) AllTagChoices(ctx context.Context) (map[string]ChosenTag, error) 
 // comparison the unique index uses, so a screen asking about "lob" finds the
 // color of "LOB". Admin grants are absent from the map: they are white.
 func (r *Repo) TagColors(ctx context.Context) (map[string]string, error) {
-	rows, err := r.db.Query(ctx, `SELECT upper(tag), color FROM guilds WHERE tag <> ''`)
+	rows, err := r.db.Query(ctx, `SELECT upper(tag), color FROM guild.registry WHERE tag <> ''`)
 	if err != nil {
 		return nil, fmt.Errorf("list guild tag colors: %w", err)
 	}
@@ -853,7 +853,7 @@ func (r *Repo) TagColors(ctx context.Context) (map[string]string, error) {
 // lists by choice, and a suggestion is a list.
 func (r *Repo) ActiveTags(ctx context.Context) ([]string, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT DISTINCT tag FROM guilds
+		SELECT DISTINCT tag FROM guild.registry
 		WHERE active AND tag <> ''
 		ORDER BY tag`)
 	if err != nil {

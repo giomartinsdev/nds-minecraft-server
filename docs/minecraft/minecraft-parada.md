@@ -15,14 +15,14 @@ There is a switch ABOVE the modules: `/ndsa` → **Modules** → first row,
   it is through it that you turn it back on. Locking the admin along with the
   players would turn a maintenance into an outage that only an SQL console could
   undo.
-- Nothing is deleted: `module_flags` stays exactly as it was, and turning it back
+- Nothing is deleted: `ops.module_flags` stays exactly as it was, and turning it back
   on restores all screens on the next open.
 
 ## Where the state lives
 
-`server_settings`, key `maintenance`, value `on` or `off`. **No row = online** —
+`ops.server_settings`, key `maintenance`, value `on` or `off`. **No row = online** —
 a new database is never born in maintenance. The audit journal records the change
-(the `server_settings` trigger), with the event's author.
+(the `ops.server_settings` trigger), with the event's author.
 
 ## When to use it
 
@@ -36,7 +36,7 @@ a new database is never born in maintenance. The audit journal records the chang
 The master switch (`server_settings.maintenance`) only works after the API that
 reads it is live. To stop before that — or if the panel is unreachable — use what
 the old version already understands: **turn off all modules in
-`module_flags`**:
+`ops.module_flags`**:
 
 ```sql
 -- stop
@@ -56,7 +56,7 @@ paths: it is the `toggles` module, which has no switch.
 
 ## Difference from "module off"
 
-| | module off (`module_flags`) | NDS stopped (`maintenance`) |
+| | module off (`ops.module_flags`) | NDS stopped (`maintenance`) |
 |---|---|---|
 | Scope | that module's screens and clicks | all player screens and clicks |
 | What the player sees | the module screen with "Module disabled" | the "NDS under maintenance" screen |

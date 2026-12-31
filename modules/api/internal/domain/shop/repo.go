@@ -67,7 +67,7 @@ func NewRepo(db DB) *Repo { return &Repo{db: db} }
 func (r *Repo) Wallet(ctx context.Context, playerUUID string) (Wallet, error) {
 	wallet := Wallet{PlayerUUID: playerUUID}
 	err := r.db.QueryRow(ctx,
-		`SELECT player_name, balance FROM wallets WHERE player_uuid = $1`, playerUUID).
+		`SELECT player_name, balance FROM coins.wallets WHERE player_uuid = $1`, playerUUID).
 		Scan(&wallet.PlayerName, &wallet.Balance)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return wallet, nil
@@ -82,7 +82,7 @@ func (r *Repo) Wallet(ctx context.Context, playerUUID string) (Wallet, error) {
 // name is the tiebreak so two equal balances never swap places between reads.
 func (r *Repo) Fortune(ctx context.Context) ([]Wallet, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT player_uuid, player_name, balance FROM wallets
+		SELECT player_uuid, player_name, balance FROM coins.wallets
 		ORDER BY balance DESC, lower(player_name) ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("forbes: %w", err)
@@ -132,7 +132,7 @@ func (r *Repo) CreateListing(ctx context.Context, listing Listing) (Listing, err
 	// profession fixtures, an older path) must not write a row the CHECK refuses.
 	listing.PriceMode = modeOf(string(listing.PriceMode))
 	stored, err := scanListing(r.db.QueryRow(ctx, `
-		INSERT INTO shop_listings
+		INSERT INTO shop.listings
 			(id, seller_uuid, seller_name, material, item_name, item_data, qty, unit_price,
 			 price_mode, heart_kind)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -161,7 +161,7 @@ func nullableText(s string) any {
 // donated at the same time.
 func (r *Repo) HeartListingOf(ctx context.Context, sellerUUID, kind string) (Listing, bool, error) {
 	listing, err := scanListing(r.db.QueryRow(ctx,
-		`SELECT `+listingColumns+` FROM shop_listings
+		`SELECT `+listingColumns+` FROM shop.listings
 		 WHERE seller_uuid = $1 AND heart_kind = $2 AND removed_at IS NULL`, sellerUUID, kind))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Listing{}, false, nil
@@ -175,7 +175,7 @@ func (r *Repo) HeartListingOf(ctx context.Context, sellerUUID, kind string) (Lis
 // Listing reads one listing by id.
 func (r *Repo) Listing(ctx context.Context, id string) (Listing, error) {
 	listing, err := scanListing(r.db.QueryRow(ctx,
-		`SELECT `+listingColumns+` FROM shop_listings WHERE id = $1 AND removed_at IS NULL`, id))
+		`SELECT `+listingColumns+` FROM shop.listings WHERE id = $1 AND removed_at IS NULL`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Listing{}, errs.ErrNotFound
 	}
@@ -189,7 +189,7 @@ func (r *Repo) Listing(ctx context.Context, id string) (Listing, error) {
 // player expects: what they put up first is on top).
 func (r *Repo) ListingsOf(ctx context.Context, sellerUUID string) ([]Listing, error) {
 	rows, err := r.db.Query(ctx,
-		`SELECT `+listingColumns+` FROM shop_listings
+		`SELECT `+listingColumns+` FROM shop.listings
 		 WHERE seller_uuid = $1 AND removed_at IS NULL
 		 ORDER BY created_at ASC, id ASC`, sellerUUID)
 	if err != nil {
@@ -205,7 +205,7 @@ func (r *Repo) ListingsOf(ctx context.Context, sellerUUID string) ([]Listing, er
 func (r *Repo) BenchOf(ctx context.Context, sellerUUID string) ([]BenchRow, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT id, material, item_name, item_data, qty, unit_price, price_mode
-		FROM shop_shelf
+		FROM shop.shelf_items
 		WHERE seller_uuid = $1 AND removed_at IS NULL
 		ORDER BY slot ASC NULLS LAST, created_at ASC, id ASC`, sellerUUID)
 	if err != nil {
@@ -270,7 +270,7 @@ func (r *Repo) MarketGroups(ctx context.Context, mode SortMode) ([]Group, error)
 		       coalesce(max(heart_kind), ''),
 		       count(*), sum(qty),
 		       min(unit_price) AS min_price
-		FROM shop_listings
+		FROM shop.listings
 		WHERE removed_at IS NULL
 		GROUP BY material, item_name, item_data
 		ORDER BY `+marketOrder(mode))
@@ -308,10 +308,10 @@ func (r *Repo) OffersOf(ctx context.Context, listingID string, mode SortMode) ([
 		order = `qty DESC, created_at DESC, id DESC`
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT `+listingColumns+` FROM shop_listings
+		SELECT `+listingColumns+` FROM shop.listings
 		WHERE removed_at IS NULL
 		  AND (material, item_name, item_data) = (
-		      SELECT material, item_name, item_data FROM shop_listings WHERE id = $1)
+		      SELECT material, item_name, item_data FROM shop.listings WHERE id = $1)
 		ORDER BY `+order, listingID)
 	if err != nil {
 		return nil, fmt.Errorf("list offers of %q: %w", listingID, err)
@@ -326,7 +326,7 @@ func (r *Repo) OffersOf(ctx context.Context, listingID string, mode SortMode) ([
 func (r *Repo) Sellers(ctx context.Context) ([]Seller, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT seller_uuid, min(seller_name), count(*), sum(qty)
-		FROM shop_listings
+		FROM shop.listings
 		WHERE removed_at IS NULL
 		GROUP BY seller_uuid
 		ORDER BY lower(min(seller_name)) ASC`)
@@ -384,7 +384,7 @@ func (r *Repo) RemoveListing(ctx context.Context, id, ownerUUID string) (Listing
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	listing, err := scanListing(tx.QueryRow(ctx,
-		`SELECT `+listingColumns+` FROM shop_listings
+		`SELECT `+listingColumns+` FROM shop.listings
 		 WHERE id = $1 AND removed_at IS NULL FOR UPDATE`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Listing{}, errs.ErrNotFound
@@ -396,7 +396,7 @@ func (r *Repo) RemoveListing(ctx context.Context, id, ownerUUID string) (Listing
 		return Listing{}, ErrNotOwner
 	}
 	if _, err := tx.Exec(ctx,
-		`UPDATE shop_listings SET removed_at = now(), updated_at = now() WHERE id = $1`,
+		`UPDATE shop.listings SET removed_at = now(), updated_at = now() WHERE id = $1`,
 		id); err != nil {
 		return Listing{}, fmt.Errorf("mark listing %q removed: %w", id, err)
 	}
@@ -415,7 +415,7 @@ func (r *Repo) RemoveListing(ctx context.Context, id, ownerUUID string) (Listing
 func (r *Repo) listingOwner(ctx context.Context, id string) (string, error) {
 	var owner string
 	err := r.db.QueryRow(ctx,
-		`SELECT seller_uuid FROM shop_listings WHERE id = $1`, id).Scan(&owner)
+		`SELECT seller_uuid FROM shop.listings WHERE id = $1`, id).Scan(&owner)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", errs.ErrNotFound
 	}
@@ -444,7 +444,7 @@ func (r *Repo) RestoreListing(ctx context.Context, id, ownerUUID string) (Listin
 		return Listing{}, ErrNotOwner
 	}
 	listing, err := scanListing(r.db.QueryRow(ctx,
-		`UPDATE shop_listings SET removed_at = NULL, updated_at = now()
+		`UPDATE shop.listings SET removed_at = NULL, updated_at = now()
 		 WHERE id = $1 AND removed_at IS NOT NULL
 		   AND seller_uuid = $2
 		 RETURNING `+listingColumns, id, ownerUUID))
@@ -517,7 +517,7 @@ func (r *Repo) CancelListing(ctx context.Context, id, ownerUUID string, taken in
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	listing, err := scanListing(tx.QueryRow(ctx,
-		`SELECT `+listingColumns+` FROM shop_listings
+		`SELECT `+listingColumns+` FROM shop.listings
 		 WHERE id = $1 AND removed_at IS NULL FOR UPDATE`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Listing{}, errs.ErrNotFound
@@ -535,7 +535,7 @@ func (r *Repo) CancelListing(ctx context.Context, id, ownerUUID string, taken in
 	// listing (`list_refund_<sale>`), not here.
 	var sold int
 	if err := tx.QueryRow(ctx,
-		`SELECT COALESCE(sum(qty), 0) FROM sales WHERE listing_id = $1`, id).
+		`SELECT COALESCE(sum(qty), 0) FROM shop.sales WHERE listing_id = $1`, id).
 		Scan(&sold); err != nil {
 		return Listing{}, fmt.Errorf("count sold units of listing %q: %w", id, err)
 	}
@@ -559,7 +559,7 @@ func (r *Repo) CancelListing(ctx context.Context, id, ownerUUID string, taken in
 	if remaining <= 0 {
 		// Nothing entered custody: the listing never happened.
 		if _, err := tx.Exec(ctx,
-			`UPDATE shop_listings SET removed_at = now(), updated_at = now() WHERE id = $1`,
+			`UPDATE shop.listings SET removed_at = now(), updated_at = now() WHERE id = $1`,
 			id); err != nil {
 			return Listing{}, fmt.Errorf("cancel listing %q: %w", id, err)
 		}
@@ -567,7 +567,7 @@ func (r *Repo) CancelListing(ctx context.Context, id, ownerUUID string, taken in
 		out.Qty = 0
 	} else {
 		out, err = scanListing(tx.QueryRow(ctx,
-			`UPDATE shop_listings SET qty = $2, updated_at = now()
+			`UPDATE shop.listings SET qty = $2, updated_at = now()
 			 WHERE id = $1 RETURNING `+listingColumns, id, remaining))
 		if err != nil {
 			return Listing{}, fmt.Errorf("trim listing %q: %w", id, err)
@@ -597,7 +597,7 @@ func (r *Repo) Purchase(ctx context.Context, listingID string, buyer Wallet, qty
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	listing, err := scanListing(tx.QueryRow(ctx,
-		`SELECT `+listingColumns+` FROM shop_listings
+		`SELECT `+listingColumns+` FROM shop.listings
 		 WHERE id = $1 AND removed_at IS NULL FOR UPDATE`, listingID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Sale{}, Listing{}, errs.ErrNotFound
@@ -642,8 +642,8 @@ func (r *Repo) Purchase(ctx context.Context, listingID string, buyer Wallet, qty
 		)
 		err := tx.QueryRow(ctx, `
 			SELECT o.owner::text, coalesce(t.transfers, o.transfers)
-			FROM nds_hearts_owners o
-			LEFT JOIN nds_hearts_transfers t ON t.kind = o.kind
+			FROM hearts.owners o
+			LEFT JOIN hearts.transfers t ON t.kind = o.kind
 			WHERE o.kind = $1`, listing.HeartKind).Scan(&owner, &transfers)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && owner != listing.SellerID) {
 			return Sale{}, Listing{}, ErrHeartUnavailable
@@ -671,14 +671,14 @@ func (r *Repo) Purchase(ctx context.Context, listingID string, buyer Wallet, qty
 	// to debit against — but a creation at zero balance cannot pay, and the
 	// guarded UPDATE below refuses it.
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO wallets (player_uuid, player_name)
+		INSERT INTO coins.wallets (player_uuid, player_name)
 		VALUES ($1, $2)
 		ON CONFLICT (player_uuid) DO UPDATE SET player_name = EXCLUDED.player_name`,
 		buyer.PlayerUUID, buyer.PlayerName); err != nil {
 		return Sale{}, Listing{}, fmt.Errorf("ensure buyer wallet: %w", err)
 	}
 	tag, err := tx.Exec(ctx, `
-		UPDATE wallets SET balance = balance - $2, updated_at = now()
+		UPDATE coins.wallets SET balance = balance - $2, updated_at = now()
 		WHERE player_uuid = $1 AND balance >= $2`, buyer.PlayerUUID, total)
 	if err != nil {
 		return Sale{}, Listing{}, fmt.Errorf("debit buyer: %w", err)
@@ -713,19 +713,19 @@ func (r *Repo) Purchase(ctx context.Context, listingID string, buyer Wallet, qty
 
 	remaining := listing.Qty - qty
 	if remaining == 0 {
-		if _, err := tx.Exec(ctx, `DELETE FROM shop_listings WHERE id = $1`, listing.ID); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM shop.listings WHERE id = $1`, listing.ID); err != nil {
 			return Sale{}, Listing{}, fmt.Errorf("empty listing %q: %w", listing.ID, err)
 		}
 	} else {
 		if _, err := tx.Exec(ctx,
-			`UPDATE shop_listings SET qty = $2, updated_at = now() WHERE id = $1`,
+			`UPDATE shop.listings SET qty = $2, updated_at = now() WHERE id = $1`,
 			listing.ID, remaining); err != nil {
 			return Sale{}, Listing{}, fmt.Errorf("decrement listing %q: %w", listing.ID, err)
 		}
 	}
 
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO sales (id, listing_id, seller_uuid, seller_name, buyer_uuid, buyer_name,
+		INSERT INTO shop.sales (id, listing_id, seller_uuid, seller_name, buyer_uuid, buyer_name,
 		                   material, item_name, item_data, qty, unit_price, total, tax,
 		                   price_mode, heart_kind)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
@@ -777,7 +777,7 @@ func (r *Repo) RefundSale(ctx context.Context, saleID string) (Sale, bool, error
 		       material, item_name, item_data, qty, unit_price, total, tax,
 		       price_mode, coalesce(heart_kind, ''),
 		       refunded_at IS NOT NULL
-		FROM sales WHERE id = $1 FOR UPDATE`, saleID).
+		FROM shop.sales WHERE id = $1 FOR UPDATE`, saleID).
 		Scan(&sale.ID, &sale.ListingID, &sale.SellerID, &sale.Seller, &sale.BuyerID,
 			&sale.Buyer, &sale.Material, &sale.ItemName, &sale.ItemData,
 			&sale.Qty, &sale.UnitPrice, &sale.Total, &sale.Tax, &mode,
@@ -796,7 +796,7 @@ func (r *Repo) RefundSale(ctx context.Context, saleID string) (Sale, bool, error
 	// The seller gives back exactly what they received, which is the price of
 	// the sale: with the city shop gone there is no bonus on top.
 	tag, err := tx.Exec(ctx, `
-		UPDATE wallets SET balance = balance - $2, updated_at = now()
+		UPDATE coins.wallets SET balance = balance - $2, updated_at = now()
 		WHERE player_uuid = $1 AND balance >= $2`, sale.SellerID, sale.SellerGot())
 	if err != nil {
 		return Sale{}, false, fmt.Errorf("debit seller for refund: %w", err)
@@ -820,12 +820,12 @@ func (r *Repo) RefundSale(ctx context.Context, saleID string) (Sale, bool, error
 	restored := "list_refund_" + sale.ID
 	if sale.IsHeart() {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO shop_listings
+			INSERT INTO shop.listings
 				(id, seller_uuid, seller_name, material, item_name, item_data, qty,
 				 unit_price, price_mode, heart_kind)
 			SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 			WHERE EXISTS (
-				SELECT 1 FROM nds_hearts_owners
+				SELECT 1 FROM hearts.owners
 				WHERE kind = $10 AND owner::text = $2)
 			ON CONFLICT DO NOTHING`,
 			restored, sale.SellerID, sale.Seller, sale.Material, sale.ItemName,
@@ -834,11 +834,11 @@ func (r *Repo) RefundSale(ctx context.Context, saleID string) (Sale, bool, error
 			return Sale{}, false, fmt.Errorf("restore heart listing of sale %q: %w", sale.ID, err)
 		}
 	} else if _, err := tx.Exec(ctx, `
-		INSERT INTO shop_listings
+		INSERT INTO shop.listings
 			(id, seller_uuid, seller_name, material, item_name, item_data, qty, unit_price,
 			 price_mode)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-		ON CONFLICT (id) DO UPDATE SET qty = shop_listings.qty + EXCLUDED.qty,
+		ON CONFLICT (id) DO UPDATE SET qty = shop.listings.qty + EXCLUDED.qty,
 		                               removed_at = NULL`,
 		restored, sale.SellerID, sale.Seller, sale.Material, sale.ItemName,
 		sale.ItemData, sale.Qty, sale.UnitPrice, string(sale.PriceMode)); err != nil {
@@ -846,7 +846,7 @@ func (r *Repo) RefundSale(ctx context.Context, saleID string) (Sale, bool, error
 	}
 
 	if _, err := tx.Exec(ctx,
-		`UPDATE sales SET refunded_at = now() WHERE id = $1`, sale.ID); err != nil {
+		`UPDATE shop.sales SET refunded_at = now() WHERE id = $1`, sale.ID); err != nil {
 		return Sale{}, false, fmt.Errorf("mark sale %q refunded: %w", sale.ID, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -859,10 +859,10 @@ func (r *Repo) RefundSale(ctx context.Context, saleID string) (Sale, bool, error
 func credit(ctx context.Context, tx pgx.Tx, playerUUID, playerName string, amount int64) (Wallet, error) {
 	wallet := Wallet{PlayerUUID: playerUUID, PlayerName: playerName}
 	err := tx.QueryRow(ctx, `
-		INSERT INTO wallets (player_uuid, player_name, balance)
+		INSERT INTO coins.wallets (player_uuid, player_name, balance)
 		VALUES ($1, $2, $3)
 		ON CONFLICT (player_uuid) DO UPDATE
-		SET balance = wallets.balance + EXCLUDED.balance,
+		SET balance = coins.wallets.balance + EXCLUDED.balance,
 		    player_name = EXCLUDED.player_name,
 		    updated_at = now()
 		RETURNING player_name, balance`, playerUUID, playerName, amount).

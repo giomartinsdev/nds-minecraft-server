@@ -53,7 +53,7 @@ func NewRepo(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 func (r *Repo) Catalog(ctx context.Context) ([]Entry, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT id, display_name, description, ability_description, price, enabled, sort_order
-		FROM pet_species
+		FROM pets.species
 		ORDER BY sort_order, id`)
 	if err != nil {
 		return nil, fmt.Errorf("read pet catalog: %w", err)
@@ -84,7 +84,7 @@ func entryIn(ctx context.Context, q queryRower, id string) (Entry, error) {
 	var entry Entry
 	err := q.QueryRow(ctx, `
 		SELECT id, display_name, description, ability_description, price, enabled, sort_order
-		FROM pet_species WHERE id = $1`, id).Scan(
+		FROM pets.species WHERE id = $1`, id).Scan(
 		&entry.ID, &entry.DisplayName, &entry.Description, &entry.AbilityDescription,
 		&entry.Price, &entry.Enabled, &entry.SortOrder)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -102,7 +102,7 @@ func (r *Repo) SetPrice(ctx context.Context, id string, price int64) error {
 		return ErrInvalidPrice
 	}
 	tag, err := r.db.Exec(ctx, `
-		UPDATE pet_species SET price = $2, updated_at = now()
+		UPDATE pets.species SET price = $2, updated_at = now()
 		WHERE id = $1`, id, price)
 	if err != nil {
 		return fmt.Errorf("set pet price: %w", err)
@@ -116,7 +116,7 @@ func (r *Repo) SetPrice(ctx context.Context, id string, price int64) error {
 // SetEnabled turns a configured species on or off in the shop.
 func (r *Repo) SetEnabled(ctx context.Context, id string, enabled bool) error {
 	tag, err := r.db.Exec(ctx, `
-		UPDATE pet_species SET enabled = $2, updated_at = now()
+		UPDATE pets.species SET enabled = $2, updated_at = now()
 		WHERE id = $1`, id, enabled)
 	if err != nil {
 		return fmt.Errorf("set pet enabled: %w", err)
@@ -131,7 +131,7 @@ func (r *Repo) SetEnabled(ctx context.Context, id string, enabled bool) error {
 func (r *Repo) WalletBalance(ctx context.Context, playerUUID string) (int64, error) {
 	var balance int64
 	err := r.db.QueryRow(ctx,
-		`SELECT balance FROM wallets WHERE player_uuid = $1`, playerUUID).Scan(&balance)
+		`SELECT balance FROM coins.wallets WHERE player_uuid = $1`, playerUUID).Scan(&balance)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}
@@ -171,7 +171,7 @@ func (r *Repo) Purchase(ctx context.Context, player ui.Player, species string) (
 		Status:     "pending",
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO pet_purchases (id, player_uuid, player_name, species, price, status)
+		INSERT INTO pets.purchases (id, player_uuid, player_name, species, price, status)
 		VALUES ($1, $2, $3, $4, $5, 'pending')`,
 		purchase.ID, purchase.PlayerUUID, purchase.PlayerName,
 		purchase.Species, purchase.Price); err != nil {
@@ -179,7 +179,7 @@ func (r *Repo) Purchase(ctx context.Context, player ui.Player, species string) (
 	}
 
 	tag, err := tx.Exec(ctx, `
-		UPDATE wallets
+		UPDATE coins.wallets
 		SET balance = balance - $2,
 		    player_name = $3,
 		    updated_at = now()
@@ -208,7 +208,7 @@ func (r *Repo) Purchase(ctx context.Context, player ui.Player, species string) (
 func balanceIn(ctx context.Context, tx pgx.Tx, playerUUID string) (int64, error) {
 	var balance int64
 	err := tx.QueryRow(ctx,
-		`SELECT balance FROM wallets WHERE player_uuid = $1`, playerUUID).Scan(&balance)
+		`SELECT balance FROM coins.wallets WHERE player_uuid = $1`, playerUUID).Scan(&balance)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}
@@ -224,7 +224,7 @@ func (r *Repo) MarkDelivered(ctx context.Context, id string) (Purchase, bool, er
 	var purchase Purchase
 	err := r.db.QueryRow(ctx, `
 		SELECT id, player_uuid, player_name, species, price, status
-		FROM pet_purchases WHERE id = $1`, id).Scan(
+		FROM pets.purchases WHERE id = $1`, id).Scan(
 		&purchase.ID, &purchase.PlayerUUID, &purchase.PlayerName,
 		&purchase.Species, &purchase.Price, &purchase.Status)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -237,7 +237,7 @@ func (r *Repo) MarkDelivered(ctx context.Context, id string) (Purchase, bool, er
 		return purchase, false, nil
 	}
 	tag, err := r.db.Exec(ctx, `
-		UPDATE pet_purchases SET status = 'delivered', updated_at = now()
+		UPDATE pets.purchases SET status = 'delivered', updated_at = now()
 		WHERE id = $1 AND status = 'pending'`, id)
 	if err != nil {
 		return Purchase{}, false, fmt.Errorf("mark pet delivered: %w", err)
@@ -257,7 +257,7 @@ func (r *Repo) Refund(ctx context.Context, id string) (Purchase, bool, error) {
 	var purchase Purchase
 	err = tx.QueryRow(ctx, `
 		SELECT id, player_uuid, player_name, species, price, status
-		FROM pet_purchases WHERE id = $1 FOR UPDATE`, id).Scan(
+		FROM pets.purchases WHERE id = $1 FOR UPDATE`, id).Scan(
 		&purchase.ID, &purchase.PlayerUUID, &purchase.PlayerName,
 		&purchase.Species, &purchase.Price, &purchase.Status)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -270,15 +270,15 @@ func (r *Repo) Refund(ctx context.Context, id string) (Purchase, bool, error) {
 		return purchase, false, nil
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE pet_purchases SET status = 'refunded', updated_at = now()
+		UPDATE pets.purchases SET status = 'refunded', updated_at = now()
 		WHERE id = $1`, id); err != nil {
 		return Purchase{}, false, fmt.Errorf("mark pet refunded: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO wallets (player_uuid, player_name, balance)
+		INSERT INTO coins.wallets (player_uuid, player_name, balance)
 		VALUES ($1, $2, $3)
 		ON CONFLICT (player_uuid) DO UPDATE
-		SET balance = wallets.balance + EXCLUDED.balance,
+		SET balance = coins.wallets.balance + EXCLUDED.balance,
 		    player_name = EXCLUDED.player_name,
 		    updated_at = now()`,
 		purchase.PlayerUUID, purchase.PlayerName, purchase.Price); err != nil {
