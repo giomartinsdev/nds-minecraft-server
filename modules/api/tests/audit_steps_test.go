@@ -31,7 +31,7 @@ func journalRows(table, actorUUID string) ([]journalRow, error) {
 	rows, err := pool.Query(context.Background(), `
 		SELECT id, entity, op, row_key, actor_uuid, actor_name,
 		       COALESCE(before, 'null'::jsonb), COALESCE(after, 'null'::jsonb)
-		FROM audit_journal
+		FROM ops.audit_journal
 		WHERE source = 'trigger' AND entity = $1 AND ($2 = '' OR actor_uuid = $2)
 		ORDER BY id`, table, actorUUID)
 	if err != nil {
@@ -200,7 +200,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the journal shows (\d+) units of "([^"]*)" at the creation of slot (\d+) of "([^"]*)"$`,
 		func(qty int, material string, slot int, player string) error {
-			row, err := lastJournalRow("storage_slots", uuidOf(player), func(r journalRow) bool {
+			row, err := lastJournalRow("storage.virtual_slots", uuidOf(player), func(r journalRow) bool {
 				return r.op == "INSERT" && journalInt(r.after, "slot") == slot
 			})
 			if err != nil {
@@ -219,7 +219,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the journal keeps the payload and the material of the creation of slot (\d+) of "([^"]*)"$`,
 		func(slot int, player string) error {
-			row, err := lastJournalRow("storage_slots", uuidOf(player), func(r journalRow) bool {
+			row, err := lastJournalRow("storage.virtual_slots", uuidOf(player), func(r journalRow) bool {
 				return r.op == "INSERT" && journalInt(r.after, "slot") == slot
 			})
 			if err != nil {
@@ -237,7 +237,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the journal shows the removal of slot (\d+) of "([^"]*)"$`,
 		func(slot int, player string) error {
-			_, err := lastJournalRow("storage_slots", uuidOf(player), func(r journalRow) bool {
+			_, err := lastJournalRow("storage.virtual_slots", uuidOf(player), func(r journalRow) bool {
 				return r.op == "UPDATE" && journalInt(r.after, "slot") == slot &&
 					!removed(r.before) && removed(r.after)
 			})
@@ -246,7 +246,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the journal shows the return of slot (\d+) of "([^"]*)"$`,
 		func(slot int, player string) error {
-			_, err := lastJournalRow("storage_slots", uuidOf(player), func(r journalRow) bool {
+			_, err := lastJournalRow("storage.virtual_slots", uuidOf(player), func(r journalRow) bool {
 				return r.op == "UPDATE" && journalInt(r.after, "slot") == slot &&
 					removed(r.before) && !removed(r.after)
 			})
@@ -257,7 +257,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 	// BEFORE the original stack would not exist anywhere.
 	sc.Step(`^the journal shows the quantity of slot (\d+) of "([^"]*)" changing from (\d+) to (\d+)$`,
 		func(slot int, player string, from, to int) error {
-			_, err := lastJournalRow("storage_slots", uuidOf(player), func(r journalRow) bool {
+			_, err := lastJournalRow("storage.virtual_slots", uuidOf(player), func(r journalRow) bool {
 				return r.op == "UPDATE" && journalInt(r.after, "slot") == slot &&
 					journalInt(r.before, "qty") == from && journalInt(r.after, "qty") == to
 			})
@@ -270,7 +270,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 		func(name, player string) error {
 			var got int
 			err := pool.QueryRow(ctx(), `
-				SELECT count(*) FROM audit_journal
+				SELECT count(*) FROM ops.audit_journal
 				WHERE source = 'event' AND entity = $1 AND actor_uuid = $2`,
 				name, uuidOf(player)).Scan(&got)
 			if err != nil {
@@ -286,8 +286,8 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the database tries to change the journal$`, func() error {
 		_, err := pool.Exec(ctx(), `
-			UPDATE audit_journal SET actor_name = 'forged'
-			WHERE id = (SELECT id FROM audit_journal ORDER BY id LIMIT 1)`)
+			UPDATE ops.audit_journal SET actor_name = 'forged'
+			WHERE id = (SELECT id FROM ops.audit_journal ORDER BY id LIMIT 1)`)
 		if err == nil {
 			return fmt.Errorf("the journal accepted an UPDATE: it is not append-only")
 		}
@@ -296,8 +296,8 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the database tries to delete the journal$`, func() error {
 		_, err := pool.Exec(ctx(), `
-			DELETE FROM audit_journal
-			WHERE id = (SELECT id FROM audit_journal ORDER BY id LIMIT 1)`)
+			DELETE FROM ops.audit_journal
+			WHERE id = (SELECT id FROM ops.audit_journal ORDER BY id LIMIT 1)`)
 		if err == nil {
 			return fmt.Errorf("the journal accepted a DELETE: it is not append-only")
 		}
@@ -306,8 +306,8 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the database tries to delete the event journal$`, func() error {
 		_, err := pool.Exec(ctx(), `
-			DELETE FROM audit_journal
-			WHERE id = (SELECT id FROM audit_journal WHERE source = 'event' ORDER BY id LIMIT 1)`)
+			DELETE FROM ops.audit_journal
+			WHERE id = (SELECT id FROM ops.audit_journal WHERE source = 'event' ORDER BY id LIMIT 1)`)
 		if err == nil {
 			return fmt.Errorf("the event journal accepted a DELETE: it is not append-only")
 		}
@@ -319,7 +319,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 		// here already proves the refusal. Re-reading proves nothing changed.
 		var got int
 		if err := pool.QueryRow(ctx(),
-			`SELECT count(*) FROM audit_journal WHERE actor_name = 'forged'`).Scan(&got); err != nil {
+			`SELECT count(*) FROM ops.audit_journal WHERE actor_name = 'forged'`).Scan(&got); err != nil {
 			return err
 		}
 		if got != 0 {
@@ -330,7 +330,7 @@ func registerAuditSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the journal removal(?:s)? is refused$`, func() error {
 		var got int
-		if err := pool.QueryRow(ctx(), `SELECT count(*) FROM audit_journal`).Scan(&got); err != nil {
+		if err := pool.QueryRow(ctx(), `SELECT count(*) FROM ops.audit_journal`).Scan(&got); err != nil {
 			return err
 		}
 		if got == 0 {

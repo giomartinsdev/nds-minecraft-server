@@ -35,8 +35,8 @@ func registerAdminSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^a poll "([^"]*)" called "([^"]*)"$`, func(slug, title string) error {
 		ctx := context.Background()
 		_, err := pool.Exec(ctx, `
-			INSERT INTO polls (slug, title, owner_uuid, owner_name, position)
-			VALUES ($1, $2, $3, $4, COALESCE((SELECT max(position) + 10 FROM polls), 10))
+			INSERT INTO content.polls (slug, title, owner_uuid, owner_name, position)
+			VALUES ($1, $2, $3, $4, COALESCE((SELECT max(position) + 10 FROM content.polls), 10))
 			ON CONFLICT (slug) DO NOTHING`, slug, title, uuidAlex, "Alex")
 		if err != nil {
 			return fmt.Errorf("create poll %q: %w", slug, err)
@@ -95,7 +95,7 @@ func registerAdminSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the poll list has (\d+) polls?$`, func(want int) error {
 		var got int
-		if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM polls`).Scan(&got); err != nil {
+		if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM content.polls`).Scan(&got); err != nil {
 			return err
 		}
 		if got != want {
@@ -107,7 +107,7 @@ func registerAdminSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the deadline of the poll "([^"]*)" is not defined$`, func(slug string) error {
 		var ends *time.Time
 		if err := pool.QueryRow(context.Background(),
-			`SELECT ends_at FROM polls WHERE slug = $1`, slug).Scan(&ends); err != nil {
+			`SELECT ends_at FROM content.polls WHERE slug = $1`, slug).Scan(&ends); err != nil {
 			return err
 		}
 		if ends != nil {
@@ -119,7 +119,7 @@ func registerAdminSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the deadline of the poll "([^"]*)" ends after (\d+) hours?$`, func(slug string, hours int) error {
 		var ends *time.Time
 		if err := pool.QueryRow(context.Background(),
-			`SELECT ends_at FROM polls WHERE slug = $1`, slug).Scan(&ends); err != nil {
+			`SELECT ends_at FROM content.polls WHERE slug = $1`, slug).Scan(&ends); err != nil {
 			return err
 		}
 		if ends == nil {
@@ -134,7 +134,7 @@ func registerAdminSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the result of the poll "([^"]*)" is hidden in the database$`, func(slug string) error {
 		var hide bool
 		if err := pool.QueryRow(context.Background(),
-			`SELECT hide_results FROM polls WHERE slug = $1`, slug).Scan(&hide); err != nil {
+			`SELECT hide_results FROM content.polls WHERE slug = $1`, slug).Scan(&hide); err != nil {
 			return err
 		}
 		if !hide {
@@ -146,7 +146,7 @@ func registerAdminSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the result of the poll "([^"]*)" is visible in the database$`, func(slug string) error {
 		var hide bool
 		if err := pool.QueryRow(context.Background(),
-			`SELECT hide_results FROM polls WHERE slug = $1`, slug).Scan(&hide); err != nil {
+			`SELECT hide_results FROM content.polls WHERE slug = $1`, slug).Scan(&hide); err != nil {
 			return err
 		}
 		if hide {
@@ -194,7 +194,7 @@ func registerAdminSteps(sc *godog.ScenarioContext, w *world) {
 	// `poll.item.`.
 	sc.Step(`^the poll list has one item per poll in the database$`, func() error {
 		var n int
-		if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM polls`).Scan(&n); err != nil {
+		if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM content.polls`).Scan(&n); err != nil {
 			return err
 		}
 		got := 0

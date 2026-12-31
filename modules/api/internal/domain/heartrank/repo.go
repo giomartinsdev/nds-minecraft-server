@@ -32,8 +32,8 @@ func (r *Repo) Ranking(ctx context.Context) ([]Row, error) {
 		select o.owner::text,
 		       coalesce(p.player_name, ''),
 		       count(*)::int
-		from nds_hearts_owners o
-		left join player_stats p on p.player_uuid = o.owner::text
+		from hearts.owners o
+		left join content.player_stats p on p.player_uuid = o.owner::text
 		group by o.owner, p.player_name
 		order by count(*) desc, coalesce(p.player_name, '') asc, o.owner::text asc`)
 	if err != nil {

@@ -4,10 +4,10 @@
 
 # Audit journal
 
-Every **custody** mutation (`storage_slots`, `shop_shelf`, `shop_listings`),
-**money** (`wallets`, `daily_claims`), **vote** (`poll_votes`), and
-**operational state** (`module_flags`, `sales`) mutation writes a row to
-`audit_journal`. Every domain event published on the bus writes to the SAME
+Every **custody** mutation (`storage.virtual_slots`, `shop.shelf_items`, `shop.listings`),
+**money** (`coins.wallets`, `coins.daily_claims`), **vote** (`content.poll_votes`), and
+**operational state** (`ops.module_flags`, `shop.sales`) mutation writes a row to
+`ops.audit_journal`. Every domain event published on the bus writes to the SAME
 table, with `source = 'event'`.
 
 None of this depends on the code remembering: Postgres is the writer, via
@@ -18,7 +18,7 @@ trigger.
 `storage.Repo.Trim` corrects a deposit with
 
 ```sql
-UPDATE storage_slots SET qty = $2 WHERE id = $1
+UPDATE storage.virtual_slots SET qty = $2 WHERE id = $1
 ```
 
 This **overwrites** the quantity. An application-written log would need to
@@ -35,12 +35,12 @@ journal.
 | who did what, and when | `event` | `actor_uuid`, `payload` |
 | a flow that is neither row nor event | `app` | `actor_uuid`, `payload` |
 
-`entity` says what it is about: the table (`trigger`), the event name (`event`),
+`entity` says what it is about: the table as `schema.table` (`trigger`), the event name (`event`),
 or the action (`app` — `SYNC`, `SHELF_SYNC`, `set`, `reset`, `reset_all`).
 
-Previously there were FOUR tables (`audit_journal`, `event_journal`,
+Previously there were FOUR tables (`ops.audit_journal`, `event_journal`,
 `storage_audit_log`, `ui_icons_audit`). The three smaller ones were copied into
-`audit_journal` in the boot that dropped them. Four answers to "what happened"
+`ops.audit_journal` in the boot that dropped them. Four answers to "what happened"
 is one more than anyone can reconcile: on the day two disagreed, nobody would
 know which one counts.
 
@@ -59,9 +59,9 @@ SELECT row_key,
   FROM (
     SELECT row_key, after,
            row_number() OVER (PARTITION BY row_key ORDER BY id DESC) AS pos
-      FROM audit_journal
+      FROM ops.audit_journal
      WHERE source = 'trigger'
-       AND entity = 'storage_slots'
+       AND entity = 'storage.virtual_slots'
        AND actor_uuid = '<player-uuid>'
        AND at <= '2026-11-17 03:47:00-03'
   ) t
@@ -78,7 +78,7 @@ the live table.
 ```sql
 SELECT at, entity AS event, payload->>'ItemName' AS item, payload->>'Qty' AS qty,
        payload->>'Slot' AS slot
-  FROM audit_journal
+  FROM ops.audit_journal
  WHERE source = 'event'
    AND entity = 'storage.item_stored'
    AND actor_uuid = '<player-uuid>'
@@ -90,7 +90,7 @@ SELECT at, entity AS event, payload->>'ItemName' AS item, payload->>'Qty' AS qty
 ```sql
 -- What the transaction changed together (same commit = same txid).
 SELECT id, source, entity, op, row_key, before, after
-  FROM audit_journal
+  FROM ops.audit_journal
  WHERE txid = <txid>
  ORDER BY id;
 ```
@@ -101,27 +101,27 @@ are undoing.
 
 ## Known limits
 
-- **Actor.** `audit_journal.actor_uuid` is the row's owner in `trigger` rows,
-  not who clicked. A table without a player column (`module_flags`) records the
+- **Actor.** `ops.audit_journal.actor_uuid` is the row's owner in `trigger` rows,
+  not who clicked. A table without a player column (`ops.module_flags`) records the
   change without an author; the author is in the `source = 'event'` row, when
   the flow publishes an event. In `app` rows the actor is whoever ran the flow
   (the admin who changed the icon, the player who synced the chest).
-- **Volume.** `screens`, `screen_items`, `player_stats`, and `inbox_reads` are
+- **Volume.** `content.screens`, `content.screen_items`, `content.player_stats`, and `content.inbox_reads` are
   **not** audited: they would fill the journal with boot and profile noise,
   hiding what matters.
-- **`poll_votes` without `row_key`.** The row has no `id` or `player_uuid`: the
+- **`content.poll_votes` without `row_key`.** The row has no `id` or `player_uuid`: the
   trigger's key chain finds nothing and writes `row_key = ''`. The row still
   says **who** (`voter_uuid`/`voter_name`), what changed, and when; you just
   cannot group by key without `(before->>'poll_slug', before->>'voter_uuid')`.
 - **`poll.vote_cast` without a name.** The event carries `VoterUUID` and not
-  `VoterName`, so `audit_journal.actor_name` is empty for it. The name exists in
+  `VoterName`, so `ops.audit_journal.actor_name` is empty for it. The name exists in
   the `trigger` row for the same vote (`source = 'trigger'`, `entity =
   'poll_votes'`) — measured: 6 events, 6 without a name; 3 audit rows with a
   name.
 - **PITR.** `archive_mode=off`. The journal covers what went through the
   database; a disaster that loses the database still loses up to 24h (daily
   backup at 03:00 UTC).
-- **Immutable by trigger.** `UPDATE`/`DELETE` on `audit_journal` are refused for
+- **Immutable by trigger.** `UPDATE`/`DELETE` on `ops.audit_journal` are refused for
   all three origins. In production, nothing removes rows. Tests use `TRUNCATE`,
   which does not go through the row trigger.
 

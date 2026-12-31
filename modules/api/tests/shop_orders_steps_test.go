@@ -144,7 +144,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 		}
 		var got string
 		if err := pool.QueryRow(ctx(),
-			`SELECT price_mode FROM shop_orders WHERE id = $1`, id).Scan(&got); err != nil {
+			`SELECT price_mode FROM shop.orders WHERE id = $1`, id).Scan(&got); err != nil {
 			return err
 		}
 		if shop.PricingMode(got) != shop.PricingMode(want) {
@@ -185,7 +185,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 		func(player string, want int) error {
 			var got int
 			if err := pool.QueryRow(ctx(), `
-				SELECT count(*) FROM shop_orders
+				SELECT count(*) FROM shop.orders
 				WHERE requester_uuid = $1 AND status = 'open'`,
 				uuidOf(player)).Scan(&got); err != nil {
 				return err
@@ -200,7 +200,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 		func(player string, want int, material string) error {
 			var got int
 			if err := pool.QueryRow(ctx(), `
-				SELECT COALESCE(sum(qty), 0) FROM storage_slots
+				SELECT COALESCE(sum(qty), 0) FROM storage.virtual_slots
 				WHERE player_uuid = $1 AND removed_at IS NULL AND upper(material) = $2`,
 				uuidOf(player), orderMaterialID(material)).Scan(&got); err != nil {
 				return err
@@ -217,8 +217,8 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 			var gotCount, gotQty int
 			if err := pool.QueryRow(ctx(), `
 				SELECT count(*), COALESCE(sum(f.qty), 0)
-				FROM shop_order_fulfillments f
-				JOIN shop_orders o ON o.id = f.order_id
+				FROM shop.order_fulfillments f
+				JOIN shop.orders o ON o.id = f.order_id
 				WHERE o.requester_uuid = $1 AND f.claimed_at IS NULL
 				  AND f.qty > 0 AND upper(f.material) = $2`,
 				uuidOf(player), orderMaterialID(material)).Scan(&gotCount, &gotQty); err != nil {
@@ -237,8 +237,8 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 			var got int
 			if err := pool.QueryRow(ctx(), `
 				SELECT count(*)
-				FROM shop_order_fulfillments f
-				JOIN shop_orders o ON o.id = f.order_id
+				FROM shop.order_fulfillments f
+				JOIN shop.orders o ON o.id = f.order_id
 				WHERE o.requester_uuid = $1 AND f.claimed_at IS NULL
 				  AND f.qty > 0 AND upper(f.material) = $2`,
 				uuidOf(player), orderMaterialID(material)).Scan(&got); err != nil {
@@ -270,7 +270,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 		}
 		var claimed bool
 		if err := pool.QueryRow(ctx(),
-			`SELECT claimed_at IS NOT NULL FROM shop_order_fulfillments WHERE id = $1`, id).
+			`SELECT claimed_at IS NOT NULL FROM shop.order_fulfillments WHERE id = $1`, id).
 			Scan(&claimed); err != nil {
 			return fmt.Errorf("claim id %q from the answer is not in the database: %w", id, err)
 		}
@@ -299,7 +299,7 @@ func registerOrderSteps(sc *godog.ScenarioContext, w *world) {
 		}
 		var stored string
 		if err := pool.QueryRow(ctx(),
-			`SELECT id FROM shop_order_fulfillments WHERE id = $1`, id).Scan(&stored); err != nil {
+			`SELECT id FROM shop.order_fulfillments WHERE id = $1`, id).Scan(&stored); err != nil {
 			return fmt.Errorf("fulfillment id %q from the answer is not in the database: %w", id, err)
 		}
 		w.orderFulfillmentID = id
@@ -427,7 +427,7 @@ func orderDisplayName(material string) string {
 func latestOrderOf(player string) (id string, remaining int, escrow int64, status string, err error) {
 	err = pool.QueryRow(context.Background(), `
 		SELECT id, remaining, escrow, status
-		FROM shop_orders
+		FROM shop.orders
 		WHERE requester_uuid = $1
 		ORDER BY created_at DESC, id DESC LIMIT 1`, uuidOf(player)).
 		Scan(&id, &remaining, &escrow, &status)
@@ -443,7 +443,7 @@ func fulfillmentProvider(id string) (string, error) {
 	}
 	var provider string
 	if err := pool.QueryRow(context.Background(),
-		`SELECT provider_uuid FROM shop_order_fulfillments WHERE id = $1`, id).Scan(&provider); err != nil {
+		`SELECT provider_uuid FROM shop.order_fulfillments WHERE id = $1`, id).Scan(&provider); err != nil {
 		return "", fmt.Errorf("read provider of fulfillment %q: %w", id, err)
 	}
 	return provider, nil

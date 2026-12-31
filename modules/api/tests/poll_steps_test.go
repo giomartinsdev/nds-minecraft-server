@@ -191,7 +191,7 @@ func registerPollSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the votes table has (\d+) row of "([^"]*)"$`, func(want int, player string) error {
 		var got int
 		err := pool.QueryRow(context.Background(),
-			`SELECT count(*) FROM poll_votes WHERE voter_uuid = $1`, uuidOf(player)).Scan(&got)
+			`SELECT count(*) FROM content.poll_votes WHERE voter_uuid = $1`, uuidOf(player)).Scan(&got)
 		if err != nil {
 			return err
 		}

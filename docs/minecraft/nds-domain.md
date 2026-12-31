@@ -3,15 +3,15 @@
 The **Central de domínio** page is a dedicated screen in the `/ndsa` admin hub
 for changing rules that used to live only in Java plugin config files or in
 isolated admin controls. Taxes, currency, hearts rules, profession rules and
-lightweight server switches are stored in `server_settings` and resolved by the
+lightweight server switches are stored in `ops.server_settings` and resolved by the
 same Go catalogue.
 
 - Screen: `admin_domain`, rendered by `modules/api/internal/domain/domainconfig`.
 - Admin hub door: `/ndsa` slot `12`, key `ndsa.domain`.
 - Endpoint: `GET /v1/nds-domain/config` (API key required, same as every `/v1`
   route).
-- Storage: `server_settings`; every write is captured by the
-  `audit_journal` trigger.
+- Storage: `ops.server_settings`; every write is captured by the
+  `ops.audit_journal` trigger.
 - API deploy only: the screen, prompts, validation, endpoint and published
   values roll out from `modules/api`; the game server does not restart.
 
@@ -57,7 +57,7 @@ catalogue: **Dimensões** (`admin_dimensions`).
 
 - `settings` is the full catalogue resolved for inspection: an absent or
   hand-edited invalid row falls back to the catalogue default.
-- `overrides` contains only rows explicitly stored in `server_settings` with a
+- `overrides` contains only rows explicitly stored in `ops.server_settings` with a
   valid value. An invalid hand-edited row is omitted so a plugin keeps its
   local fallback instead of receiving a broken value.
 
@@ -107,7 +107,7 @@ the `__API_KEY__` placeholder.
 
 ## Changing the catalogue
 
-Editing `server_settings` by hand only changes values, not the contract. To add
+Editing `ops.server_settings` by hand only changes values, not the contract. To add
 or change a key, follow `dev` → `main` for the API:
 
 1. Add or update the entry in `domainconfig/settings.go` with label, bounds,

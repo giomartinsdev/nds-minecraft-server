@@ -47,7 +47,7 @@ Feature: Admin-configurable tax rate
     And the open menu is "ndsa"
     And the lore of the item "Taxa de imposto" mentions "10%"
     # "Who changed the tax?" is a question the audit trail answers.
-    And the journal records a change in "server_settings"
+    And the journal records a change in "ops.server_settings"
     When the player "Alex" buys 1 units of "gunpowder" from "Bia"
     Then the wallet of "Alex" has 0 NDSCoins
     And the wallet of "Bia" has 90 NDSCoins

@@ -79,7 +79,7 @@ func (r *Repo) Balances(ctx context.Context, uuids []string) (map[string]int64, 
 		return out, nil
 	}
 	rows, err := r.db.Query(ctx,
-		`SELECT player_uuid, balance FROM wallets WHERE player_uuid = ANY($1)`, uuids)
+		`SELECT player_uuid, balance FROM coins.wallets WHERE player_uuid = ANY($1)`, uuids)
 	if err != nil {
 		return nil, fmt.Errorf("read pix balances: %w", err)
 	}
@@ -120,7 +120,7 @@ func (r *Repo) Transfer(ctx context.Context, t Transfer) (Receipt, error) {
 	// Claim the id FIRST. It is both the record and the lock that makes a
 	// retried answer harmless: a duplicate INSERT touches no wallet.
 	tag, err := tx.Exec(ctx, `
-		INSERT INTO pix_transfers (id, from_uuid, from_name, to_uuid, to_name, amount)
+		INSERT INTO coins.pix_transfers (id, from_uuid, from_name, to_uuid, to_name, amount)
 		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (id) DO NOTHING`,
 		t.ID, t.FromUUID, t.FromName, t.ToUUID, t.ToName, t.Amount)
@@ -138,18 +138,18 @@ func (r *Repo) Transfer(ctx context.Context, t Transfer) (Receipt, error) {
 	names := map[string]string{t.FromUUID: t.FromName, t.ToUUID: t.ToName}
 	for _, id := range ids {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO wallets (player_uuid, player_name)
+			INSERT INTO coins.wallets (player_uuid, player_name)
 			VALUES ($1, $2)
 			ON CONFLICT (player_uuid) DO UPDATE
 			SET player_name = CASE WHEN EXCLUDED.player_name <> ''
 			                       THEN EXCLUDED.player_name
-			                       ELSE wallets.player_name END`,
+			                       ELSE coins.wallets.player_name END`,
 			id, names[id]); err != nil {
 			return Receipt{}, fmt.Errorf("ensure pix wallet: %w", err)
 		}
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT player_uuid FROM wallets
+		SELECT player_uuid FROM coins.wallets
 		WHERE player_uuid = ANY($1)
 		ORDER BY player_uuid
 		FOR UPDATE`, ids)
@@ -175,7 +175,7 @@ func (r *Repo) Transfer(ctx context.Context, t Transfer) (Receipt, error) {
 	// two concurrent Pixes both pass the check and drive the balance negative.
 	var fromBalance int64
 	err = tx.QueryRow(ctx, `
-		UPDATE wallets SET balance = balance - $2, updated_at = now()
+		UPDATE coins.wallets SET balance = balance - $2, updated_at = now()
 		WHERE player_uuid = $1 AND balance >= $2
 		RETURNING balance`, t.FromUUID, t.Amount).Scan(&fromBalance)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -187,7 +187,7 @@ func (r *Repo) Transfer(ctx context.Context, t Transfer) (Receipt, error) {
 
 	var toBalance int64
 	err = tx.QueryRow(ctx, `
-		UPDATE wallets SET balance = balance + $2, updated_at = now()
+		UPDATE coins.wallets SET balance = balance + $2, updated_at = now()
 		WHERE player_uuid = $1
 		RETURNING balance`, t.ToUUID, t.Amount).Scan(&toBalance)
 	if err != nil {
@@ -207,7 +207,7 @@ func (r *Repo) duplicate(ctx context.Context, tx pgx.Tx, t Transfer) (Receipt, e
 	var fromUUID, toUUID string
 	var amount int64
 	if err := tx.QueryRow(ctx, `
-		SELECT from_uuid, to_uuid, amount FROM pix_transfers WHERE id = $1`,
+		SELECT from_uuid, to_uuid, amount FROM coins.pix_transfers WHERE id = $1`,
 		t.ID).Scan(&fromUUID, &toUUID, &amount); err != nil {
 		return Receipt{}, fmt.Errorf("read duplicate pix: %w", err)
 	}
@@ -217,7 +217,7 @@ func (r *Repo) duplicate(ctx context.Context, tx pgx.Tx, t Transfer) (Receipt, e
 
 	var fromBalance, toBalance int64
 	rows, err := tx.Query(ctx, `
-		SELECT player_uuid, balance FROM wallets WHERE player_uuid = ANY($1)`,
+		SELECT player_uuid, balance FROM coins.wallets WHERE player_uuid = ANY($1)`,
 		[]string{t.FromUUID, t.ToUUID})
 	if err != nil {
 		return Receipt{}, fmt.Errorf("read duplicate balances: %w", err)

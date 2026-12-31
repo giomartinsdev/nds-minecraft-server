@@ -36,21 +36,21 @@ Feature: Audit journal for items and money
   Scenario: depositing stores the whole row in the journal
     Given the player "Alex" has 64 units of "diamond" in the backpack
     When the player "Alex" deposits the "64" units of "diamond" in the chest
-    Then the journal records 1 creation in "storage_slots" by "Alex"
+    Then the journal records 1 creation in "storage.virtual_slots" by "Alex"
     And the journal shows 64 units of "diamond" at the creation of slot 0 of "Alex"
     And the journal keeps the payload and the material of the creation of slot 0 of "Alex"
 
   Scenario: withdrawing appears in the journal as an exit, not as a disappearance
     Given the player "Alex" stored 64 units of "diamond" in the chest
     When the player "Alex" withdraws slot "0" from the chest
-    Then the journal records 1 change in "storage_slots" by "Alex"
+    Then the journal records 1 change in "storage.virtual_slots" by "Alex"
     And the journal shows the removal of slot 0 of "Alex"
 
   Scenario: restoring a delivery that failed is also recorded
     Given the player "Alex" stored 64 units of "diamond" in the chest
     When the player "Alex" withdraws slot "0" from the chest
     And the item delivery fails and the slot is restored
-    Then the journal records 2 changes in "storage_slots" by "Alex"
+    Then the journal records 2 changes in "storage.virtual_slots" by "Alex"
     And the journal shows the return of slot 0 of "Alex"
 
   # The gap the journal closes: the partial correction overwrites `qty`, and without
@@ -70,12 +70,12 @@ Feature: Audit journal for items and money
   Scenario: one player's journal does not receive another's row
     Given the player "Alex" has 64 units of "diamond" in the backpack
     When the player "Alex" deposits the "64" units of "diamond" in the chest
-    Then the journal has no creation in "storage_slots" by "Bia"
+    Then the journal has no creation in "storage.virtual_slots" by "Bia"
 
   Scenario: the shelf is audited by the same journal
     Given the player "Alex" has 64 units of "diamond" in the backpack
     When the player "Alex" deposits the "64" units of "diamond" on the shelf
-    Then the journal records 1 creation in "shop_shelf" by "Alex"
+    Then the journal records 1 creation in "shop.shelf_items" by "Alex"
 
   # --------------------------------------------------------------- money
 
@@ -83,21 +83,21 @@ Feature: Audit journal for items and money
     Given the player "Alex" has 1000 NDSCoins
     And the player "Bia" announced 1 units of "DIAMOND" at 50 NDSCoins each
     When the player "Alex" buys 1 units of "DIAMOND" from "Bia"
-    Then the journal records a change in "wallets" by "Alex"
-    And the journal records a change in "wallets" by "Bia"
+    Then the journal records a change in "coins.wallets" by "Alex"
+    And the journal records a change in "coins.wallets" by "Bia"
     # The city hall shop is gone: there is no more municipal treasury moving money
     # on a sale between players. The price goes entirely from buyer to seller.
-    And the journal records no change in "treasury"
+    And the journal records no change in "public.treasury"
 
   Scenario: the welcome bonus credits and records who received it
     When the player "Alex" joins the server for the first time
-    Then the journal records a change in "wallets" by "Alex"
-    And the journal records 1 creation in "welcome_bonuses" by "Alex"
+    Then the journal records a change in "coins.wallets" by "Alex"
+    And the journal records 1 creation in "coins.welcome_bonuses" by "Alex"
 
   Scenario: the admin module switch is recorded
     When the player "PedroDkk" opens the menu "admin_modules"
     And the player "PedroDkk" clicks the item "Baú virtual"
-    Then the journal records a change in "module_flags"
+    Then the journal records a change in "ops.module_flags"
 
   # --------------------------------------------------------------- events
 

@@ -34,7 +34,7 @@ Feature: Single audit trail
   Scenario: the deposit writes with origin "trigger"
     Given the player "Alex" has 64 units of "diamond" in the backpack
     When the player "Alex" deposits the "64" units of "diamond" in the chest
-    Then the trail has 1 record with source "trigger" in "storage_slots"
+    Then the trail has 1 record with source "trigger" in "storage.virtual_slots"
     And the trigger record keeps the "before" and the "after"
 
   # -------------------------------------------------------------------- event
@@ -86,7 +86,7 @@ Feature: Single audit trail
   # -------------------------------------------------------------------- schema
 
   Scenario: there is only one trail table
-    Then only "audit_journal" exists as a trail table
+    Then only "ops.audit_journal" exists as a trail table
 
   Scenario: the old trail tables no longer exist
     Then the table "event_journal" does not exist

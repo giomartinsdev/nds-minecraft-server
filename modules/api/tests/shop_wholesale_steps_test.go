@@ -93,7 +93,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 		func(player string, want int) error {
 			var got int
 			if err := pool.QueryRow(ctx(), `
-				SELECT count(*) FROM shop_shelf
+				SELECT count(*) FROM shop.shelf_items
 				WHERE seller_uuid = $1 AND removed_at IS NULL`, uuidOf(player)).Scan(&got); err != nil {
 				return err
 			}
@@ -107,7 +107,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 		func(player string, want int, material string) error {
 			var got int
 			if err := pool.QueryRow(ctx(), `
-				SELECT COALESCE(sum(qty), 0) FROM shop_shelf
+				SELECT COALESCE(sum(qty), 0) FROM shop.shelf_items
 				WHERE seller_uuid = $1 AND upper(material) = upper($2) AND removed_at IS NULL`,
 				uuidOf(player), material).Scan(&got); err != nil {
 				return err
@@ -171,7 +171,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 				got  *int64
 			)
 			if err := pool.QueryRow(ctx(),
-				`SELECT price_mode, unit_price FROM shop_shelf WHERE id = $1`, id).
+				`SELECT price_mode, unit_price FROM shop.shelf_items WHERE id = $1`, id).
 				Scan(&mode, &got); err != nil {
 				return err
 			}
@@ -196,7 +196,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 			}
 			var mode string
 			if err := pool.QueryRow(ctx(),
-				`SELECT price_mode FROM shop_shelf WHERE id = $1`, id).Scan(&mode); err != nil {
+				`SELECT price_mode FROM shop.shelf_items WHERE id = $1`, id).Scan(&mode); err != nil {
 				return err
 			}
 			if shop.PricingMode(mode) != shop.PriceUnit {
@@ -215,7 +215,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the player "([^"]*)" announced (\d+) units of "([^"]*)" at wholesale for (\d+) NDSCoins$`,
 		func(player string, qty int, material string, price int) error {
 			_, err := pool.Exec(ctx(), `
-				INSERT INTO shop_listings
+				INSERT INTO shop.listings
 					(id, seller_uuid, seller_name, material, item_name, item_data, qty,
 					 unit_price, price_mode)
 				VALUES ($1, $2, $3, $4, $4, $5, $6, $7, 'wholesale')`,
@@ -227,7 +227,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the listing of "([^"]*)" is wholesale$`, func(player string) error {
 		var mode string
 		if err := pool.QueryRow(ctx(), `
-			SELECT price_mode FROM shop_listings
+			SELECT price_mode FROM shop.listings
 			WHERE seller_uuid = $1 AND removed_at IS NULL
 			ORDER BY created_at DESC, id DESC LIMIT 1`, uuidOf(player)).Scan(&mode); err != nil {
 			return err
@@ -241,7 +241,7 @@ func registerShopWholesaleSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the listing of "([^"]*)" is worth (\d+) NDSC$`, func(player string, want int) error {
 		var got int64
 		if err := pool.QueryRow(ctx(), `
-			SELECT unit_price FROM shop_listings
+			SELECT unit_price FROM shop.listings
 			WHERE seller_uuid = $1 AND removed_at IS NULL
 			ORDER BY created_at DESC, id DESC LIMIT 1`, uuidOf(player)).Scan(&got); err != nil {
 			return err
@@ -441,7 +441,7 @@ func (w *world) clickListing(buyer, material, seller string) error {
 func listingIDOf(sellerUUID, material string) (string, error) {
 	var id string
 	err := pool.QueryRow(context.Background(), `
-		SELECT id FROM shop_listings
+		SELECT id FROM shop.listings
 		WHERE seller_uuid = $1 AND lower(item_name) = lower($2) AND removed_at IS NULL
 		ORDER BY created_at DESC, id DESC LIMIT 1`, sellerUUID, material).Scan(&id)
 	if err != nil {
@@ -455,7 +455,7 @@ func listingIDOf(sellerUUID, material string) (string, error) {
 func liveListingOfSeller(sellerUUID string) (string, error) {
 	var id string
 	err := pool.QueryRow(context.Background(), `
-		SELECT id FROM shop_listings
+		SELECT id FROM shop.listings
 		WHERE seller_uuid = $1 AND removed_at IS NULL
 		ORDER BY created_at DESC, id DESC LIMIT 1`, sellerUUID).Scan(&id)
 	if err != nil {

@@ -64,55 +64,55 @@ func (r *Repo) Statement(ctx context.Context, playerUUID string) ([]Row, error) 
 		FROM (
 		  SELECT s.id, 'buy' AS kind, s.created_at AS at, s.item_name, s.material,
 		         s.qty, s.total, s.seller_name AS other, s.refunded_at IS NOT NULL AS refunded
-		  FROM sales s
+		  FROM shop.sales s
 		  WHERE s.buyer_uuid = $1
 		  UNION ALL
 		  SELECT s.id, 'sell', s.created_at, s.item_name, s.material,
 		         s.qty, s.total - s.tax, s.buyer_name, s.refunded_at IS NOT NULL
-		  FROM sales s
+		  FROM shop.sales s
 		  WHERE s.seller_uuid = $1
 		  UNION ALL
 		  SELECT 'tax:' || s.id, 'tax', s.created_at, 'Imposto da venda',
 		         'FIRE_CHARGE', 1, s.tax, s.buyer_name, s.refunded_at IS NOT NULL
-		  FROM sales s
+		  FROM shop.sales s
 		  WHERE s.seller_uuid = $1 AND s.tax > 0
 		  UNION ALL
 		  SELECT 'welcome:' || w.player_uuid, 'welcome', w.granted_at,
 		         'Bônus de boas-vindas', 'SUNFLOWER', 1, w.amount, '', false
-		  FROM welcome_bonuses w
+		  FROM coins.welcome_bonuses w
 		  WHERE w.player_uuid = $1
 		  UNION ALL
 		  SELECT 'mission:' || m.claim_date::text || ':' || m.mission_id, 'mission',
 		         m.claimed_at, 'Missão cumprida', 'EXPERIENCE_BOTTLE', 1, m.reward,
 		         m.mission_name, false
-		  FROM mission_claims m
+		  FROM missions.daily_claims m
 		  WHERE m.player_uuid = $1
 		  UNION ALL
 		  SELECT 'mission_week:' || m.week_start::text || ':' || m.mission_id, 'mission',
 		         m.claimed_at, 'Missão semanal cumprida', 'NETHER_STAR', 1, m.reward,
 		         m.mission_name, false
-		  FROM mission_week_claims m
+		  FROM missions.weekly_claims m
 		  WHERE m.player_uuid = $1
 		  UNION ALL
 		  SELECT 'contract:' || a.claim_date::text || ':' || a.contract_id,
 		         'contract', a.claimed_at, 'Contrato cumprido', 'VILLAGER_SPAWN_EGG',
 		         1, a.reward, a.contract_name, false
-		  FROM contract_accepts a
+		  FROM missions.contract_accepts a
 		  WHERE a.player_uuid = $1 AND a.claimed_at IS NOT NULL
 		  UNION ALL
 		  SELECT 'daily:' || c.claim_date::text, 'daily', c.claimed_at,
 		         'Resgate diário', 'SUNFLOWER', 1, c.amount, '', false
-		  FROM daily_claims c
+		  FROM coins.daily_claims c
 		  WHERE c.player_uuid = $1
 		  UNION ALL
 		  SELECT 'pix:' || p.id || ':out', 'pix_out', p.created_at,
 		         'Pix enviado', 'GOLD_NUGGET', 1, p.amount, p.to_name, false
-		  FROM pix_transfers p
+		  FROM coins.pix_transfers p
 		  WHERE p.from_uuid = $1
 		  UNION ALL
 		  SELECT 'pix:' || p.id || ':in', 'pix_in', p.created_at,
 		         'Pix recebido', 'GOLD_NUGGET', 1, p.amount, p.from_name, false
-		  FROM pix_transfers p
+		  FROM coins.pix_transfers p
 		  WHERE p.to_uuid = $1
 		) t
 		ORDER BY at DESC

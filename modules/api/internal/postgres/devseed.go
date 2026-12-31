@@ -30,7 +30,7 @@ func ApplyDevBalance(ctx context.Context, pool *pgxpool.Pool, amount int64) (boo
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	tag, err := tx.Exec(ctx, `
-		INSERT INTO dev_bootstrap (key, value)
+		INSERT INTO ops.dev_bootstrap (key, value)
 		VALUES ('wallet_balance', $1)
 		ON CONFLICT (key) DO NOTHING`, strconv.FormatInt(amount, 10))
 	if err != nil {
@@ -44,13 +44,13 @@ func ApplyDevBalance(ctx context.Context, pool *pgxpool.Pool, amount int64) (boo
 	// the balance this bootstrap just pinned, and dev would stop being exact.
 	// The ON CONFLICT keeps real grants (and their amounts) untouched.
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO welcome_bonuses (player_uuid, amount)
-		SELECT player_uuid, $1 FROM wallets
+		INSERT INTO coins.welcome_bonuses (player_uuid, amount)
+		SELECT player_uuid, $1 FROM coins.wallets
 		ON CONFLICT (player_uuid) DO NOTHING`, amount); err != nil {
 		return false, fmt.Errorf("mark dev welcome bonuses: %w", err)
 	}
 	if _, err := tx.Exec(ctx,
-		`UPDATE wallets SET balance = $1, updated_at = now()`, amount); err != nil {
+		`UPDATE coins.wallets SET balance = $1, updated_at = now()`, amount); err != nil {
 		return false, fmt.Errorf("set dev balances: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {

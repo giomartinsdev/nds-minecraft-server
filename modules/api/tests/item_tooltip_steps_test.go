@@ -42,7 +42,7 @@ func registerTooltipSteps(sc *godog.ScenarioContext, w *world) {
 	}
 
 	sc.Step(`^the shelf item carries the deposited item payload$`, func() error {
-		want, err := storedPayload("shop_shelf", "seller_uuid", "Alex")
+		want, err := storedPayload("shop.shelf_items", "seller_uuid", "Alex")
 		if err != nil {
 			return err
 		}
@@ -50,7 +50,7 @@ func registerTooltipSteps(sc *godog.ScenarioContext, w *world) {
 	})
 
 	sc.Step(`^the chest item of "([^"]*)" carries the stored payload$`, func(player string) error {
-		want, err := storedPayload("storage_slots", "player_uuid", player)
+		want, err := storedPayload("storage.virtual_slots", "player_uuid", player)
 		if err != nil {
 			return err
 		}
@@ -58,7 +58,7 @@ func registerTooltipSteps(sc *godog.ScenarioContext, w *world) {
 	})
 
 	sc.Step(`^the listing of "([^"]*)" carries the deposited item payload$`, func(player string) error {
-		want, err := storedPayload("shop_listings", "seller_uuid", player)
+		want, err := storedPayload("shop.listings", "seller_uuid", player)
 		if err != nil {
 			return err
 		}
@@ -70,7 +70,7 @@ func registerTooltipSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the listing drawn for "([^"]*)" carries the deposited item payload$`,
 		func(viewer string) error {
-			want, err := storedPayload("shop_listings", "seller_uuid", "Alex")
+			want, err := storedPayload("shop.listings", "seller_uuid", "Alex")
 			if err != nil {
 				return err
 			}

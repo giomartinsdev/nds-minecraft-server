@@ -19,7 +19,255 @@
 -- time. A voter changing their mind is an UPSERT; removing the vote is a
 -- DELETE that drops the count with no manual fix.
 
-CREATE TABLE IF NOT EXISTS screens (
+-- ---------------------------------------------------------------------------
+-- Domain schemas and in-place relocation from `public`
+--
+-- The database is split into one schema per domain inside the SAME database:
+-- joins and transactions keep working, while every table name says which
+-- domain owns it. An existing database still has all 52 tables in `public`;
+-- the block below moves each table once (with its indexes, constraints,
+-- triggers and owned sequences) and renames the objects that carried the old
+-- table prefix. A fresh database skips every step and goes straight to the
+-- CREATE TABLE statements.
+-- ---------------------------------------------------------------------------
+CREATE SCHEMA IF NOT EXISTS coins;
+CREATE SCHEMA IF NOT EXISTS ops;
+CREATE SCHEMA IF NOT EXISTS missions;
+CREATE SCHEMA IF NOT EXISTS shop;
+CREATE SCHEMA IF NOT EXISTS storage;
+CREATE SCHEMA IF NOT EXISTS hearts;
+CREATE SCHEMA IF NOT EXISTS professions;
+CREATE SCHEMA IF NOT EXISTS guild;
+CREATE SCHEMA IF NOT EXISTS pets;
+CREATE SCHEMA IF NOT EXISTS content;
+
+DO $$
+DECLARE
+    t RECORD;
+    obj RECORD;
+BEGIN
+    FOR t IN
+        SELECT * FROM (VALUES
+            ('wallets', 'coins', 'wallets'),
+            ('daily_claims', 'coins', 'daily_claims'),
+            ('welcome_bonuses', 'coins', 'welcome_bonuses'),
+            ('pix_transfers', 'coins', 'pix_transfers'),
+            ('module_flags', 'ops', 'module_flags'),
+            ('server_settings', 'ops', 'server_settings'),
+            ('dev_bootstrap', 'ops', 'dev_bootstrap'),
+            ('audit_journal', 'ops', 'audit_journal'),
+            ('mission_baselines', 'missions', 'daily_baselines'),
+            ('mission_claims', 'missions', 'daily_claims'),
+            ('contract_accepts', 'missions', 'contract_accepts'),
+            ('mission_week_baselines', 'missions', 'weekly_baselines'),
+            ('mission_week_claims', 'missions', 'weekly_claims'),
+            ('shop_listings', 'shop', 'listings'),
+            ('sales', 'shop', 'sales'),
+            ('shop_shelf', 'shop', 'shelf_items'),
+            ('shelf_state', 'shop', 'shelf_state'),
+            ('shop_orders', 'shop', 'orders'),
+            ('shop_order_fulfillments', 'shop', 'order_fulfillments'),
+            ('storage_slots', 'storage', 'virtual_slots'),
+            ('storage_state', 'storage', 'virtual_state'),
+            ('csi_containers', 'storage', 'chests'),
+            ('csi_trusted', 'storage', 'chest_trusted'),
+            ('csi_password_access', 'storage', 'chest_passwords'),
+            ('csi_migrations', 'storage', 'chest_migrations'),
+            ('nds_hearts_owners', 'hearts', 'owners'),
+            ('nds_hearts_transfers', 'hearts', 'transfers'),
+            ('nds_hearts_progress', 'hearts', 'progress'),
+            ('nds_hearts_cooldowns', 'hearts', 'cooldowns'),
+            ('nds_professions_players', 'professions', 'players'),
+            ('nds_professions_settings', 'professions', 'settings'),
+            ('nds_professions_blocks', 'professions', 'blocks'),
+            ('guilds', 'guild', 'registry'),
+            ('guild_members', 'guild', 'members'),
+            ('guild_invites', 'guild', 'invites'),
+            ('guild_messages', 'guild', 'messages'),
+            ('guild_tags', 'guild', 'tags'),
+            ('guild_tag_choices', 'guild', 'tag_choices'),
+            ('guild_creations', 'guild', 'creations'),
+            ('pet_species', 'pets', 'species'),
+            ('pet_purchases', 'pets', 'purchases'),
+            ('screens', 'content', 'screens'),
+            ('screen_items', 'content', 'screen_items'),
+            ('polls', 'content', 'polls'),
+            ('poll_options', 'content', 'poll_options'),
+            ('poll_votes', 'content', 'poll_votes'),
+            ('ui_icons', 'content', 'icons'),
+            ('player_stats', 'content', 'player_stats'),
+            ('inbox_reads', 'content', 'inbox_reads'),
+            ('notices', 'content', 'notices'),
+            ('changelog', 'content', 'changelog'),
+            ('dimension_sessions', 'content', 'dimension_sessions')
+        ) AS m(old_table, new_schema, new_table)
+    LOOP
+        IF to_regclass(format('public.%I', t.old_table)) IS NOT NULL
+           AND to_regclass(format('%I.%I', t.new_schema, t.new_table)) IS NULL THEN
+            EXECUTE format('ALTER TABLE public.%I SET SCHEMA %I', t.old_table, t.new_schema);
+            IF t.old_table <> t.new_table THEN
+                EXECUTE format('ALTER TABLE %I.%I RENAME TO %I',
+                    t.new_schema, t.old_table, t.new_table);
+            END IF;
+        END IF;
+    END LOOP;
+
+    -- Constraints and indexes keep the old prefix when a table is renamed;
+    -- rename them once so they match the new table name (a fresh database
+    -- already creates them under the new name).
+    FOR t IN
+        SELECT * FROM (VALUES
+            ('wallets', 'coins', 'wallets'),
+            ('daily_claims', 'coins', 'daily_claims'),
+            ('welcome_bonuses', 'coins', 'welcome_bonuses'),
+            ('pix_transfers', 'coins', 'pix_transfers'),
+            ('module_flags', 'ops', 'module_flags'),
+            ('server_settings', 'ops', 'server_settings'),
+            ('dev_bootstrap', 'ops', 'dev_bootstrap'),
+            ('audit_journal', 'ops', 'audit_journal'),
+            ('mission_baselines', 'missions', 'daily_baselines'),
+            ('mission_claims', 'missions', 'daily_claims'),
+            ('contract_accepts', 'missions', 'contract_accepts'),
+            ('mission_week_baselines', 'missions', 'weekly_baselines'),
+            ('mission_week_claims', 'missions', 'weekly_claims'),
+            ('shop_listings', 'shop', 'listings'),
+            ('sales', 'shop', 'sales'),
+            ('shop_shelf', 'shop', 'shelf_items'),
+            ('shelf_state', 'shop', 'shelf_state'),
+            ('shop_orders', 'shop', 'orders'),
+            ('shop_order_fulfillments', 'shop', 'order_fulfillments'),
+            ('storage_slots', 'storage', 'virtual_slots'),
+            ('storage_state', 'storage', 'virtual_state'),
+            ('csi_containers', 'storage', 'chests'),
+            ('csi_trusted', 'storage', 'chest_trusted'),
+            ('csi_password_access', 'storage', 'chest_passwords'),
+            ('csi_migrations', 'storage', 'chest_migrations'),
+            ('nds_hearts_owners', 'hearts', 'owners'),
+            ('nds_hearts_transfers', 'hearts', 'transfers'),
+            ('nds_hearts_progress', 'hearts', 'progress'),
+            ('nds_hearts_cooldowns', 'hearts', 'cooldowns'),
+            ('nds_professions_players', 'professions', 'players'),
+            ('nds_professions_settings', 'professions', 'settings'),
+            ('nds_professions_blocks', 'professions', 'blocks'),
+            ('guilds', 'guild', 'registry'),
+            ('guild_members', 'guild', 'members'),
+            ('guild_invites', 'guild', 'invites'),
+            ('guild_messages', 'guild', 'messages'),
+            ('guild_tags', 'guild', 'tags'),
+            ('guild_tag_choices', 'guild', 'tag_choices'),
+            ('guild_creations', 'guild', 'creations'),
+            ('pet_species', 'pets', 'species'),
+            ('pet_purchases', 'pets', 'purchases'),
+            ('screens', 'content', 'screens'),
+            ('screen_items', 'content', 'screen_items'),
+            ('polls', 'content', 'polls'),
+            ('poll_options', 'content', 'poll_options'),
+            ('poll_votes', 'content', 'poll_votes'),
+            ('ui_icons', 'content', 'icons'),
+            ('player_stats', 'content', 'player_stats'),
+            ('inbox_reads', 'content', 'inbox_reads'),
+            ('notices', 'content', 'notices'),
+            ('changelog', 'content', 'changelog'),
+            ('dimension_sessions', 'content', 'dimension_sessions')
+        ) AS m(old_table, new_schema, new_table)
+        WHERE old_table <> new_table
+    LOOP
+        IF to_regclass(format('%I.%I', t.new_schema, t.new_table)) IS NULL THEN
+            CONTINUE;
+        END IF;
+
+        FOR obj IN
+            SELECT conname AS old_name
+              FROM pg_constraint
+             WHERE conrelid = format('%I.%I', t.new_schema, t.new_table)::regclass
+               AND substr(conname, 1, length(t.old_table) + 1) = t.old_table || '_'
+        LOOP
+            EXECUTE format('ALTER TABLE %I.%I RENAME CONSTRAINT %I TO %I',
+                t.new_schema, t.new_table, obj.old_name,
+                t.new_table || substr(obj.old_name, length(t.old_table) + 1));
+        END LOOP;
+
+        FOR obj IN
+            SELECT c.relname AS old_name
+              FROM pg_class c
+              JOIN pg_index i ON i.indexrelid = c.oid
+             WHERE i.indrelid = format('%I.%I', t.new_schema, t.new_table)::regclass
+               AND substr(c.relname, 1, length(t.old_table) + 1) = t.old_table || '_'
+        LOOP
+            EXECUTE format('ALTER INDEX %I.%I RENAME TO %I',
+                t.new_schema, obj.old_name,
+                t.new_table || substr(obj.old_name, length(t.old_table) + 1));
+        END LOOP;
+
+        FOR obj IN
+            SELECT s.relname AS old_name
+              FROM pg_class s
+              JOIN pg_namespace n ON n.oid = s.relnamespace
+              JOIN pg_depend d ON d.classid = 'pg_class'::regclass
+                              AND d.objid = s.oid
+                              AND d.refclassid = 'pg_class'::regclass
+                              AND d.deptype IN ('a', 'i')
+             WHERE s.relkind = 'S'
+               AND n.nspname = t.new_schema
+               AND d.refobjid = format('%I.%I', t.new_schema, t.new_table)::regclass
+               AND substr(s.relname, 1, length(t.old_table) + 1) = t.old_table || '_'
+        LOOP
+            EXECUTE format('ALTER SEQUENCE %I.%I RENAME TO %I',
+                t.new_schema, obj.old_name,
+                t.new_table || substr(obj.old_name, length(t.old_table) + 1));
+        END LOOP;
+    END LOOP;
+END $$;
+
+-- Replaced BEFORE any statement that writes a table: on an existing database the
+-- old triggers already point at this function, and every UPDATE below would
+-- fail while it still looked for the table in `public`.
+CREATE OR REPLACE FUNCTION audit_journal_write() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    b JSONB;
+    a JSONB;
+    j JSONB;
+    k TEXT;
+BEGIN
+    IF TG_OP <> 'INSERT' THEN b := to_jsonb(OLD); END IF;
+    IF TG_OP <> 'DELETE' THEN a := to_jsonb(NEW); END IF;
+    -- A no-op UPDATE (the wallet upsert that only re-sets the same name) is
+    -- not a change and would bury the real ones.
+    IF TG_OP = 'UPDATE' AND b = a THEN
+        RETURN NULL;
+    END IF;
+
+    j := COALESCE(a, b);
+    k := COALESCE(NULLIF(j->>'id', ''), NULLIF(j->>'sale_id', ''),
+                  NULLIF(j->>'player_uuid', ''), NULLIF(j->>'module', ''),
+                  NULLIF(j->>'key', ''), '');
+    -- One row per player per day: the date is part of the identity.
+    IF j ? 'claim_date' THEN
+        k := k || '@' || (j->>'claim_date');
+    END IF;
+
+    INSERT INTO ops.audit_journal
+        (source, entity, op, row_key, actor_uuid, actor_name, before, after)
+    VALUES (
+        'trigger', TG_TABLE_SCHEMA || '.' || TG_TABLE_NAME, TG_OP, k,
+        COALESCE(NULLIF(j->>'player_uuid', ''), NULLIF(j->>'buyer_uuid', ''),
+                 NULLIF(j->>'seller_uuid', ''), NULLIF(j->>'voter_uuid', ''),
+                 NULLIF(j->>'owner_uuid', ''), ''),
+        COALESCE(NULLIF(j->>'player_name', ''), NULLIF(j->>'buyer_name', ''),
+                 NULLIF(j->>'seller_name', ''), NULLIF(j->>'voter_name', ''),
+                 NULLIF(j->>'owner_name', ''), ''),
+        b, a);
+    RETURN NULL;
+END $$;
+
+CREATE OR REPLACE FUNCTION journal_append_only() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'journal is append-only: % on % refused', TG_OP, TG_TABLE_SCHEMA || '.' || TG_TABLE_NAME;
+END $$;
+
+CREATE TABLE IF NOT EXISTS content.screens (
     id         TEXT PRIMARY KEY,
     title      TEXT NOT NULL,
     -- Chest slots: 9, 18, 27, 36, 45 or 54. The CHECK prevents the
@@ -41,8 +289,8 @@ CREATE TABLE IF NOT EXISTS screens (
 -- One item per slot (composite PK). `key` is the stable identifier the plugin
 -- returns on click: the slot moves, the key does not. Without it, reordering the
 -- poll option list would make the click land on the neighbour.
-CREATE TABLE IF NOT EXISTS screen_items (
-    screen_id TEXT NOT NULL REFERENCES screens(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS content.screen_items (
+    screen_id TEXT NOT NULL REFERENCES content.screens(id) ON DELETE CASCADE,
     slot      INT  NOT NULL CHECK (slot BETWEEN 0 AND 53),
     key       TEXT NOT NULL,
     -- Bukkit material name. The plugin does not validate: an invalid material
@@ -66,7 +314,7 @@ CREATE TABLE IF NOT EXISTS screen_items (
     UNIQUE (screen_id, key)
 );
 
-ALTER TABLE screen_items
+ALTER TABLE content.screen_items
     ADD COLUMN IF NOT EXISTS banner_patterns JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 -- One poll ("enquete"). ANY player can create one and becomes its owner: the
@@ -74,7 +322,7 @@ ALTER TABLE screen_items
 -- stable identity: it appears in the screen id (`poll:<slug>`) and in derived
 -- item keys. `ends_at` NULL means no deadline. After the deadline new votes are
 -- refused but the result is still shown.
-CREATE TABLE IF NOT EXISTS polls (
+CREATE TABLE IF NOT EXISTS content.polls (
     slug         TEXT PRIMARY KEY,
     title        TEXT NOT NULL,
     owner_uuid   TEXT NOT NULL,
@@ -98,11 +346,11 @@ CREATE TABLE IF NOT EXISTS polls (
 -- The broadcast happens outside the API (only the plugin has an audience), and
 -- the plugin restarts. A mark that lives in the plugin's memory would replay the
 -- announcement after every deploy; a mark that lives here survives it.
-ALTER TABLE polls ADD COLUMN IF NOT EXISTS announced_at TIMESTAMPTZ;
+ALTER TABLE content.polls ADD COLUMN IF NOT EXISTS announced_at TIMESTAMPTZ;
 
-CREATE TABLE IF NOT EXISTS poll_options (
+CREATE TABLE IF NOT EXISTS content.poll_options (
     id         TEXT PRIMARY KEY,
-    poll_slug  TEXT NOT NULL REFERENCES polls(slug) ON DELETE CASCADE,
+    poll_slug  TEXT NOT NULL REFERENCES content.polls(slug) ON DELETE CASCADE,
     label      TEXT NOT NULL,
     -- Position inside the poll. Lower first; ties break by id.
     position   INT NOT NULL DEFAULT 100,
@@ -111,11 +359,11 @@ CREATE TABLE IF NOT EXISTS poll_options (
     UNIQUE (poll_slug, label)
 );
 
-CREATE TABLE IF NOT EXISTS poll_votes (
-    poll_slug  TEXT NOT NULL REFERENCES polls(slug) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS content.poll_votes (
+    poll_slug  TEXT NOT NULL REFERENCES content.polls(slug) ON DELETE CASCADE,
     voter_uuid TEXT NOT NULL,
     voter_name TEXT NOT NULL,
-    option_id  TEXT NOT NULL REFERENCES poll_options(id) ON DELETE CASCADE,
+    option_id  TEXT NOT NULL REFERENCES content.poll_options(id) ON DELETE CASCADE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     -- One vote per voter PER poll. It is what makes "change my mind" an UPSERT
@@ -123,9 +371,9 @@ CREATE TABLE IF NOT EXISTS poll_votes (
     PRIMARY KEY (poll_slug, voter_uuid)
 );
 
-CREATE INDEX IF NOT EXISTS poll_votes_option ON poll_votes (option_id);
-CREATE INDEX IF NOT EXISTS poll_votes_poll   ON poll_votes (poll_slug);
-CREATE INDEX IF NOT EXISTS poll_options_poll ON poll_options (poll_slug);
+CREATE INDEX IF NOT EXISTS poll_votes_option ON content.poll_votes (option_id);
+CREATE INDEX IF NOT EXISTS poll_votes_poll   ON content.poll_votes (poll_slug);
+CREATE INDEX IF NOT EXISTS poll_options_poll ON content.poll_options (poll_slug);
 
 -- The wallet. `balance` is BIGINT and never the sum of a ledger on read: a
 -- marketplace reads the balance on every render, and summing sales is O(n).
@@ -135,7 +383,7 @@ CREATE INDEX IF NOT EXISTS poll_options_poll ON poll_options (poll_slug);
 -- becoming a negative wallet nobody notices. The repository ALSO guards the
 -- UPDATE (`WHERE balance >= amount`), so the common case is a clean refusal
 -- instead of a constraint violation.
-CREATE TABLE IF NOT EXISTS wallets (
+CREATE TABLE IF NOT EXISTS coins.wallets (
     player_uuid TEXT PRIMARY KEY,
     -- Denormalized display name. In offline mode the name is the visible
     -- identity, and the Forbes must show a name even if the player never logs
@@ -153,7 +401,7 @@ CREATE TABLE IF NOT EXISTS wallets (
 --
 -- `claim_date` is computed in America/Sao_Paulo (the server's day), never from
 -- the client's clock.
-CREATE TABLE IF NOT EXISTS daily_claims (
+CREATE TABLE IF NOT EXISTS coins.daily_claims (
     player_uuid TEXT NOT NULL,
     claim_date  DATE NOT NULL,
     amount      BIGINT NOT NULL CHECK (amount > 0),
@@ -164,7 +412,7 @@ CREATE TABLE IF NOT EXISTS daily_claims (
 -- The one-time first-join bonus. The primary key IS the business rule: a player
 -- receives the 100 NDSCoins once, no matter how many times the join event is
 -- replayed or how many replicas answer it.
-CREATE TABLE IF NOT EXISTS welcome_bonuses (
+CREATE TABLE IF NOT EXISTS coins.welcome_bonuses (
     player_uuid TEXT PRIMARY KEY,
     amount      BIGINT NOT NULL CHECK (amount > 0),
     granted_at  TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -173,7 +421,7 @@ CREATE TABLE IF NOT EXISTS welcome_bonuses (
 -- The day's mission baseline: the player's lifetime statistics at the moment
 -- the missions started being measured for them. Progress is `now - baseline`;
 -- the same row is reused for the whole day.
-CREATE TABLE IF NOT EXISTS mission_baselines (
+CREATE TABLE IF NOT EXISTS missions.daily_baselines (
     player_uuid   TEXT NOT NULL,
     claim_date    DATE NOT NULL,
     play_seconds  BIGINT NOT NULL DEFAULT 0,
@@ -188,12 +436,12 @@ CREATE TABLE IF NOT EXISTS mission_baselines (
 
 -- Fishing replaced the PvP missions; a database seeded before it needs the
 -- column, and an existing baseline simply starts fishing from zero.
-ALTER TABLE mission_baselines
+ALTER TABLE missions.daily_baselines
     ADD COLUMN IF NOT EXISTS fish_caught BIGINT NOT NULL DEFAULT 0;
 
 -- One claim per player, day and mission. The primary key is the idempotency
 -- key: a retried click inserts nothing and therefore pays nothing twice.
-CREATE TABLE IF NOT EXISTS mission_claims (
+CREATE TABLE IF NOT EXISTS missions.daily_claims (
     player_uuid  TEXT NOT NULL,
     claim_date   DATE NOT NULL,
     mission_id   TEXT NOT NULL,
@@ -208,7 +456,7 @@ CREATE TABLE IF NOT EXISTS mission_claims (
 -- can accept and complete up to all three daily contracts. The row stores the
 -- accepted contract's numbers, so a rotation change after acceptance cannot
 -- rewrite what the player was promised.
-CREATE TABLE IF NOT EXISTS contract_accepts (
+CREATE TABLE IF NOT EXISTS missions.contract_accepts (
     player_uuid   TEXT NOT NULL,
     claim_date    DATE NOT NULL,
     contract_id   TEXT NOT NULL,
@@ -228,12 +476,12 @@ BEGIN
     IF EXISTS (
         SELECT 1
           FROM pg_constraint
-         WHERE conrelid = 'contract_accepts'::regclass
+         WHERE conrelid = 'missions.contract_accepts'::regclass
            AND contype = 'p'
            AND array_length(conkey, 1) = 2
     ) THEN
-        ALTER TABLE contract_accepts DROP CONSTRAINT contract_accepts_pkey;
-        ALTER TABLE contract_accepts
+        ALTER TABLE missions.contract_accepts DROP CONSTRAINT contract_accepts_pkey;
+        ALTER TABLE missions.contract_accepts
             ADD CONSTRAINT contract_accepts_pkey
             PRIMARY KEY (player_uuid, claim_date, contract_id);
     END IF;
@@ -247,12 +495,12 @@ BEGIN
     IF EXISTS (
         SELECT 1
           FROM pg_constraint
-         WHERE conrelid = 'contract_accepts'::regclass
+         WHERE conrelid = 'missions.contract_accepts'::regclass
            AND conname = 'contract_accepts_reward_check'
            AND pg_get_constraintdef(oid) NOT LIKE '%120%'
     ) THEN
-        ALTER TABLE contract_accepts DROP CONSTRAINT contract_accepts_reward_check;
-        ALTER TABLE contract_accepts
+        ALTER TABLE missions.contract_accepts DROP CONSTRAINT contract_accepts_reward_check;
+        ALTER TABLE missions.contract_accepts
             ADD CONSTRAINT contract_accepts_reward_check
             CHECK (reward BETWEEN 15 AND 120);
     END IF;
@@ -263,7 +511,7 @@ END $$;
 -- overwrite the daily baseline every Monday and reset weekly progress. The
 -- primary keys are the idempotency gates for the automatic payout, exactly like
 -- the daily tables.
-CREATE TABLE IF NOT EXISTS mission_week_baselines (
+CREATE TABLE IF NOT EXISTS missions.weekly_baselines (
     player_uuid    TEXT NOT NULL,
     week_start     DATE NOT NULL,
     play_seconds   BIGINT NOT NULL DEFAULT 0,
@@ -276,7 +524,7 @@ CREATE TABLE IF NOT EXISTS mission_week_baselines (
     PRIMARY KEY (player_uuid, week_start)
 );
 
-CREATE TABLE IF NOT EXISTS mission_week_claims (
+CREATE TABLE IF NOT EXISTS missions.weekly_claims (
     player_uuid  TEXT NOT NULL,
     week_start   DATE NOT NULL,
     mission_id   TEXT NOT NULL,
@@ -289,7 +537,7 @@ CREATE TABLE IF NOT EXISTS mission_week_claims (
 -- Dev-only bootstrap marker. It makes `DEV_SEED_BALANCE` a one-time operation:
 -- a restart does not reset what the testers did with the coins, and the marker
 -- names the value that was applied.
-CREATE TABLE IF NOT EXISTS dev_bootstrap (
+CREATE TABLE IF NOT EXISTS ops.dev_bootstrap (
     key        TEXT PRIMARY KEY,
     value      TEXT NOT NULL,
     applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -303,7 +551,7 @@ CREATE TABLE IF NOT EXISTS dev_bootstrap (
 -- of the movement can never disagree with the balances. The CHECKs are the
 -- last line: a zero/negative transfer or a self-transfer is invalid even if a
 -- future caller forgets to validate it.
-CREATE TABLE IF NOT EXISTS pix_transfers (
+CREATE TABLE IF NOT EXISTS coins.pix_transfers (
     id         TEXT PRIMARY KEY,
     from_uuid  TEXT NOT NULL,
     from_name  TEXT NOT NULL,
@@ -317,9 +565,9 @@ CREATE TABLE IF NOT EXISTS pix_transfers (
 -- The two sides the statement reads. Without them a player with a long sales
 -- history would scan the whole table for the handful of Pixes they sent.
 CREATE INDEX IF NOT EXISTS pix_transfers_from_idx
-    ON pix_transfers (from_uuid, created_at DESC);
+    ON coins.pix_transfers (from_uuid, created_at DESC);
 CREATE INDEX IF NOT EXISTS pix_transfers_to_idx
-    ON pix_transfers (to_uuid, created_at DESC);
+    ON coins.pix_transfers (to_uuid, created_at DESC);
 
 -- One item for sale: an opaque payload plus the numbers the menu needs.
 --
@@ -343,7 +591,7 @@ CREATE INDEX IF NOT EXISTS pix_transfers_to_idx
 -- The moment `qty` drops is the moment the buyer is debited and the seller
 -- credited. There is no window where the item left custody without the money
 -- moving, or the other way round.
-CREATE TABLE IF NOT EXISTS shop_listings (
+CREATE TABLE IF NOT EXISTS shop.listings (
     id          TEXT PRIMARY KEY,
     seller_uuid TEXT NOT NULL,
     seller_name TEXT NOT NULL,
@@ -370,7 +618,7 @@ CREATE TABLE IF NOT EXISTS shop_listings (
 --
 -- 'unit' as default on purpose: an old row has no mode, and charging per
 -- unit is the only reading that does not sell the whole stock for the price of one.
-ALTER TABLE shop_listings
+ALTER TABLE shop.listings
     ADD COLUMN IF NOT EXISTS price_mode TEXT NOT NULL DEFAULT 'unit';
 
 -- The CHECK goes in a conditional block because `ADD CONSTRAINT` is not idempotent
@@ -378,21 +626,21 @@ ALTER TABLE shop_listings
 DO $$
 BEGIN
     IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint WHERE conname = 'shop_listings_price_mode_valid'
+        SELECT 1 FROM pg_constraint WHERE conname = 'listings_price_mode_valid'
     ) THEN
-        ALTER TABLE shop_listings
-            ADD CONSTRAINT shop_listings_price_mode_valid
+        ALTER TABLE shop.listings
+            ADD CONSTRAINT listings_price_mode_valid
             CHECK (price_mode IN ('unit', 'wholesale'));
     END IF;
 END $$;
 
-CREATE INDEX IF NOT EXISTS shop_listings_seller ON shop_listings (seller_uuid);
+CREATE INDEX IF NOT EXISTS listings_seller ON shop.listings (seller_uuid);
 
 -- The column arrived after the table was already in production: `CREATE TABLE IF
 -- NOT EXISTS` does not add a column to an existing table, and a deploy over the current
 -- database would fail on the first `INSERT ... removed_at`. Idempotent on purpose,
 -- like the rest of the schema.
-ALTER TABLE shop_listings ADD COLUMN IF NOT EXISTS removed_at TIMESTAMPTZ;
+ALTER TABLE shop.listings ADD COLUMN IF NOT EXISTS removed_at TIMESTAMPTZ;
 
 -- Every purchase, with the payload that was handed to the buyer.
 --
@@ -400,7 +648,7 @@ ALTER TABLE shop_listings ADD COLUMN IF NOT EXISTS removed_at TIMESTAMPTZ;
 -- sale (never from a click that might fail after the message), and an
 -- undelivered item has a row to compensate against — the same sale id is the
 -- idempotency key of the reversal.
-CREATE TABLE IF NOT EXISTS sales (
+CREATE TABLE IF NOT EXISTS shop.sales (
     id          TEXT PRIMARY KEY,
     listing_id  TEXT NOT NULL,
     seller_uuid TEXT NOT NULL,
@@ -425,14 +673,14 @@ CREATE TABLE IF NOT EXISTS sales (
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS sales_buyer  ON sales (buyer_uuid);
-CREATE INDEX IF NOT EXISTS sales_seller ON sales (seller_uuid);
+CREATE INDEX IF NOT EXISTS sales_buyer  ON shop.sales (buyer_uuid);
+CREATE INDEX IF NOT EXISTS sales_seller ON shop.sales (seller_uuid);
 
 -- The price mode travels with the sale because a refund RETURNS the item to custody
 -- in a new listing: without the mode, a lot of 64 units bought for 100 would come back
 -- as "100 each" and the seller would sell 6,400 the next time.
-ALTER TABLE sales ADD COLUMN IF NOT EXISTS price_mode TEXT NOT NULL DEFAULT 'unit';
-ALTER TABLE sales ADD COLUMN IF NOT EXISTS tax BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE shop.sales ADD COLUMN IF NOT EXISTS price_mode TEXT NOT NULL DEFAULT 'unit';
+ALTER TABLE shop.sales ADD COLUMN IF NOT EXISTS tax BIGINT NOT NULL DEFAULT 0;
 
 -- ---------------------------------------------------------------------------
 -- HEART listing: possession travels, the item does not exist.
@@ -447,14 +695,14 @@ ALTER TABLE sales ADD COLUMN IF NOT EXISTS tax BIGINT NOT NULL DEFAULT 0;
 -- `heart_kind`. Without the index, two open tabs would create two listings of the same
 -- possession and the second buyer would pay for a heart that no longer exists.
 -- `removed_at IS NULL` frees the seller to list again after canceling.
-ALTER TABLE shop_listings ADD COLUMN IF NOT EXISTS heart_kind TEXT;
-CREATE UNIQUE INDEX IF NOT EXISTS shop_listings_live_heart
-    ON shop_listings (heart_kind)
+ALTER TABLE shop.listings ADD COLUMN IF NOT EXISTS heart_kind TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS listings_live_heart
+    ON shop.listings (heart_kind)
     WHERE heart_kind IS NOT NULL AND removed_at IS NULL;
 
 -- The sale stores the kind: a heart refund does not return an item to custody
 -- (there is no item), only the money — and it needs to know it was a heart.
-ALTER TABLE sales ADD COLUMN IF NOT EXISTS heart_kind TEXT;
+ALTER TABLE shop.sales ADD COLUMN IF NOT EXISTS heart_kind TEXT;
 
 -- The subsidy columns (`seller_profession`, `discount`, `bonus`) are no longer
 -- part of the schema. Old databases may still carry them, but nothing reads or
@@ -480,7 +728,7 @@ ALTER TABLE sales ADD COLUMN IF NOT EXISTS heart_kind TEXT;
 -- `id` is the item's identity (not `slot`), because the bench has no order: the
 -- plugin draws in creation order and the click returns the id. A numeric
 -- `slot` would make two items fight for the position when one leaves.
-CREATE TABLE IF NOT EXISTS shop_shelf (
+CREATE TABLE IF NOT EXISTS shop.shelf_items (
     id          TEXT PRIMARY KEY,
     seller_uuid TEXT NOT NULL,
     seller_name TEXT NOT NULL,
@@ -508,21 +756,21 @@ CREATE TABLE IF NOT EXISTS shop_shelf (
 
 -- The column arrived after the table: `CREATE TABLE IF NOT EXISTS` does not alter
 -- an existing table, and the production bench already exists.
-ALTER TABLE shop_shelf
+ALTER TABLE shop.shelf_items
     ADD COLUMN IF NOT EXISTS price_mode TEXT NOT NULL DEFAULT 'unit';
 
 DO $$
 BEGIN
     IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint WHERE conname = 'shop_shelf_price_mode_valid'
+        SELECT 1 FROM pg_constraint WHERE conname = 'shelf_items_price_mode_valid'
     ) THEN
-        ALTER TABLE shop_shelf
-            ADD CONSTRAINT shop_shelf_price_mode_valid
+        ALTER TABLE shop.shelf_items
+            ADD CONSTRAINT shelf_items_price_mode_valid
             CHECK (price_mode IN ('unit', 'wholesale'));
     END IF;
 END $$;
 
-CREATE INDEX IF NOT EXISTS shop_shelf_seller ON shop_shelf (seller_uuid, created_at);
+CREATE INDEX IF NOT EXISTS shelf_items_seller ON shop.shelf_items (seller_uuid, created_at);
 
 -- Shelf position in the native chest. The bench was born without a slot (creation
 -- order was the position); the native chest needs a stable position to
@@ -531,30 +779,30 @@ CREATE INDEX IF NOT EXISTS shop_shelf_seller ON shop_shelf (seller_uuid, created
 -- Additive and idempotent: existing databases gain the column, and live rows
 -- are numbered in the order they were created. Runs on every boot, so it only touches
 -- rows with `slot IS NULL`.
-ALTER TABLE shop_shelf ADD COLUMN IF NOT EXISTS slot INT;
+ALTER TABLE shop.shelf_items ADD COLUMN IF NOT EXISTS slot INT;
 
 WITH numbered AS (
     SELECT id, ROW_NUMBER() OVER (PARTITION BY seller_uuid ORDER BY created_at, id) - 1 AS pos
-    FROM shop_shelf
+    FROM shop.shelf_items
     WHERE removed_at IS NULL AND slot IS NULL
 )
-UPDATE shop_shelf s
+UPDATE shop.shelf_items s
 SET slot = n.pos
 FROM numbered n
 WHERE s.id = n.id
   -- Numbering can collide with a slot already occupied when only part of the rows
   -- is new; in that case the row stays without a slot and a sync repositions it.
   AND NOT EXISTS (
-      SELECT 1 FROM shop_shelf x
+      SELECT 1 FROM shop.shelf_items x
       WHERE x.seller_uuid = s.seller_uuid AND x.removed_at IS NULL AND x.slot = n.pos
   );
 
-CREATE UNIQUE INDEX IF NOT EXISTS shop_shelf_live_slot
-    ON shop_shelf (seller_uuid, slot) WHERE removed_at IS NULL AND slot IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS shelf_items_live_slot
+    ON shop.shelf_items (seller_uuid, slot) WHERE removed_at IS NULL AND slot IS NOT NULL;
 
 -- Version and concurrency lock for the native shelf, in the same design as the
 -- chest: a sync submits the version it read; an old version is 409.
-CREATE TABLE IF NOT EXISTS shelf_state (
+CREATE TABLE IF NOT EXISTS shop.shelf_state (
     seller_uuid TEXT PRIMARY KEY,
     version     BIGINT NOT NULL DEFAULT 1,
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -581,7 +829,7 @@ CREATE TABLE IF NOT EXISTS shelf_state (
 -- A slot is a position, not a history: at most one LIVE item per slot.
 -- The partial index lets removed rows in the history not compete for the slot
 -- with whoever occupies it later.
-CREATE TABLE IF NOT EXISTS storage_slots (
+CREATE TABLE IF NOT EXISTS storage.virtual_slots (
     id          TEXT PRIMARY KEY,
     player_uuid TEXT NOT NULL,
     player_name TEXT NOT NULL,
@@ -597,13 +845,13 @@ CREATE TABLE IF NOT EXISTS storage_slots (
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS storage_slots_live_slot
-    ON storage_slots (player_uuid, slot) WHERE removed_at IS NULL;
-CREATE INDEX IF NOT EXISTS storage_slots_owner
-    ON storage_slots (player_uuid, removed_at);
+CREATE UNIQUE INDEX IF NOT EXISTS virtual_slots_live_slot
+    ON storage.virtual_slots (player_uuid, slot) WHERE removed_at IS NULL;
+CREATE INDEX IF NOT EXISTS virtual_slots_owner
+    ON storage.virtual_slots (player_uuid, removed_at);
 
 -- Version and concurrency lock per player for the native chest
-CREATE TABLE IF NOT EXISTS storage_state (
+CREATE TABLE IF NOT EXISTS storage.virtual_state (
     player_uuid TEXT PRIMARY KEY,
     version     BIGINT NOT NULL DEFAULT 1,
     locked_at   TIMESTAMPTZ,
@@ -631,7 +879,7 @@ CREATE TABLE IF NOT EXISTS storage_state (
 -- The catalog (`internal/domain/icon`) is small and closed: `back`, `close`,
 -- `digit.0`..`digit.9`, `main.profile`... Resolution (key → id) lives in
 -- the menu kernel, in one place, for any screen.
-CREATE TABLE IF NOT EXISTS ui_icons (
+CREATE TABLE IF NOT EXISTS content.icons (
     icon            TEXT PRIMARY KEY,
     material        TEXT NOT NULL,
     banner_patterns JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -648,7 +896,7 @@ CREATE TABLE IF NOT EXISTS ui_icons (
 -- the server scoreboard reads the rows. A player who never opened the profile
 -- simply has no row; the scoreboard says so in the lore instead of pretending
 -- the number is live.
-CREATE TABLE IF NOT EXISTS player_stats (
+CREATE TABLE IF NOT EXISTS content.player_stats (
     player_uuid  TEXT PRIMARY KEY,
     player_name  TEXT NOT NULL,
     play_seconds BIGINT NOT NULL DEFAULT 0,
@@ -659,11 +907,11 @@ CREATE TABLE IF NOT EXISTS player_stats (
 -- The Placar axes grew after the table existed in production: `CREATE
 -- TABLE IF NOT EXISTS` does not add a column, and the first `INSERT` with them
 -- would fail. Idempotent, like the rest of the schema.
-ALTER TABLE player_stats ADD COLUMN IF NOT EXISTS items_used     INT NOT NULL DEFAULT 0;
-ALTER TABLE player_stats ADD COLUMN IF NOT EXISTS deaths         INT NOT NULL DEFAULT 0;
-ALTER TABLE player_stats ADD COLUMN IF NOT EXISTS distance_cm    BIGINT NOT NULL DEFAULT 0;
-ALTER TABLE player_stats ADD COLUMN IF NOT EXISTS players_killed INT NOT NULL DEFAULT 0;
-CREATE INDEX IF NOT EXISTS player_stats_play ON player_stats (play_seconds DESC);
+ALTER TABLE content.player_stats ADD COLUMN IF NOT EXISTS items_used     INT NOT NULL DEFAULT 0;
+ALTER TABLE content.player_stats ADD COLUMN IF NOT EXISTS deaths         INT NOT NULL DEFAULT 0;
+ALTER TABLE content.player_stats ADD COLUMN IF NOT EXISTS distance_cm    BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE content.player_stats ADD COLUMN IF NOT EXISTS players_killed INT NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS player_stats_play ON content.player_stats (play_seconds DESC);
 
 -- Inbox watermark: the instant the player last saw the news.
 --
@@ -676,7 +924,7 @@ CREATE INDEX IF NOT EXISTS player_stats_play ON player_stats (play_seconds DESC)
 --
 -- The first read creates the row with `seen_at = now()`: without it, an old
 -- player would wake up with the whole history marked unread.
-CREATE TABLE IF NOT EXISTS inbox_reads (
+CREATE TABLE IF NOT EXISTS content.inbox_reads (
     player_uuid TEXT PRIMARY KEY,
     seen_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -685,7 +933,7 @@ CREATE TABLE IF NOT EXISTS inbox_reads (
 -- `target_uuid` the notice is for EVERYONE; with it, for one player only. The pair
 -- (`target_uuid`, `target_name`) is resolved once, at send time: the feed reads
 -- by uuid, so a player who changes their name does not lose the notice.
-CREATE TABLE IF NOT EXISTS notices (
+CREATE TABLE IF NOT EXISTS content.notices (
     id          BIGSERIAL PRIMARY KEY,
     text        TEXT NOT NULL,
     target_uuid TEXT,
@@ -695,8 +943,8 @@ CREATE TABLE IF NOT EXISTS notices (
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS notices_target ON notices (target_uuid, created_at DESC);
-CREATE INDEX IF NOT EXISTS notices_created ON notices (created_at DESC);
+CREATE INDEX IF NOT EXISTS notices_target ON content.notices (target_uuid, created_at DESC);
+CREATE INDEX IF NOT EXISTS notices_created ON content.notices (created_at DESC);
 
 -- Retired tables from now-removed features (notification preferences, the old
 -- city hall shop/treasury and legacy elections) are dropped at the end of this
@@ -711,7 +959,7 @@ CREATE INDEX IF NOT EXISTS notices_created ON notices (created_at DESC);
 -- the flip applies on the player's next screen. The seed owns NO rows here: it
 -- is the admin's state, like the wallets. Missing row = on (fresh database,
 -- everything up).
-CREATE TABLE IF NOT EXISTS module_flags (
+CREATE TABLE IF NOT EXISTS ops.module_flags (
     module     TEXT PRIMARY KEY,
     enabled    BOOLEAN NOT NULL DEFAULT TRUE,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -735,7 +983,7 @@ CREATE TABLE IF NOT EXISTS module_flags (
 -- Like the switches: a database with no row uses the code default, and the seed runs
 -- on every boot without overwriting the setting. A deploy does not undo what the admin
 -- changed.
-CREATE TABLE IF NOT EXISTS server_settings (
+CREATE TABLE IF NOT EXISTS ops.server_settings (
     key        TEXT PRIMARY KEY,
     value      TEXT NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -794,7 +1042,7 @@ CREATE TABLE IF NOT EXISTS server_settings (
 -- `entity` says what it is about: the table (trigger), the event name (event) or the
 -- action (app). `op` is INSERT/UPDATE/DELETE in the trigger and the type in the others
 -- (`EVENT`, `APP`), so a filter never needs a second convention.
-CREATE TABLE IF NOT EXISTS audit_journal (
+CREATE TABLE IF NOT EXISTS ops.audit_journal (
     id         BIGSERIAL PRIMARY KEY,
     at         TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     -- Transaction that changed the row. Every journal row of one commit shares
@@ -821,20 +1069,20 @@ CREATE TABLE IF NOT EXISTS audit_journal (
 -- The migration below rewrites existing rows, and an existing database already
 -- carries the append-only trigger from the previous boot — which would refuse
 -- the UPDATE. Drop it here; the end of this file recreates it.
-DROP TRIGGER IF EXISTS audit_journal_immutable ON audit_journal;
+DROP TRIGGER IF EXISTS audit_journal_immutable ON ops.audit_journal;
 
 -- The table existed before `source`/`entity`/`payload`. Add them in place so an
 -- existing journal keeps every row it already had.
-ALTER TABLE audit_journal ADD COLUMN IF NOT EXISTS source  TEXT NOT NULL DEFAULT 'trigger';
-ALTER TABLE audit_journal ADD COLUMN IF NOT EXISTS entity  TEXT NOT NULL DEFAULT '';
-ALTER TABLE audit_journal ADD COLUMN IF NOT EXISTS payload JSONB;
+ALTER TABLE ops.audit_journal ADD COLUMN IF NOT EXISTS source  TEXT NOT NULL DEFAULT 'trigger';
+ALTER TABLE ops.audit_journal ADD COLUMN IF NOT EXISTS entity  TEXT NOT NULL DEFAULT '';
+ALTER TABLE ops.audit_journal ADD COLUMN IF NOT EXISTS payload JSONB;
 -- The old `row_key` was NOT NULL without a default: an event row names no row.
-ALTER TABLE audit_journal ALTER COLUMN row_key SET DEFAULT '';
+ALTER TABLE ops.audit_journal ALTER COLUMN row_key SET DEFAULT '';
 
 -- `op` was CHECK'd to the three trigger verbs. The event/app rows say `EVENT`
 -- and `APP`, so the old constraint has to go before anything writes them.
-ALTER TABLE audit_journal DROP CONSTRAINT IF EXISTS audit_journal_op_check;
-ALTER TABLE audit_journal ADD CONSTRAINT audit_journal_op_check
+ALTER TABLE ops.audit_journal DROP CONSTRAINT IF EXISTS audit_journal_op_check;
+ALTER TABLE ops.audit_journal ADD CONSTRAINT audit_journal_op_check
     CHECK (op IN ('INSERT', 'UPDATE', 'DELETE', 'EVENT', 'APP'));
 
 -- `table_name` was the trigger-era name for `entity`. Carry it over once, then
@@ -844,11 +1092,11 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = 'audit_journal'
+         WHERE table_schema = 'ops' AND table_name = 'audit_journal'
            AND column_name = 'table_name'
     ) THEN
-        EXECUTE 'UPDATE audit_journal SET entity = table_name WHERE entity = ''''';
-        EXECUTE 'ALTER TABLE audit_journal DROP COLUMN table_name';
+        EXECUTE 'UPDATE ops.audit_journal SET entity = table_name WHERE entity = ''''';
+        EXECUTE 'ALTER TABLE ops.audit_journal DROP COLUMN table_name';
     END IF;
 END $$;
 
@@ -866,145 +1114,100 @@ DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_name = 'event_journal') THEN
-        INSERT INTO audit_journal (at, source, entity, op, actor_uuid, actor_name, payload)
+        INSERT INTO ops.audit_journal (at, source, entity, op, actor_uuid, actor_name, payload)
         SELECT occurred_at, 'event', name, 'EVENT', actor_uuid, actor_name, payload
-          FROM event_journal;
+          FROM public.event_journal;
     END IF;
 
     IF EXISTS (SELECT 1 FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_name = 'storage_audit_log') THEN
-        INSERT INTO audit_journal (at, source, entity, op, row_key, actor_uuid, actor_name, payload)
+        INSERT INTO ops.audit_journal (at, source, entity, op, row_key, actor_uuid, actor_name, payload)
         SELECT created_at, 'app', action, 'APP', player_uuid, player_uuid, player_name,
                jsonb_build_object('version_from', version_from,
                                   'version_to', version_to,
                                   'detail', delta_summary)
-          FROM storage_audit_log;
+          FROM public.storage_audit_log;
     END IF;
 
     IF EXISTS (SELECT 1 FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_name = 'ui_icons_audit') THEN
-        INSERT INTO audit_journal (at, source, entity, op, row_key, actor_uuid, actor_name, payload)
+        INSERT INTO ops.audit_journal (at, source, entity, op, row_key, actor_uuid, actor_name, payload)
         SELECT created_at, 'app', action, 'APP', icon, actor_uuid, actor_name,
                jsonb_build_object('material', material, 'banner_patterns', banner_patterns)
-          FROM ui_icons_audit;
+          FROM public.ui_icons_audit;
     END IF;
 END $$;
 
 -- The indexes live HERE, after the ALTERs: on an existing database the table
 -- already exists, so `CREATE TABLE IF NOT EXISTS` above is a no-op and the
 -- columns only appear in the statements below.
-CREATE INDEX IF NOT EXISTS audit_journal_actor  ON audit_journal (actor_uuid, at DESC);
-CREATE INDEX IF NOT EXISTS audit_journal_entity ON audit_journal (source, entity, at DESC);
-CREATE INDEX IF NOT EXISTS audit_journal_at     ON audit_journal (at DESC);
+CREATE INDEX IF NOT EXISTS audit_journal_actor  ON ops.audit_journal (actor_uuid, at DESC);
+CREATE INDEX IF NOT EXISTS audit_journal_entity ON ops.audit_journal (source, entity, at DESC);
+CREATE INDEX IF NOT EXISTS audit_journal_at     ON ops.audit_journal (at DESC);
 
 -- The four become one. `IF EXISTS` because the second boot does not find them.
-DROP TABLE IF EXISTS event_journal;
-DROP TABLE IF EXISTS storage_audit_log;
-DROP TABLE IF EXISTS ui_icons_audit;
+DROP TABLE IF EXISTS public.event_journal;
+DROP TABLE IF EXISTS public.storage_audit_log;
+DROP TABLE IF EXISTS public.ui_icons_audit;
 
-CREATE OR REPLACE FUNCTION audit_journal_write() RETURNS trigger
-LANGUAGE plpgsql AS $$
-DECLARE
-    b JSONB;
-    a JSONB;
-    j JSONB;
-    k TEXT;
-BEGIN
-    IF TG_OP <> 'INSERT' THEN b := to_jsonb(OLD); END IF;
-    IF TG_OP <> 'DELETE' THEN a := to_jsonb(NEW); END IF;
-    -- A no-op UPDATE (the wallet upsert that only re-sets the same name) is
-    -- not a change and would bury the real ones.
-    IF TG_OP = 'UPDATE' AND b = a THEN
-        RETURN NULL;
-    END IF;
-
-    j := COALESCE(a, b);
-    k := COALESCE(NULLIF(j->>'id', ''), NULLIF(j->>'sale_id', ''),
-                  NULLIF(j->>'player_uuid', ''), NULLIF(j->>'module', ''),
-                  NULLIF(j->>'key', ''), '');
-    -- One row per player per day: the date is part of the identity.
-    IF j ? 'claim_date' THEN
-        k := k || '@' || (j->>'claim_date');
-    END IF;
-
-    INSERT INTO audit_journal
-        (source, entity, op, row_key, actor_uuid, actor_name, before, after)
-    VALUES (
-        'trigger', TG_TABLE_NAME, TG_OP, k,
-        COALESCE(NULLIF(j->>'player_uuid', ''), NULLIF(j->>'buyer_uuid', ''),
-                 NULLIF(j->>'seller_uuid', ''), NULLIF(j->>'voter_uuid', ''),
-                 NULLIF(j->>'owner_uuid', ''), ''),
-        COALESCE(NULLIF(j->>'player_name', ''), NULLIF(j->>'buyer_name', ''),
-                 NULLIF(j->>'seller_name', ''), NULLIF(j->>'voter_name', ''),
-                 NULLIF(j->>'owner_name', ''), ''),
-        b, a);
-    RETURN NULL;
-END $$;
-
-CREATE OR REPLACE FUNCTION journal_append_only() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-    RAISE EXCEPTION 'journal is append-only: % on % refused', TG_OP, TG_TABLE_NAME;
-END $$;
-
-DROP TRIGGER IF EXISTS audit_journal ON storage_slots;
-CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON storage_slots
+DROP TRIGGER IF EXISTS audit_journal ON storage.virtual_slots;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON storage.virtual_slots
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
-DROP TRIGGER IF EXISTS audit_journal ON shop_shelf;
-CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON shop_shelf
+DROP TRIGGER IF EXISTS audit_journal ON shop.shelf_items;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON shop.shelf_items
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
-DROP TRIGGER IF EXISTS audit_journal ON shop_listings;
-CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON shop_listings
+DROP TRIGGER IF EXISTS audit_journal ON shop.listings;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON shop.listings
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
-DROP TRIGGER IF EXISTS audit_journal ON sales;
-CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON sales
+DROP TRIGGER IF EXISTS audit_journal ON shop.sales;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON shop.sales
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
-DROP TRIGGER IF EXISTS audit_journal ON wallets;
-CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON wallets
+DROP TRIGGER IF EXISTS audit_journal ON coins.wallets;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON coins.wallets
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
-DROP TRIGGER IF EXISTS audit_journal ON daily_claims;
-CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON daily_claims
+DROP TRIGGER IF EXISTS audit_journal ON coins.daily_claims;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON coins.daily_claims
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
 -- The welcome bonus and the mission rewards are money: they enter the same
 -- journal as wallets and sales, with the player as actor.
-DROP TRIGGER IF EXISTS audit_journal ON welcome_bonuses;
-CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON welcome_bonuses
+DROP TRIGGER IF EXISTS audit_journal ON coins.welcome_bonuses;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON coins.welcome_bonuses
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
-DROP TRIGGER IF EXISTS audit_journal ON mission_claims;
-CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON mission_claims
+DROP TRIGGER IF EXISTS audit_journal ON missions.daily_claims;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON missions.daily_claims
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
-DROP TRIGGER IF EXISTS audit_journal ON contract_accepts;
-CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON contract_accepts
+DROP TRIGGER IF EXISTS audit_journal ON missions.contract_accepts;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON missions.contract_accepts
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
-DROP TRIGGER IF EXISTS audit_journal ON mission_week_claims;
-CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON mission_week_claims
+DROP TRIGGER IF EXISTS audit_journal ON missions.weekly_claims;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON missions.weekly_claims
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
-DROP TRIGGER IF EXISTS audit_journal ON poll_votes;
-CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON poll_votes
+DROP TRIGGER IF EXISTS audit_journal ON content.poll_votes;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON content.poll_votes
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
-DROP TRIGGER IF EXISTS audit_journal ON module_flags;
-CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON module_flags
+DROP TRIGGER IF EXISTS audit_journal ON ops.module_flags;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON ops.module_flags
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
 -- The admin adjustment enters the same journal: "who changed the tax?" is
 -- exactly the kind of question the trail answers.
-DROP TRIGGER IF EXISTS audit_journal ON server_settings;
-CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON server_settings
+DROP TRIGGER IF EXISTS audit_journal ON ops.server_settings;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON ops.server_settings
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
-DROP TRIGGER IF EXISTS audit_journal_immutable ON audit_journal;
-CREATE TRIGGER audit_journal_immutable BEFORE UPDATE OR DELETE ON audit_journal
+DROP TRIGGER IF EXISTS audit_journal_immutable ON ops.audit_journal;
+CREATE TRIGGER audit_journal_immutable BEFORE UPDATE OR DELETE ON ops.audit_journal
     FOR EACH ROW EXECUTE FUNCTION journal_append_only();
 
 -- ---------------------------------------------------------------------------
@@ -1040,7 +1243,7 @@ CREATE TRIGGER audit_journal_immutable BEFORE UPDATE OR DELETE ON audit_journal
 -- database remains one. The constraints are the same as in the Postgres the
 -- plugin used directly: `kind` is the primary key (one owner in the whole world) and
 -- (uuid, kind) / (uuid, ability) prevent two rows for the same pair.
-CREATE TABLE IF NOT EXISTS nds_hearts_owners (
+CREATE TABLE IF NOT EXISTS hearts.owners (
   kind        text primary key,
   owner       uuid not null,
   acquired_at timestamptz not null default now()
@@ -1055,41 +1258,41 @@ CREATE TABLE IF NOT EXISTS nds_hearts_owners (
 -- to the pool resets the counter to 0 for whoever conquers it next.
 --
 -- This column is a compatibility mirror (jar direct JDBC mode and
--- backfill). The DURABLE copy is `nds_hearts_transfers`, right below.
-ALTER TABLE nds_hearts_owners ADD COLUMN IF NOT EXISTS transfers INTEGER NOT NULL DEFAULT 0;
+-- backfill). The DURABLE copy is `hearts.transfers`, right below.
+ALTER TABLE hearts.owners ADD COLUMN IF NOT EXISTS transfers INTEGER NOT NULL DEFAULT 0;
 
 -- The DURABLE trade counter of currently owned hearts.
 --
--- It lives outside `nds_hearts_owners` so the API can list counters separately
+-- It lives outside `hearts.owners` so the API can list counters separately
 -- and support the jar's direct-JDBC compatibility, but it follows the SAME
 -- ownership cycle: the plugin and the API reset it to zero when the heart
 -- returns to the pool (give up, death, expired seal, admin take). There is no
 -- crafting path anymore, so a fresh acquisition cannot launder a retired heart.
-CREATE TABLE IF NOT EXISTS nds_hearts_transfers (
+CREATE TABLE IF NOT EXISTS hearts.transfers (
   kind      text primary key,
   transfers integer not null default 0
 );
 
 -- Backfill of the counters that already lived on the possession row, followed by
 -- a cleanup of pool hearts left behind by the old permanent-counter rule.
-INSERT INTO nds_hearts_transfers (kind, transfers)
-SELECT kind, transfers FROM nds_hearts_owners
+INSERT INTO hearts.transfers (kind, transfers)
+SELECT kind, transfers FROM hearts.owners
 ON CONFLICT (kind) DO UPDATE
-  SET transfers = GREATEST(nds_hearts_transfers.transfers, EXCLUDED.transfers);
+  SET transfers = GREATEST(hearts.transfers.transfers, EXCLUDED.transfers);
 
-DELETE FROM nds_hearts_transfers t
+DELETE FROM hearts.transfers t
 WHERE NOT EXISTS (
-  SELECT 1 FROM nds_hearts_owners o WHERE o.kind = t.kind
+  SELECT 1 FROM hearts.owners o WHERE o.kind = t.kind
 );
 
-CREATE TABLE IF NOT EXISTS nds_hearts_progress (
+CREATE TABLE IF NOT EXISTS hearts.progress (
   uuid     uuid not null,
   kind     text not null,
   progress integer not null default 0,
   primary key (uuid, kind)
 );
 
-CREATE TABLE IF NOT EXISTS nds_hearts_cooldowns (
+CREATE TABLE IF NOT EXISTS hearts.cooldowns (
   uuid     uuid not null,
   ability  text not null,
   ready_at bigint not null,
@@ -1104,7 +1307,7 @@ CREATE TABLE IF NOT EXISTS nds_hearts_cooldowns (
 -- API (the game server may run outside the cluster and cannot reach Postgres).
 -- The player row is keyed by UUID; settings keep the live XP overrides and the
 -- level cap; blocks keep the state of placed third-ability blocks.
-CREATE TABLE IF NOT EXISTS nds_professions_players (
+CREATE TABLE IF NOT EXISTS professions.players (
   uuid       uuid primary key,
   name       text not null default '',
   main_prof  text not null default '',
@@ -1113,16 +1316,16 @@ CREATE TABLE IF NOT EXISTS nds_professions_players (
   updated_at timestamptz not null default now()
 );
 
-CREATE INDEX IF NOT EXISTS nds_professions_players_rank
-  ON nds_professions_players (main_level DESC, main_xp DESC, lower(name));
+CREATE INDEX IF NOT EXISTS players_rank
+  ON professions.players (main_level DESC, main_xp DESC, lower(name));
 
-CREATE TABLE IF NOT EXISTS nds_professions_settings (
+CREATE TABLE IF NOT EXISTS professions.settings (
   key        text primary key,
   value      text not null default '',
   updated_at timestamptz not null default now()
 );
 
-CREATE TABLE IF NOT EXISTS nds_professions_blocks (
+CREATE TABLE IF NOT EXISTS professions.blocks (
   world      text not null,
   x          integer not null,
   y          integer not null,
@@ -1145,7 +1348,7 @@ CREATE TABLE IF NOT EXISTS nds_professions_blocks (
 -- Deactivating is a boolean, never a `DELETE`: members, invites and chat remain
 -- in the database for the admin panel to audit, and reactivating restores the guild to
 -- the lists exactly as it was.
-CREATE TABLE IF NOT EXISTS guilds (
+CREATE TABLE IF NOT EXISTS guild.registry (
     id         TEXT PRIMARY KEY,
     name       TEXT NOT NULL,
     tag        TEXT NOT NULL,
@@ -1163,14 +1366,14 @@ CREATE TABLE IF NOT EXISTS guilds (
 -- The tag is public and unique, but comparison is case-insensitive: "LOB" and "lob" would be
 -- the same guild in the eyes of anyone reading chat. The service still requires UPPERCASE;
 -- this index is the second barrier against a direct database write.
-CREATE UNIQUE INDEX IF NOT EXISTS guilds_tag_unique ON guilds (upper(tag));
+CREATE UNIQUE INDEX IF NOT EXISTS registry_tag_unique ON guild.registry (upper(tag));
 
 -- Migration for databases created before per-guild color (color used to belong to the player,
 -- in `guild_tag_choices.color`, which remains in the database as history).
-ALTER TABLE guilds ADD COLUMN IF NOT EXISTS color TEXT NOT NULL DEFAULT '';
+ALTER TABLE guild.registry ADD COLUMN IF NOT EXISTS color TEXT NOT NULL DEFAULT '';
 
-CREATE TABLE IF NOT EXISTS guild_members (
-    guild_id    TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS guild.members (
+    guild_id    TEXT NOT NULL REFERENCES guild.registry(id) ON DELETE CASCADE,
     player_uuid TEXT NOT NULL,
     player_name TEXT NOT NULL,
     role        TEXT NOT NULL DEFAULT 'member'
@@ -1182,17 +1385,17 @@ CREATE TABLE IF NOT EXISTS guild_members (
 -- Migration for databases created before the co-leader: the old CHECK only accepted
 -- 'owner' and 'member', and without replacing the constraint the UPDATE to 'co_leader'
 -- would fail on an already seeded database. DROP IF EXISTS + ADD is idempotent.
-ALTER TABLE guild_members DROP CONSTRAINT IF EXISTS guild_members_role_check;
-ALTER TABLE guild_members ADD CONSTRAINT guild_members_role_check
+ALTER TABLE guild.members DROP CONSTRAINT IF EXISTS members_role_check;
+ALTER TABLE guild.members ADD CONSTRAINT members_role_check
     CHECK (role IN ('owner', 'co_leader', 'member'));
 
-CREATE INDEX IF NOT EXISTS guild_members_player ON guild_members (player_uuid);
+CREATE INDEX IF NOT EXISTS members_player ON guild.members (player_uuid);
 
 -- The invite stores the NAME typed: the API has no player directory, and the
 -- UUID is only known when the invitee clicks — the request itself carries the
 -- identity. `invitee` is the lowercase name, the comparison key.
-CREATE TABLE IF NOT EXISTS guild_invites (
-    guild_id    TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS guild.invites (
+    guild_id    TEXT NOT NULL REFERENCES guild.registry(id) ON DELETE CASCADE,
     invitee     TEXT NOT NULL,
     player_name TEXT NOT NULL,
     invited_by  TEXT NOT NULL,
@@ -1200,25 +1403,25 @@ CREATE TABLE IF NOT EXISTS guild_invites (
     PRIMARY KEY (guild_id, invitee)
 );
 
-CREATE TABLE IF NOT EXISTS guild_messages (
+CREATE TABLE IF NOT EXISTS guild.messages (
     id          BIGSERIAL PRIMARY KEY,
-    guild_id    TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
+    guild_id    TEXT NOT NULL REFERENCES guild.registry(id) ON DELETE CASCADE,
     player_uuid TEXT NOT NULL,
     player_name TEXT NOT NULL,
     body        TEXT NOT NULL,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS guild_messages_guild ON guild_messages (guild_id, id DESC);
+CREATE INDEX IF NOT EXISTS messages_guild ON guild.messages (guild_id, id DESC);
 
-CREATE TABLE IF NOT EXISTS guild_tags (
+CREATE TABLE IF NOT EXISTS guild.tags (
     player_uuid TEXT NOT NULL,
     tag         TEXT NOT NULL,
     granted_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (player_uuid, tag)
 );
 
-CREATE TABLE IF NOT EXISTS guild_tag_choices (
+CREATE TABLE IF NOT EXISTS guild.tag_choices (
     player_uuid TEXT PRIMARY KEY,
     tag         TEXT NOT NULL DEFAULT '',
     -- The tag COLOR is a palette NAME ("red"), never a Minecraft code:
@@ -1227,7 +1430,7 @@ CREATE TABLE IF NOT EXISTS guild_tag_choices (
 );
 
 -- Migration for databases created before tag colors.
-ALTER TABLE guild_tag_choices ADD COLUMN IF NOT EXISTS color TEXT NOT NULL DEFAULT '';
+ALTER TABLE guild.tag_choices ADD COLUMN IF NOT EXISTS color TEXT NOT NULL DEFAULT '';
 
 -- Backfill of per-guild color: the color the player chose was stored per TAG,
 -- so the guild inherits the MOST USED color among members who show its tag.
@@ -1238,9 +1441,9 @@ ALTER TABLE guild_tag_choices ADD COLUMN IF NOT EXISTS color TEXT NOT NULL DEFAU
 -- it reads: the DDL runs in file order.
 WITH guild_tag_votes AS (
     SELECT g.id AS guild_id, lower(c.color) AS color, count(*) AS total
-    FROM guilds g
-    JOIN guild_members m ON m.guild_id = g.id
-    JOIN guild_tag_choices c ON c.player_uuid = m.player_uuid
+    FROM guild.registry g
+    JOIN guild.members m ON m.guild_id = g.id
+    JOIN guild.tag_choices c ON c.player_uuid = m.player_uuid
     WHERE upper(c.tag) = upper(g.tag) AND c.color <> ''
     GROUP BY 1, 2
 ),
@@ -1249,33 +1452,33 @@ guild_tag_winners AS (
            row_number() OVER (PARTITION BY guild_id ORDER BY total DESC, color) AS place
     FROM guild_tag_votes
 )
-UPDATE guilds SET color = w.color
+UPDATE guild.registry SET color = w.color
 FROM guild_tag_winners w
-WHERE w.guild_id = guilds.id AND w.place = 1 AND guilds.color = '';
+WHERE w.guild_id = guild.registry.id AND w.place = 1 AND guild.registry.color = '';
 
 -- The name typed in the first creation prompt waits for the tag in the second. The
 -- plugin sends only the prompt id, so this draft is the state between the two
 -- chat lines — one row per player, deleted at the end.
-CREATE TABLE IF NOT EXISTS guild_creations (
+CREATE TABLE IF NOT EXISTS guild.creations (
     player_uuid TEXT PRIMARY KEY,
     name        TEXT NOT NULL,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-DROP TRIGGER IF EXISTS audit_journal ON guilds;
-CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON guilds
+DROP TRIGGER IF EXISTS audit_journal ON guild.registry;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON guild.registry
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
-DROP TRIGGER IF EXISTS audit_journal ON guild_members;
-CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON guild_members
+DROP TRIGGER IF EXISTS audit_journal ON guild.members;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON guild.members
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
-DROP TRIGGER IF EXISTS audit_journal ON guild_messages;
-CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON guild_messages
+DROP TRIGGER IF EXISTS audit_journal ON guild.messages;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON guild.messages
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
-DROP TRIGGER IF EXISTS audit_journal ON guild_tags;
-CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON guild_tags
+DROP TRIGGER IF EXISTS audit_journal ON guild.tags;
+CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON guild.tags
     FOR EACH ROW EXECUTE FUNCTION audit_journal_write();
 
 -- ---------------------------------------------------------------------------
@@ -1285,7 +1488,7 @@ CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON guild_tags
 -- backs it. `shop_order_fulfillments` records each provider delivery against
 -- the order with its tax and compensation state. Both are additive and
 -- idempotent so existing shop data is untouched.
-CREATE TABLE IF NOT EXISTS shop_orders (
+CREATE TABLE IF NOT EXISTS shop.orders (
     id             TEXT PRIMARY KEY,
     requester_uuid TEXT NOT NULL,
     requester_name TEXT NOT NULL,
@@ -1306,28 +1509,28 @@ CREATE TABLE IF NOT EXISTS shop_orders (
 
 -- The column arrived after the table: `CREATE TABLE IF NOT EXISTS` does not alter
 -- an existing table. Idempotent like the rest of the schema.
-ALTER TABLE shop_orders
+ALTER TABLE shop.orders
     ADD COLUMN IF NOT EXISTS price_mode TEXT NOT NULL DEFAULT 'unit';
 
 DO $$
 BEGIN
     IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint WHERE conname = 'shop_orders_price_mode_valid'
+        SELECT 1 FROM pg_constraint WHERE conname = 'orders_price_mode_valid'
     ) THEN
-        ALTER TABLE shop_orders
-            ADD CONSTRAINT shop_orders_price_mode_valid
+        ALTER TABLE shop.orders
+            ADD CONSTRAINT orders_price_mode_valid
             CHECK (price_mode IN ('unit', 'wholesale'));
     END IF;
 END $$;
 
-CREATE INDEX IF NOT EXISTS shop_orders_open
-    ON shop_orders (status, created_at DESC) WHERE status = 'open';
-CREATE INDEX IF NOT EXISTS shop_orders_requester
-    ON shop_orders (requester_uuid, created_at DESC);
+CREATE INDEX IF NOT EXISTS orders_open
+    ON shop.orders (status, created_at DESC) WHERE status = 'open';
+CREATE INDEX IF NOT EXISTS orders_requester
+    ON shop.orders (requester_uuid, created_at DESC);
 
-CREATE TABLE IF NOT EXISTS shop_order_fulfillments (
+CREATE TABLE IF NOT EXISTS shop.order_fulfillments (
     id           TEXT PRIMARY KEY,
-    order_id     TEXT NOT NULL REFERENCES shop_orders(id),
+    order_id     TEXT NOT NULL REFERENCES shop.orders(id),
     provider_uuid TEXT NOT NULL,
     provider_name TEXT NOT NULL,
     material     TEXT NOT NULL,
@@ -1343,16 +1546,16 @@ CREATE TABLE IF NOT EXISTS shop_order_fulfillments (
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-ALTER TABLE shop_order_fulfillments
+ALTER TABLE shop.order_fulfillments
     ADD COLUMN IF NOT EXISTS price_mode TEXT NOT NULL DEFAULT 'unit';
 
 DO $$
 BEGIN
     IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint WHERE conname = 'shop_order_fulfillments_price_mode_valid'
+        SELECT 1 FROM pg_constraint WHERE conname = 'order_fulfillments_price_mode_valid'
     ) THEN
-        ALTER TABLE shop_order_fulfillments
-            ADD CONSTRAINT shop_order_fulfillments_price_mode_valid
+        ALTER TABLE shop.order_fulfillments
+            ADD CONSTRAINT order_fulfillments_price_mode_valid
             CHECK (price_mode IN ('unit', 'wholesale'));
     END IF;
 END $$;
@@ -1365,30 +1568,30 @@ DO $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM information_schema.columns
-        WHERE table_name = 'shop_order_fulfillments'
+        WHERE table_schema = 'shop' AND table_name = 'order_fulfillments'
           AND column_name = 'claimed_at'
     ) THEN
-        ALTER TABLE shop_order_fulfillments ADD COLUMN claimed_at TIMESTAMPTZ;
-        UPDATE shop_order_fulfillments SET claimed_at = created_at;
+        ALTER TABLE shop.order_fulfillments ADD COLUMN claimed_at TIMESTAMPTZ;
+        UPDATE shop.order_fulfillments SET claimed_at = created_at;
     END IF;
 END $$;
 
-CREATE INDEX IF NOT EXISTS shop_order_fulfillments_order
-    ON shop_order_fulfillments (order_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS order_fulfillments_order
+    ON shop.order_fulfillments (order_id, created_at DESC);
 
 -- Custody rows delivered by an order fulfillment carry the fulfillment id so a
 -- trim can reverse exactly the units this order added to the requester's
 -- virtual chest.
-ALTER TABLE storage_slots
+ALTER TABLE storage.virtual_slots
     ADD COLUMN IF NOT EXISTS source_fulfillment_id TEXT;
-CREATE INDEX IF NOT EXISTS storage_slots_source_fulfillment
-    ON storage_slots (source_fulfillment_id) WHERE source_fulfillment_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS virtual_slots_source_fulfillment
+    ON storage.virtual_slots (source_fulfillment_id) WHERE source_fulfillment_id IS NOT NULL;
 
 -- ---------------------------------------------------------------------------
 -- Pets: shop catalog and purchases. POSSESSION lives in FreeMinecraftModels (with
 -- the player); here only each species' price/availability and the purchase
 -- record stay, so money and delivery never fall out of sync.
-CREATE TABLE IF NOT EXISTS pet_species (
+CREATE TABLE IF NOT EXISTS pets.species (
     id                 TEXT PRIMARY KEY,
     display_name       TEXT NOT NULL DEFAULT '',
     description        TEXT NOT NULL DEFAULT '',
@@ -1399,10 +1602,10 @@ CREATE TABLE IF NOT EXISTS pet_species (
     created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-ALTER TABLE pet_species
+ALTER TABLE pets.species
     ADD COLUMN IF NOT EXISTS ability_description TEXT NOT NULL DEFAULT '';
 
-CREATE TABLE IF NOT EXISTS pet_purchases (
+CREATE TABLE IF NOT EXISTS pets.purchases (
     id          TEXT PRIMARY KEY,
     player_uuid TEXT NOT NULL,
     player_name TEXT NOT NULL,
@@ -1414,13 +1617,13 @@ CREATE TABLE IF NOT EXISTS pet_purchases (
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS pet_purchases_player
-    ON pet_purchases (player_uuid, created_at DESC);
+CREATE INDEX IF NOT EXISTS purchases_player
+    ON pets.purchases (player_uuid, created_at DESC);
 
 -- ---------------------------------------------------------------------------
 -- Notices board (changelog): entries published by the admin in /ndsa. The
 -- board in the world displays only the most recent one.
-CREATE TABLE IF NOT EXISTS changelog (
+CREATE TABLE IF NOT EXISTS content.changelog (
     id          BIGSERIAL PRIMARY KEY,
     title       TEXT NOT NULL,
     body        TEXT NOT NULL,
@@ -1430,14 +1633,14 @@ CREATE TABLE IF NOT EXISTS changelog (
 );
 
 CREATE INDEX IF NOT EXISTS changelog_created
-    ON changelog (created_at DESC, id DESC);
+    ON content.changelog (created_at DESC, id DESC);
 
 /* ------------------------------------------- NDSChestsImprovements (chestsim)
  *
  * Locks, trusted players, hopper faces and the ChestLockLite migration. Everything here is state the Java plugin only
  * reads/writes through the API; the game thread never owns a rule.
  */
-CREATE TABLE IF NOT EXISTS csi_containers (
+CREATE TABLE IF NOT EXISTS storage.chests (
     id            TEXT PRIMARY KEY,
     world         TEXT NOT NULL,
     x             INT  NOT NULL,
@@ -1453,22 +1656,22 @@ CREATE TABLE IF NOT EXISTS csi_containers (
     UNIQUE (world, x, y, z)
 );
 
-CREATE TABLE IF NOT EXISTS csi_trusted (
-    container_id TEXT NOT NULL REFERENCES csi_containers(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS storage.chest_trusted (
+    container_id TEXT NOT NULL REFERENCES storage.chests(id) ON DELETE CASCADE,
     player_uuid  TEXT NOT NULL,
     player_name  TEXT NOT NULL,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (container_id, player_uuid)
 );
 
-CREATE TABLE IF NOT EXISTS csi_password_access (
-    container_id TEXT NOT NULL REFERENCES csi_containers(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS storage.chest_passwords (
+    container_id TEXT NOT NULL REFERENCES storage.chests(id) ON DELETE CASCADE,
     player_uuid  TEXT NOT NULL,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (container_id, player_uuid)
 );
 
-CREATE TABLE IF NOT EXISTS csi_migrations (
+CREATE TABLE IF NOT EXISTS storage.chest_migrations (
     id         TEXT PRIMARY KEY,
     applied_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     result     JSONB NOT NULL DEFAULT '{}'::jsonb
@@ -1481,7 +1684,7 @@ CREATE TABLE IF NOT EXISTS csi_migrations (
 -- with the `ndsdimensions.` prefix; the API resolves defaults in code. Sessions
 -- and the debit stay in Postgres: the purchase is ONE transaction (wallet + session),
 -- and the partial index guarantees at most one active session per player.
-CREATE TABLE IF NOT EXISTS dimension_sessions (
+CREATE TABLE IF NOT EXISTS content.dimension_sessions (
     id                 UUID PRIMARY KEY,
     player_uuid        TEXT NOT NULL,
     player_name        TEXT NOT NULL,
@@ -1499,9 +1702,9 @@ CREATE TABLE IF NOT EXISTS dimension_sessions (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS dimension_sessions_one_active
-    ON dimension_sessions (player_uuid) WHERE status = 'active';
+    ON content.dimension_sessions (player_uuid) WHERE status = 'active';
 CREATE INDEX IF NOT EXISTS dimension_sessions_player
-    ON dimension_sessions (player_uuid, purchased_at DESC);
+    ON content.dimension_sessions (player_uuid, purchased_at DESC);
 
 -- ---------------------------------------------------------------------------
 -- Retired tables cleanup
@@ -1512,16 +1715,16 @@ CREATE INDEX IF NOT EXISTS dimension_sessions_player
 -- `audit_journal` before being dropped in the audit section above; this block
 -- drops every retired table for both fresh and existing databases.
 -- ---------------------------------------------------------------------------
-DROP TABLE IF EXISTS notification_prefs;
-DROP TABLE IF EXISTS special_purchases;
-DROP TABLE IF EXISTS special_shop_overrides;
-DROP TABLE IF EXISTS special_shop_balance;
-DROP TABLE IF EXISTS special_shop_items;
-DROP TABLE IF EXISTS treasury_payouts;
-DROP TABLE IF EXISTS treasury;
-DROP TABLE IF EXISTS event_journal;
-DROP TABLE IF EXISTS storage_audit_log;
-DROP TABLE IF EXISTS ui_icons_audit;
-DROP TABLE IF EXISTS votes;
-DROP TABLE IF EXISTS candidates;
-DROP TABLE IF EXISTS elections;
+DROP TABLE IF EXISTS public.notification_prefs;
+DROP TABLE IF EXISTS public.special_purchases;
+DROP TABLE IF EXISTS public.special_shop_overrides;
+DROP TABLE IF EXISTS public.special_shop_balance;
+DROP TABLE IF EXISTS public.special_shop_items;
+DROP TABLE IF EXISTS public.treasury_payouts;
+DROP TABLE IF EXISTS public.treasury;
+DROP TABLE IF EXISTS public.event_journal;
+DROP TABLE IF EXISTS public.storage_audit_log;
+DROP TABLE IF EXISTS public.ui_icons_audit;
+DROP TABLE IF EXISTS public.votes;
+DROP TABLE IF EXISTS public.candidates;
+DROP TABLE IF EXISTS public.elections;

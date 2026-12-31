@@ -16,7 +16,7 @@ of what exists in the codebase.
   notices, rates, dimensions, the dedicated domain-settings editor
   (economy, currency, hearts and profession rules), hearts/professions actions
   and diagnostics (`/ndsa teste`, `/ndsa stats`, `/ndsa codec`).
-- **Data-driven screens:** `screens` + `screen_items` store title, size,
+- **Data-driven screens:** `content.screens` + `content.screen_items` store title, size,
   material, name, lore, glow, banner patterns and actions. Renderers compose
   dynamic screens for polls, profile, rankings, shop, Forbes, voice, professions,
   guilds, hearts, pets, storage and admin panels.
@@ -26,10 +26,10 @@ of what exists in the codebase.
   material fallback for players without the pack.
 - **Maintenance switch:** `server_settings.maintenance` stops all player menus
   and clicks (`NDS under maintenance`) while `/ndsa` stays accessible; per-module
-  switches live in `module_flags`.
+  switches live in `ops.module_flags`.
 - **Central domain settings (`/ndsa` → Central de domínio):** a dedicated
   `admin_domain` screen edits taxes, currency, hearts rules, profession rules and
-  server switches through validated prompts. Values live in `server_settings`,
+  server switches through validated prompts. Values live in `ops.server_settings`,
   are audited by the database trigger, and are published to plugins through
   `GET /v1/nds-domain/config` without a game restart — see
   [Central domain settings](minecraft/nds-domain.md).
@@ -49,7 +49,7 @@ of what exists in the codebase.
 
 ## NDSCoins economy and market
 
-- **Wallets** (`wallets`, non-negative check) with `/v1/wallets` aggregate
+- **Wallets** (`coins.wallets`, non-negative check) with `/v1/wallets` aggregate
   cached in optional Redis (5 s TTL, invalidated on every coin movement).
 - **NDSCoins sources/sinks:** welcome bonus (100 NDSCoins by default, editable in
   `/ndsa` → Central de domínio), daily claims, daily/weekly missions with
@@ -132,7 +132,7 @@ of what exists in the codebase.
 ## Dimension tickets (`NDSDimensions`)
 
 - NPC **Guardião das Dimensões** (Guardian of Dimensions) sells temporary
-  Nether/The End passes from `server_settings` keys `ndsdimensions.*`.
+  Nether/The End passes from `ops.server_settings` keys `ndsdimensions.*`.
 - Admin panel `/ndsa` → Dimensions edits price (0–1,000,000,000 NDSCoins) and
   duration (1–86,400 s; defaults 9999 / 1800 s) via prompts; plugin syncs every
   10 s or `/ndsa dimensoes reload`.
@@ -199,7 +199,7 @@ of what exists in the codebase.
 
 - **Inbox snapshot** (`GET /v1/inbox`) derived read-only from existing tables
   (sale, buy, welcome, mission, daily, pix, poll) with a watermark moved only by
-  the chest's "mark as read" action; 30-day window without `inbox_reads`.
+  the chest's "mark as read" action; 30-day window without `content.inbox_reads`.
 - **Live notifications:** plugin batch-polls `POST /v1/notifications` with the
   online roster every 3 s; cursor lives in plugin memory; action-bar queue with
   sound/sidebar badge; notices stored in `notices`; guild chat lines travel via

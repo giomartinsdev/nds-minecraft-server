@@ -31,10 +31,10 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 	// custody, while the buy prompt needs one that is still on the shelf.
 	latestListing := func(seller string, includeRemoved bool) (string, error) {
 		var id string
-		query := `SELECT id FROM shop_listings WHERE seller_uuid = $1
+		query := `SELECT id FROM shop.listings WHERE seller_uuid = $1
 		          ORDER BY created_at DESC LIMIT 1`
 		if !includeRemoved {
-			query = `SELECT id FROM shop_listings WHERE seller_uuid = $1
+			query = `SELECT id FROM shop.listings WHERE seller_uuid = $1
 			         AND removed_at IS NULL ORDER BY created_at DESC LIMIT 1`
 		}
 		err := pool.QueryRow(ctx(), query, uuidOf(seller)).Scan(&id)
@@ -47,7 +47,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 	latestSale := func() (string, error) {
 		var id string
 		err := pool.QueryRow(ctx(),
-			`SELECT id FROM sales ORDER BY created_at DESC LIMIT 1`).Scan(&id)
+			`SELECT id FROM shop.sales ORDER BY created_at DESC LIMIT 1`).Scan(&id)
 		if err != nil {
 			return "", fmt.Errorf("no sale: %w", err)
 		}
@@ -287,7 +287,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 			// would have received in `shelf_id`.
 			var id string
 			if err := pool.QueryRow(ctx(), `
-				SELECT id FROM shop_shelf
+				SELECT id FROM shop.shelf_items
 				WHERE seller_uuid = $1 AND removed_at IS NULL
 				ORDER BY created_at DESC, id DESC LIMIT 1`,
 				uuidOf(player)).Scan(&id); err != nil {
@@ -315,7 +315,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 	liveChestRow := func(owner string) (string, error) {
 		var id string
 		err := pool.QueryRow(ctx(), `
-			SELECT id FROM storage_slots
+			SELECT id FROM storage.virtual_slots
 			WHERE player_uuid = $1 AND removed_at IS NULL
 			ORDER BY created_at DESC, id DESC LIMIT 1`, uuidOf(owner)).Scan(&id)
 		if err != nil {
@@ -329,7 +329,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 	latestShelfRow := func(owner string) (string, error) {
 		var id string
 		err := pool.QueryRow(ctx(), `
-			SELECT id FROM shop_shelf
+			SELECT id FROM shop.shelf_items
 			WHERE seller_uuid = $1
 			ORDER BY created_at DESC, id DESC LIMIT 1`, uuidOf(owner)).Scan(&id)
 		if err != nil {
@@ -480,7 +480,7 @@ func registerShopRouteSteps(sc *godog.ScenarioContext, w *world) {
 func latestChestRow(owner string) (string, error) {
 	var id string
 	err := pool.QueryRow(context.Background(), `
-		SELECT id FROM storage_slots
+		SELECT id FROM storage.virtual_slots
 		WHERE player_uuid = $1
 		ORDER BY created_at DESC, id DESC LIMIT 1`, uuidOf(owner)).Scan(&id)
 	if err != nil {
@@ -501,7 +501,7 @@ func expandRoute(route string) (string, error) {
 	case strings.Contains(path, "LISTING_ID"):
 		var id string
 		err := pool.QueryRow(context.Background(),
-			`SELECT id FROM shop_listings ORDER BY created_at DESC LIMIT 1`).Scan(&id)
+			`SELECT id FROM shop.listings ORDER BY created_at DESC LIMIT 1`).Scan(&id)
 		if err != nil {
 			return "", fmt.Errorf("no listing for the route: %w", err)
 		}
@@ -509,7 +509,7 @@ func expandRoute(route string) (string, error) {
 	case strings.Contains(path, "STORAGE_ID"):
 		var id string
 		err := pool.QueryRow(context.Background(),
-			`SELECT id FROM storage_slots ORDER BY created_at DESC, id DESC LIMIT 1`).Scan(&id)
+			`SELECT id FROM storage.virtual_slots ORDER BY created_at DESC, id DESC LIMIT 1`).Scan(&id)
 		if err != nil {
 			return "", fmt.Errorf("no chest row for the route: %w", err)
 		}
@@ -517,7 +517,7 @@ func expandRoute(route string) (string, error) {
 	case strings.Contains(path, "SHELF_ID"):
 		var id string
 		err := pool.QueryRow(context.Background(),
-			`SELECT id FROM shop_shelf ORDER BY created_at DESC, id DESC LIMIT 1`).Scan(&id)
+			`SELECT id FROM shop.shelf_items ORDER BY created_at DESC, id DESC LIMIT 1`).Scan(&id)
 		if err != nil {
 			return "", fmt.Errorf("no bench row for the route: %w", err)
 		}
@@ -525,7 +525,7 @@ func expandRoute(route string) (string, error) {
 	case strings.Contains(path, "SALE_ID"):
 		var id string
 		err := pool.QueryRow(context.Background(),
-			`SELECT id FROM sales ORDER BY created_at DESC LIMIT 1`).Scan(&id)
+			`SELECT id FROM shop.sales ORDER BY created_at DESC LIMIT 1`).Scan(&id)
 		if err != nil {
 			return "", fmt.Errorf("no sale for the route: %w", err)
 		}

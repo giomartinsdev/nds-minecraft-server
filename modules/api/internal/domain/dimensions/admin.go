@@ -126,7 +126,7 @@ func (r *Repo) SetSetting(ctx context.Context, key, raw string) error {
 		return ErrSettingOutOfRange
 	}
 	if _, err := r.db.Exec(ctx, `
-		INSERT INTO server_settings (key, value)
+		INSERT INTO ops.server_settings (key, value)
 		VALUES ($1, $2)
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value,
 		                              updated_at = now()`,

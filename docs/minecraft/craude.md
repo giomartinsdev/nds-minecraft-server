@@ -50,7 +50,7 @@ with a sensitive key (`api-key`, `token`, `password`, `secret`, `auth`,
   The files are mostly in English; the prompt tells it to try the term in
   English when Portuguese returns nothing.
 - `ler_arquivo_do_servidor(caminho)` — reads an already indexed source.
-- `consultar_configuracao_do_jogo(termo)` — optional, reads `server_settings`
+- `consultar_configuracao_do_jogo(termo)` — optional, reads `ops.server_settings`
   (read-only, with redaction and no sensitive keys).
 
 The model is required to call a tool before answering. If there is no evidence,

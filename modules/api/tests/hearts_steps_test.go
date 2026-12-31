@@ -222,7 +222,7 @@ func (w *world) clickHearts(screen, player, key string, slot *int) error {
 
 func (w *world) setModule(module string, on bool) error {
 	_, err := pool.Exec(context.Background(),
-		`INSERT INTO module_flags (module, enabled) VALUES ($1, $2)
+		`INSERT INTO ops.module_flags (module, enabled) VALUES ($1, $2)
 		 ON CONFLICT (module) DO UPDATE SET enabled = EXCLUDED.enabled`, module, on)
 	if err != nil {
 		return fmt.Errorf("set module %q: %w", module, err)
@@ -376,7 +376,7 @@ func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
 		func(buyer, kind string) error {
 			var id string
 			err := pool.QueryRow(context.Background(),
-				`SELECT id FROM shop_listings
+				`SELECT id FROM shop.listings
 				 WHERE heart_kind = $1 AND removed_at IS NULL`, kind).Scan(&id)
 			if err != nil {
 				return fmt.Errorf("no live advert of heart %q: %w", kind, err)
@@ -394,7 +394,7 @@ func registerHeartsSteps(sc *godog.ScenarioContext, w *world) {
 		func(kind string, price int) error {
 			var got int64
 			err := pool.QueryRow(context.Background(),
-				`SELECT unit_price FROM shop_listings
+				`SELECT unit_price FROM shop.listings
 				 WHERE heart_kind = $1 AND removed_at IS NULL`, kind).Scan(&got)
 			if err != nil {
 				return fmt.Errorf("no live advert of heart %q: %w", kind, err)

@@ -46,7 +46,7 @@ func registerCommunitySteps(sc *godog.ScenarioContext, w *world) {
 			id := fmt.Sprintf("00000000-0000-4000-8000-%012d", i)
 			name := fmt.Sprintf("Jogador%02d", i)
 			if _, err := pool.Exec(ctx, `
-				INSERT INTO player_stats (player_uuid, player_name, play_seconds, mobs_killed,
+				INSERT INTO content.player_stats (player_uuid, player_name, play_seconds, mobs_killed,
 				                          blocks_mined, items_used, deaths, distance_cm, players_killed)
 				VALUES ($1, $2, 0, 0, 0, 0, $3, 0, 0)
 				ON CONFLICT (player_uuid) DO UPDATE
@@ -64,9 +64,9 @@ func registerCommunitySteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^a poll "([^"]*)" owned by "([^"]*)" ended recently$`,
 		func(slug, owner string) error {
 			_, err := pool.Exec(context.Background(), `
-				INSERT INTO polls (slug, title, owner_uuid, owner_name, ends_at, position)
+				INSERT INTO content.polls (slug, title, owner_uuid, owner_name, ends_at, position)
 				VALUES ($1, $2, $3, $4, now() - interval '1 minute',
-				        COALESCE((SELECT max(position) + 10 FROM polls), 10))
+				        COALESCE((SELECT max(position) + 10 FROM content.polls), 10))
 				ON CONFLICT (slug) DO UPDATE SET ends_at = EXCLUDED.ends_at`,
 				slug, "Enquete encerrada", uuidOf(owner), owner)
 			if err != nil {
@@ -82,7 +82,7 @@ func registerCommunitySteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the inbox of "([^"]*)" was read "(\d+)" minutes ago$`,
 		func(player string, minutes int) error {
 			_, err := pool.Exec(context.Background(), `
-				INSERT INTO inbox_reads (player_uuid, seen_at)
+				INSERT INTO content.inbox_reads (player_uuid, seen_at)
 				VALUES ($1, now() - make_interval(mins => $2))
 				ON CONFLICT (player_uuid) DO UPDATE SET seen_at = EXCLUDED.seen_at`,
 				uuidOf(player), minutes)
@@ -100,7 +100,7 @@ func registerCommunitySteps(sc *godog.ScenarioContext, w *world) {
 			ctx := context.Background()
 			for i := 0; i < n; i++ {
 				_, err := pool.Exec(ctx, `
-					INSERT INTO sales (id, listing_id, seller_uuid, seller_name,
+					INSERT INTO shop.sales (id, listing_id, seller_uuid, seller_name,
 					                   buyer_uuid, buyer_name, material, item_name,
 					                   item_data, qty, unit_price, total)
 					VALUES ($1, 'listing_seed', $2, $3, 'buyer-fixed-uuid', 'Caio',
@@ -136,7 +136,7 @@ func registerCommunitySteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the welcome bonus of "([^"]*)" paid "(\d+)" NDSC$`,
 		func(player string, amount int) error {
 			_, err := pool.Exec(context.Background(), `
-				INSERT INTO welcome_bonuses (player_uuid, amount, granted_at)
+				INSERT INTO coins.welcome_bonuses (player_uuid, amount, granted_at)
 				VALUES ($1, $2, now() - interval '5 minutes')
 				ON CONFLICT (player_uuid) DO UPDATE
 				SET amount = EXCLUDED.amount, granted_at = EXCLUDED.granted_at`,
@@ -150,7 +150,7 @@ func registerCommunitySteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the mission "([^"]*)" of "([^"]*)" paid "(\d+)" NDSC$`,
 		func(mission, player string, reward int) error {
 			_, err := pool.Exec(context.Background(), `
-				INSERT INTO mission_claims (player_uuid, claim_date, mission_id,
+				INSERT INTO missions.daily_claims (player_uuid, claim_date, mission_id,
 				                            mission_name, reward, claimed_at)
 				VALUES ($1, CURRENT_DATE, $2, $2, $3, now() - interval '5 minutes')
 				ON CONFLICT (player_uuid, claim_date, mission_id) DO NOTHING`,
@@ -164,7 +164,7 @@ func registerCommunitySteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the weekly mission "([^"]*)" of "([^"]*)" paid "(\d+)" NDSC$`,
 		func(mission, player string, reward int) error {
 			_, err := pool.Exec(context.Background(), `
-				INSERT INTO mission_week_claims (player_uuid, week_start, mission_id,
+				INSERT INTO missions.weekly_claims (player_uuid, week_start, mission_id,
 				                                 mission_name, reward, claimed_at)
 				VALUES ($1, CURRENT_DATE, $2, $2, $3, now() - interval '5 minutes')
 				ON CONFLICT (player_uuid, week_start, mission_id) DO NOTHING`,
@@ -178,7 +178,7 @@ func registerCommunitySteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the daily claim of "([^"]*)" paid "(\d+)" NDSC$`,
 		func(player string, amount int) error {
 			_, err := pool.Exec(context.Background(), `
-				INSERT INTO daily_claims (player_uuid, claim_date, amount, claimed_at)
+				INSERT INTO coins.daily_claims (player_uuid, claim_date, amount, claimed_at)
 				VALUES ($1, CURRENT_DATE, $2, now() - interval '5 minutes')
 				ON CONFLICT (player_uuid, claim_date) DO NOTHING`,
 				uuidOf(player), amount)
@@ -191,7 +191,7 @@ func registerCommunitySteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^"([^"]*)" made a Pix of (\d+) NDSC to "([^"]*)"$`,
 		func(from string, amount int, to string) error {
 			_, err := pool.Exec(context.Background(), `
-				INSERT INTO pix_transfers (id, from_uuid, from_name, to_uuid, to_name,
+				INSERT INTO coins.pix_transfers (id, from_uuid, from_name, to_uuid, to_name,
 				                           amount, created_at)
 				VALUES ($1, $2, $3, $4, $5, $6, now() - interval '5 minutes')
 				ON CONFLICT (id) DO NOTHING`,
@@ -277,7 +277,7 @@ type inboxFeed struct {
 func (w *world) putStatsRow(player string, items, deaths, distance, pvp,
 	seconds, mobs, blocks int) error {
 	_, err := pool.Exec(context.Background(), `
-		INSERT INTO player_stats (player_uuid, player_name, play_seconds, mobs_killed,
+		INSERT INTO content.player_stats (player_uuid, player_name, play_seconds, mobs_killed,
 		                          blocks_mined, items_used, deaths, distance_cm, players_killed)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT (player_uuid) DO UPDATE

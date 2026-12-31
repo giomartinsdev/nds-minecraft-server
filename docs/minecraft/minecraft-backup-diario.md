@@ -10,11 +10,11 @@ Two jobs cover the database, with different slices and destinations:
 
 | job | when (BRT) | what it carries | destination | retention |
 |---|---|---|---|---|
-| `pg-backup` | 03:00 | all databases, including `audit_journal` and `backup_v1` | object storage (`pg-backup/`) | 30 days |
+| `pg-backup` | 03:00 | all databases, including `ops.audit_journal` and `backup_v1` | object storage (`pg-backup/`) | 30 days |
 | `nds-minecraft-backup-whatsapp` | 00:00 | the application database without the audit DATA and without `backup_v1` | the owner's WhatsApp, as an attachment | the chat |
 
 The second is the "midnight backup" that arrives on the phone. It is small on
-purpose: without the `audit_journal` data (80% of the volume, already in object
+purpose: without the `ops.audit_journal` data (80% of the volume, already in object
 storage) and without the `backup_v1` snapshot (which is a backup inside the
 database), the dump stays around ~100 KB. A 70 MB `.dump` every day on WhatsApp
 would be 2 GB a month.

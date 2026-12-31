@@ -70,7 +70,7 @@ const (
 
 // SeedFlag: the module ships ON. The row is only a default; the admin switch
 // survives restarts because the insert does nothing on conflict.
-const SeedFlag = `INSERT INTO module_flags (module, enabled) VALUES ('pets', true)
+const SeedFlag = `INSERT INTO ops.module_flags (module, enabled) VALUES ('pets', true)
 ON CONFLICT (module) DO NOTHING;`
 
 // HiddenKeys hides the seed doors while the module is turned off.

@@ -23,12 +23,12 @@ func registerRankHeartsSteps(sc *godog.ScenarioContext, w *world) {
 			uuid := fmt.Sprintf("00000000-0000-0000-0000-%012d", i)
 			name := fmt.Sprintf("Jogador%02d", i)
 			if _, err := pool.Exec(ctx(), `
-				INSERT INTO nds_hearts_owners (kind, owner) VALUES ($1, $2::uuid)
+				INSERT INTO hearts.owners (kind, owner) VALUES ($1, $2::uuid)
 				ON CONFLICT DO NOTHING`, fmt.Sprintf("heart%02d", i), uuid); err != nil {
 				return fmt.Errorf("give heart to %q: %w", name, err)
 			}
 			if _, err := pool.Exec(ctx(), `
-				INSERT INTO player_stats (player_uuid, player_name) VALUES ($1, $2)
+				INSERT INTO content.player_stats (player_uuid, player_name) VALUES ($1, $2)
 				ON CONFLICT (player_uuid) DO UPDATE SET player_name = EXCLUDED.player_name`,
 				uuid, name); err != nil {
 				return fmt.Errorf("name %q: %w", name, err)
@@ -82,7 +82,7 @@ func registerRankHeartsSteps(sc *godog.ScenarioContext, w *world) {
 func seedHeartOwnership(ctx context.Context, player, kinds string) error {
 	uuid := uuidOf(player)
 	if _, err := pool.Exec(ctx,
-		`DELETE FROM nds_hearts_owners WHERE owner = $1::uuid`, uuid); err != nil {
+		`DELETE FROM hearts.owners WHERE owner = $1::uuid`, uuid); err != nil {
 		return fmt.Errorf("clean heart ownership of %q: %w", player, err)
 	}
 	for _, kind := range strings.Split(kinds, ",") {
@@ -91,13 +91,13 @@ func seedHeartOwnership(ctx context.Context, player, kinds string) error {
 			continue
 		}
 		if _, err := pool.Exec(ctx,
-			`INSERT INTO nds_hearts_owners (kind, owner) VALUES ($1, $2::uuid)`,
+			`INSERT INTO hearts.owners (kind, owner) VALUES ($1, $2::uuid)`,
 			kind, uuid); err != nil {
 			return fmt.Errorf("give heart %q to %q: %w", kind, player, err)
 		}
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO player_stats (player_uuid, player_name) VALUES ($1, $2)
+		INSERT INTO content.player_stats (player_uuid, player_name) VALUES ($1, $2)
 		ON CONFLICT (player_uuid) DO UPDATE SET player_name = EXCLUDED.player_name`,
 		uuid, player); err != nil {
 		return fmt.Errorf("name %q in the scoreboard: %w", player, err)

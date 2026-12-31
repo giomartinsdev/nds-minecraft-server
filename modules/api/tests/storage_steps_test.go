@@ -50,7 +50,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		func(player, material string) error {
 			for slot := 0; slot < storage.Slots; slot++ {
 				if _, err := pool.Exec(ctx(), `
-					INSERT INTO storage_slots
+					INSERT INTO storage.virtual_slots
 						(id, player_uuid, player_name, slot, material, item_name, item_data, qty)
 					VALUES ($1, $2, $3, $4, $5, $5, $6, 64)`,
 					fmt.Sprintf("stor_seed_full_%s_%d", player, slot), uuidOf(player), player,
@@ -69,7 +69,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		func(player, material string) error {
 			for slot := 0; slot < storage.Slots-1; slot++ {
 				if _, err := pool.Exec(ctx(), `
-					INSERT INTO storage_slots
+					INSERT INTO storage.virtual_slots
 						(id, player_uuid, player_name, slot, material, item_name, item_data, qty)
 					VALUES ($1, $2, $3, $4, $5, $5, $6, 64)`,
 					fmt.Sprintf("stor_seed_almost_%s_%d", player, slot), uuidOf(player), player,
@@ -89,7 +89,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		}
 		var removed *time.Time
 		if err := pool.QueryRow(ctx(),
-			`SELECT removed_at FROM storage_slots WHERE id = $1`, id).Scan(&removed); err != nil {
+			`SELECT removed_at FROM storage.virtual_slots WHERE id = $1`, id).Scan(&removed); err != nil {
 			return fmt.Errorf("chest row %q is gone from the database: %w", id, err)
 		}
 		if removed == nil {
@@ -106,7 +106,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 					qty = 63
 				}
 				if _, err := pool.Exec(ctx(), `
-					INSERT INTO storage_slots
+					INSERT INTO storage.virtual_slots
 						(id, player_uuid, player_name, slot, material, item_name, item_data, qty)
 					VALUES ($1, $2, $3, $4, $5, $5, $6, $7)`,
 					fmt.Sprintf("stor_seed_edge_%s_%d", player, slot), uuidOf(player), player,
@@ -203,7 +203,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		}
 		var stored string
 		if err := pool.QueryRow(ctx(),
-			`SELECT id FROM storage_slots WHERE id = $1`, w.result.StorageID).Scan(&stored); err != nil {
+			`SELECT id FROM storage.virtual_slots WHERE id = $1`, w.result.StorageID).Scan(&stored); err != nil {
 			return fmt.Errorf("storage id %q from the answer is not in the database: %w",
 				w.result.StorageID, err)
 		}
@@ -237,7 +237,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		}
 		var stored string
 		if err := pool.QueryRow(ctx(),
-			`SELECT id FROM shop_shelf WHERE id = $1`, w.result.ShelfID).Scan(&stored); err != nil {
+			`SELECT id FROM shop.shelf_items WHERE id = $1`, w.result.ShelfID).Scan(&stored); err != nil {
 			return fmt.Errorf("shelf id %q from the answer is not in the database: %w",
 				w.result.ShelfID, err)
 		}
@@ -263,7 +263,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		func(player string, want int) error {
 			var got int
 			err := pool.QueryRow(ctx(), `
-				SELECT COALESCE(max(qty), 0) FROM storage_slots
+				SELECT COALESCE(max(qty), 0) FROM storage.virtual_slots
 				WHERE player_uuid = $1 AND removed_at IS NULL`, uuidOf(player)).Scan(&got)
 			if err != nil {
 				return err
@@ -282,7 +282,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			}
 			var count int
 			if err := pool.QueryRow(ctx(), `
-				SELECT count(*) FROM storage_slots
+				SELECT count(*) FROM storage.virtual_slots
 				WHERE player_uuid = $1 AND slot = $2 AND removed_at IS NULL`,
 				uuidOf(player), n).Scan(&count); err != nil {
 				return err
@@ -322,7 +322,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		func(player string) error {
 			var got string
 			err := pool.QueryRow(ctx(), `
-				SELECT item_data FROM storage_slots
+				SELECT item_data FROM storage.virtual_slots
 				WHERE player_uuid = $1 AND removed_at IS NULL`, uuidOf(player)).Scan(&got)
 			if err != nil {
 				return err
@@ -349,7 +349,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the shelf of "([^"]*)" is empty$`, func(player string) error {
 		var got int
 		if err := pool.QueryRow(ctx(), `
-			SELECT count(*) FROM shop_shelf
+			SELECT count(*) FROM shop.shelf_items
 			WHERE seller_uuid = $1 AND removed_at IS NULL`, uuidOf(player)).Scan(&got); err != nil {
 			return err
 		}
@@ -367,7 +367,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			}
 			var got *int64
 			if err := pool.QueryRow(ctx(),
-				`SELECT unit_price FROM shop_shelf WHERE id = $1`, id).Scan(&got); err != nil {
+				`SELECT unit_price FROM shop.shelf_items WHERE id = $1`, id).Scan(&got); err != nil {
 				return err
 			}
 			want, err := strconv.ParseInt(price, 10, 64)
@@ -487,7 +487,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		// a time. A bulk clear would be a second delivery mechanism to lose
 		// items in.
 		rows, err := pool.Query(ctx(), `
-			SELECT id FROM shop_shelf
+			SELECT id FROM shop.shelf_items
 			WHERE seller_uuid = $1 AND removed_at IS NULL`, uuidOf(player))
 		if err != nil {
 			return err
@@ -623,7 +623,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the chest version of "([^"]*)" becomes (\d+)$`, func(player string, version int) error {
 		var got int
-		err := pool.QueryRow(ctx(), `SELECT version FROM storage_state WHERE player_uuid = $1`, uuidOf(player)).Scan(&got)
+		err := pool.QueryRow(ctx(), `SELECT version FROM storage.virtual_state WHERE player_uuid = $1`, uuidOf(player)).Scan(&got)
 		if err != nil {
 			return fmt.Errorf("query version: %w", err)
 		}
@@ -635,7 +635,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the chest version of "([^"]*)" stays (\d+)$`, func(player string, version int) error {
 		var got int
-		err := pool.QueryRow(ctx(), `SELECT version FROM storage_state WHERE player_uuid = $1`, uuidOf(player)).Scan(&got)
+		err := pool.QueryRow(ctx(), `SELECT version FROM storage.virtual_state WHERE player_uuid = $1`, uuidOf(player)).Scan(&got)
 		if err != nil {
 			// if it has not been created yet, the default version is 1
 			got = 1
@@ -649,7 +649,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the chest of "([^"]*)" does not have the old item in slot (\d+)$`, func(player string, slot int) error {
 		var material string
 		err := pool.QueryRow(ctx(), `
-			SELECT material FROM storage_slots
+			SELECT material FROM storage.virtual_slots
 			WHERE player_uuid = $1 AND slot = $2 AND removed_at IS NULL`, uuidOf(player), slot).Scan(&material)
 		if err != nil {
 			return fmt.Errorf("no live row in slot %d: %w", slot, err)
@@ -664,7 +664,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 		func(player string, count int, action string) error {
 			var got int
 			err := pool.QueryRow(ctx(), `
-				SELECT count(*) FROM audit_journal
+				SELECT count(*) FROM ops.audit_journal
 				WHERE source = 'app' AND row_key = $1 AND entity = $2`, uuidOf(player), action).Scan(&got)
 			if err != nil {
 				return err
@@ -787,7 +787,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the shelf version of "([^"]*)" becomes (\d+)$`, func(player string, version int) error {
 		var got int
-		err := pool.QueryRow(ctx(), `SELECT version FROM shelf_state WHERE seller_uuid = $1`, uuidOf(player)).Scan(&got)
+		err := pool.QueryRow(ctx(), `SELECT version FROM shop.shelf_state WHERE seller_uuid = $1`, uuidOf(player)).Scan(&got)
 		if err != nil {
 			return fmt.Errorf("query shelf version: %w", err)
 		}
@@ -799,7 +799,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 
 	sc.Step(`^the shelf version of "([^"]*)" stays (\d+)$`, func(player string, version int) error {
 		var got int
-		err := pool.QueryRow(ctx(), `SELECT version FROM shelf_state WHERE seller_uuid = $1`, uuidOf(player)).Scan(&got)
+		err := pool.QueryRow(ctx(), `SELECT version FROM shop.shelf_state WHERE seller_uuid = $1`, uuidOf(player)).Scan(&got)
 		if err != nil {
 			got = 1
 		}
@@ -830,7 +830,7 @@ func registerStorageSteps(sc *godog.ScenarioContext, w *world) {
 			}
 			var got *int64
 			if err := pool.QueryRow(ctx(),
-				`SELECT unit_price FROM shop_shelf WHERE id = $1`, id).Scan(&got); err != nil {
+				`SELECT unit_price FROM shop.shelf_items WHERE id = $1`, id).Scan(&got); err != nil {
 				return err
 			}
 			if got != nil {
@@ -853,7 +853,7 @@ func splitScreen(id string) (string, string) {
 func chestUnits(playerUUID, material string) (int, error) {
 	var got int
 	err := pool.QueryRow(context.Background(), `
-		SELECT COALESCE(sum(qty), 0) FROM storage_slots
+		SELECT COALESCE(sum(qty), 0) FROM storage.virtual_slots
 		WHERE player_uuid = $1 AND material = $2 AND removed_at IS NULL`,
 		playerUUID, material).Scan(&got)
 	return got, err
@@ -862,7 +862,7 @@ func chestUnits(playerUUID, material string) (int, error) {
 func chestSlots(playerUUID string) (int, error) {
 	var got int
 	err := pool.QueryRow(context.Background(), `
-		SELECT count(*) FROM storage_slots
+		SELECT count(*) FROM storage.virtual_slots
 		WHERE player_uuid = $1 AND removed_at IS NULL`, playerUUID).Scan(&got)
 	return got, err
 }
@@ -870,7 +870,7 @@ func chestSlots(playerUUID string) (int, error) {
 func benchUnits(playerUUID, material string) (int, error) {
 	var got int
 	err := pool.QueryRow(context.Background(), `
-		SELECT COALESCE(sum(qty), 0) FROM shop_shelf
+		SELECT COALESCE(sum(qty), 0) FROM shop.shelf_items
 		WHERE seller_uuid = $1 AND upper(material) = upper($2) AND removed_at IS NULL`,
 		playerUUID, material).Scan(&got)
 	return got, err
@@ -884,7 +884,7 @@ func benchIDAt(playerUUID, slot string) (string, error) {
 		return "", err
 	}
 	rows, err := pool.Query(context.Background(), `
-		SELECT id FROM shop_shelf
+		SELECT id FROM shop.shelf_items
 		WHERE seller_uuid = $1 AND removed_at IS NULL
 		ORDER BY slot ASC, created_at ASC, id ASC`, playerUUID)
 	if err != nil {
@@ -968,7 +968,7 @@ func (w *world) depositBenchHeld(player string) error {
 func newestShelfRow(playerUUID string) string {
 	var id string
 	if err := pool.QueryRow(context.Background(), `
-		SELECT id FROM shop_shelf
+		SELECT id FROM shop.shelf_items
 		WHERE seller_uuid = $1 AND removed_at IS NULL
 		ORDER BY created_at DESC, id DESC LIMIT 1`, playerUUID).Scan(&id); err != nil {
 		return ""
@@ -1004,7 +1004,7 @@ func (w *world) announceBench(player, slot, _ string) error {
 func (w *world) announceLast(player string) error {
 	var id string
 	err := pool.QueryRow(context.Background(), `
-		SELECT id FROM shop_shelf
+		SELECT id FROM shop.shelf_items
 		WHERE seller_uuid = $1 AND removed_at IS NULL
 		ORDER BY created_at DESC, id DESC LIMIT 1`, uuidOf(player)).Scan(&id)
 	if err != nil {
@@ -1059,7 +1059,7 @@ func (w *world) trimShelf(taken int) error {
 func lastStorageRow(playerUUID string) (string, error) {
 	var id string
 	err := pool.QueryRow(context.Background(), `
-		SELECT id FROM storage_slots
+		SELECT id FROM storage.virtual_slots
 		WHERE player_uuid = $1 AND removed_at IS NULL
 		ORDER BY created_at DESC, id DESC LIMIT 1`, playerUUID).Scan(&id)
 	if err != nil {

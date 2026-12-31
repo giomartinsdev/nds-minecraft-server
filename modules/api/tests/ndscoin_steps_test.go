@@ -61,7 +61,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the bonus of "([^"]*)" has (\d+) NDSCoins in the database$`, func(player string, want int) error {
 		var got int64
 		err := pool.QueryRow(ctx(),
-			`SELECT amount FROM welcome_bonuses WHERE player_uuid = $1`, uuidOf(player)).Scan(&got)
+			`SELECT amount FROM coins.welcome_bonuses WHERE player_uuid = $1`, uuidOf(player)).Scan(&got)
 		if err != nil {
 			return fmt.Errorf("welcome bonus of %q: %w", player, err)
 		}
@@ -207,7 +207,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 			}
 			var got int64
 			err := pool.QueryRow(ctx(),
-				`SELECT COALESCE((SELECT balance FROM wallets WHERE player_uuid = $1), 0)`,
+				`SELECT COALESCE((SELECT balance FROM coins.wallets WHERE player_uuid = $1), 0)`,
 				uuidOf(player)).Scan(&got)
 			if err != nil {
 				return err
@@ -217,7 +217,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 			}
 			var claims int
 			if err := pool.QueryRow(ctx(), `
-				SELECT count(*) FROM mission_claims
+				SELECT count(*) FROM missions.daily_claims
 				WHERE player_uuid = $1 AND claim_date = $2 AND mission_id = $3`,
 				uuidOf(player), ndscoin.Day(clock()), mission.ID).Scan(&claims); err != nil {
 				return err
@@ -236,7 +236,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 			}
 			var claims int
 			if err := pool.QueryRow(ctx(), `
-				SELECT count(*) FROM mission_claims
+				SELECT count(*) FROM missions.daily_claims
 				WHERE player_uuid = $1 AND claim_date = $2 AND mission_id = $3`,
 				uuidOf(player), ndscoin.Day(clock()), mission.ID).Scan(&claims); err != nil {
 				return err
@@ -250,7 +250,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the balance of "([^"]*)" is recorded$`, func(player string) error {
 		var got int64
 		if err := pool.QueryRow(ctx(),
-			`SELECT COALESCE((SELECT balance FROM wallets WHERE player_uuid = $1), 0)`,
+			`SELECT COALESCE((SELECT balance FROM coins.wallets WHERE player_uuid = $1), 0)`,
 			uuidOf(player)).Scan(&got); err != nil {
 			return err
 		}
@@ -265,7 +265,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 		}
 		var got int64
 		if err := pool.QueryRow(ctx(),
-			`SELECT COALESCE((SELECT balance FROM wallets WHERE player_uuid = $1), 0)`,
+			`SELECT COALESCE((SELECT balance FROM coins.wallets WHERE player_uuid = $1), 0)`,
 			uuidOf(player)).Scan(&got); err != nil {
 			return err
 		}
@@ -407,7 +407,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 			}
 			var got int64
 			err := pool.QueryRow(ctx(),
-				`SELECT COALESCE((SELECT balance FROM wallets WHERE player_uuid = $1), 0)`,
+				`SELECT COALESCE((SELECT balance FROM coins.wallets WHERE player_uuid = $1), 0)`,
 				uuidOf(player)).Scan(&got)
 			if err != nil {
 				return err
@@ -418,7 +418,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 			}
 			var claims int
 			if err := pool.QueryRow(ctx(), `
-				SELECT count(*) FROM mission_week_claims
+				SELECT count(*) FROM missions.weekly_claims
 				WHERE player_uuid = $1 AND week_start = $2 AND mission_id = $3`,
 				uuidOf(player), ndscoin.WeekStart(clock()), mission.ID).Scan(&claims); err != nil {
 				return err
@@ -437,7 +437,7 @@ func registerNDSCoinSteps(sc *godog.ScenarioContext, w *world) {
 			}
 			var claims int
 			if err := pool.QueryRow(ctx(), `
-				SELECT count(*) FROM mission_week_claims
+				SELECT count(*) FROM missions.weekly_claims
 				WHERE player_uuid = $1 AND week_start = $2 AND mission_id = $3`,
 				uuidOf(player), ndscoin.WeekStart(clock()), mission.ID).Scan(&claims); err != nil {
 				return err
@@ -535,7 +535,7 @@ func missionDay(day string) (time.Time, error) {
 func (w *world) walletEquals(player string, want int64) error {
 	var got int64
 	err := pool.QueryRow(context.Background(),
-		`SELECT COALESCE((SELECT balance FROM wallets WHERE player_uuid = $1), 0)`,
+		`SELECT COALESCE((SELECT balance FROM coins.wallets WHERE player_uuid = $1), 0)`,
 		uuidOf(player)).Scan(&got)
 	if err != nil {
 		return err

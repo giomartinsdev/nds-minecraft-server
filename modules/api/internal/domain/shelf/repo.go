@@ -107,7 +107,7 @@ func scanEntry(row pgx.Row) (Entry, error) {
 func (r *Repo) List(ctx context.Context, sellerUUID string) ([]Entry, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT `+entryColumns+`
-		FROM shop_shelf
+		FROM shop.shelf_items
 		WHERE seller_uuid = $1 AND removed_at IS NULL
 		ORDER BY slot ASC NULLS LAST, created_at ASC, id ASC`, sellerUUID)
 	if err != nil {
@@ -136,7 +136,7 @@ func (r *Repo) Entry(ctx context.Context, id, ownerUUID string) (Entry, error) {
 		return Entry{}, ErrNotOwner
 	}
 	entry, err := scanEntry(r.db.QueryRow(ctx, `
-		SELECT `+entryColumns+` FROM shop_shelf
+		SELECT `+entryColumns+` FROM shop.shelf_items
 		WHERE id = $1 AND removed_at IS NULL`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Entry{}, errs.ErrNotFound
@@ -191,7 +191,7 @@ func (r *Repo) AddMany(ctx context.Context, entries []Entry) ([]Entry, error) {
 
 	var used int
 	if err := tx.QueryRow(ctx, `
-		SELECT count(*) FROM shop_shelf
+		SELECT count(*) FROM shop.shelf_items
 		WHERE seller_uuid = $1 AND removed_at IS NULL`, sellerUUID).Scan(&used); err != nil {
 		return nil, fmt.Errorf("count bench of %q: %w", sellerUUID, err)
 	}
@@ -204,7 +204,7 @@ func (r *Repo) AddMany(ctx context.Context, entries []Entry) ([]Entry, error) {
 	// chest consistent.
 	taken := map[int]bool{}
 	trows, err := tx.Query(ctx, `
-		SELECT slot FROM shop_shelf
+		SELECT slot FROM shop.shelf_items
 		WHERE seller_uuid = $1 AND removed_at IS NULL AND slot IS NOT NULL`,
 		sellerUUID)
 	if err != nil {
@@ -238,7 +238,7 @@ func (r *Repo) AddMany(ctx context.Context, entries []Entry) ([]Entry, error) {
 			entry.ID = "shelf_" + pgxdb.ShortID()
 		}
 		row, err := scanEntry(tx.QueryRow(ctx, `
-			INSERT INTO shop_shelf
+			INSERT INTO shop.shelf_items
 				(id, seller_uuid, seller_name, material, item_name, item_data, qty, slot)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 			RETURNING `+entryColumns,
@@ -263,10 +263,10 @@ func (r *Repo) AddMany(ctx context.Context, entries []Entry) ([]Entry, error) {
 // the unique live-slot index cannot race two transactions into the same slot.
 func lockShelfState(ctx context.Context, tx pgx.Tx, sellerUUID string) error {
 	_, err := tx.Exec(ctx, `
-		INSERT INTO shelf_state (seller_uuid, version, updated_at)
+		INSERT INTO shop.shelf_state (seller_uuid, version, updated_at)
 		VALUES ($1, 1, now())
 		ON CONFLICT (seller_uuid) DO UPDATE
-			SET updated_at = shelf_state.updated_at`, sellerUUID)
+			SET updated_at = shop.shelf_state.updated_at`, sellerUUID)
 	if err != nil {
 		return fmt.Errorf("lock shelf state %q: %w", sellerUUID, err)
 	}
@@ -293,7 +293,7 @@ func (r *Repo) SetPrice(ctx context.Context, id, ownerUUID string, price int64, 
 		return Entry{}, ErrNotOwner
 	}
 	entry, err := scanEntry(r.db.QueryRow(ctx, `
-		UPDATE shop_shelf SET unit_price = $2, price_mode = $3, updated_at = now()
+		UPDATE shop.shelf_items SET unit_price = $2, price_mode = $3, updated_at = now()
 		WHERE id = $1 AND removed_at IS NULL
 		RETURNING `+entryColumns, id, price, string(mode)))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -336,7 +336,7 @@ func (r *Repo) Announce(ctx context.Context, id, ownerUUID string) (shop.Listing
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	entry, err := scanEntry(tx.QueryRow(ctx, `
-		SELECT `+entryColumns+` FROM shop_shelf
+		SELECT `+entryColumns+` FROM shop.shelf_items
 		WHERE id = $1 AND removed_at IS NULL
 		FOR UPDATE`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -364,7 +364,7 @@ func (r *Repo) Announce(ctx context.Context, id, ownerUUID string) (shop.Listing
 		PriceMode: entry.PriceMode,
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO shop_listings
+		INSERT INTO shop.listings
 			(id, seller_uuid, seller_name, material, item_name, item_data, qty, unit_price,
 			 price_mode)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
@@ -374,7 +374,7 @@ func (r *Repo) Announce(ctx context.Context, id, ownerUUID string) (shop.Listing
 		return shop.Listing{}, fmt.Errorf("insert listing from bench: %w", err)
 	}
 	if _, err := tx.Exec(ctx,
-		`UPDATE shop_shelf SET removed_at = now(), updated_at = now() WHERE id = $1`,
+		`UPDATE shop.shelf_items SET removed_at = now(), updated_at = now() WHERE id = $1`,
 		entry.ID); err != nil {
 		return shop.Listing{}, fmt.Errorf("mark bench row %q sold: %w", entry.ID, err)
 	}
@@ -402,7 +402,7 @@ func (r *Repo) Remove(ctx context.Context, id, ownerUUID string) (Entry, error) 
 	}
 
 	entry, err := scanEntry(r.db.QueryRow(ctx, `
-		UPDATE shop_shelf SET removed_at = now(), updated_at = now()
+		UPDATE shop.shelf_items SET removed_at = now(), updated_at = now()
 		WHERE id = $1 AND removed_at IS NULL
 		RETURNING `+entryColumns, id))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -445,13 +445,13 @@ func (r *Repo) Restore(ctx context.Context, id, ownerUUID string) (Entry, error)
 	}
 
 	entry, err := scanEntry(r.db.QueryRow(ctx, `
-		UPDATE shop_shelf SET removed_at = NULL, updated_at = now()
+		UPDATE shop.shelf_items SET removed_at = NULL, updated_at = now()
 		WHERE id = $1 AND removed_at IS NOT NULL
 		RETURNING `+entryColumns, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Already live: the idempotent success.
 		live, readErr := scanEntry(r.db.QueryRow(ctx,
-			`SELECT `+entryColumns+` FROM shop_shelf WHERE id = $1`, id))
+			`SELECT `+entryColumns+` FROM shop.shelf_items WHERE id = $1`, id))
 		if readErr != nil {
 			return Entry{}, fmt.Errorf("read bench row %q: %w", id, readErr)
 		}
@@ -484,10 +484,10 @@ var ErrVersionConflict = errors.New("versão desatualizada")
 // of duplicating the item.
 func bumpVersion(ctx context.Context, tx pgx.Tx, sellerUUID string) error {
 	_, err := tx.Exec(ctx, `
-		INSERT INTO shelf_state (seller_uuid, version, updated_at)
+		INSERT INTO shop.shelf_state (seller_uuid, version, updated_at)
 		VALUES ($1, 2, now())
 		ON CONFLICT (seller_uuid) DO UPDATE
-			SET version = shelf_state.version + 1, updated_at = now()`, sellerUUID)
+			SET version = shop.shelf_state.version + 1, updated_at = now()`, sellerUUID)
 	if err != nil {
 		return fmt.Errorf("bump shelf version: %w", err)
 	}
@@ -515,7 +515,7 @@ type NativeSyncRequest struct {
 func (r *Repo) GetVersion(ctx context.Context, sellerUUID string) (int64, error) {
 	var v int64
 	err := r.db.QueryRow(ctx,
-		`SELECT version FROM shelf_state WHERE seller_uuid = $1`, sellerUUID).Scan(&v)
+		`SELECT version FROM shop.shelf_state WHERE seller_uuid = $1`, sellerUUID).Scan(&v)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 1, nil
 	}
@@ -562,7 +562,7 @@ func (r *Repo) SyncNative(ctx context.Context, req NativeSyncRequest) (int64, er
 	// Lock / upsert version row.
 	var currentVersion int64
 	err = tx.QueryRow(ctx, `
-		INSERT INTO shelf_state (seller_uuid, version, updated_at)
+		INSERT INTO shop.shelf_state (seller_uuid, version, updated_at)
 		VALUES ($1, 1, now())
 		ON CONFLICT (seller_uuid) DO UPDATE
 			SET updated_at = now()
@@ -574,7 +574,7 @@ func (r *Repo) SyncNative(ctx context.Context, req NativeSyncRequest) (int64, er
 	if req.Version != currentVersion {
 		_ = tx.Rollback(ctx)
 		_, _ = r.db.Exec(ctx, `
-			INSERT INTO audit_journal
+			INSERT INTO ops.audit_journal
 				(source, entity, op, row_key, actor_uuid, actor_name, payload)
 			VALUES ('app', 'SHELF_SYNC_CONFLICT', 'APP', $1, $2, $3,
 			        jsonb_build_object('version_from', $4::bigint,
@@ -594,7 +594,7 @@ func (r *Repo) SyncNative(ctx context.Context, req NativeSyncRequest) (int64, er
 	}
 	priceRows, err := tx.Query(ctx, `
 		SELECT slot, material, unit_price, price_mode
-		FROM shop_shelf
+		FROM shop.shelf_items
 		WHERE seller_uuid = $1 AND removed_at IS NULL AND slot IS NOT NULL`,
 		req.SellerUUID)
 	if err != nil {
@@ -616,7 +616,7 @@ func (r *Repo) SyncNative(ctx context.Context, req NativeSyncRequest) (int64, er
 
 	// Mark all live rows removed.
 	if _, err := tx.Exec(ctx, `
-		UPDATE shop_shelf SET removed_at = now(), updated_at = now()
+		UPDATE shop.shelf_items SET removed_at = now(), updated_at = now()
 		WHERE seller_uuid = $1 AND removed_at IS NULL`, req.SellerUUID); err != nil {
 		return 0, fmt.Errorf("clear live shelf rows: %w", err)
 	}
@@ -639,7 +639,7 @@ func (r *Repo) SyncNative(ctx context.Context, req NativeSyncRequest) (int64, er
 		}
 
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO shop_shelf
+			INSERT INTO shop.shelf_items
 				(id, seller_uuid, seller_name, material, item_name, item_data, qty, slot,
 				 unit_price, price_mode)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
@@ -651,13 +651,13 @@ func (r *Repo) SyncNative(ctx context.Context, req NativeSyncRequest) (int64, er
 
 	nextVersion := currentVersion + 1
 	if _, err := tx.Exec(ctx, `
-		UPDATE shelf_state SET version = $2, updated_at = now()
+		UPDATE shop.shelf_state SET version = $2, updated_at = now()
 		WHERE seller_uuid = $1`, req.SellerUUID, nextVersion); err != nil {
 		return 0, fmt.Errorf("advance shelf version: %w", err)
 	}
 
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO audit_journal
+		INSERT INTO ops.audit_journal
 			(source, entity, op, row_key, actor_uuid, actor_name, payload)
 		VALUES ('app', 'SHELF_SYNC', 'APP', $1, $2, $3,
 		        jsonb_build_object('version_from', $4::bigint,
@@ -679,7 +679,7 @@ func (r *Repo) SyncNative(ctx context.Context, req NativeSyncRequest) (int64, er
 func (r *Repo) owner(ctx context.Context, id string) (string, error) {
 	var owner string
 	err := r.db.QueryRow(ctx,
-		`SELECT seller_uuid FROM shop_shelf WHERE id = $1`, id).Scan(&owner)
+		`SELECT seller_uuid FROM shop.shelf_items WHERE id = $1`, id).Scan(&owner)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", errs.ErrNotFound
 	}
@@ -710,7 +710,7 @@ func (r *Repo) Trim(ctx context.Context, id, ownerUUID string, taken int) (Entry
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	entry, err := scanEntry(tx.QueryRow(ctx, `
-		SELECT `+entryColumns+` FROM shop_shelf
+		SELECT `+entryColumns+` FROM shop.shelf_items
 		WHERE id = $1 AND removed_at IS NULL
 		FOR UPDATE`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -728,7 +728,7 @@ func (r *Repo) Trim(ctx context.Context, id, ownerUUID string, taken int) (Entry
 
 	if taken == 0 {
 		if _, err := tx.Exec(ctx,
-			`UPDATE shop_shelf SET removed_at = now(), updated_at = now() WHERE id = $1`,
+			`UPDATE shop.shelf_items SET removed_at = now(), updated_at = now() WHERE id = $1`,
 			id); err != nil {
 			return Entry{}, fmt.Errorf("remove bench row %q: %w", id, err)
 		}
@@ -742,7 +742,7 @@ func (r *Repo) Trim(ctx context.Context, id, ownerUUID string, taken int) (Entry
 		return entry, nil
 	}
 	trimmed, err := scanEntry(tx.QueryRow(ctx, `
-		UPDATE shop_shelf SET qty = $2, updated_at = now()
+		UPDATE shop.shelf_items SET qty = $2, updated_at = now()
 		WHERE id = $1
 		RETURNING `+entryColumns, id, taken))
 	if err != nil {

@@ -95,7 +95,7 @@ func (r *Repo) Balances(ctx context.Context, uuids []string) ([]Wallet, error) {
 		return []Wallet{}, nil
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT player_uuid, player_name, balance FROM wallets
+		SELECT player_uuid, player_name, balance FROM coins.wallets
 		WHERE player_uuid = ANY($1)`, uuids)
 	if err != nil {
 		return nil, fmt.Errorf("read balances: %w", err)

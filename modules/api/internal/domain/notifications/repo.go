@@ -27,7 +27,7 @@ func NewRepo(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 func (r *Repo) PlayerByName(ctx context.Context, name string) (string, string, bool, error) {
 	var uuid, playerName string
 	err := r.db.QueryRow(ctx, `
-		SELECT player_uuid, player_name FROM wallets
+		SELECT player_uuid, player_name FROM coins.wallets
 		WHERE lower(player_name) = lower($1)
 		ORDER BY updated_at DESC
 		LIMIT 1`, name).Scan(&uuid, &playerName)
@@ -52,7 +52,7 @@ func (r *Repo) AddNotice(ctx context.Context, text string, targetUUID, targetNam
 		targetDisplay = &targetName
 	}
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO notices (text, target_uuid, target_name, author_uuid, author_name)
+		INSERT INTO content.notices (text, target_uuid, target_name, author_uuid, author_name)
 		VALUES ($1, $2, $3, $4, $5)`,
 		text, target, targetDisplay, authorUUID, authorName)
 	if err != nil {
@@ -74,8 +74,8 @@ func (r *Repo) Invites(ctx context.Context, playerName string, since, now time.T
 		       'Convite de guilda',
 		       g.name || ' te convidou. Veja em Guildas.',
 		       'SHIELD'
-		FROM guild_invites i
-		JOIN guilds g ON g.id = i.guild_id
+		FROM guild.invites i
+		JOIN guild.registry g ON g.id = i.guild_id
 		WHERE i.invitee = lower($1) AND i.created_at > $2 AND i.created_at <= $3
 		ORDER BY i.created_at DESC
 		LIMIT $4`, playerName, since, now, limit)
@@ -114,11 +114,11 @@ func (r *Repo) GuildChat(ctx context.Context, playerUUID string, since, now time
 		       '[' || g.tag || '] ' || m.player_name,
 		       m.body,
 		       'WRITABLE_BOOK'
-		FROM guild_messages m
-		JOIN guilds g ON g.id = m.guild_id
+		FROM guild.messages m
+		JOIN guild.registry g ON g.id = m.guild_id
 		WHERE m.player_uuid <> $1
 		  AND m.created_at > $2 AND m.created_at <= $3
-		  AND (EXISTS (SELECT 1 FROM guild_members mem
+		  AND (EXISTS (SELECT 1 FROM guild.members mem
 		               WHERE mem.guild_id = m.guild_id AND mem.player_uuid = $1)
 		       OR g.owner_uuid = $1)
 		ORDER BY m.created_at DESC, m.id DESC
