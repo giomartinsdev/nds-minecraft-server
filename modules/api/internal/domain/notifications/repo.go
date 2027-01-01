@@ -101,7 +101,7 @@ func (r *Repo) Invites(ctx context.Context, playerName string, since, now time.T
 // plugin to know who the members are; the feed already answers per player, and
 // the membership check happens here, in SQL, where it cannot be skipped.
 //
-// Membership is `guild_members` OR the owner column: the owner is inserted as a
+// Membership is `guild.members` OR the owner column: the owner is inserted as a
 // member on creation, but an old row (or a manual fix) must not silence the
 // founder's own guild.
 func (r *Repo) GuildChat(ctx context.Context, playerUUID string, since, now time.Time,

@@ -57,7 +57,7 @@ func (r *Repo) Upsert(ctx context.Context, player ui.Player, stats ui.Stats) err
 		stats.BlocksMined, stats.ItemsUsed, stats.Deaths, stats.DistanceCm,
 		stats.PlayersKilled)
 	if err != nil {
-		return fmt.Errorf("upsert player_stats: %w", err)
+		return fmt.Errorf("upsert content.player_stats: %w", err)
 	}
 	return nil
 }
@@ -104,7 +104,7 @@ func (r *Repo) Top(ctx context.Context, axis string, limit int) ([]Row, error) {
 		if err := rows.Scan(&row.PlayerUUID, &row.PlayerName, &row.PlaySeconds,
 			&row.MobsKilled, &row.BlocksMined, &row.ItemsUsed, &row.Deaths,
 			&row.DistanceCm, &row.PlayersKilled); err != nil {
-			return nil, fmt.Errorf("scan player_stats: %w", err)
+			return nil, fmt.Errorf("scan content.player_stats: %w", err)
 		}
 		out = append(out, row)
 	}

@@ -84,10 +84,10 @@ func tagLabel(tag, color string) string {
 //
 // ## Whose color it is
 //
-// The color belongs to the GUILD that owns the tag (`guilds.color`), not to the
+// The color belongs to the GUILD that owns the tag (`guild.registry.color`), not to the
 // player who shows it: the owner paints it once and every member wearing the tag
 // gets the same `&c`. A tag no guild owns (an admin grant) is always white, and
-// the legacy per-player column (`guild_tag_choices.color`) no longer paints
+// the historical per-player column (`guild.tag_choices.color`) no longer paints
 // anything — it is history the boot backfill reads once.
 func (m *Module) TagMap(ctx context.Context, colored bool) (map[string]string, error) {
 	chosen, err := m.repo.AllTagChoices(ctx)

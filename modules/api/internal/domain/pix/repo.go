@@ -200,7 +200,7 @@ func (r *Repo) Transfer(ctx context.Context, t Transfer) (Receipt, error) {
 	return Receipt{FromBalance: fromBalance, ToBalance: toBalance}, nil
 }
 
-// duplicate handles an id that is already in `pix_transfers`. The row is only
+// duplicate handles an id that is already in `coins.pix_transfers`. The row is only
 // accepted when it describes the SAME transfer; an id reused for a different
 // sender, recipient or amount is a conflict, not a retry.
 func (r *Repo) duplicate(ctx context.Context, tx pgx.Tx, t Transfer) (Receipt, error) {

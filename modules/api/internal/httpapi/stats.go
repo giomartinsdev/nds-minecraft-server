@@ -30,7 +30,7 @@ type statsRow struct {
 //
 // ## Why this exists
 //
-// `player_stats` only learns about a player when that player opens their own
+// `content.player_stats` only learns about a player when that player opens their own
 // profile, so the ranking shows whoever opened a profile and nobody else. The
 // sweep job reads the statistics files the server ALREADY writes to disk, which
 // covers everyone who ever played, online or not.

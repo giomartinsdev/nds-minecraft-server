@@ -35,7 +35,7 @@ commands in `plugin.yml` and it is the one that kicks (`kick-message` /
 - `whitelist.json.bak-20261204-160426` (old vanilla whitelist): **81 entries →
   79 unique names** (the source of "everyone").
 - Of the 81: **74 correct offline UUIDs** + **7 Floodgate** (Bedrock). No invalid
-  UUIDs. The database (`player_stats`) has only 4 players, because the v2 reset
+  UUIDs. The database (`content.player_stats`) has only 4 players, because the v2 reset
   cleared the history — the list of 81 is the most complete thing that exists.
 - Two names are already on the list; the other **77** go in now.
 

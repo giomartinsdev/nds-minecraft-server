@@ -3,7 +3,7 @@
 //
 // ## One vote per voter per poll
 //
-// `poll_votes` has one row per voter per poll, so changing your mind is an
+// `content.poll_votes` has one row per voter per poll, so changing your mind is an
 // UPSERT and there is no counter to correct.
 //
 // ## Suspense changes the ORDER too

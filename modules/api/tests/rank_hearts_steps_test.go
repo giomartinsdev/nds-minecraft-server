@@ -10,8 +10,8 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
 
-// The hearts scoreboard is the only axis that does NOT read the `player_stats` cache: possession
-// lives in `nds_hearts_owners`, the table the plugin mirrors on every change.
+// The hearts scoreboard is the only axis that does NOT read the `content.player_stats` cache: possession
+// lives in `hearts.owners`, the table the plugin mirrors on every change.
 // These steps prepare the possession in the database and the portrait the plugin sends on the
 // click — the split the renderer makes between "database truth" and "what only the
 // world knows".
@@ -76,8 +76,8 @@ func registerRankHeartsSteps(sc *godog.ScenarioContext, w *world) {
 }
 
 // seedHeartOwnership replaces one player's hearts and writes their name into the
-// scoreboard cache. The name matters: `nds_hearts_owners` stores only a uuid, and
-// the ranking must name who is OFFLINE too — `player_stats` is where the sweep
+// scoreboard cache. The name matters: `hearts.owners` stores only a uuid, and
+// the ranking must name who is OFFLINE too — `content.player_stats` is where the sweep
 // keeps everybody's name.
 func seedHeartOwnership(ctx context.Context, player, kinds string) error {
 	uuid := uuidOf(player)

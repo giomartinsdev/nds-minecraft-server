@@ -1,7 +1,7 @@
 Feature: Server scoreboard
 
   The API cannot reach the world: totals come from Paper in the body of each request. The
-  scoreboard reads the CACHE (`player_stats`) — each player's row is from the last
+  scoreboard reads the CACHE (`content.player_stats`) — each player's row is from the last
   profile they opened, and the lore says so instead of pretending to be live numbers. It is the
   honest price of not having the world: the scoreboard is a snapshot, not a clock.
 

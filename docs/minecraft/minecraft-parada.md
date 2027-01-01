@@ -33,14 +33,14 @@ a new database is never born in maintenance. The audit journal records the chang
 
 ## Stopping on an OLD version of the API
 
-The master switch (`server_settings.maintenance`) only works after the API that
+The master switch (`ops.server_settings.maintenance`) only works after the API that
 reads it is live. To stop before that — or if the panel is unreachable — use what
 the old version already understands: **turn off all modules in
 `ops.module_flags`**:
 
 ```sql
 -- stop
-INSERT INTO module_flags (module, enabled)
+INSERT INTO ops.module_flags (module, enabled)
 SELECT m, false
 FROM unnest(ARRAY['poll','shop','storage','shelf','voice','statistics',
                   'professions','ledger','inbox','hearts','pix','ndscoin',
@@ -48,7 +48,7 @@ FROM unnest(ARRAY['poll','shop','storage','shelf','voice','statistics',
 ON CONFLICT (module) DO UPDATE SET enabled = false, updated_at = now();
 
 -- turn back on (restores the state the admin had before)
--- keep the snapshot BEFORE stopping: SELECT module, enabled FROM module_flags;
+-- keep the snapshot BEFORE stopping: SELECT module, enabled FROM ops.module_flags;
 ```
 
 The modules screen (`admin_modules`) remains accessible to the admin on both

@@ -206,8 +206,8 @@ type Sale struct {
 
 // SaleTaxPercent is the tax in force on a fresh database: 5% of every sale
 // leaves circulation. It is only the DEFAULT now — the admin can change it in
-// game (`server_settings.shop.tax_percent`), and a stored row wins. Each sale
-// writes the tax it paid in `sales.tax`, so changing this never rewrites a past
+// game (`shop.tax_percent` in `ops.server_settings`), and a stored row wins. Each sale
+// writes the tax it paid in `shop.sales.tax`, so changing this never rewrites a past
 // sale's statement.
 const SaleTaxPercent int64 = 5
 

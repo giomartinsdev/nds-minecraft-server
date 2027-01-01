@@ -16,14 +16,14 @@
 # ## What the journal is NOT
 #
 # It is not a state table: nothing here is read to draw the chest. It is the
-# ledger. If it disagrees with `storage_slots`, the journal is the truth and the state is the
+# ledger. If it disagrees with `storage.virtual_slots`, the journal is the truth and the state is the
 # suspect.
 #
 # ## Actor
 #
 # The journal records the owner of the ROW when it has one (`player_uuid`, `seller_uuid`,
 # `buyer_uuid`). It does not record "who clicked" when the row lacks that data
-# (`module_flags` stores the switch, not the admin). The path for that is the
+# (`ops.module_flags` stores the switch, not the admin). The path for that is the
 # event trail, which carries the player in the payload — not an invented field.
 
 Feature: Audit journal for items and money

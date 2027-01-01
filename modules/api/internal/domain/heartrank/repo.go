@@ -8,7 +8,7 @@ import (
 )
 
 // Row is one player and how many hearts they hold. The NAME comes from the
-// scoreboard cache: `nds_hearts_owners` stores only a uuid, and the ranking has
+// scoreboard cache: `hearts.owners` stores only a uuid, and the ranking has
 // to write a name for a player who is offline. The StatsSweep keeps every
 // player's row there, online or not.
 type Row struct {

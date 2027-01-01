@@ -19,15 +19,15 @@ tables:
 
 | table | what it is |
 |---|---|
-| `screens` | one menu (or template): id, title, size (9–54), renderer |
-| `screen_items` | one item per slot: material, name, lore, glow, banner patterns, action |
-| `polls` | one poll: title, owner, deadline (`ends_at`), suspense (`hide_results`) |
-| `poll_options` | one option of a poll (unique label per poll) |
-| `poll_votes` | one vote per voter **per poll** (PK `(poll_slug, voter_uuid)`) |
-| `wallets` | one balance per player (`CHECK (balance >= 0)`) |
-| `shop_listings` | one item in custody: opaque payload + `qty` + `unit_price` |
-| `sales` | every purchase, with the payload delivered and the refund flag |
-| `daily_claims` | one row per player **per day** (PK `(player_uuid, claim_date)`) |
+| `content.screens` | one menu (or template): id, title, size (9–54), renderer |
+| `content.screen_items` | one item per slot: material, name, lore, glow, banner patterns, action |
+| `content.polls` | one poll: title, owner, deadline (`ends_at`), suspense (`hide_results`) |
+| `content.poll_options` | one option of a poll (unique label per poll) |
+| `content.poll_votes` | one vote per voter **per poll** (PK `(poll_slug, voter_uuid)`) |
+| `coins.wallets` | one balance per player (`CHECK (balance >= 0)`) |
+| `shop.listings` | one item in custody: opaque payload + `qty` + `unit_price` |
+| `shop.sales` | every purchase, with the payload delivered and the refund flag |
+| `coins.daily_claims` | one row per player **per day** (PK `(player_uuid, claim_date)`) |
 
 A new menu is an `INSERT`. Changing a text is an `UPDATE`. None of it needs a new
 jar on the server — which is what makes the configurable generic menu work without
@@ -263,7 +263,7 @@ the poll **ends** the result is revealed and the plugin announces it once
 | `voice`, `voice_groups`, `voice_group` | the Voice Mobile screens; the state comes from the plugin (see below) |
 | `shop` | market list (`shop`) or one shelf (`shop:<uuid>`): listings, wallet, chest, daily | 
 | `forbes` | one row per wallet, richest first |
-| `rank_*` | one scoreboard axis, in `config->'list_slots'`, paginated. The rows come from the `player_stats` cache, except `rank_professions`, which comes from the professions plugin on the click |
+| `rank_*` | one scoreboard axis, in `config->'list_slots'`, paginated. The rows come from the `content.player_stats` cache, except `rank_professions`, which comes from the professions plugin on the click |
 | `rank_guilds` | the guild hub (static) |
 | `rank_guild_*` | the same ten axes summed per guild; `rank_guild_professions:<guild id>` is the per-person view of one guild |
 
@@ -288,7 +288,7 @@ That has three design consequences:
 - **Nothing is stored.** The number is always the one from the instant of the
   click; there is no copy that can go stale waiting for a sync.
 - **The items in the database are the skeleton.** Slot, material, name and lore
-  live in `screen_items`; the service only replaces the `{st_*}`. Changing a
+  live in `content.screen_items`; the service only replaces the `{st_*}`. Changing a
   category is an `INSERT`.
 - **Only the profile screens pay the cost.** The plugin reads the statistics when
   the requested screen is `profile` or starts with `profile_`, because scanning
@@ -327,7 +327,7 @@ Contract rules:
 
 The Placar is the one place that ranks EVERYONE, including players who are
 offline. The API cannot read the world, so each profile render upserts that
-player's row into `player_stats` — the scoreboard is as fresh as the last profile
+player's row into `content.player_stats` — the scoreboard is as fresh as the last profile
 each player opened, and the screen's lore says so.
 
 Ten axes: `rank_playtime`, `rank_mobs`, `rank_blocks`, `rank_items`,
@@ -337,7 +337,7 @@ loudly instead of ranking everybody by the wrong column. Distances are printed
 with `FormatDistance` ("1.2 km") instead of the raw centimetres.
 
 The other three do not come from the cache. `rank_hearts` reads
-`nds_hearts_owners` (the plugin mirrors ownership on every change) and the
+`hearts.owners` (the plugin mirrors ownership on every change) and the
 NDSCoins door opens the same `forbes` screen as the balance hub: a wallet is a
 fact, not a profile snapshot, so a player who never opened the profile still
 counts. `rank_professions` is the exception below.
@@ -355,8 +355,8 @@ hub no longer has that list.
 The guild Placar mirrors the player one axis for axis — the same ten axes, one
 `rank_guild_*` screen each, all reached through the `rank_guilds` hub. A guild's
 number is the SUM of its members. Each axis is summed per player first, so ONE
-statement serves a cached column (`player_stats`), a count
-(`nds_hearts_owners`) and a balance (`wallets`); the axis name becomes a query
+statement serves a cached column (`content.player_stats`), a count
+(`hearts.owners`) and a balance (`coins.wallets`); the axis name becomes a query
 in ONE map (`axisSources`), the guild twin of `axisColumns`.
 
 `rank_guild_professions` is the twin of `rank_professions`: the plugin sends the
@@ -472,7 +472,7 @@ a new seller never needs a new screen.
 
 - **First join** — `POST /v1/players/joined` credits the welcome bonus once per
   player (`ndscoin.welcome_amount` in `/ndsa` → Central de domínio, 100
-  NDSCoins by default). The primary key of `welcome_bonuses` is the rule: a
+  NDSCoins by default). The primary key of `coins.welcome_bonuses` is the rule: a
   replayed event or a second replica inserts nothing and pays nothing.
 - **Daily missions** — five missions are drawn from a pool of twenty-three by a
   hash of the server's date, so every replica shows the same five without storing
@@ -480,7 +480,7 @@ a new seller never needs a new screen.
   lifetime statistic on the first online poll of the day (login, midnight, or
   the first screen open for an older plugin). Rewards are credited automatically
   on the live feed poll (`POST /v1/notifications`), gated by the
-  `mission_claims` primary key; the `ndscoin_claim` click stays as an idempotent
+  `missions.daily_claims` primary key; the `ndscoin_claim` click stays as an idempotent
   fallback. The rotation has **no PvP**: killing players was replaced by fishing
   (`Pool` in `internal/domain/ndscoin/model.go`); after the original cut to
   ~40% the live rewards were doubled again on 2026-12-29. The cut is dated
@@ -488,12 +488,12 @@ a new seller never needs a new screen.
   nerf never reaches backwards into a day in progress.
 - **Weekly missions** — four harder, better-paying missions (one per metric at
   most) drawn by a hash of the Monday week start in Brazil. They use their own
-  baselines and claims (`mission_week_baselines`, `mission_week_claims`), count
+  baselines and claims (`missions.weekly_baselines`, `missions.weekly_claims`), count
   the whole Monday–Sunday week, and are paid automatically by the same feed
   poll. They show up in the inbox and the statement like any other reward.
 - **Sales** — a tax leaves circulation on every sale. The rate is 5% by default
   and the admin can change it in game (the `ndsa` central and the dedicated
-  domain screen write `server_settings.shop.tax_percent`); the buyer pays the
+  domain screen write the `shop.tax_percent` key in `ops.server_settings`); the buyer pays the
   listing total, the seller receives `total - floor(total * rate / 100)`, and a
   refund returns the buyer's full payment (the tax comes back with it). Each
   sale stores the tax it paid, so changing the rate never rewrites the past.
@@ -515,7 +515,7 @@ Three guards, in layers, because this is the part that must never lose money:
 
 1. `UPDATE ... WHERE balance >= total` — the common refusal is a clean
    `ok:false`, not an exception.
-2. `CHECK (balance >= 0)` on `wallets` — a future bug that forgets the `WHERE`
+2. `CHECK (balance >= 0)` on `coins.wallets` — a future bug that forgets the `WHERE`
    fails at COMMIT instead of minting a negative wallet.
 3. `FOR UPDATE` on the listing — two buyers of the last unit cannot both read
    `qty: 1`. Tested (`shop.feature`, two goroutines).
@@ -532,7 +532,7 @@ several buyers. The lore shows quantity, unit price and the listing total.
 
 ### The item is an opaque payload
 
-`shop_listings.item_data` is what the plugin serialized — the API never parses it.
+`shop.listings.item_data` is what the plugin serialized — the API never parses it.
 Parsing NBT here would mean both sides agreeing on a serializer, and any
 disagreement silently hands the buyer a different item (an enchantment, a custom
 name, durability gone). The payload is a template of **one** unit; `qty` is the
@@ -783,15 +783,15 @@ database that never reaches the head resolves nothing.
 
 ## Going further
 
-- **New menu**: `INSERT INTO screens` + `INSERT INTO screen_items`. Tested
+- **New menu**: `INSERT INTO content.screens` + `INSERT INTO content.screen_items`. Tested
   (`menu.feature`, "um menu novo é só um INSERT").
 - **New poll**: click "Criar enquete" in the list (or "Nova enquete" in the
-  admin panel; it asks for the name in a prompt) or `INSERT INTO polls`. No new
+  admin panel; it asks for the name in a prompt) or `INSERT INTO content.polls`. No new
   screen. Tested in `admin.feature` and `poll.feature`.
 - **Bigger screen**: `size` up to 54; long poll and option lists paginate.
 - **Another renderer**: `static`, `polls`, `poll`, `admin_polls`, `profile*`,
   `voice*`, `shop`, `forbes`, `rank*`, `professions*`, `guilds*`. Anything else
-  fits in `screen_items` without code.
+  fits in `content.screen_items` without code.
 - **Change the daily amount**: `shop.DailyAmount` in `internal/domain/shop`.
 - **Change the listing limit**: `shop.MaxStack` (192 = three stacks).
 - **Change the price ceiling**: `shop.MaxUnitPrice` (1 billion NDSCoins).

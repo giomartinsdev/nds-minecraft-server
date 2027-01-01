@@ -67,7 +67,7 @@ func registerGuildsSteps(sc *godog.ScenarioContext, w *world) {
 	})
 
 	// The guild invite picker reads the persistent player directory, not the
-	// online roster: these players exist offline in `player_stats`.
+	// online roster: these players exist offline in `content.player_stats`.
 	sc.Step(`^the players "([^"]*)" are known$`, func(list string) error {
 		for _, name := range strings.Split(list, ",") {
 			name = strings.TrimSpace(name)

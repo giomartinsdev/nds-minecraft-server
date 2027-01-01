@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/cucumber/godog"
+
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/postgres"
 )
 
 // One journal, three sources.
@@ -247,6 +249,129 @@ func registerSingleTrailSteps(sc *godog.ScenarioContext, w *world) {
 		}
 		if exists {
 			return fmt.Errorf("table %q still exists", name)
+		}
+		return nil
+	})
+
+	sc.Step(`^an old database with legacy shop and chest columns$`, func() error {
+		stmts := []string{
+			`ALTER TABLE shop.listings ADD COLUMN IF NOT EXISTS seller_profession TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE shop.sales ADD COLUMN IF NOT EXISTS seller_profession TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE shop.sales DROP CONSTRAINT IF EXISTS sales_bonus_check`,
+			`ALTER TABLE shop.sales DROP CONSTRAINT IF EXISTS sales_discount_check`,
+			`ALTER TABLE shop.sales ADD COLUMN IF NOT EXISTS bonus BIGINT NOT NULL DEFAULT 0`,
+			`ALTER TABLE shop.sales ADD COLUMN IF NOT EXISTS discount BIGINT NOT NULL DEFAULT 0`,
+			`ALTER TABLE shop.sales ADD CONSTRAINT sales_bonus_check CHECK (bonus >= 0)`,
+			`ALTER TABLE shop.sales ADD CONSTRAINT sales_discount_check CHECK (discount >= 0)`,
+			`ALTER TABLE storage.chests ADD COLUMN IF NOT EXISTS is_double BOOLEAN NOT NULL DEFAULT FALSE`,
+			`ALTER TABLE storage.chests ADD COLUMN IF NOT EXISTS tier TEXT NOT NULL DEFAULT 'vanilla'`,
+			`CREATE TABLE IF NOT EXISTS public.nds_hearts_players (uuid UUID PRIMARY KEY)`,
+			`CREATE TABLE IF NOT EXISTS public.nds_hearts_boss_claims (boss TEXT PRIMARY KEY)`,
+		}
+		for _, stmt := range stmts {
+			if _, err := pool.Exec(ctx(), stmt); err != nil {
+				return fmt.Errorf("seed legacy catalog: %w", err)
+			}
+		}
+		return nil
+	})
+
+	sc.Step(`^an old database with legacy audit defaults and missing checks$`, func() error {
+		stmts := []string{
+			`ALTER TABLE ops.audit_journal ALTER COLUMN entity SET DEFAULT ''`,
+			`ALTER TABLE ops.audit_journal ALTER COLUMN op DROP DEFAULT`,
+			`ALTER TABLE ops.audit_journal DROP CONSTRAINT IF EXISTS audit_journal_source_check`,
+			`ALTER TABLE shop.sales DROP CONSTRAINT IF EXISTS sales_tax_check`,
+		}
+		for _, stmt := range stmts {
+			if _, err := pool.Exec(ctx(), stmt); err != nil {
+				return fmt.Errorf("seed legacy audit contract: %w", err)
+			}
+		}
+		return nil
+	})
+
+	sc.Step(`^the server starts and applies the schema again$`, func() error {
+		if err := postgres.Schema(context.Background(), pool); err != nil {
+			return err
+		}
+		return nil
+	})
+
+	sc.Step(`^the legacy columns do not exist$`, func() error {
+		legacy := []struct{ schema, table, column string }{
+			{"shop", "listings", "seller_profession"},
+			{"shop", "sales", "seller_profession"},
+			{"shop", "sales", "bonus"},
+			{"shop", "sales", "discount"},
+			{"storage", "chests", "is_double"},
+			{"storage", "chests", "tier"},
+		}
+		for _, c := range legacy {
+			var exists bool
+			if err := pool.QueryRow(ctx(), `
+				SELECT EXISTS (
+					SELECT 1 FROM information_schema.columns
+					 WHERE table_schema = $1 AND table_name = $2 AND column_name = $3
+				)`, c.schema, c.table, c.column).Scan(&exists); err != nil {
+				return err
+			}
+			if exists {
+				return fmt.Errorf("legacy column %s.%s.%s still exists", c.schema, c.table, c.column)
+			}
+		}
+		return nil
+	})
+
+	sc.Step(`^the retired sales constraints do not exist$`, func() error {
+		var got int
+		if err := pool.QueryRow(ctx(), `
+			SELECT count(*) FROM pg_constraint
+			 WHERE conrelid = 'shop.sales'::regclass
+			   AND conname IN ('sales_bonus_check', 'sales_discount_check')`).Scan(&got); err != nil {
+			return err
+		}
+		if got != 0 {
+			return fmt.Errorf("%d retired sales constraints still exist", got)
+		}
+		return nil
+	})
+
+	sc.Step(`^the audit defaults are aligned$`, func() error {
+		var entityDefault, opDefault string
+		if err := pool.QueryRow(ctx(), `
+			SELECT coalesce(column_default, '')
+			FROM information_schema.columns
+			WHERE table_schema = 'ops' AND table_name = 'audit_journal'
+			  AND column_name = 'entity'`).Scan(&entityDefault); err != nil {
+			return err
+		}
+		if entityDefault != "" {
+			return fmt.Errorf("ops.audit_journal.entity still defaults to %q", entityDefault)
+		}
+		if err := pool.QueryRow(ctx(), `
+			SELECT coalesce(column_default, '')
+			FROM information_schema.columns
+			WHERE table_schema = 'ops' AND table_name = 'audit_journal'
+			  AND column_name = 'op'`).Scan(&opDefault); err != nil {
+			return err
+		}
+		if opDefault != "'APP'::text" {
+			return fmt.Errorf("ops.audit_journal.op defaults to %q, expected 'APP'", opDefault)
+		}
+		return nil
+	})
+
+	sc.Step(`^the audit and sales checks exist$`, func() error {
+		var got int
+		if err := pool.QueryRow(ctx(), `
+			SELECT count(*) FROM pg_constraint
+			 WHERE (conrelid = 'ops.audit_journal'::regclass AND conname = 'audit_journal_source_check')
+			    OR (conrelid = 'shop.sales'::regclass AND conname = 'sales_tax_check')`).Scan(&got); err != nil {
+			return err
+		}
+		if got != 2 {
+			return fmt.Errorf("%d of 2 audit/sales checks exist", got)
 		}
 		return nil
 	})

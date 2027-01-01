@@ -26,7 +26,7 @@ run inside the server — that does not become HTTP in the middle of a tick.
 Everything `/nds` draws is read from Postgres on every open. Changing:
 
 - text, icon, slot, order, lore of a button;
-- turning a module on/off (`module_flags`);
+- turning a module on/off (`ops.module_flags`);
 - new screen, poll, notification, guild tag;
 - menu seed, including fixing an already-seeded database;
 

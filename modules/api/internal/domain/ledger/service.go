@@ -3,8 +3,8 @@
 // ## Why it reads the money tables instead of copying them
 //
 // Every coin movement the server records already lives in tables that are the
-// truth: `sales` records each purchase (buyer and seller sides) and the tax,
-// `welcome_bonuses` the first-join bonus and `mission_claims` each reward. A
+// truth: `shop.sales` records each purchase (buyer and seller sides) and the tax,
+// `coins.welcome_bonuses` the first-join bonus and `missions.daily_claims` each reward. A
 // statement table would be a second copy of the same facts and would drift the
 // first time a module forgot to append. The statement is a UNION over the
 // truth, newest first, capped — a history that cannot disagree with the
@@ -22,7 +22,7 @@ import (
 )
 
 // ItemKeyPrefix + id is one statement row. The rows do not exist in
-// `screen_items`: clicking one answers "read only" instead of the database's
+// `content.screen_items`: clicking one answers "read only" instead of the database's
 // "Slot vazio", which would look like a defect in an item that has a name and
 // an amount.
 const ItemKeyPrefix = "ledger.item."

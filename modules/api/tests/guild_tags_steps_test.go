@@ -68,7 +68,7 @@ func registerGuildTagsSteps(sc *godog.ScenarioContext, w *world) {
 	})
 
 	// The LEGACY per-player color. The screen no longer writes it (the color is
-	// the guild's, in `guilds.color`); the boot backfill is its only reader.
+	// the guild's, in `guild.registry.color`); the boot backfill is its only reader.
 	sc.Step(`^"([^"]*)" painted the tag "([^"]*)"$`, func(name, color string) error {
 		return w.guilds.SetTagColor(context.Background(), uuidOf(name), color)
 	})
@@ -93,7 +93,7 @@ func registerGuildTagsSteps(sc *godog.ScenarioContext, w *world) {
 	})
 
 	// Re-applying the DDL is what production does on every boot, and the
-	// backfill of `guilds.color` rides it. It is idempotent, so a scenario can
+	// backfill of `guild.registry.color` rides it. It is idempotent, so a scenario can
 	// seed the legacy rows and see the migration happen for real.
 	sc.Step(`^the database schema is applied again$`, func() error {
 		return postgres.Schema(context.Background(), pool)

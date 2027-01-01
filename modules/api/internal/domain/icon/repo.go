@@ -131,7 +131,7 @@ func (r *Repo) ResetAll(ctx context.Context, actor ui.Player) error {
 // — but the error is real, so it surfaces to the logs through the caller.
 //
 // It writes to the SINGLE journal (`source = 'app'`): an icon swap is not a row
-// change the trigger can see (it writes `ui_icons`, which is not audited), and
+// change the trigger can see (it writes `content.icons`, which is not audited), and
 // it is not a domain event. `row_key` is the icon id, `entity` the action.
 func (r *Repo) audit(ctx context.Context, key, action, material string, patterns []byte, actor ui.Player) error {
 	if patterns == nil {
@@ -153,7 +153,7 @@ func (r *Repo) audit(ctx context.Context, key, action, material string, patterns
 // every icon it wiped — its `*` row answers for all of them.
 //
 // It reads the single journal filtered by `source = 'app'`: the trigger never
-// writes to `ui_icons`, so every app row about an icon is one of ours.
+// writes to `content.icons`, so every app row about an icon is one of ours.
 func (r *Repo) LatestChange(ctx context.Context) (map[string]Change, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT DISTINCT ON (row_key) row_key, entity, actor_name, at,

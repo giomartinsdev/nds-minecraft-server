@@ -16,7 +16,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
 
-// Name is the module id on the switchboard and in `module_flags`.
+// Name is the module id on the switchboard and in `ops.module_flags`.
 const Name = "pix"
 
 // MainKey is the screen's door. The kernel hides it while the module is off.
@@ -24,7 +24,7 @@ const Name = "pix"
 // its top row. `main.pix` was the v1 home shortcut and no longer exists.
 const MainKey = "ndscoin.pix"
 
-// Derived keys. They are not stored in `screen_items`: the recipient list comes
+// Derived keys. They are not stored in `content.screen_items`: the recipient list comes
 // from the online roster the plugin sends with the click.
 const (
 	// SendPrefix + the recipient's uuid + "." + their name is one row of the

@@ -1,10 +1,10 @@
 Feature: Inbox
 
   The news does not live in a messages table: each type is DERIVED from the
-  table that already recorded it — sale (`sales`), purchase (the other side of
-  `sales`), welcome (`welcome_bonuses`), mission (`mission_claims`), daily
-  claim (`daily_claims`), Pix (`pix_transfers`) and finished poll (the clock).
-  What exists is the watermark (`inbox_reads`): the instant of the last read. The
+  table that already recorded it — sale (`shop.sales`), purchase (the other side of
+  `shop.sales`), welcome (`coins.welcome_bonuses`), mission (`missions.daily_claims`), daily
+  claim (`coins.daily_claims`), Pix (`coins.pix_transfers`) and finished poll (the clock).
+  What exists is the watermark (`content.inbox_reads`): the instant of the last read. The
   home notifies with a shining bell while there is news — and "marcar como
   lidas" is a player gesture, never automatic on opening.
 

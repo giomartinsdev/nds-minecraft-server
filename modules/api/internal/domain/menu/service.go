@@ -655,7 +655,7 @@ func (*Service) applyModels(items []ui.Item) {
 	}
 }
 
-// applyIcons is the runtime icon overlay: what the admin set in `ui_icons`
+// applyIcons is the runtime icon overlay: what the admin set in `content.icons`
 // replaces the material and the banner layers of EVERY screen, for EVERY
 // player, on the next render. It runs after the modules merged and before the
 // placeholders, so it wraps whatever the render finally is.

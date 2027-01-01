@@ -6,7 +6,7 @@
 // A listing needs a price. The player picks the item first and types the price
 // second, and between the two the item must live somewhere. Keeping it in the
 // inventory would lose it on the first crash between "I picked it" and "I set the
-// price"; writing it straight into `shop_listings` would need a listing the shop
+// price"; writing it straight into `shop.listings` would need a listing the shop
 // cannot sell. So the bench is custody WITHOUT a price: the item left the
 // inventory, only its owner sees it, and it waits for a number.
 //

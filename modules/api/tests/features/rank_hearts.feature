@@ -1,13 +1,13 @@
 Feature: Heart leaderboard
 
-  Heart ownership lives in Postgres (`nds_hearts_owners`): the plugin mirrors
+  Heart ownership lives in Postgres (`hearts.owners`): the plugin mirrors
   every change, so the Leaderboard also ranks offline players. What only the
   world knows — which are ACTIVE, which are SEALED and the health bonus — arrives
   in the plugin snapshot and appears on the line of whoever is online.
 
   ## Why this axis is not a `rank_*` in the stats module
 
-  The other axes read the `player_stats` cache, which only knows whoever opened the
+  The other axes read the `content.player_stats` cache, which only knows whoever opened the
   profile. Heart ownership is already a real table, written by the plugin on
   every change: its ranking is not a snapshot of the last profile, it is the current
   ownership. That is why an offline player's line remains correct.

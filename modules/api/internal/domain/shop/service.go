@@ -812,7 +812,7 @@ func (m *Module) ResolveKey(ctx context.Context, key string, req menu.Request) (
 		return action, true
 	}
 	// The admin central's tax row is DERIVED: the seed owns no line for it, and
-	// the value is read from `server_settings` at render time.
+	// the value is read from `ops.server_settings` at render time.
 	if key == AdminTaxKey {
 		return ui.Action{Type: ActionTax}, true
 	}
@@ -1188,7 +1188,7 @@ func (m *Module) purchase(ctx context.Context, req menu.Request, listing Listing
 			sale.Buyer, sale.Qty, ui.StripColors(sale.ItemName), ui.StripColors(sale.Seller),
 			ui.AddThousands(int(sale.Total))),
 		// The payload left custody in the same transaction that wrote the
-		// sale. The plugin delivers it; if delivery fails, the `sales` row is
+		// sale. The plugin delivers it; if delivery fails, the `shop.sales` row is
 		// what a reversal is computed against.
 		Item: &ui.DeliveredItem{
 			Material: sale.Material,

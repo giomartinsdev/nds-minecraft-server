@@ -584,7 +584,7 @@ func (r *Repo) AddAdminTag(ctx context.Context, playerUUID, tag string) error {
 
 // TagChoice is the tag the player chose to show and the EFFECTIVE palette name
 // of its color (empty = default white). The color belongs to the GUILD that owns
-// the tag (`guilds.color`); a tag no guild owns is an admin grant and is white.
+// the tag (`guild.registry.color`); a tag no guild owns is an admin grant and is white.
 // No row means no tag chosen.
 func (r *Repo) TagChoice(ctx context.Context, playerUUID string) (string, string, error) {
 	var tag, color string
@@ -601,7 +601,7 @@ func (r *Repo) TagChoice(ctx context.Context, playerUUID string) (string, string
 }
 
 // SetTagChoice stores the chosen tag; an empty tag clears the choice. The
-// legacy COLOR of the row is deliberately kept: it is what the boot backfill
+// historical COLOR of the row is deliberately kept: it is what the boot backfill
 // reads to give each guild a starting color.
 func (r *Repo) SetTagChoice(ctx context.Context, playerUUID, tag string) error {
 	if tag == "" {
@@ -635,7 +635,7 @@ func (r *Repo) ClearTagChoiceIf(ctx context.Context, playerUUID, tag string) err
 
 // SetTagColor stores the palette name of a tag color in the LEGACY per-player
 // column. The screen no longer writes it (the color is the guild's, in
-// `guilds.color`); it exists for the boot backfill and for the history a
+// `guild.registry.color`); it exists for the boot backfill and for the history a
 // database created before the change already carries. The caller validates the
 // name against the palette; the repo just writes.
 func (r *Repo) SetTagColor(ctx context.Context, playerUUID, color string) error {
@@ -655,7 +655,7 @@ func (r *Repo) SetTagColor(ctx context.Context, playerUUID, color string) error 
 // numbers, or "Lobos tem 5 mortes" would contradict its own members' rows.
 //
 // Seven axes are a COLUMN of the profile cache. Hearts and money are not: they
-// have a table of truth of their own (`nds_hearts_owners`, `wallets`), so a
+// have a table of truth of their own (`hearts.owners`, `coins.wallets`), so a
 // player who never opened the profile still contributes. The `value` is summed
 // PER PLAYER first, which lets one statement serve a column (one row per
 // player), a count (one row per heart) and a balance (one row per wallet).

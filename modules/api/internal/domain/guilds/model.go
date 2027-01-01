@@ -3,7 +3,7 @@
 //
 // ## A player belongs to MORE THAN ONE guild
 //
-// Nothing here enforces "one guild per player": `guild_members` is keyed by
+// Nothing here enforces "one guild per player": `guild.members` is keyed by
 // (guild, player), so the same person can be in two clans at once. The guild
 // list of a screen only ever lists the guilds of the VIEWER, which is what keeps
 // that multiplicity private — the only public part is the tag the player
@@ -72,7 +72,7 @@ type Message struct {
 }
 
 // GuildRank is one row of the ranking: the guild and the SUM of its members on
-// one axis. The sum is a cache read (`player_stats`), exactly like the player
+// one axis. The sum is a cache read (`content.player_stats`), exactly like the player
 // scoreboard — a guild is as fresh as the profiles its members opened.
 type GuildRank struct {
 	GuildID string

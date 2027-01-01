@@ -75,7 +75,7 @@ func (r *Repo) Wallet(ctx context.Context, playerUUID string) (Wallet, error) {
 /* -------------------------------------------------------------- baseline */
 
 // EnsureBaseline records the day's baseline if it does not exist yet. It uses
-// the same `mission_baselines` row as the NDSCoin daily missions: the plugin's
+// the same `missions.daily_baselines` row as the NDSCoin daily missions: the plugin's
 // live poll already creates it on join or after midnight, so a contract accepted
 // later counts from the start of the day instead of from the click.
 func (r *Repo) EnsureBaseline(ctx context.Context, playerUUID, day string, stats ui.Stats) error {

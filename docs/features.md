@@ -24,7 +24,7 @@ of what exists in the codebase.
   prompts that return typed text as a click with `prompt`/`text`.
 - **Icons catalog:** `/v1/icons` + admin icon editor; icons are item models with
   material fallback for players without the pack.
-- **Maintenance switch:** `server_settings.maintenance` stops all player menus
+- **Maintenance switch:** `ops.server_settings.maintenance` stops all player menus
   and clicks (`NDS under maintenance`) while `/ndsa` stays accessible; per-module
   switches live in `ops.module_flags`.
 - **Central domain settings (`/ndsa` → Central de domínio):** a dedicated
@@ -55,7 +55,7 @@ of what exists in the codebase.
   `/ndsa` → Central de domínio), daily claims, daily/weekly missions with
   baselines and automatic payouts, admin wallet adjustments, sales tax (default
   5% configurable in `/ndsa`), ledger/statement, Forbes ranking.
-- **Pix transfers** between players recorded in `pix_transfers`, with private
+- **Pix transfers** between players recorded in `coins.pix_transfers`, with private
   recipient notifications (no server-wide broadcast).
 - **Shop:** listings enter custody with opaque item payloads, max stack 192
   (three stacks), unit price ceiling 1,000,000,000 NDSCoins; purchases,
@@ -110,7 +110,7 @@ of what exists in the codebase.
   (including batch shift-click and netherite smithing), combat, fishing,
   brewing, farming, breeding, shearing, milking, flowers, honey and mushrooms.
   Rates are live-adjustable via `/ndsa profissao xp ...` and stored in Postgres
-  through the public API (`nds_professions_settings`).
+  through the public API (`professions.settings`).
 - **Progression:** levels with a configured curve, HUD progress line and
   level-up messages; passive/active abilities at level 10 and 15 (the second
   ability moved to 15) and level-30 ability tools/Icons previewed in
@@ -118,8 +118,8 @@ of what exists in the codebase.
 - **Social:** profession portrait sent with menu requests for rankings/compare
   screens, API mirror tests and rendering.
 - **Data ownership:** Postgres behind the public API (`/v1/nds-professions/*`:
-  `nds_professions_players`, `nds_professions_settings`,
-  `nds_professions_blocks`). The plugin loads a snapshot at boot and writes
+  `professions.players`, `professions.settings`,
+  `professions.blocks`). The plugin loads a snapshot at boot and writes
   asynchronously, same contract as the hearts mirror; save interval configurable
   (`save-seconds`), `/ndsa profissao` admin commands for level/XP adjustments,
   import/reload. The local `professions.db` remains on disk as an offline
@@ -143,8 +143,8 @@ of what exists in the codebase.
 
 ## Containers and chest protection (`NDSChestsImprovements`)
 
-- `chestsim` API domain stores containers (`csi_containers`), trusted players
-  (`csi_trusted`), password access (`csi_password_access`), per-face hopper
+- `chestsim` API domain stores containers (`storage.chests`), trusted players
+  (`storage.chest_trusted`), password access (`storage.chest_passwords`), per-face hopper
   permissions (`HopperFaces`) and stats/migration state.
 - API routes to ensure/authorize/delete/move containers, add/remove trusted
   players, set/remove/verify passwords, toggle hopper faces, migrate, state and
@@ -159,8 +159,8 @@ of what exists in the codebase.
 - **Pets album and shop** rendered by the API (`pets` domain), while ownership
   is stored by **FreeMinecraftModels** on the player; the plugin sends the
   portrait and applies `pets ...` commands through its FMM bridge.
-- API keeps the pet catalog (`pet_species`: price/enabled) and purchase ledger
-  (`pet_purchases`), with deliver/refund routes for failure compensation.
+- API keeps the pet catalog (`pets.species`: price/enabled) and purchase ledger
+  (`pets.purchases`), with deliver/refund routes for failure compensation.
 - **Visual previews:** 16 pet renders are shown in `docs/assets/pets/` and the
   README gallery.
 - Optional NPC entry and static example pets are configured in
@@ -175,8 +175,8 @@ of what exists in the codebase.
 - **Guild tag color belongs to the guild:** 13-color palette (white, gray,
   black, red, gold, yellow, green, dark green, aqua, dark aqua, blue,
   light purple, dark purple) in `guilds/tags.go`; owner/co-leader paints, admin
-  tag is always white; `guild_tag_choices.color` is backfilled idempotently on
-  boot into `guilds.color`.
+  tag is always white; `guild.tag_choices.color` is backfilled idempotently on
+  boot into `guild.registry.color`.
 - `/nds guild <tag> <message>` sends guild chat; `/v1/guilds/tags?colors=1` feeds
   TAB via `%ndsguilds_tag%` PlaceholderAPI expansion (colour translated `&`→`§`);
   raw tags for older consumers without `colors=1`.
@@ -202,13 +202,13 @@ of what exists in the codebase.
   the chest's "mark as read" action; 30-day window without `content.inbox_reads`.
 - **Live notifications:** plugin batch-polls `POST /v1/notifications` with the
   online roster every 3 s; cursor lives in plugin memory; action-bar queue with
-  sound/sidebar badge; notices stored in `notices`; guild chat lines travel via
+  sound/sidebar badge; notices stored in `content.notices`; guild chat lines travel via
   feed.
 - **Changelog board:** `/v1/changelog` returns latest entry for an in-world
   `TextDisplay` board; publishing is done through the admin panel/API data (no
   plugin write path).
 - **Daily contracts:** optional NPC configured in plugin `contracts.npc` opens
-  the `contracts` screen; `contract_accepts` table records acceptances.
+  the `contracts` screen; `missions.contract_accepts` table records acceptances.
 
 ## Voice Mobile
 

@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Setting is one game rule row from `server_settings`.
+// Setting is one game rule row from `ops.server_settings`.
 type Setting struct {
 	Key   string
 	Value string
@@ -18,7 +18,7 @@ type SettingsLookup interface {
 	Search(ctx context.Context, term string) ([]Setting, error)
 }
 
-// SettingsRepo is the read-only Postgres adapter for `server_settings`.
+// SettingsRepo is the read-only Postgres adapter for `ops.server_settings`.
 type SettingsRepo struct {
 	db *pgxpool.Pool
 }

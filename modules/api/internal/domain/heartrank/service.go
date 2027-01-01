@@ -2,9 +2,9 @@
 //
 // ## Why this axis is not in the statistics module
 //
-// Every other `rank_*` reads the `player_stats` cache, which only knows a player
+// Every other `rank_*` reads the `content.player_stats` cache, which only knows a player
 // who opened their profile. Heart ownership is already a table of truth:
-// `nds_hearts_owners` is mirrored by the NDSHearts plugin on every change, so
+// `hearts.owners` is mirrored by the NDSHearts plugin on every change, so
 // the ranking of a player who is offline is still correct. Reading it is not a
 // snapshot of a profile, it is the current possession.
 //

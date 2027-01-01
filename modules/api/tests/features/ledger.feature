@@ -1,7 +1,7 @@
 Feature: Wallet statement
 
-  The statement is a pure read of the tables that hold the money: `sales` (both
-  sides of the purchase and the tax), `welcome_bonuses` and `mission_claims`. Zero
+  The statement is a pure read of the tables that hold the money: `shop.sales` (both
+  sides of the purchase and the tax), `coins.welcome_bonuses` and `missions.daily_claims`. Zero
   copy, zero cron — the statement cannot disagree with the balance, because it has no
   opinion of its own. A refunded entry does not vanish: it appears marked, so the history does not
   lie.

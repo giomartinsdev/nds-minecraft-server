@@ -8,7 +8,7 @@
 // welcome, ended polls). Duplicating that query here would be a second source of
 // the same truth. The feed reuses {@link inbox.Module.EventsSince} and only
 // adds the kinds that have no other table to derive from: the admin notice (a
-// row in `notices`), the guild invite (a row in `guild_invites`) and the guild
+// row in `content.notices`), the guild invite (a row in `guild.invites`) and the guild
 // chat line (a row in `guild_messages`). All of them are drawn on the Action Bar
 // by the plugin.
 //

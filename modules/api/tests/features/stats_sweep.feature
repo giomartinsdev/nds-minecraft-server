@@ -1,6 +1,6 @@
 Feature: Statistics for all players, sent in batch by the CronJob
 
-  The scoreboard reads the `player_stats` cache, and today this cache only learns about a
+  The scoreboard reads the `content.player_stats` cache, and today this cache only learns about a
   player when THEY open their own profile. Whoever never opens the profile stays out of
   the ranking forever — the scoreboard shows three names of a server with fifty.
 

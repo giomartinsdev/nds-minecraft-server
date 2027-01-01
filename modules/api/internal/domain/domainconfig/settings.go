@@ -1,6 +1,6 @@
 // Package domainconfig owns the central catalogue of server-wide domain
 // settings: economy, currency, heart rules, profession rules and lightweight
-// server switches. The values live in `server_settings`; the admin edits them
+// server switches. The values live in `ops.server_settings`; the admin edits them
 // from `admin_domain` and the game plugins read the resolved result from
 // `GET /v1/nds-domain/config`.
 //
