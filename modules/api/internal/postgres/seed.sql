@@ -90,7 +90,7 @@ INSERT INTO content.screens (id, title, size, renderer, config) VALUES
     ('profile_items', '&6&lItens usados &8› &f&lMeu perfil', 54, 'profile_items',
      '{}'::jsonb),
     -- The scoreboard. The list is derived per page (renderer `rank_*`); the
-    -- hub is static. The cache is `player_stats`, filled by profile opens.
+    -- hub is static. The cache is `content.player_stats`, filled by profile opens.
     ('ranks', '&6&lPlacar do servidor', 54, 'static', '{}'::jsonb),
     ('rank_playtime', '&e&lTempo jogado &8› &6&lPlacar', 54, 'rank_playtime',
      '{}'::jsonb),
@@ -111,8 +111,8 @@ INSERT INTO content.screens (id, title, size, renderer, config) VALUES
     -- player's profession is only seen here.
     ('rank_professions', '&b&lCarisma de profissão &8› &6&lPlacar', 54, 'rank_professions',
      '{}'::jsonb),
-    -- The hearts scoreboard does not read the `player_stats` cache like the other axes:
-    -- possession is `nds_hearts_owners`, mirrored by the plugin on every change.
+    -- The hearts scoreboard does not read the `content.player_stats` cache like the other axes:
+    -- possession is `hearts.owners`, mirrored by the plugin on every change.
     ('rank_hearts', '&d&lCorações &8› &6&lPlacar', 54, 'rank_hearts',
      '{}'::jsonb),
     -- The wallet statement: every coin that entered or left, read from the
@@ -120,7 +120,7 @@ INSERT INTO content.screens (id, title, size, renderer, config) VALUES
     ('ledger', '&6&lExtrato &8› &f&lMeu perfil', 54, 'ledger',
      '{}'::jsonb),
     -- The inbox. The entries are DERIVED (sales since the watermark, owned
-    -- polls that ended since it); the watermark lives in `inbox_reads`.
+    -- polls that ended since it); the watermark lives in `content.inbox_reads`.
     -- Professions. The truth (charisma, level, catalog) lives in the NDSProfessions
     -- plugin: the database only stores the skeleton and the renderer draws the
     -- portrait that came in the request — the same drawing as statistics.
@@ -676,7 +676,7 @@ INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, am
 -- DO UPDATE, not DO NOTHING: the wallet's lore CHANGED when the daily coin
 -- became its click, and a database that already has the old row would keep
 -- telling players to use a button that no longer exists. Icon overrides do not
--- live here (`ui_icons`), so overwriting these rows is safe.
+-- live here (`content.icons`), so overwriting these rows is safe.
 ON CONFLICT (screen_id, slot) DO UPDATE
 SET key = EXCLUDED.key, material = EXCLUDED.material, name = EXCLUDED.name,
     lore = EXCLUDED.lore, amount = EXCLUDED.amount, action = EXCLUDED.action;

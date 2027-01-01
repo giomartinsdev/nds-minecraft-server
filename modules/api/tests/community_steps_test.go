@@ -14,7 +14,7 @@ import (
 // community_steps covers the batch of screens that read the databases of the
 // other modules: the scoreboard (cache upserted by profile renders), the wallet
 // statement (a UNION over `sales`/`daily_claims`) and the inbox (derived from
-// the same tables plus the `inbox_reads` watermark).
+// the same tables plus the `content.inbox_reads` watermark).
 func registerCommunitySteps(sc *godog.ScenarioContext, w *world) {
 	/* ------------------------------------------------------------- place*/
 

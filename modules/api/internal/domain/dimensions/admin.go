@@ -13,7 +13,7 @@ import (
 )
 
 // The admin screen plugged into `/ndsa`. Prices and durations live in
-// `server_settings` under `ndsdimensions.*`, the same rows the plugin reads on
+// `ops.server_settings` under `ndsdimensions.*`, the same rows the plugin reads on
 // `GET /v1/nds-dimensions/config`; this screen is only another editor for them.
 const (
 	// Screen is the template id opened from the `ndsa` hub. The catalogue below

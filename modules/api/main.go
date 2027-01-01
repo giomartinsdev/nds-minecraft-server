@@ -213,7 +213,7 @@ func main() {
 		Dimensions: dimensions.NewRepo(pool),
 
 		// The central domain settings (economy, currency and rules) resolved from
-		// server_settings for API-native code and the Java plugins.
+		// ops.server_settings for API-native code and the Java plugins.
 		Domain: domainconfig.NewRepo(pool),
 
 		// The `/nds ai` assistant: only exists when the AI gateway and the
@@ -311,7 +311,7 @@ func newBalances(log *slog.Logger, pool *pgxpool.Pool, redisURL string) *balance
 
 // hiddenKeys maps each module's seed-hidden rows to the module that owns them,
 // so the kernel can hide buttons while that module is off. The click action for
-// a hidden row lives inside `screen_items` (for example `open: hearts`), so
+// a hidden row lives inside `content.screen_items` (for example `open: hearts`), so
 // removing the row would be a migration for a switch.
 func hiddenKeys() map[string][]menu.Hidden {
 	out := map[string][]menu.Hidden{}
@@ -388,7 +388,7 @@ func compose(log *slog.Logger, pool *pgxpool.Pool) (*cqrs.Bus, *shelf.Repo, *inb
 		// `ndsdimensions.*` rows the plugin reads at `/v1/nds-dimensions/config`.
 		dimensions.NewModule(dimensions.NewRepo(pool)),
 		// The central domain editor: economy, currency, hearts and professions
-		// rules in `server_settings`, consumed by the API and the Java plugins.
+		// rules in `ops.server_settings`, consumed by the API and the Java plugins.
 		domainconfig.NewModule(domainconfig.NewRepo(pool)),
 		petsModule,
 		changelogModule,

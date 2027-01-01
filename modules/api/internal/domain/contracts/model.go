@@ -12,7 +12,7 @@
 // ## Why one row per accepted contract
 //
 // The player chooses WHICH of the day's contracts to take, in any order. The
-// primary key (player_uuid, claim_date, contract_id) in `contract_accepts`
+// primary key (player_uuid, claim_date, contract_id) in `missions.contract_accepts`
 // makes each acceptance and claim a database rule, not a check that two
 // simultaneous clicks can race past.
 package contracts
@@ -23,7 +23,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
 
-// Name is the module id on the switchboard and in `module_flags`.
+// Name is the module id on the switchboard and in `ops.module_flags`.
 const Name = "contracts"
 
 // ContractPrefix begins a contract row's key; the contract id travels in the rest.

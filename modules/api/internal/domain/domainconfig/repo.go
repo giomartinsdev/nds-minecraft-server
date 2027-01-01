@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Repo reads and writes the catalogue rows in `server_settings`.
+// Repo reads and writes the catalogue rows in `ops.server_settings`.
 type Repo struct {
 	db *pgxpool.Pool
 }

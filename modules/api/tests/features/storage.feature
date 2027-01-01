@@ -19,7 +19,7 @@ Feature: Virtual chest and sale shelf
   The sale shelf uses the SAME mechanism, with one extra floor: the sale chest
   groups identical stacks and writes the shelf rows in the SAME
   transaction; the price is chosen on the price screen and answered in the prompt; and
-  announcing moves the row to `shop_listings` in the SAME transaction, so there is
+  announcing moves the row to `shop.listings` in the SAME transaction, so there is
   never an instant when the item is not in custody.
 
   Background:

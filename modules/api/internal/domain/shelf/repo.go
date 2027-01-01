@@ -326,8 +326,8 @@ func (r *Repo) SetPrice(ctx context.Context, id, ownerUUID string, price int64, 
 // the idempotency guard — a second announce finds it removed and is refused.
 //
 // The seller's profession plays no part any more: the listing carries the item
-// and the price, and the whole price goes to the seller. The column that stored
-// it (`seller_profession`) is left unwritten.
+// and the price, and the whole price goes to the seller. The old `seller_profession`
+// column was dropped from the schema.
 func (r *Repo) Announce(ctx context.Context, id, ownerUUID string) (shop.Listing, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {

@@ -26,7 +26,7 @@ marking the guild's current color; the action is still `tags_color`, with items
 - The palette (`white`, `gray`, `black`, `red`, `gold`, `yellow`, `green`,
   `dark_green`, `aqua`, `dark_aqua`, `blue`, `light_purple`, `dark_purple`) lives
   in `modules/api/internal/domain/guilds/tags.go`; a name outside it is white.
-- `guild_tag_choices.color` is **historical**: it used to be the per-player color
+- `guild.tag_choices.color` is **historical**: it used to be the per-player color
   (commit `e21cacb`). It is no longer written or read during rendering; the boot
   backfill uses it once to give guilds their initial color.
 
@@ -36,8 +36,8 @@ Everywhere the tag is drawn — TAB map (`GET /v1/guilds/tags` with
 `colors=1`), Tags screen, `{guild_tag}` placeholder, guild card/lists — the
 value comes from a single rule:
 
-1. Does the chosen tag match `upper(guilds.tag)` (the same comparison as the
-   unique index `guilds_tag_unique`)? Then use `guilds.color`;
+1. Does the chosen tag match `upper(guild.registry.tag)` (the same comparison as the
+   unique index `registry_tag_unique`)? Then use `guild.registry.color`;
 2. otherwise (admin tag, no guild), white.
 
 `colors=1` returns `&<code><TAG>` (`&cLOB`); without `colors=1` the tag travels
@@ -47,16 +47,16 @@ raw (`LOB`), as an old plugin expects. The PlaceholderAPI expansion translates
 ## Migration and backfill
 
 All in `modules/api/internal/postgres/schema.sql`, in the order the DDL runs
-(the migration comes **after** `guilds`, `guild_members`, and `guild_tag_choices`,
+(the migration comes **after** `guild.registry`, `guild.members`, and `guild.tag_choices`,
 which the backfill reads):
 
 ```sql
-ALTER TABLE guilds ADD COLUMN IF NOT EXISTS color TEXT NOT NULL DEFAULT '';
+ALTER TABLE guild.registry ADD COLUMN IF NOT EXISTS color TEXT NOT NULL DEFAULT '';
 ```
 
 and an idempotent `UPDATE` that runs on every boot: for each guild with
-`color = ''`, it counts `guild_tag_choices.color` of the **members** whose
-chosen tag matches `upper(guilds.tag)` and writes the **most used** color. A tie
+`color = ''`, it counts `guild.tag_choices.color` of the **members** whose
+chosen tag matches `upper(guild.registry.tag)` and writes the **most used** color. A tie
 falls back to the color name (deterministic order — the palette is not
 duplicated in SQL). A guild that already has a color is **never** overwritten,
 so painting by hand in the database is definitive.

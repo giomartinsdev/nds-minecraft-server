@@ -24,8 +24,11 @@ task skills in [`.claude/skills/`](.claude/skills/).
 5. **A backup only counts with `is_successful: true`** and started before the
    incident.
 6. **Secrets never go to stdout** — read from a file, compare by hash.
-7. **Do not commit or push without a request**, and do not deploy the API
-   outside the `dev` → `main` flow.
+7. **Do not commit or push without a request. Every change always flows
+   through `dev` before production:** land, test and validate it on `dev`
+   first, then promote `dev` → `main` through a PR/merge. Never commit directly
+   to `main`, never skip `dev`, and never deploy the API or plugins outside the
+   `dev` → `main` flow — not even for an urgent production fix.
 8. **Environments:** `dev` branch = development namespace `dev`; `main` branch =
    production namespace `prd`. Production Applications target `main`; dev
    Applications target `dev`. Managed resource names use the `nds-` prefix.

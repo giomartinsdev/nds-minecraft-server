@@ -6,8 +6,8 @@
 // say who clicked: the table does not know who is logged in. The event carries
 // the player and the intention, so the two records answer different questions:
 //
-//	audit_journal (source='trigger'): "what Alex's chest looked like at 3:05" (full state)
-//	audit_journal (source='event'):   "who deposited, and when"          (author and intent)
+//	ops.audit_journal (source='trigger'): "what Alex's chest looked like at 3:05" (full state)
+//	ops.audit_journal (source='event'):   "who deposited, and when"          (author and intent)
 //
 // Both live in the SAME table: one ledger, pages of different kinds.
 //
@@ -31,7 +31,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/cqrs"
 )
 
-// Recorder writes events to `audit_journal` with `source = 'event'`.
+// Recorder writes events to `ops.audit_journal` with `source = 'event'`.
 type Recorder struct {
 	db *pgxpool.Pool
 }

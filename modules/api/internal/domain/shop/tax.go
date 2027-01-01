@@ -15,7 +15,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
 
-// SettingTaxPercent is the `server_settings` key the shop reads on every sale.
+// SettingTaxPercent is the `ops.server_settings` key the shop reads on every sale.
 // It is written by the admin panel, never by the seed: a missing row means the
 // default of the code (5%, see {@link SaleTaxPercent}).
 const SettingTaxPercent = "shop.tax_percent"

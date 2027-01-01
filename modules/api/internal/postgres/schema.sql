@@ -9,12 +9,12 @@
 --
 -- ## Polls (enquetes): one row per poll, options and votes scoped to it
 --
--- Each poll is a row in `polls` with its own `poll_options` and `poll_votes`.
+-- Each poll is a row in `content.polls` with its own `content.poll_options` and `content.poll_votes`.
 -- The screen of each one is the SAME template (`screens.id = 'poll'`), opened
 -- as `poll:<slug>` — the slug comes from the screen id, so a new poll needs no
 -- new screen.
 --
--- There is no vote counter column: `poll_votes` is the truth (PK
+-- There is no vote counter column: `content.poll_votes` is the truth (PK
 -- `(poll_slug, voter_uuid)`), and the per-option total is `count(*)` at read
 -- time. A voter changing their mind is an UPSERT; removing the vote is a
 -- DELETE that drops the count with no manual fix.
@@ -507,7 +507,7 @@ BEGIN
 END $$;
 
 -- The weekly mission board has its own baseline and claims tables: a week and
--- a day can share the same Monday date, so reusing `mission_baselines` would
+-- a day can share the same Monday date, so reusing `missions.daily_baselines` would
 -- overwrite the daily baseline every Monday and reset weekly progress. The
 -- primary keys are the idempotency gates for the automatic payout, exactly like
 -- the daily tables.
@@ -682,6 +682,19 @@ CREATE INDEX IF NOT EXISTS sales_seller ON shop.sales (seller_uuid);
 ALTER TABLE shop.sales ADD COLUMN IF NOT EXISTS price_mode TEXT NOT NULL DEFAULT 'unit';
 ALTER TABLE shop.sales ADD COLUMN IF NOT EXISTS tax BIGINT NOT NULL DEFAULT 0;
 
+-- `tax` arrived by ALTER without a CHECK on existing databases; add it once so
+-- the migrated catalog matches a fresh one.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+         WHERE conrelid = 'shop.sales'::regclass
+           AND conname = 'sales_tax_check'
+    ) THEN
+        ALTER TABLE shop.sales ADD CONSTRAINT sales_tax_check CHECK (tax >= 0);
+    END IF;
+END $$;
+
 -- ---------------------------------------------------------------------------
 -- HEART listing: possession travels, the item does not exist.
 --
@@ -704,19 +717,19 @@ CREATE UNIQUE INDEX IF NOT EXISTS listings_live_heart
 -- (there is no item), only the money — and it needs to know it was a heart.
 ALTER TABLE shop.sales ADD COLUMN IF NOT EXISTS heart_kind TEXT;
 
--- The subsidy columns (`seller_profession`, `discount`, `bonus`) are no longer
--- part of the schema. Old databases may still carry them, but nothing reads or
--- writes them.
+-- The retired subsidy columns (`seller_profession`, `discount`, `bonus`) are
+-- dropped in the retired cleanup block at the end of this file. Nothing reads
+-- or writes them.
 
 -- ---------------------------------------------------------------------------
 -- Selling bench: the DEPOSIT before a listing exists.
 --
--- ## Why a table instead of using `shop_listings` directly
+-- ## Why a table instead of using `shop.listings` directly
 --
 -- A listing needs a price. The player puts the item on the bench first and
 -- decides the price afterwards — and that is where the item needs a place. If the item
 -- stayed only in the backpack, it would vanish on the first crash between "I placed it" and
--- "I listed it"; if it went straight into `shop_listings` without a price, the table
+-- "I listed it"; if it went straight into `shop.listings` without a price, the table
 -- would need to accept a row the shop cannot sell.
 --
 -- So the bench is custody without a price: the item left the backpack and is stored,
@@ -734,14 +747,14 @@ CREATE TABLE IF NOT EXISTS shop.shelf_items (
     seller_name TEXT NOT NULL,
     material    TEXT NOT NULL DEFAULT 'STONE',
     item_name   TEXT NOT NULL,
-    -- The same opaque payload as `shop_listings`: base64 of ONE item. The API never
+    -- The same opaque payload as `shop.listings`: base64 of ONE item. The API never
     -- interprets it; it stores and returns it.
     item_data   TEXT NOT NULL,
     qty         INT NOT NULL CHECK (qty > 0 AND qty <= 192),
     -- NULL = on the bench, no price. Set = ready to list.
     unit_price  BIGINT CHECK (unit_price IS NULL OR unit_price > 0),
     -- How to read `unit_price`: 'unit' (per unit) or 'wholesale' (for the lot).
-    -- Same reason as `shop_listings.price_mode`: the number typed is a single one and the
+    -- Same reason as `shop.listings.price_mode`: the number typed is a single one and the
     -- reading has to be written alongside it.
     price_mode  TEXT NOT NULL DEFAULT 'unit',
     -- Set when the row left the bench (announced, or withdrawn to the
@@ -917,7 +930,7 @@ CREATE INDEX IF NOT EXISTS player_stats_play ON content.player_stats (play_secon
 --
 -- ## Why a watermark and not message rows
 --
--- The news ALREADY lives in the truth tables: `sales` records every sale, and
+-- The news ALREADY lives in the truth tables: `shop.sales` records every sale, and
 -- an ended poll is derived from the clock. Copying them into a messages table
 -- would create two sources of the same truth. The "read" state is one row per
 -- player: the news is everything that happened AFTER that instant.
@@ -968,7 +981,7 @@ CREATE TABLE IF NOT EXISTS ops.module_flags (
 -- ---------------------------------------------------------------------------
 -- Server configuration the admin changes IN GAME
 --
--- `module_flags` resolves a boolean per module; here the value is a number (or
+-- `ops.module_flags` resolves a boolean per module; here the value is a number (or
 -- text) that a server RULE reads. The first resident is the shop tax
 -- rate (`shop.tax_percent`), which was born as a 5% constant in code.
 --
@@ -1009,8 +1022,8 @@ CREATE TABLE IF NOT EXISTS ops.server_settings (
 --
 -- ## Why not every table is here
 --
--- The seed rewrites `screens` and `screen_items` on every boot, and
--- `player_stats`/`inbox_reads` are
+-- The seed rewrites `content.screens` and `content.screen_items` on every boot, and
+-- `content.player_stats`/`content.inbox_reads` are
 -- read watermarks. Auditing them would fill the journal with boots and profiles,
 -- hiding what matters. The tables here are the ones for CUSTODY, MONEY and
 -- OPERATIONAL STATE.
@@ -1022,7 +1035,7 @@ CREATE TABLE IF NOT EXISTS ops.server_settings (
 --
 -- ## `actor_uuid` is the row's owner in the trigger, and the author in event/app
 --
--- The table does not know who was logged in: `module_flags` stores the switch.
+-- The table does not know who was logged in: `ops.module_flags` stores the switch.
 -- There, the row actor is empty and the real author comes from the event — inventing an actor
 -- on the row would be a guess presented as fact.
 --
@@ -1078,12 +1091,30 @@ ALTER TABLE ops.audit_journal ADD COLUMN IF NOT EXISTS entity  TEXT NOT NULL DEF
 ALTER TABLE ops.audit_journal ADD COLUMN IF NOT EXISTS payload JSONB;
 -- The old `row_key` was NOT NULL without a default: an event row names no row.
 ALTER TABLE ops.audit_journal ALTER COLUMN row_key SET DEFAULT '';
+-- Align the defaults with a fresh table: `entity` has no default and `op`
+-- defaults to `APP` for non-trigger rows.
+ALTER TABLE ops.audit_journal ALTER COLUMN entity DROP DEFAULT;
+ALTER TABLE ops.audit_journal ALTER COLUMN op SET DEFAULT 'APP';
 
 -- `op` was CHECK'd to the three trigger verbs. The event/app rows say `EVENT`
 -- and `APP`, so the old constraint has to go before anything writes them.
 ALTER TABLE ops.audit_journal DROP CONSTRAINT IF EXISTS audit_journal_op_check;
 ALTER TABLE ops.audit_journal ADD CONSTRAINT audit_journal_op_check
     CHECK (op IN ('INSERT', 'UPDATE', 'DELETE', 'EVENT', 'APP'));
+
+-- `source` was added in place without its CHECK on an existing database; add
+-- it conditionally so fresh and migrated catalogs match.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+         WHERE conrelid = 'ops.audit_journal'::regclass
+           AND conname = 'audit_journal_source_check'
+    ) THEN
+        ALTER TABLE ops.audit_journal ADD CONSTRAINT audit_journal_source_check
+            CHECK (source IN ('trigger', 'event', 'app'));
+    END IF;
+END $$;
 
 -- `table_name` was the trigger-era name for `entity`. Carry it over once, then
 -- drop it: it is NOT NULL without a default, so leaving it would block every
@@ -1213,7 +1244,7 @@ CREATE TRIGGER audit_journal_immutable BEFORE UPDATE OR DELETE ON ops.audit_jour
 -- ---------------------------------------------------------------------------
 -- The event lives in the SAME trail
 --
--- It used to be `event_journal`, a table of its own. Now it is `audit_journal` with
+-- It used to be public.event_journal, a table of its own. Now it is `ops.audit_journal` with
 -- `source = 'event'`: the ledger is one, and the page says what it is.
 --
 -- ## Why it remains a row and not just a log
@@ -1340,10 +1371,10 @@ CREATE TABLE IF NOT EXISTS professions.blocks (
 -- ---------------------------------------------------------------------------
 -- Guilds (clans)
 --
--- A guild is a group with a name and tag. `guild_members` is the only source of
+-- A guild is a group with a name and tag. `guild.members` is the only source of
 -- membership: nothing prevents the same person from being in two guilds, and one player's list
 -- only shows THEIR OWN — multiplicity is private. The only public
--- part is the tag chosen in `guild_tag_choices`.
+-- part is the tag chosen in `guild.tag_choices`.
 --
 -- Deactivating is a boolean, never a `DELETE`: members, invites and chat remain
 -- in the database for the admin panel to audit, and reactivating restores the guild to
@@ -1369,7 +1400,7 @@ CREATE TABLE IF NOT EXISTS guild.registry (
 CREATE UNIQUE INDEX IF NOT EXISTS registry_tag_unique ON guild.registry (upper(tag));
 
 -- Migration for databases created before per-guild color (color used to belong to the player,
--- in `guild_tag_choices.color`, which remains in the database as history).
+-- in `guild.tag_choices.color`, which remains in the database as history).
 ALTER TABLE guild.registry ADD COLUMN IF NOT EXISTS color TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS guild.members (
@@ -1434,7 +1465,7 @@ ALTER TABLE guild.tag_choices ADD COLUMN IF NOT EXISTS color TEXT NOT NULL DEFAU
 
 -- Backfill of per-guild color: the color the player chose was stored per TAG,
 -- so the guild inherits the MOST USED color among members who show its tag.
--- (There is no `active` column in guild_members: leaving the guild deletes the row.)
+-- (There is no `active` column in guild.members: leaving the guild deletes the row.)
 -- Runs on every boot and is idempotent: it only touches guilds with `color = ''`, and a
 -- guild the owner already painted is never overwritten. A tie falls back to the color name (deterministic
 -- order; the palette lives in Go, not in SQL). It comes AFTER the two tables
@@ -1484,8 +1515,8 @@ CREATE TRIGGER audit_journal AFTER INSERT OR UPDATE OR DELETE ON guild.tags
 -- ---------------------------------------------------------------------------
 -- Orders (purchase requests): Shop → Orders.
 --
--- `shop_orders` holds a requester's standing buy request and the escrow that
--- backs it. `shop_order_fulfillments` records each provider delivery against
+-- `shop.orders` holds a requester's standing buy request and the escrow that
+-- backs it. `shop.order_fulfillments` records each provider delivery against
 -- the order with its tax and compensation state. Both are additive and
 -- idempotent so existing shop data is untouched.
 CREATE TABLE IF NOT EXISTS shop.orders (
@@ -1680,7 +1711,7 @@ CREATE TABLE IF NOT EXISTS storage.chest_migrations (
 -- ---------------------------------------------------------------------------
 -- NDSDimensions: temporary passes for the Nether and The End.
 --
--- Price, duration, GUI, messages and spawn points live in `server_settings`
+-- Price, duration, GUI, messages and spawn points live in `ops.server_settings`
 -- with the `ndsdimensions.` prefix; the API resolves defaults in code. Sessions
 -- and the debit stay in Postgres: the purchase is ONE transaction (wallet + session),
 -- and the partial index guarantees at most one active session per player.
@@ -1707,14 +1738,24 @@ CREATE INDEX IF NOT EXISTS dimension_sessions_player
     ON content.dimension_sessions (player_uuid, purchased_at DESC);
 
 -- ---------------------------------------------------------------------------
--- Retired tables cleanup
+-- Retired tables and columns cleanup
 --
 -- Tables from features that left the server: notification preferences, the old
--- city hall shop/treasury, the old separate audit trails and the legacy
--- elections. No code reads or writes them. The audit trails were copied into
--- `audit_journal` before being dropped in the audit section above; this block
--- drops every retired table for both fresh and existing databases.
+-- city hall shop/treasury, the old separate audit trails, the legacy elections
+-- and the early NDSHearts prototype tables. Existing databases may also still
+-- carry the retired subsidy columns and the old shared-chest columns; nothing
+-- reads or writes them. The audit trails were copied into `ops.audit_journal`
+-- before being dropped in the audit section above; this block drops every
+-- retired object for both fresh and existing databases, after a backup on
+-- production.
 -- ---------------------------------------------------------------------------
+ALTER TABLE shop.listings DROP COLUMN IF EXISTS seller_profession;
+ALTER TABLE shop.sales DROP COLUMN IF EXISTS seller_profession;
+ALTER TABLE shop.sales DROP COLUMN IF EXISTS bonus;
+ALTER TABLE shop.sales DROP COLUMN IF EXISTS discount;
+ALTER TABLE storage.chests DROP COLUMN IF EXISTS is_double;
+ALTER TABLE storage.chests DROP COLUMN IF EXISTS tier;
+
 DROP TABLE IF EXISTS public.notification_prefs;
 DROP TABLE IF EXISTS public.special_purchases;
 DROP TABLE IF EXISTS public.special_shop_overrides;
@@ -1728,3 +1769,5 @@ DROP TABLE IF EXISTS public.ui_icons_audit;
 DROP TABLE IF EXISTS public.votes;
 DROP TABLE IF EXISTS public.candidates;
 DROP TABLE IF EXISTS public.elections;
+DROP TABLE IF EXISTS public.nds_hearts_players;
+DROP TABLE IF EXISTS public.nds_hearts_boss_claims;

@@ -140,7 +140,7 @@ type Handlers struct {
 	// disables the routes.
 	Dimensions *dimensions.Repo
 	// Domain serves the central economy/currency/rule catalogue resolved from
-	// `server_settings`. Nil disables the route.
+	// `ops.server_settings`. Nil disables the route.
 	Domain DomainConfigSource
 	// Craude answers `/nds ai` questions from the current server sources. Nil
 	// disables the route; the plugin sees a failed call and refunds the coins.

@@ -73,7 +73,7 @@ SQLite fallback:
 | --- | --- | --- | --- |
 | `NDSConfig` | `domain-sync-seconds` | `shop.enabled`, `balance.iron_golem_*`, `anti_kick.minutes`, `craude.*` (shared through `NdsRuntime` to the other modules) | `config.yml` (`shop-enabled`, `balance.*`, `anti-kick.minutes`, `craude.*`) |
 | `NDSHearts` | `domain-sync-seconds` | `hearts.*` | `config.yml` (`pvp.*`, `death.*`, `guard.*`, `inactivity.*`, `price.*`, `seal.*`, `shiny.*`, `board.*`) |
-| `NDSProfessions` | `sync-seconds` | `professions.*` | `config.yml` (`save-seconds`, `progress.*`) and API/Postgres `nds_professions_settings` (`xp_cap_level`; offline SQLite fallback) |
+| `NDSProfessions` | `sync-seconds` | `professions.*` | `config.yml` (`save-seconds`, `progress.*`) and API/Postgres `professions.settings` (`xp_cap_level`; offline SQLite fallback) |
 
 Plugins poll the endpoint in the background (30 s by default), apply results on
 the main thread, and keep the previous snapshot if the API fails. The local

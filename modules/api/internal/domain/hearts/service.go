@@ -20,7 +20,7 @@
 // ## The module switch still hides the DOORS
 //
 // The mechanic is not announced yet, so the flag ships OFF. The rows stay in
-// `screen_items`; the kernel hides them while the module is off. A direct screen
+// `content.screen_items`; the kernel hides them while the module is off. A direct screen
 // id still renders (the switchboard is about the door, not about a 404).
 package hearts
 
@@ -34,7 +34,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
 
-// Name is the module id on the switchboard and in `module_flags`.
+// Name is the module id on the switchboard and in `ops.module_flags`.
 const Name = "hearts"
 
 // MainKey is the collection button. The seed keeps this key because the ICON
@@ -45,7 +45,7 @@ const MainKey = "main.hearts"
 // AdminKey is the same collection seen from the admin panel.
 const AdminKey = "admin.hearts"
 
-// Derived keys. They are not stored in `screen_items`: the catalog is the
+// Derived keys. They are not stored in `content.screen_items`: the catalog is the
 // plugin's, so the slots and the kinds change with it.
 const (
 	heartPrefix    = "hearts.heart."

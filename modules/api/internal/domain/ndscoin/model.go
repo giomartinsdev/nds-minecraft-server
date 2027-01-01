@@ -23,7 +23,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
 
-// Name is the module id on the switchboard and in `module_flags`.
+// Name is the module id on the switchboard and in `ops.module_flags`.
 const Name = "ndscoin"
 
 // MainKey is the home button. The kernel hides it while the module is off.

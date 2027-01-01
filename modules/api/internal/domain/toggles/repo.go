@@ -91,7 +91,7 @@ func isNoRows(err error) bool {
 	return errors.Is(err, pgx.ErrNoRows)
 }
 
-// maintenanceKey is the server_settings row of the emergency stop. It is a
+// maintenanceKey is the ops.server_settings row of the emergency stop. It is a
 // setting and not a module flag because the stop is not a module: it answers
 // for every screen at once, and the stored module switches are left untouched.
 const maintenanceKey = "maintenance"

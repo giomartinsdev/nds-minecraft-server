@@ -3,7 +3,7 @@
 > cluster layout. Provider names, hostnames, player identities, UUIDs and old
 > migration scripts were removed. The old election system, its migration script
 > and its tests have been removed from the project: polls
-> (`polls`/`poll_options`/`poll_votes`) are the only voting system today. The
+> (`content.polls`/`content.poll_options`/`content.poll_votes`) are the only voting system today. The
 > poll behavior documented at the end of this page still applies.
 
 # Polls release — historical notes and current poll rules
@@ -41,9 +41,9 @@ candidate database before any change.
 
 | table | role |
 | --- | --- |
-| `polls` | title, owner, slug, `ends_at`, `hide_results`, `announced_at` |
-| `poll_options` | options per poll, one label per poll |
-| `poll_votes` | one vote per voter per poll, primary key `(poll_slug, voter_uuid)` |
+| `content.polls` | title, owner, slug, `ends_at`, `hide_results`, `announced_at` |
+| `content.poll_options` | options per poll, one label per poll |
+| `content.poll_votes` | one vote per voter per poll, primary key `(poll_slug, voter_uuid)` |
 
 - Players create/vote from the `polls` menu screens; admins manage them through
   `/ndsa`.
@@ -65,10 +65,10 @@ candidate database before any change.
    `Enquete encerrada: <title> — Vencedor: <option> (N votes)`, or a tie line, or
    "closed without votes".
 3. The plugin then calls `POST /v1/announcements/{slug}`, storing
-   `polls.announced_at` in Postgres so a plugin restart does not replay closed
+   `content.polls.announced_at` in Postgres so a plugin restart does not replay closed
    results.
 4. Voters and the poll owner receive an inbox notice with the winner; without
-   `inbox_reads`, the inbox window is 30 days.
+   `content.inbox_reads`, the inbox window is 30 days.
 
 ## Deleting and inspecting a poll (implemented 2026-11-18)
 

@@ -104,3 +104,19 @@ Feature: Single audit trail
     And the table "votes" does not exist
     And the table "candidates" does not exist
     And the table "elections" does not exist
+    And the table "nds_hearts_players" does not exist
+    And the table "nds_hearts_boss_claims" does not exist
+
+  Scenario: the legacy columns are removed from an existing database
+    Given an old database with legacy shop and chest columns
+    When the server starts and applies the schema again
+    Then the legacy columns do not exist
+    And the retired sales constraints do not exist
+    And the table "nds_hearts_players" does not exist
+    And the table "nds_hearts_boss_claims" does not exist
+
+  Scenario: the migrated audit and sales contracts match a fresh database
+    Given an old database with legacy audit defaults and missing checks
+    When the server starts and applies the schema again
+    Then the audit defaults are aligned
+    And the audit and sales checks exist

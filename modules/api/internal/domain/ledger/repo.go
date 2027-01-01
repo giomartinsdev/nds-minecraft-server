@@ -1,7 +1,7 @@
 // The statement query: a UNION over the tables that recorded the money.
 //
-// `sales` has both sides of every purchase plus the tax the seller paid;
-// `welcome_bonuses` has the one-time first-join bonus; `mission_claims` has
+// `shop.sales` has both sides of every purchase plus the tax the seller paid;
+// `coins.welcome_bonuses` has the one-time first-join bonus; `missions.daily_claims` has
 // every reward. The buyer's copy and the seller's copy of the same sale are two
 // rows on purpose — the statement answers "what happened to MY wallet", and the
 // sale did something to each wallet.
@@ -23,7 +23,7 @@ const (
 	KindWelcome  = "welcome"
 	KindMission  = "mission"
 	KindContract = "contract"
-	// KindDaily survives only for the historical rows in `daily_claims`: the
+	// KindDaily survives only for the historical rows in `coins.daily_claims`: the
 	// daily coin is gone, but the statement must not erase what was paid.
 	KindDaily  = "daily"
 	KindPixOut = "pix_out"

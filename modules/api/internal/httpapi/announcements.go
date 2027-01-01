@@ -28,7 +28,7 @@ func (h *Handlers) Announcements(w http.ResponseWriter, r *http.Request) {
 
 // MarkAnnounced is the plugin saying "the line went out".
 //
-// The mark lives in `polls.announced_at` and not in the plugin's memory: a deploy
+// The mark lives in `content.polls.announced_at` and not in the plugin's memory: a deploy
 // restarts the plugin, and an in-memory mark would replay the result of every
 // poll that ever ended on the next boot. Repeating the call is harmless.
 func (h *Handlers) MarkAnnounced(w http.ResponseWriter, r *http.Request) {

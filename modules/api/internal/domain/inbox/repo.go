@@ -2,12 +2,12 @@
 //
 // ## Why there is no message table
 //
-// Everything worth telling the seller already lives somewhere true: `sales`
+// Everything worth telling the seller already lives somewhere true: `shop.sales`
 // records each sale, and an ended poll is derived from the clock (`ends_at`,
 // no cron exists). Copying those facts into a messages table would create a
 // second source of the same truth that drifts on the first missed append. The
 // inbox is "what happened to ME after the last time I looked" — the "after"
-// is the watermark in `inbox_reads`.
+// is the watermark in `content.inbox_reads`.
 package inbox
 
 import (

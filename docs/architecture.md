@@ -32,7 +32,7 @@ flowchart LR
         HTTP["HTTP boundary /v1/*<br/>X-Api-Key"]
         Domains["Domain modules<br/>menu, polls, shop, storage,<br/>guilds, hearts, pets, ..."]
         Bus["In-process CQRS bus<br/>+ audit observer"]
-        PG[(PostgreSQL<br/>schema + seed, audit_journal)]
+        PG[(PostgreSQL<br/>schema + seed, ops.audit_journal)]
         Redis[(Optional Redis<br/>wallet aggregate cache)]
         Metrics["Prometheus /metrics<br/>separate port"]
     end

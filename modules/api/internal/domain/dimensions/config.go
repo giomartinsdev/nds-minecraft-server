@@ -19,7 +19,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
 )
 
-// Prefix is the namespace in `server_settings`. Only this domain reads/writes
+// Prefix is the namespace in `ops.server_settings`. Only this domain reads/writes
 // `ndsdimensions.*`; the API is the bridge because production runs outside the
 // cluster and cannot reach Postgres directly.
 const Prefix = "ndsdimensions."

@@ -59,7 +59,7 @@ type Service struct {
 	cachedAt time.Time
 }
 
-// NewService wires the source provider, model client and optional server_settings reader.
+// NewService wires the source provider, model client and optional ops.server_settings reader.
 func NewService(provider SourceProvider, chat ChatClient, settings SettingsLookup, log *slog.Logger) *Service {
 	if log == nil {
 		log = slog.Default()
