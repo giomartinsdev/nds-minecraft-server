@@ -10,11 +10,11 @@ softdepend: [NDSProfessions, NDSHearts, floodgate, PlaceholderAPI]
 commands:
   nds:
     description: Abre o menu do Nascer do Sol.
-    usage: /nds [ai <pergunta>|guild <tag> <mensagem>|refresh_chest|refresh_shelf]
+    usage: /nds [ai <pergunta>|guild <tag> <mensagem>|site|web|portal|refresh_chest|refresh_shelf]
     permission: nascerdosol.use
   ndsa:
     description: Abre a central do admin (enquetes, ícones, módulos e corações).
-    usage: /ndsa [recarregar|stats|teste|pendentes|destravar|coracoes|pets|codec|profissao|dimensoes|baus]
+    usage: /ndsa [recarregar|stats|teste|pendentes|destravar|coracoes|pets|codec|profissao|dimensoes|baus|site|web|portal]
     permission: nascerdosol.admin
     permission-message: §cO painel de admin é só para admins. Use /nds para o menu.
 permissions:

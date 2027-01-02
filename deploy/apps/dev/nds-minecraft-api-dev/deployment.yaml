@@ -19,7 +19,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: api
-          image: registry.giomartins.dev:5000/nds-minecraft-api-dev@sha256:ea85363b77dce93c6e0d4389691f0fdab1d49e11573de6c72eca1a056a244289
+          image: registry.giomartins.dev:5000/nds-minecraft-api-dev@sha256:4d2f5fad79e16600df43dfbcbfb4bffb198513ba8e60428ea5cb9a15492423b6
           ports:
             - name: http
               containerPort: 8099
@@ -32,6 +32,17 @@ spec:
               value: ":9090"
             - name: DEV_SEED_BALANCE
               value: "100"
+            - name: PORTAL_DEV_LOGIN
+              value: "1"
+            - name: PORTAL_PUBLIC_URL
+              value: "https://minecraft-api-dev.giomartins.dev"
+            # Public connection addresses shown on the landing page; not secrets.
+            - name: PORTAL_JAVA_ADDRESS
+              value: "190.115.198.238:10073"
+            - name: PORTAL_BEDROCK_ADDRESS
+              value: "190.115.198.238:10074"
+            - name: PORTAL_SERVER_NAME
+              value: "Nascer do Sol"
             - name: AI_URL
               value: "https://ai.giomartins.dev"
             - name: AI_MODEL

@@ -105,7 +105,8 @@ public final class NdsUiPlugin extends JavaPlugin implements CommandExecutor, Ta
         if (args.length == 1) {
             String prefix = args[0].toLowerCase(Locale.ROOT);
             List<String> out = new ArrayList<>();
-            for (String option : List.of("ai", "guild", "refresh_chest", "refresh_shelf")) {
+            for (String option : List.of("ai", "guild", "site", "web", "portal",
+                    "refresh_chest", "refresh_shelf")) {
                 if (option.startsWith(prefix)) {
                     out.add(option);
                 }
@@ -124,7 +125,8 @@ public final class NdsUiPlugin extends JavaPlugin implements CommandExecutor, Ta
             String prefix = args[0].toLowerCase(Locale.ROOT);
             List<String> out = new ArrayList<>();
             for (String option : List.of("recarregar", "stats", "teste", "pendentes",
-                    "destravar", "coracoes", "pets", "codec", "profissao", "dimensoes", "baus")) {
+                    "destravar", "coracoes", "pets", "codec", "profissao", "dimensoes", "baus",
+                    "site", "web", "portal")) {
                 if (option.startsWith(prefix)) {
                     out.add(option);
                 }
@@ -219,6 +221,10 @@ public final class NdsUiPlugin extends JavaPlugin implements CommandExecutor, Ta
                 guild.say(player, tag, text);
                 return true;
             }
+            if (sub.equals("site") || sub.equals("web") || sub.equals("portal")) {
+                portalSite(sender, sender.hasPermission(ADMIN_PERMISSION));
+                return true;
+            }
             ContainerKind kind = switch (sub) {
                 case "refresh_chest", "refreshchest" -> ContainerKind.STORAGE;
                 case "refresh_shelf", "refreshshelf" -> ContainerKind.SHELF;
@@ -226,7 +232,8 @@ public final class NdsUiPlugin extends JavaPlugin implements CommandExecutor, Ta
             };
             if (kind == null) {
                 reply(sender, Component.text(
-                        "Uso: /nds [ai <pergunta>|guild <tag> <mensagem>|refresh_chest|refresh_shelf]"));
+                        "Uso: /nds [ai <pergunta>|guild <tag> <mensagem>|site|web|portal"
+                                + "|refresh_chest|refresh_shelf]"));
                 return true;
             }
             if (!(sender instanceof Player player)) {
@@ -256,6 +263,10 @@ public final class NdsUiPlugin extends JavaPlugin implements CommandExecutor, Ta
     private boolean runAdmin(CommandSender sender, String[] args) {
         String sub = args.length > 0 ? args[0].toLowerCase(Locale.ROOT) : "";
         PluginSettings current = NdsRuntime.settings();
+        if (sub.equals("site") || sub.equals("web") || sub.equals("portal")) {
+            portalSite(sender, true);
+            return true;
+        }
         if (sub.equals("recarregar")) {
             NdsRuntime.reload();
             PluginSettings updated = NdsRuntime.settings();
@@ -333,6 +344,55 @@ public final class NdsUiPlugin extends JavaPlugin implements CommandExecutor, Ta
         session.settings(current);
         session.openPortal(player, Portal.ADMIN);
         return true;
+    }
+
+    /**
+     * Issues a portal login code and shows it to the player in chat.
+     *
+     * <p>Only a player can use the code (it is tied to their UUID and name), so
+     * the console gets the same friendly refusal as the other in-game-only
+     * commands. The request is async; messages are sent on the main thread and
+     * never include the code in the log.
+     */
+    private void portalSite(CommandSender sender, boolean admin) {
+        if (!(sender instanceof Player player)) {
+            reply(sender, Component.text(
+                    "O código do portal é para jogadores: use dentro do jogo."));
+            return;
+        }
+        ApiClient api = NdsRuntime.api();
+        if (api == null) {
+            player.sendMessage(Component.text(
+                    "Não consegui gerar o código agora. Tente de novo em instantes."));
+            return;
+        }
+        Dto.Player who = new Dto.Player(player.getUniqueId().toString(), player.getName());
+        api.portalLinkCode(who, admin).whenComplete((link, error) ->
+                Bukkit.getScheduler().runTask(this, () -> {
+                    if (!player.isOnline()) {
+                        return;
+                    }
+                    if (error != null || link == null
+                            || link.code() == null || link.code().isBlank()) {
+                        getLogger().warning("Código do portal não gerado para "
+                                + player.getName() + ": "
+                                + (error == null ? "resposta vazia" : error.getMessage()));
+                        player.sendMessage(Component.text(
+                                "Não consegui gerar o código agora. Tente de novo em instantes."));
+                        return;
+                    }
+                    player.sendMessage(Component.text("Código do portal: " + link.code()
+                            + " (válido por 10 minutos, uso único)."));
+                    String url = link.loginUrl();
+                    if (url != null && !url.isBlank()) {
+                        player.sendMessage(Component.text("Abra " + url
+                                + " e entre com seu nick " + player.getName()
+                                + " e o código."));
+                    } else {
+                        player.sendMessage(Component.text(
+                                "Abra o site do servidor, clique em Entrar e digite seu nick e o código."));
+                    }
+                }));
     }
 
     private void petsCommand(CommandSender sender, String[] args) {

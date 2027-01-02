@@ -590,6 +590,20 @@ public final class Dto {
             @SerializedName("changed") int changed) {}
 
     /**
+     * One-time login code for the web portal, issued by
+     * {@code POST /v1/portal/link-codes}.
+     *
+     * <p>{@code code} is 8 unambiguous uppercase characters, valid for 10
+     * minutes and single use; {@code loginUrl} is the page where the player
+     * enters name + code. It is a credential while alive, so it never goes to
+     * the log.
+     */
+    public record PortalLink(
+            @SerializedName("code") String code,
+            @SerializedName("expires_at") String expiresAt,
+            @SerializedName("login_url") String loginUrl) {}
+
+    /**
      * Error body ({@code {"error": "..."}}). Named {@code error} and not
      * {@code message} so an error body can never be mistaken for a
      * {@link Result}.
