@@ -7,6 +7,16 @@ metadata:
 spec:
   ingressClassName: nic
   rules:
+    - host: nds-dev.giomartins.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: nds-minecraft-api
+                port:
+                  number: 8099
     - host: minecraft-api-dev.giomartins.dev
       http:
         paths:

@@ -70,9 +70,9 @@ type Config struct {
 // tests and wiring safe without panicking on missing strings.
 func DefaultConfig() Config {
 	return Config{
-		PublicURL:      "https://minecraft-api-dev.giomartins.dev",
-		JavaAddress:    "mc.giomartins.dev:10073",
-		BedrockAddress: "mc.giomartins.dev:19132",
+		PublicURL:      "https://nds-dev.giomartins.dev",
+		JavaAddress:    "190.115.198.238:10073",
+		BedrockAddress: "190.115.198.238:10074",
 		ServerName:     "Nascer do Sol",
 	}
 }

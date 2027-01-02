@@ -809,8 +809,8 @@
     name: 'Nascer do Sol',
     tagline: 'Sobrevivência, economia e comunidade em um só lugar.',
     description: 'Um servidor Minecraft Java e Bedrock com menu unificado, economia NDSCoins, profissões, guildas, corações colecionáveis e muito mais.',
-    java_address: 'mc.giomartins.dev:10073',
-    bedrock_address: 'mc.giomartins.dev:19132',
+    java_address: '190.115.198.238:10073',
+    bedrock_address: '190.115.198.238:10074',
     version: 'Java + Bedrock'
   };
 
