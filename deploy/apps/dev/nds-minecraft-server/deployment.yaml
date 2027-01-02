@@ -408,7 +408,7 @@ spec:
               readOnly: true
 
         - name: ndsui
-          image: registry.giomartins.dev:5000/ndsui@sha256:a192671ae59e2c51aef6945e2a2fdcf8fcdb9ef17dfddfe0c7a30deab5b3fdf5
+          image: registry.giomartins.dev:5000/ndsui@sha256:8fc28eaa75855484517dcb2ecf242031e8be4b70b4b67d4f1f1c69b74c740ae8
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
