@@ -35,7 +35,7 @@ spec:
 
       initContainers:
         - name: ndsconfig
-          image: registry.giomartins.dev:5000/ndsconfig@sha256:de326c62dbd52998e9c25905da79b3ef2b820877b7d15f976eefe41490cd624e
+          image: registry.giomartins.dev:5000/ndsconfig@sha256:efb887b8b280af79cb768b5f17c29003b71c0f10a40c222f890d9906440d7a8f
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
