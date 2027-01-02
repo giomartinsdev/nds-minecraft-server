@@ -31,6 +31,7 @@ execution that has to happen inside the game tick.
 - [Overview](#overview)
 - [Architecture](#architecture)
 - [Features](#features)
+- [Web portal](#web-portal)
 - [Visual assets](#visual-assets)
 - [Repository layout](#repository-layout)
 - [Quick start](#quick-start)
@@ -111,6 +112,19 @@ topology.
 | Pets & guilds | Pet album/shop with FMM bridge; guild lifecycle, colored tags, `/nds guild` chat | [Features](docs/features.md#pets) · [Guilds](docs/features.md#guilds-tags-and-chat) |
 | Stats & assistant | Profile stats, rankings, inbox/notifications, changelog board, read-only source `/nds ai` | [Features](docs/features.md#profile-statistics-and-rankings) |
 
+## Web portal
+
+The API binary also serves an embedded web portal at `/`: a public landing page
+with server metrics and rankings, a player portal, and an admin dashboard. In-game
+`/nds site` (or `/ndsa site` for admins) issues a one-time 8-character login code
+that the browser exchanges for an HttpOnly session cookie; no API key is exposed
+to the browser. Players can inspect their profile, wallet, shop, storage, pets,
+hearts, professions, guild, polls (including voting), inbox and dimensions;
+admins manage players/wallets, polls, notices, changelog, domain settings,
+listings and audit logs. Custody/delivery actions (shop purchase, pet grant,
+dimension teleport, voice, chest sync) stay in the game plugin and are read-only
+on the web. See [Web portal](docs/portal.md).
+
 ## Visual assets
 
 <p align="center">
@@ -161,7 +175,7 @@ deploy/
   apps/dev/               dev API, disposable Paper server, dev backup CronJob
   apps/prd/               production API, production backup CronJob
 docs/
-  architecture.md, features.md, development.md, deployment.md,
+  architecture.md, features.md, portal.md, development.md, deployment.md,
   security.md, contributing.md, README.md
   minecraft/              operational runbooks and design/history notes
   agents/                 AI-agent standards and review checklist
@@ -230,6 +244,7 @@ read [`AGENTS.md`](AGENTS.md) and the
 | --- | --- |
 | [Architecture](docs/architecture.md) | Components, data flows, persistence, packs and deployment topology |
 | [Features](docs/features.md) | Verified catalogue of player/admin systems |
+| [Web portal](docs/portal.md) | Embedded landing/player/admin SPA, browser auth boundary, endpoint map, env vars, deploy/rollback |
 | [Development](docs/development.md) | Toolchain, local run/tests, pack generators, branch workflow |
 | [Deployment](docs/deployment.md) | Branches, CI/CD, GitOps, digests, panel delivery and rollback |
 | [Security](docs/security.md) | Threat model, secrets, API auth, uploads/backups, reporting |

@@ -40,6 +40,14 @@ type Config struct {
 	PanelURL         string
 	PanelToken       string
 	CraudeTTLSeconds int
+
+	// Web portal. PORTAL_DEV_LOGIN opens the synthetic admin + real player
+	// picker used only in dev deployments; it must stay false in production.
+	PortalDevLogin       bool
+	PortalPublicURL      string
+	PortalJavaAddress    string
+	PortalBedrockAddress string
+	PortalServerName     string
 }
 
 // Load validates the environment. Failing on boot is better than starting half
@@ -61,6 +69,18 @@ func Load() (Config, error) {
 		AIModel:    envOr("AI_MODEL", "combo-deepseek"),
 		PanelURL:   os.Getenv("PANEL_URL"),
 		PanelToken: os.Getenv("PANEL_TOKEN"),
+
+		PortalPublicURL:      envOr("PORTAL_PUBLIC_URL", "https://minecraft-api-dev.giomartins.dev"),
+		PortalJavaAddress:    envOr("PORTAL_JAVA_ADDRESS", "190.115.198.238:10073"),
+		PortalBedrockAddress: envOr("PORTAL_BEDROCK_ADDRESS", "190.115.198.238:10074"),
+		PortalServerName:     envOr("PORTAL_SERVER_NAME", "Nascer do Sol"),
+	}
+	if raw := os.Getenv("PORTAL_DEV_LOGIN"); raw != "" {
+		enabled, err := strconv.ParseBool(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("PORTAL_DEV_LOGIN inválido: %q", raw)
+		}
+		cfg.PortalDevLogin = enabled
 	}
 	if raw := os.Getenv("DEV_SEED_BALANCE"); raw != "" {
 		amount, err := strconv.ParseInt(raw, 10, 64)

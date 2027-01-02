@@ -40,6 +40,7 @@ CREATE SCHEMA IF NOT EXISTS professions;
 CREATE SCHEMA IF NOT EXISTS guild;
 CREATE SCHEMA IF NOT EXISTS pets;
 CREATE SCHEMA IF NOT EXISTS content;
+CREATE SCHEMA IF NOT EXISTS portal;
 
 DO $$
 DECLARE
@@ -1731,6 +1732,50 @@ CREATE UNIQUE INDEX IF NOT EXISTS dimension_sessions_one_active
     ON content.dimension_sessions (player_uuid) WHERE status = 'active';
 CREATE INDEX IF NOT EXISTS dimension_sessions_player
     ON content.dimension_sessions (player_uuid, purchased_at DESC);
+
+-- ---------------------------------------------------------------------------
+-- Web portal: sessions, one-time link codes and roles.
+--
+-- The portal is a browser frontend talking to the same API. It does not know
+-- the plugin key; a player proves identity with a short code typed in-game,
+-- which the plugin issues through the authenticated `/v1/portal/link-codes`
+-- route. Codes and session tokens are stored only as SHA-256 hashes, so a
+-- leaked database row cannot be replayed as a cookie or a login code.
+CREATE TABLE IF NOT EXISTS portal.sessions (
+    token_hash   TEXT PRIMARY KEY,
+    player_uuid  TEXT NOT NULL,
+    player_name  TEXT NOT NULL,
+    is_admin     BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at   TIMESTAMPTZ NOT NULL,
+    last_seen_at TIMESTAMPTZ,
+    revoked_at   TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS portal_sessions_player
+    ON portal.sessions (player_uuid);
+CREATE INDEX IF NOT EXISTS portal_sessions_expires
+    ON portal.sessions (expires_at);
+
+CREATE TABLE IF NOT EXISTS portal.link_codes (
+    code_hash   TEXT PRIMARY KEY,
+    player_uuid TEXT NOT NULL,
+    player_name TEXT NOT NULL,
+    is_admin    BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at  TIMESTAMPTZ NOT NULL,
+    used_at     TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS portal_link_codes_player_unused
+    ON portal.link_codes (player_uuid) WHERE used_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS portal.roles (
+    uuid       UUID PRIMARY KEY,
+    name       TEXT NOT NULL DEFAULT '',
+    is_admin   BOOLEAN NOT NULL DEFAULT FALSE,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
 -- ---------------------------------------------------------------------------
 -- Retired tables and columns cleanup

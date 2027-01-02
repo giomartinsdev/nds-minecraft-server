@@ -70,6 +70,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/pets"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/pix"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/poll"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/portal"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/professions"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/professionstore"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shelf"
@@ -222,6 +223,16 @@ func main() {
 		Craude: craudeSvc,
 
 		ChestSim: chestsim.New(pool),
+
+		// The browser portal: session login by in-game link code (or dev
+		// picker), player tabs scoped to the session UUID and the admin panel.
+		Portal: portal.NewService(pool, portal.Config{
+			PublicURL:      cfg.PortalPublicURL,
+			JavaAddress:    cfg.PortalJavaAddress,
+			BedrockAddress: cfg.PortalBedrockAddress,
+			ServerName:     cfg.PortalServerName,
+			DevLogin:       cfg.PortalDevLogin,
+		}, log),
 	}
 
 	// Every request here is a short JSON round-trip (one click, one render),

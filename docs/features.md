@@ -34,6 +34,27 @@ of what exists in the codebase.
   `GET /v1/nds-domain/config` without a game restart — see
   [Central domain settings](minecraft/nds-domain.md).
 
+## Web portal
+
+- **Same API binary, embedded SPA:** the landing page, player portal and admin
+  dashboard are served at `/` by the Go API, backed by the same Postgres
+  database and domains (`portal` schema for sessions, link codes and roles).
+- **Login from the game:** `/nds site` (`/nds web`, `/nds portal`) or
+  `/ndsa site` for admins issues a one-time 8-character code valid for 10
+  minutes; the browser exchanges nickname + code for an HttpOnly session cookie
+  (7 days). A dev-only account picker (`PORTAL_DEV_LOGIN=1`) exists in dev and
+  is disabled in production.
+- **Player portal:** overview, wallet/ledger/Pix, shop/listings/sales, virtual
+  storage, pets, hearts, professions, guilds, poll voting, inbox with mark-read
+  and dimension history; custody/delivery actions (shop purchase/delivery, pet
+  grant, dimension purchase/teleport, voice, chest sync) stay in the game
+  plugin and are read-only on the web.
+- **Admin dashboard:** metrics/charts, player search and audited wallet adjust,
+  polls, notices, changelog, domain settings, listings and the audit journal.
+- Browser requests use `/api/portal/*` with a session cookie (plus
+  `X-Portal-Request: web` on writes); the plugin API key is never exposed to
+  browsers. See [portal.md](portal.md).
+
 ## Polls and voting
 
 - Any player or admin can create polls from the menu (`polls` list / admin

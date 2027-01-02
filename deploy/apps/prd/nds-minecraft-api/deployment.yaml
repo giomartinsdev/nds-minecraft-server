@@ -40,6 +40,15 @@ spec:
               value: "75"
             - name: CRAUDE_SNAPSHOT_TTL_SECONDS
               value: "600"
+            - name: PORTAL_PUBLIC_URL
+              value: "https://minecraft-api.giomartins.dev"
+            # Public connection addresses shown on the landing page; not secrets.
+            - name: PORTAL_JAVA_ADDRESS
+              value: "190.115.198.238:10073"
+            - name: PORTAL_BEDROCK_ADDRESS
+              value: "190.115.198.238:10074"
+            - name: PORTAL_SERVER_NAME
+              value: "Nascer do Sol"
             - name: PANEL_URL
               value: "https://painel.enxadahost.com/api/client/servers/f0431aea"
             - name: AI_KEY
