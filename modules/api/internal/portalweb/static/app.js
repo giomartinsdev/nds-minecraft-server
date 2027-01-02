@@ -722,12 +722,28 @@
     return '<span class="user-chip" title="' + escapeHtml(name) + '"><span class="avatar" aria-hidden="true">' + escapeHtml(initial) + '</span><span class="user-name">' + escapeHtml(name) + '</span></span>';
   }
 
-  function emptyState(title, description, iconName) {
+  function emptyState(title, description, iconName, actionHtml) {
     return '<div class="empty-state">' +
       '<span class="empty-icon">' + icon(iconName || 'sparkles', 20) + '</span>' +
       '<strong>' + escapeHtml(title) + '</strong>' +
       (description ? '<p>' + escapeHtml(description) + '</p>' : '') +
+      (actionHtml ? '<div class="empty-action">' + actionHtml + '</div>' : '') +
       '</div>';
+  }
+
+  // Copies each table header into its cells as data-label so the mobile
+  // card layout (see styles.css) can name every field without extra markup.
+  function labelTables(root) {
+    if (!root || typeof root.querySelectorAll !== 'function') return;
+    root.querySelectorAll('table.table').forEach(function (tbl) {
+      var heads = tbl.querySelectorAll('thead th');
+      if (!heads.length) return;
+      tbl.querySelectorAll('tbody td').forEach(function (cell) {
+        var th = heads[cell.cellIndex];
+        var label = th ? th.textContent.trim() : '';
+        if (label && !cell.hasAttribute('colspan')) cell.setAttribute('data-label', label);
+      });
+    });
   }
 
   function setLoading(container) {
@@ -771,6 +787,7 @@
       if (token !== state.renderToken) return;
       if (!contentEl.isConnected) return;
       render(data);
+      labelTables(contentEl);
     } catch (err) {
       if (token !== state.renderToken) return;
       if (handleGuardedError(err)) return;
@@ -1420,10 +1437,12 @@
     if (!btn) return;
     if (busy) {
       btn.disabled = true;
+      btn.classList.add('is-busy');
       btn.dataset.defaultHtml = defaultHTML || btn.innerHTML;
       btn.innerHTML = '<span class="spin" aria-hidden="true"></span> ' + escapeHtml(label || 'Aguarde...');
     } else {
       btn.disabled = false;
+      btn.classList.remove('is-busy');
       btn.innerHTML = btn.dataset.defaultHtml || defaultHTML || btn.innerHTML;
     }
   }
@@ -1750,6 +1769,7 @@
   NDS.setButtonBusy = setButtonBusy;
   NDS.formatRemaining = formatRemaining;
   NDS.updateCountdowns = updateCountdowns;
+  NDS.labelTables = labelTables;
   NDS.formatDateTimeInput = function (value) {
     var d = parseDate(value);
     if (!d) return '';
