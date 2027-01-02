@@ -800,6 +800,8 @@ spec:
                 path: assets/nascerdosol/textures/gui/nds_home.png
               - key: admin.png
                 path: assets/nascerdosol/textures/gui/admin.png
+              - key: logo.png
+                path: assets/nascerdosol/textures/gui/logo.png
               - key: icon-bau_virtual.png
                 path: assets/nascerdosol/textures/item/icons/bau_virtual.png
               - key: icon-bau_virtual.item

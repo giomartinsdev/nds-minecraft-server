@@ -6,7 +6,7 @@
       "ascent": 13,
       "height": 222,
       "chars": [
-        ""
+        "\ue000"
       ]
     },
     {
@@ -15,7 +15,7 @@
       "ascent": 13,
       "height": 222,
       "chars": [
-        ""
+        "\ue003"
       ]
     },
     {
@@ -24,14 +24,32 @@
       "ascent": 13,
       "height": 222,
       "chars": [
-        ""
+        "\ue004"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "nascerdosol:gui/logo.png",
+      "ascent": 32,
+      "height": 32,
+      "chars": [
+        "\ue011"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "nascerdosol:item/icons/moeda_sol.png",
+      "ascent": 9,
+      "height": 10,
+      "chars": [
+        "\ue010"
       ]
     },
     {
       "type": "space",
       "advances": {
-        "": -8,
-        "": -165
+        "\ue001": -8,
+        "\ue002": -165
       }
     }
   ]
