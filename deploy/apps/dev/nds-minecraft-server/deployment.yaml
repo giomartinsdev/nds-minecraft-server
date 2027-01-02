@@ -139,7 +139,7 @@ spec:
               mountPath: /data
 
         - name: ndsguilds
-          image: registry.giomartins.dev:5000/ndsguilds@sha256:f790212fea6afc9fb3feade26b76a9f10ad76b39904cc9c62dbab80130d9eb78
+          image: registry.giomartins.dev:5000/ndsguilds@sha256:4da74b02a6b4af6d6ec48f4b4abbf326d9f6861495de8a78573f2f0127d73a01
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
