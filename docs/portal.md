@@ -6,6 +6,12 @@ embedded single-page app (landing page, player portal and admin dashboard) at
 under `/v1/*`. There is no separate frontend service, build pipeline or
 Deployment.
 
+The public site is published at `https://nds.giomartins.dev` (dev:
+`https://nds-dev.giomartins.dev`). The existing `minecraft-api.giomartins.dev`
+and `minecraft-api-dev.giomartins.dev` hosts remain as aliases for API
+compatibility. Both aliases live on the same `nds-minecraft-api` ingress and
+service.
+
 ## Architecture
 
 ```mermaid

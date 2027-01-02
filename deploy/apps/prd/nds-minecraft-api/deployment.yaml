@@ -41,7 +41,7 @@ spec:
             - name: CRAUDE_SNAPSHOT_TTL_SECONDS
               value: "600"
             - name: PORTAL_PUBLIC_URL
-              value: "https://minecraft-api.giomartins.dev"
+              value: "https://nds.giomartins.dev"
             # Public connection addresses shown on the landing page; not secrets.
             - name: PORTAL_JAVA_ADDRESS
               value: "190.115.198.238:10073"
