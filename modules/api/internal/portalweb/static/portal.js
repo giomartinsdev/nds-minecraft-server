@@ -502,6 +502,7 @@
             (q !== null ? '<span class="slot-qty">' + esc(formatNumber(q)) + '</span>' : '') +
             '<span class="slot-avatar" aria-hidden="true">' + esc(String(item.material || item.item_name || '?').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?') + '</span>' +
             '<span class="slot-name">' + esc(name) + '</span>' +
+            (item.id ? '<button type="button" class="slot-sell" data-sell-id="' + esc(String(item.id)) + '" title="Vender ' + esc(name) + '">Vender</button>' : '') +
             '</div>'
           );
         } else {
@@ -526,6 +527,77 @@
         '<div class="storage-grid" aria-label="Slots do baú virtual">' + cells.join('') + '</div>' +
         '<p class="hint mt-2 mb-0">O baú virtual e o backpack craftável compartilham o mesmo inventário. Sincronize pelo menu /nds → Baú virtual no jogo.</p>' +
         '</section>';
+
+      // "Vender" on a filled slot moves the chest row to the bench and puts it on
+      // sale. The move is a write on the server, so the button is disabled while it
+      // runs: a second click would find the row already out of custody and refuse,
+      // but the player would read that as a bug.
+      ctx.contentEl.querySelectorAll('[data-sell-id]').forEach(function (btn) {
+        btn.addEventListener('click', function () { sell(btn.getAttribute('data-sell-id')); });
+      });
+
+      function sell(storageID) {
+        if (!storageID) return;
+        var priceEl = document.createElement('input');
+        priceEl.type = 'number';
+        priceEl.min = '1';
+        priceEl.step = '1';
+        priceEl.className = 'input';
+        priceEl.placeholder = 'Preço por unidade';
+        var modeEl = document.createElement('select');
+        modeEl.className = 'input';
+        modeEl.innerHTML = '<option value="unit">Por unidade</option><option value="wholesale">Pelo lote inteiro</option>';
+        var wrap = document.createElement('div');
+        wrap.className = 'stack';
+        var hint = document.createElement('p');
+        hint.className = 'text-small text-muted mb-0';
+        hint.textContent = 'O item sai do baú e vai para a sua prateleira com este preço. Se o anúncio não for confirmado, ele continua na prateleira e pode ser anunciado depois.';
+        wrap.appendChild(priceEl);
+        wrap.appendChild(modeEl);
+        wrap.appendChild(hint);
+
+        var ctrl = NDS.openModal({ title: 'Vender do baú', iconName: 'shop', size: 'sm' });
+        if (!ctrl) return;
+        ctrl.bodyEl.appendChild(wrap);
+        var cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn btn-outline';
+        cancelBtn.textContent = 'Cancelar';
+        cancelBtn.addEventListener('click', function () { ctrl.close(); });
+        var okBtn = document.createElement('button');
+        okBtn.type = 'button';
+        okBtn.className = 'btn btn-primary';
+        okBtn.textContent = 'Anunciar';
+        okBtn.addEventListener('click', async function () {
+          var price = toNumber(priceEl.value);
+          if (price === null || price <= 0) {
+            toast('Informe um preço maior que zero.', 'error');
+            return;
+          }
+          okBtn.disabled = true;
+          okBtn.textContent = 'Movendo...';
+          try {
+            var moved = await api('/api/portal/me/storage/' + encodeURIComponent(storageID) + '/sell', {
+              method: 'POST',
+              body: { price: price, price_mode: modeEl.value }
+            });
+            var shelfID = moved && moved.shelf && moved.shelf.id ? String(moved.shelf.id) : '';
+            if (shelfID) {
+              await api('/api/portal/me/shelf/' + encodeURIComponent(shelfID) + '/announce', { method: 'POST', body: {} });
+            }
+            ctrl.close();
+            toast('Item anunciado na loja.', 'success');
+            ctx.reload();
+          } catch (err) {
+            okBtn.disabled = false;
+            okBtn.textContent = 'Anunciar';
+            if (NDS.handleGuardedError(err)) return;
+            toast((err && err.message) || 'Não foi possível vender agora.', 'error');
+          }
+        });
+        ctrl.footerEl.appendChild(cancelBtn);
+        ctrl.footerEl.appendChild(okBtn);
+      }
     });
   };
 

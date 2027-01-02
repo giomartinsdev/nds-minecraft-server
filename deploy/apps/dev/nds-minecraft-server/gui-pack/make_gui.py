@@ -646,7 +646,77 @@ def draw_admin():
     print("admin.png 176x222 written")
 
 
+# ---------------------------------------------------------------------------
+# Logo glyph (U+E011) and coin glyph (U+E010) — the two characters the TAB
+# config uses outside the menu screens: the logo sits in the tab-list header
+# and in the sidebar title, the coin inline with the balance on the belowname
+# and on the sidebar.
+#
+# They live in this same font (`nascerdosol:gui`) because TAB addresses them
+# through `<font:nascerdosol:gui>`. Both are drawn here so the pack the deploy
+# generates always carries them: before, `gui.json` was hand-edited on the
+# server and a deploy of `gui-pack` wiped the providers, leaving the TAB lines
+# with missing glyphs.
+# ---------------------------------------------------------------------------
+
+LOGO_OUT = os.path.join(HERE, "assets/nascerdosol/textures/gui/logo.png")
+
+# The logo is 140x32 and the provider renders it at height 32, so the PNG is
+# drawn at exactly the size it appears: no resample, no blur. Horizontal lockup
+# (sun + wordmark) because a stacked one would be cropped by the tab header.
+LOGO_W, LOGO_H = 140, 32
+
+
+def draw_logo():
+    s = 4
+    img = Image.new("RGBA", (LOGO_W * s, LOGO_H * s), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    # Sun disc with a warm gradient, matching the site's logo.svg.
+    cx, cy, r = 17 * s, 16 * s, 12 * s
+    for step in range(r, 0, -1):
+        t = 1 - step / r
+        col = (
+            round(255 + (176 - 255) * t),
+            round(232 + (108 - 232) * t),
+            round(154 + (31 - 154) * t),
+            255,
+        )
+        draw.ellipse((cx - step, cy - step, cx + step, cy + step), fill=col)
+    draw.ellipse((cx - r, cy - r, cx + r, cy + r),
+                 outline=HOME_GOLD_LIGHT + (255,), width=max(1, s // 2))
+
+    # Rays, same five of logo.svg.
+    for dx, dy in [(0, -1), (-1, -1), (1, -1), (-1, 0), (1, 0)]:
+        draw.line(
+            (cx + dx * 15 * s, cy + dy * 15 * s, cx + dx * 18 * s, cy + dy * 18 * s),
+            fill=HOME_GOLD + (255,), width=max(1, s // 2))
+
+    # Horizon blocks under the sun.
+    draw.rectangle((4 * s, 24 * s, 33 * s, 30 * s), fill=(14, 23, 38, 255))
+    for bx, bw, bh in [(5, 6, 3), (12, 5, 5), (18, 6, 2), (25, 4, 4), (30, 4, 2)]:
+        draw.rectangle((bx * s, (30 - bh) * s, (bx + bw) * s, 30 * s),
+                       fill=(46, 74, 104, 255))
+    draw.rectangle((4 * s, 24 * s, 33 * s, 25 * s), fill=HOME_GOLD + (110,))
+
+    # Wordmark, same 5x7 pixel font as the home skin. `_mask_text` works in its
+    # own scale, so the multiplier is `pixel scale * canvas scale`.
+    for text, ty, scale, color, max_w in [
+        ("NASCER DO SOL", 4, 2 * s, HOME_GOLD_LIGHT, 100 * s),
+        ("MINECRAFT SERVER", 21, 1 * s, (185, 199, 218), 100 * s),
+    ]:
+        mask = _mask_text(text, scale=scale, max_width=max_w)
+        _blit_mask(img, mask, 38 * s, ty * s, color + (255,))
+
+    img = img.resize((LOGO_W, LOGO_H), Image.LANCZOS)
+    img.save(LOGO_OUT)
+    print("logo.png %dx%d written" % (LOGO_W, LOGO_H))
+
+
+
+
 if __name__ == "__main__":
     main()
     draw_home()
     draw_admin()
+    draw_logo()

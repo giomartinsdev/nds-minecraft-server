@@ -325,7 +325,6 @@ func NewRouter(h *Handlers) http.Handler {
 		router.Post("/v1/shelf/{id}/trim", h.TrimShelf)
 		router.Post("/v1/orders/fulfillments/{id}/trim", h.TrimOrderFulfillment)
 		router.Post("/v1/orders/claims/{id}/restore", h.RestoreOrderClaim)
-
 		// NDSHearts persistence: a dumb mirror of the plugin's ownership,
 		// progress and cooldowns. The game server may live outside the cluster
 		// and cannot reach Postgres directly; the public API is the bridge.

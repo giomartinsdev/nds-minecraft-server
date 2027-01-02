@@ -396,8 +396,29 @@ Check that the glyph made it into the generated pack:
 ```bash
 kubectl -n dev exec deploy/nds-minecraft-server -c minecraft -- \
   python3 -c "import zipfile;z=zipfile.ZipFile('/data/plugins/CraftEngine/cache/hosted/default/resource_pack.zip');print([n for n in z.namelist() if 'nascerdosol' in n])"
-# assets/nascerdosol/font/gui.json, assets/nascerdosol/textures/gui/{menu,nds_home,admin}.png
+# assets/nascerdosol/font/gui.json, assets/nascerdosol/textures/gui/{menu,nds_home,admin,logo}.png
 ```
+
+### The logo and coin glyphs (`U+E011`, `U+E010`)
+
+TAB draws two characters from this same font, outside the menu screens:
+
+- `U+E011` — the logo. It is the header of the tab list
+  (`header-footer.designs.default.header`), the title of the sidebar
+  (`scoreboard.scoreboards.default.title`) and the first component of the
+  in-world changelog board (`ChangelogBoard.LOGO_GLYPH`).
+- `U+E010` — the coin, inline with the balance on the belowname objective and on
+  the sidebar line.
+
+Both are bitmaps in `gui.json` pointing at a PNG this pack carries
+(`textures/gui/logo.png`, 140x32, drawn by `make_gui.py`; and the coin reuses the
+existing `textures/item/icons/moeda_sol.png`, rendered at height 10).
+
+**They must stay in git.** The providers were once hand-added on the server
+only; the next deploy of `gui-pack/` regenerates `gui.json` from the repository
+and silently drops whatever is not there, so every TAB line above turns into a
+missing-glyph box. If a TAB screen shows an empty square where the logo used to
+be, this is the first thing to check: the provider entry, not the PNG.
 
 Changed `make_gui.py`? Run the script, commit the PNG (the ConfigMap is
 generated from git) and, **after the rollout**, run `/ce reload all` in game.

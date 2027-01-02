@@ -59,6 +59,10 @@ func (h *Handlers) registerPortalAPI(router chi.Router) {
 		me.Get("/api/portal/me/inbox", h.PortalInbox)
 		me.Post("/api/portal/me/inbox/read", h.PortalInboxRead)
 		me.Get("/api/portal/me/dimensions", h.PortalDimensions)
+		// Chest → bench, and bench → listing. Both ends are Postgres, so these
+		// are writes: the 200 carries the row the site should draw.
+		me.Post("/api/portal/me/storage/{id}/sell", h.PortalShelfFromChest)
+		me.Post("/api/portal/me/shelf/{id}/announce", h.PortalAnnounceShelf)
 	})
 
 	router.Group(func(adm chi.Router) {
@@ -550,6 +554,46 @@ func (h *Handlers) PortalPets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.Portal.Pets(r.Context(), player)
+	if err != nil {
+		h.portalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// PortalShelfFromChest moves a chest row onto the selling bench, with its price.
+//
+// This is the site's "vender do baú": both ends are Postgres, so it is a write and
+// not a request — the 200 carries the new bench row. Post is the idempotency-free
+// path on purpose: a second click finds the chest row already out of custody and
+// gets a 400 saying so, which is the honest answer and not a duplicate move.
+func (h *Handlers) PortalShelfFromChest(w http.ResponseWriter, r *http.Request) {
+	player, ok := h.portalSessionPlayer(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Price int64  `json:"price"`
+		Mode  string `json:"price_mode"`
+	}
+	if !decodePortalJSON(w, r, &body) {
+		return
+	}
+	out, err := h.Portal.ShelfFromChest(r.Context(), player, portalParam(r, "id"), body.Price, body.Mode)
+	if err != nil {
+		h.portalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// PortalAnnounceShelf puts one priced bench row on sale.
+func (h *Handlers) PortalAnnounceShelf(w http.ResponseWriter, r *http.Request) {
+	player, ok := h.portalSessionPlayer(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.Portal.AnnounceShelf(r.Context(), player, portalParam(r, "id"))
 	if err != nil {
 		h.portalError(w, err)
 		return

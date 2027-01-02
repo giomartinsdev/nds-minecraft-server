@@ -236,6 +236,7 @@
         '<div class="admin-split">' + walletDistCard + topWalletsCard + '</div>' +
         '<div class="admin-split">' + topPlaytimeCard + recentAuditCard(recentAuditHtml) + '</div>' +
         sectionCard('Vendas recentes', 'shop', recentSalesHtml, { count: recentSales.length });
+      NDS.labelTables(ctx.contentEl);
     });
   };
 
@@ -304,6 +305,7 @@
         '</form>' +
         tableHtml +
         '</section>';
+      NDS.labelTables(ctx.contentEl);
 
       var form = ctx.contentEl.querySelector('#player-search-form');
       if (form) {
@@ -919,6 +921,7 @@
         '</form>' +
         '</section>' +
         '<div id="admin-notices-list"></div>';
+      NDS.labelTables(ctx.contentEl);
 
       var form = ctx.contentEl.querySelector('#notice-create-form');
       var errorSlot = ctx.contentEl.querySelector('#notice-create-error');
@@ -948,6 +951,7 @@
             ? tableWrap('<thead><tr><th>Aviso</th><th>Destino</th><th>Autor</th><th>Publicado em</th><th></th></tr></thead><tbody>' + rows + '</tbody>')
             : emptyState('Nenhum aviso publicado', 'Publique um aviso global ou direcionado usando o formulário acima.', 'megaphone')) +
           '</section>';
+        NDS.labelTables(listEl);
       }
 
       if (listEl) {
@@ -1078,6 +1082,7 @@
           }).join('') + '</div>'
           : emptyState('Nenhuma entrada publicada', 'Publique novidades usando o formulário acima.', 'book');
         listEl.innerHTML = '<section class="section-card"><div class="section-card-head"><div class="section-card-title">' + icon('book', 17) + 'Changelog<span class="count">' + esc(formatNumber(entries.length)) + '</span></div></div>' + body + '</section>';
+        NDS.labelTables(listEl);
       }
 
       if (listEl) {
@@ -1213,6 +1218,7 @@
           ? tableWrap('<thead><tr><th class="num">ID</th><th>Item</th><th>Vendedor</th><th class="num">Qtd.</th><th class="num">Preço</th><th>Modo</th><th>Status</th><th>Criado em</th></tr></thead><tbody>' + rows + '</tbody>')
           : emptyState('Nenhum anúncio encontrado', listingsState.q ? 'Nenhum resultado para os filtros aplicados.' : 'Ainda não há anúncios na loja entre jogadores.', 'shop')) +
         '</section>';
+      NDS.labelTables(ctx.contentEl);
 
       ctx.contentEl.querySelectorAll('[data-listing-status]').forEach(function (btn) {
         btn.addEventListener('click', function () {
@@ -1493,6 +1499,7 @@
           ? tableWrap('<thead><tr><th>Data</th><th>Fonte</th><th>Entidade</th><th>Op</th><th>Row key</th><th>Ator</th><th></th></tr></thead><tbody>' + rows + '</tbody>')
           : emptyState('Nenhum registro de auditoria', auditState.q ? 'Nenhum resultado para a busca informada.' : 'As ações administrativas e alterações auditadas aparecerão aqui.', 'history')) +
         '</section>';
+      NDS.labelTables(ctx.contentEl);
 
       var form = ctx.contentEl.querySelector('#audit-search-form');
       if (form) {
