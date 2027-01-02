@@ -17,6 +17,7 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/domainconfig"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/inbox"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/ledger"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shelf"
 )
 
 // Service owns the portal queries and mutations. It is stateless apart from
@@ -31,6 +32,8 @@ type Service struct {
 	ledgerRepo *ledger.Repo
 	dimsRepo   *dimensions.Repo
 	domainRepo *domainconfig.Repo
+	// shelf is the bench, reused for announcing a chest row the site moved there.
+	shelf *shelf.Repo
 }
 
 // NewService wires the pool, config and logger.
@@ -50,6 +53,7 @@ func NewService(db *pgxpool.Pool, cfg Config, log *slog.Logger) *Service {
 		ledgerRepo: ledger.NewRepo(db),
 		dimsRepo:   dimensions.NewRepo(db),
 		domainRepo: domainconfig.NewRepo(db),
+		shelf:      shelf.NewRepo(db, nil),
 	}
 }
 

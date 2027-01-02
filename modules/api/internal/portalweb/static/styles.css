@@ -3302,6 +3302,46 @@ table.table td strong {
   transform: translateY(-2px);
 }
 
+/* "Vender" on a filled slot: an overlay that only exists while the slot is
+   hovered or focused, so the grid keeps the compact store look and the button
+   never steals room from the item name. Focus-within keeps it reachable by
+   keyboard instead of hiding it behind a pointer-only affordance. */
+.slot-sell {
+  position: absolute;
+  inset: auto 4px 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--c-line-gold);
+  border-radius: var(--r-sm);
+  background: var(--c-gold);
+  color: var(--c-on-gold);
+  font-family: inherit;
+  font-size: 0.66rem;
+  font-weight: 700;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
+}
+
+.slot.filled:hover .slot-sell,
+.slot.filled:focus-within .slot-sell {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.slot-sell:hover {
+  filter: brightness(1.08);
+}
+
+/* The global `:focus-visible` rule already draws the ring; this only makes the
+   button visible when it gets focus, since it starts transparent. */
+.slot-sell:focus-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 .slot.empty {
   border-style: dashed;
   border-color: var(--c-line);
