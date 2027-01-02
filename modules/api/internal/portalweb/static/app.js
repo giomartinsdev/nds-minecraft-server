@@ -1298,10 +1298,13 @@
       '</div>';
   }
 
-  async function renderLogin(token) {
+  async function renderLogin(token, route) {
     var app = document.getElementById('app');
     if (!app) return;
     app.innerHTML = loginPageHTML();
+
+    var linkCode = route && route.code ? String(route.code) : '';
+    var linkNick = route && route.nick ? String(route.nick) : '';
 
     var logoutBtn = app.querySelector('[data-logout]');
     if (logoutBtn) {
@@ -1321,8 +1324,7 @@
         if (codeInput.value !== cleaned) codeInput.value = cleaned;
       });
 
-      form.addEventListener('submit', async function (e) {
-        e.preventDefault();
+      async function submitLogin() {
         showLoginError(errorSlot, '');
         var name = nameInput.value.trim();
         var code = codeInput.value.trim().toUpperCase();
@@ -1354,7 +1356,26 @@
           showLoginError(errorSlot, msg);
           if (submitBtn) setButtonBusy(submitBtn, false, '', submitDefault);
         }
+      }
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        submitLogin();
       });
+
+      // One-click link: fill both fields from the URL and log in without a
+      // keystroke. The code is stripped from the address bar right away so a
+      // refresh, a bookmark or a shared screenshot cannot replay it.
+      if (linkCode) {
+        if (linkNick) nameInput.value = linkNick;
+        codeInput.value = linkCode;
+        try { history.replaceState(null, '', '#/entrar'); } catch (err) { /* noop */ }
+        if (linkNick) {
+          submitLogin();
+        } else {
+          nameInput.focus();
+        }
+      }
     }
 
     if (!state.me) {
@@ -1652,6 +1673,11 @@
     if (!clean || clean === '/') return { name: 'landing' };
     var parts = clean.split('/').filter(Boolean).map(decodeSegment);
     if (parts.length === 1 && parts[0] === 'entrar') return { name: 'login' };
+    // One-click link: `#/entrar/<code>/<nick>` logs in on load. The fragment
+    // never reaches the server, so the code stays out of the access logs.
+    if (parts[0] === 'entrar') {
+      return { name: 'login', code: (parts[1] || '').toUpperCase(), nick: parts[2] || '' };
+    }
     if (parts[0] === 'portal') {
       var ptab = parts[1] || 'overview';
       if (!PORTAL_TABS.some(function (t) { return t.id === ptab; })) ptab = 'overview';
@@ -1688,7 +1714,7 @@
       renderLanding(token);
     } else if (route.name === 'login') {
       document.title = 'Entrar — Nascer do Sol';
-      renderLogin(token);
+      renderLogin(token, route);
     } else if (route.name === 'portal') {
       document.title = 'Portal do jogador — Nascer do Sol';
       renderPortal(token, route.tab);
