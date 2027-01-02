@@ -25,6 +25,21 @@ rather than posted publicly with exploit details or live secrets.
 - **Player data on the server** (worlds, plugin folders, SQLite DBs, YAML/JSON
   files) is not replaceable from this repository and is treated as sensitive
   player state.
+- **The web portal is a separate browser boundary:** `/api/portal/*` uses an
+  opaque session cookie (`nds_portal_session`, HttpOnly, SameSite=Lax, Secure
+  on HTTPS, 7-day lifetime, token stored hashed in `portal.sessions`) and never
+  requires `X-Api-Key`. Non-GET portal calls must send `X-Portal-Request: web`;
+  login/link endpoints are rate-limited per IP; one-time 8-character link codes
+  expire in 10 minutes and are issued only by the plugin-authenticated
+  `POST /v1/portal/link-codes`. Player routes are scoped to the session UUID;
+  admin routes require `is_admin` set at link time from the plugin's
+  `nascerdosol.admin` permission (or the dev login). `PORTAL_DEV_LOGIN=1` is
+  dev-only and must stay unset in production; when off its routes return 404.
+- **`X-Api-Key` is never exposed to browsers:** the embedded SPA calls only
+  same-origin `/api/portal/*` with the session cookie, and public portal
+  payloads contain only public server display values from environment
+  variables. Portal routes are mounted outside the API-key middleware; see
+  [portal.md](portal.md).
 
 ## Secrets policy
 
@@ -50,6 +65,9 @@ rather than posted publicly with exploit details or live secrets.
 ## API request and logging hygiene
 
 - Every `/v1/*` request requires `X-Api-Key`; missing/invalid keys get `401`.
+  Browser portal routes under `/api/portal/*` use the session cookie boundary
+  above instead and do not read `X-Api-Key`; dev-login routes are only
+  registered when `PORTAL_DEV_LOGIN=1`.
 - Request logs record method, route pattern, status, duration and bytes — **not**
   the query string (which can contain UUID and `st_*` stats) and **not** request
   headers (which carry the API key). A test feature asserts this.

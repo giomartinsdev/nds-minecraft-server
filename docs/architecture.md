@@ -94,6 +94,18 @@ Hearts ownership tables have idempotent mirror routes in the API.
   and read-only panel client env variables are configured. Without them the API
   boots normally and the route returns 404.
 
+### Portal (web)
+
+The API binary also serves the Nascer do Sol web portal at `/`: an embedded
+static SPA (landing page, player portal and admin dashboard) plus
+`/api/portal/*` routes that authenticate browsers with an HttpOnly session
+cookie. Plugins keep the `/v1/*` `X-Api-Key` boundary; only
+`POST /v1/portal/link-codes` is added there so the game can issue one-time
+login codes. Portal state lives in the new `portal` schema (`sessions`,
+`link_codes`, `roles`) in the same Postgres database, and admin web mutations
+are recorded in `ops.audit_journal`. See [portal.md](portal.md) for auth,
+authorization, security notes, environment variables and deployment.
+
 ### Paper plugins (`modules/*`, Java 25 / Maven)
 
 All plugins target Paper API 26.3 (`api-version: '26.3'`) and are built in
@@ -185,9 +197,10 @@ journalled on disk and locked until replayed, with `/nds refresh_chest` and
 
 GitOps is ArgoCD reconciling the manifests under `deploy/`; the CI runner builds
 images on arm64 and commits the new image digest into the environment's manifest.
-Backup CronJobs run per environment; their database dumps are separate from the
-game server's own backups. Full pipeline details are in
-[deployment.md](deployment.md).
+The web portal ships inside the API image and is served on the existing API
+Ingress hosts at `/`; there is no separate portal workload. Backup CronJobs run
+per environment; their database dumps are separate from the game server's own
+backups. Full pipeline details are in [deployment.md](deployment.md).
 
 ## Design constraints
 

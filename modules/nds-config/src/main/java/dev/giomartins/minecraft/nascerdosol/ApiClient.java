@@ -462,6 +462,25 @@ public final class ApiClient {
     }
 
     /**
+     * Issues a one-time login code for the web portal.
+     *
+     * <p>{@code admin} is trusted because the route sits behind the API key and
+     * the plugin only sends {@code true} after checking the permission itself.
+     * The code is short-lived and one-time; callers must not log it.
+     */
+    public CompletableFuture<Dto.PortalLink> portalLinkCode(Dto.Player player, boolean admin) {
+        String body = GSON.toJson(java.util.Map.of(
+                "uuid", player.uuid(),
+                "name", player.name(),
+                "admin", admin));
+        HttpRequest request = request(baseUrl + "/v1/portal/link-codes")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+        return send(request, Dto.PortalLink.class);
+    }
+
+    /**
      * The voice snapshot as ONE query key.
      *
      * <p>{@code null} sends nothing: an older plugin that does not know about

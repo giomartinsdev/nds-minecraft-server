@@ -39,12 +39,14 @@ import (
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/menu"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/notifications"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/pets"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/portal"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/professionstore"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shelf"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shop"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/statistics"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/storage"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/metrics"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/portalweb"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/cqrs"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/errs"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/ui"
@@ -147,6 +149,12 @@ type Handlers struct {
 	Craude CraudeAnswerer
 	// ChestSim owns locks and migration.
 	ChestSim *chestsim.Service
+	// Portal is the browser portal backend: sessions, link codes, player tabs
+	// and the admin panel. Nil disables the portal API routes (the static SPA
+	// still serves the shell and JSON 404s).
+	Portal *portal.Service
+	// portalLimiter throttles failed link/dev attempts per IP in memory.
+	portalLimiter *portalRateLimiter
 }
 
 // IconSource is what GET /v1/icons reads: icon id → what replaces the default.
@@ -195,11 +203,25 @@ func NewRouter(h *Handlers) http.Handler {
 
 	router.Get("/healthz", h.Healthz)
 
+	// Browser portal API: outside the apiKey group because the browser cannot
+	// hold the plugin key; it authenticates with the session cookie instead.
+	if h.Portal != nil {
+		h.portalLimiter = newPortalRateLimiter()
+	}
+	h.registerPortalAPI(router)
+	// Unknown /api/portal paths are JSON 404 for any method (portalweb alone
+	// only answers GET/HEAD).
+	router.Handle("/api/portal", http.HandlerFunc(portalNotFound))
+	router.Handle("/api/portal/*", http.HandlerFunc(portalNotFound))
+
 	router.Group(func(router chi.Router) {
 		router.Use(h.apiKey)
 		router.Get("/v1/screens/{id}", h.Screen)
 		router.Post("/v1/click", h.Click)
 		router.Get("/v1/icons", h.ListIcons)
+		if h.Portal != nil {
+			router.Post("/v1/portal/link-codes", h.PortalLinkCode)
+		}
 		// The sidebar's aggregate: every coin balance of the players on screen,
 		// in one request. The plugin redraws it once a second.
 		router.Get("/v1/wallets", h.Wallets)
@@ -342,6 +364,11 @@ func NewRouter(h *Handlers) http.Handler {
 			router.Post("/v1/nds-professions/import", h.ImportProfessionLegacy)
 		}
 	})
+
+	// Static SPA fallback registered last: portalweb returns JSON 404 for any
+	// leftover /api/, /v1/, /healthz or /metrics path and serves the SPA for
+	// everything else.
+	router.Handle("/*", portalweb.Handler())
 	return router
 }
 
