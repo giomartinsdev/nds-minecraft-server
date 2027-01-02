@@ -430,7 +430,7 @@ func (*Module) renderAdmin(_ context.Context, req menu.Request) (menu.Fragment, 
 		Slot:     headerSlot,
 		Key:      "hearts.admin.info",
 		Material: "HEART_OF_THE_SEA",
-		Name:     "&c&lCorações &8› &7admin",
+		Name:     "&6&lCorações &8› &fCentral",
 		Lore: []string{
 			"&7Escolha um jogador online.",
 			"",

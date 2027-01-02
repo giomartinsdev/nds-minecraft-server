@@ -19,6 +19,15 @@
       ]
     },
     {
+      "type": "bitmap",
+      "file": "nascerdosol:gui/admin.png",
+      "ascent": 13,
+      "height": 222,
+      "chars": [
+        ""
+      ]
+    },
+    {
       "type": "space",
       "advances": {
         "": -8,

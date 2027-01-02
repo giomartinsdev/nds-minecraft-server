@@ -57,6 +57,22 @@ public final class GuiCheck {
                         && homeText.content().equals(Renderer.HOME_GLYPH),
                 "home title is only the home glyph, got " + home);
         same("nascerdosol:gui", String.valueOf(home.font()), "home glyph font");
+
+        // Admin screens share the slate/gold home art but have dynamic
+        // breadcrumbs, so the page name IS drawn over the header strip.
+        Component admin = Renderer.title("&6&lMódulos &8› &fCentral", true, false, true);
+        check(admin.children().size() == 2, "admin skin has glyph + name, got " + admin.children().size());
+        Component adminGlyph = admin.children().get(0);
+        check(adminGlyph instanceof TextComponent adminText
+                        && adminText.content().equals(Renderer.ADMIN_GLYPH),
+                "admin first child is the admin glyph, got " + adminGlyph);
+        same("nascerdosol:gui", String.valueOf(adminGlyph.font()), "admin glyph font");
+        check(NamedTextColor.WHITE.equals(adminGlyph.color()),
+                "admin glyph must be white, got " + adminGlyph.color());
+        Component adminName = admin.children().get(1);
+        check(adminName.font() == null, "admin name keeps the default font, got " + adminName.font());
+        same(Renderer.ADMIN_GLYPH + "Módulos › Central",
+                PlainTextComponentSerializer.plainText().serialize(admin), "admin title text");
     }
 
     private static void same(String expected, String actual, String what) {

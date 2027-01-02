@@ -450,7 +450,7 @@ public final class MenuSession implements SessionBridge {
         try {
             player.openInventory(Renderer.build(
                     render, MenuHolder.from(render), !PortalSurfaces.isBedrock(player),
-                    Portal.isHome(render.screen())));
+                    Portal.isHome(render.screen()), Portal.isAdminSkin(render.screen())));
         } catch (RuntimeException e) {
             plugin.getLogger().warning("failed to draw screen " + render.screen() + ": " + e);
             ActionBar.send(plugin, player, Renderer.text(settings.errorMessage()));
@@ -1916,7 +1916,9 @@ public final class MenuSession implements SessionBridge {
         // An invalid material shows up as a BARRIER here before it becomes a bug
         // for a player.
         MenuHolder holder = MenuHolder.from(render);
-        var inventory = Renderer.build(render, holder, true, Portal.isHome(render.screen()));
+        var inventory = Renderer.build(
+                render, holder, true, Portal.isHome(render.screen()),
+                Portal.isAdminSkin(render.screen()));
 
         int empty = 0;
         for (int slot = 0; slot < inventory.getSize(); slot++) {
