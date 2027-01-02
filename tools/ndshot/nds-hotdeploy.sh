@@ -337,8 +337,14 @@ log_since() { awk -v n="$1" 'NR>n' "$LOG_DIR/latest.log" 2>/dev/null || true; }
 # plugin can throw an exception in the same window — a CraftEngine (Bedrock)
 # board packet has already brought down a healthy deploy. Our plugin's stack trace
 # always contains the Java package; the rest is third-party noise.
+#
+# Paper's watchdog prints a full server thread dump under
+# `[Paper Watchdog Thread/ERROR]` when a cascading reload (NDSConfig reloads all
+# dependents and NDSStorage re-adds its recipe) takes >10 s. That dump contains
+# healthy plugin stack frames, so it must be removed before matching failures.
 plugin_failures() {
-  grep -iE "Could not load|UnknownDependency|Error occurred while enabling|\[$BUKKIT_NAME\][^:]*:.*(Exception|Error)|dev\.giomartins\.minecraft|OutOfMemory" <<<"$1" || true
+  grep -vF '[Paper Watchdog Thread/ERROR]' <<<"$1" \
+    | grep -iE "Could not load|UnknownDependency|Error occurred while enabling|\[$BUKKIT_NAME\][^:]*:.*(Exception|Error)|dev\.giomartins\.minecraft|OutOfMemory" || true
 }
 
 # Only the lines AFTER the command prove the reload worked: the file already
@@ -350,7 +356,9 @@ reload_once
 
 wait_reload() {
   local i=0
-  while [ "$i" -lt 5 ]; do
+  # Cascading reloads (e.g. NDSConfig -> Storage recipe reload) can take 10-15 s
+  # on a busy server; allow 30 s before treating it as a failed reload.
+  while [ "$i" -lt 10 ]; do
     sleep 3
     log_snapshot
     SINCE="$(log_since "$BEFORE")"

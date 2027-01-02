@@ -70,7 +70,7 @@ func Load() (Config, error) {
 		PanelURL:   os.Getenv("PANEL_URL"),
 		PanelToken: os.Getenv("PANEL_TOKEN"),
 
-		PortalPublicURL:      envOr("PORTAL_PUBLIC_URL", "https://minecraft-api-dev.giomartins.dev"),
+		PortalPublicURL:      envOr("PORTAL_PUBLIC_URL", "https://nds-dev.giomartins.dev"),
 		PortalJavaAddress:    envOr("PORTAL_JAVA_ADDRESS", "190.115.198.238:10073"),
 		PortalBedrockAddress: envOr("PORTAL_BEDROCK_ADDRESS", "190.115.198.238:10074"),
 		PortalServerName:     envOr("PORTAL_SERVER_NAME", "Nascer do Sol"),
