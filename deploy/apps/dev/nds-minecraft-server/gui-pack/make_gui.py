@@ -46,6 +46,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "assets/nascerdosol/textures/gui/menu.png")
 HOME_OUT = os.path.join(HERE, "assets/nascerdosol/textures/gui/nds_home.png")
+ADMIN_OUT = os.path.join(HERE, "assets/nascerdosol/textures/gui/admin.png")
 
 W, H = 176, 222
 HEADER = 18
@@ -549,6 +550,103 @@ def draw_home():
     print("nds_home.png 176x222 written")
 
 
+# ---------------------------------------------------------------------------
+# Admin skin (/ndsa and admin_* screens) — the same slate-blue panel and gold
+# frame as the home, but WITHOUT a baked title: the admin screens carry dynamic
+# breadcrumbs drawn by the plugin in the header. The content area is a uniform
+# 6x9 grid of slate wells so any admin layout (lists, doors, pickers) reads as
+# part of the same surface.
+# ---------------------------------------------------------------------------
+
+def draw_admin():
+    s = SCALE
+    w, h = W * s, H * s
+    img = gradient((w, h), HOME_SLATE_TOP, HOME_SLATE_BOTTOM)
+
+    # Soft warm glow at the top, matching the home panel.
+    glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).ellipse(
+        (-80 * s, -110 * s, 230 * s, 130 * s), fill=(255, 206, 120, 34)
+    )
+    glow = glow.filter(ImageFilter.GaussianBlur(16 * s))
+    img.alpha_composite(glow)
+
+    over = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    od = ImageDraw.Draw(over)
+
+    # Header strip: dark slate with the gold line below; the sensitive title is
+    # drawn by the client on top of this strip.
+    od.rectangle((0, 0, w - 1, 16 * s), fill=(29, 39, 60, 212))
+    od.rectangle((0, 16 * s, w - 1, 17 * s), fill=HOME_GOLD_DARK + (225,))
+    od.rectangle((0, 17 * s, w - 1, 18 * s - 1), fill=HOME_INK + (230,))
+    od.rectangle((10 * s, 16 * s, 78 * s, 17 * s - 1), fill=HOME_GOLD + (170,))
+
+    # Six chest rows: one slate well per slot, centered in the vanilla grid.
+    for row in [18, 36, 54, 72, 90, 108]:
+        for col in range(9):
+            x0 = (8 + 18 * col) * s
+            y0 = row * s
+            od.rounded_rectangle(
+                (x0, y0, x0 + 15 * s, y0 + 15 * s),
+                radius=2 * s,
+                fill=(25, 35, 54, 92),
+                outline=HOME_CARD_LINE + (58,),
+                width=s,
+            )
+            od.line(
+                (x0 + 2 * s, y0 + 1 * s, x0 + 13 * s, y0 + 1 * s),
+                fill=HOME_CARD_LINE + (90,),
+                width=s,
+            )
+    img.alpha_composite(over)
+
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    # Outer frame: dark border, thin gold line and the four large brackets.
+    draw.rounded_rectangle(
+        (0, 0, w - 1, h - 1), radius=4 * s, outline=HOME_INK + (255,), width=2 * s
+    )
+    draw.rounded_rectangle(
+        (2 * s, 2 * s, w - 3 * s, h - 3 * s),
+        radius=3 * s,
+        outline=HOME_GOLD_DARK + (180,),
+        width=s,
+    )
+    _gold_bracket(draw, 4 * s, 4 * s, (W - 5) * s, (H - 5) * s, 9, 3, s)
+
+    # Player inventory: subtle cells and the readable "Inventory" pill.
+    inv = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    idraw = ImageDraw.Draw(inv)
+    for row in [140, 158, 176, 198]:
+        for col in range(9):
+            cx = (8 + 18 * col) * s
+            cy = row * s
+            idraw.rounded_rectangle(
+                (cx, cy, cx + 15 * s, cy + 15 * s),
+                radius=2 * s,
+                fill=(0, 0, 0, 62),
+                outline=(255, 255, 255, 20),
+                width=s,
+            )
+    idraw.rounded_rectangle(
+        (6 * s, 125 * s, 70 * s, 137 * s),
+        radius=3 * s,
+        fill=HOME_STRIP + (255,),
+    )
+    idraw.rectangle((6 * s, 125 * s, 70 * s, 126 * s), fill=HOME_GOLD_DARK + (160,))
+    idraw.line((10 * s, 216 * s, (W - 10) * s, 216 * s), fill=HOME_GOLD_DARK + (130,), width=s)
+    img.alpha_composite(inv)
+
+    # Rounded clip of the outer corners.
+    rounded = rounded_mask((w, h), 4 * s)
+    img.putalpha(Image.composite(img.getchannel("A"), Image.new("L", (w, h), 0), rounded))
+
+    img = img.resize((W, H), Image.LANCZOS)
+    img.save(ADMIN_OUT)
+    print("admin.png 176x222 written")
+
+
 if __name__ == "__main__":
     main()
     draw_home()
+    draw_admin()

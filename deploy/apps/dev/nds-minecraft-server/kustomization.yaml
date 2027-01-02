@@ -20,6 +20,7 @@ configMapGenerator:
       - gui.json=gui-pack/assets/nascerdosol/font/gui.json
       - menu.png=gui-pack/assets/nascerdosol/textures/gui/menu.png
       - nds_home.png=gui-pack/assets/nascerdosol/textures/gui/nds_home.png
+      - admin.png=gui-pack/assets/nascerdosol/textures/gui/admin.png
       - icon-bau_virtual.png=gui-pack/assets/nascerdosol/textures/item/icons/bau_virtual.png
       - icon-bau_virtual.item=gui-pack/assets/nascerdosol/items/icons/bau_virtual.json
       - icon-bau_virtual.model=gui-pack/assets/nascerdosol/models/item/icons/bau_virtual.json

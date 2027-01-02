@@ -32,9 +32,10 @@ const (
 	ActionTax = "shop_tax_ask"
 	// PromptTax is the prompt id that comes back with the typed answer.
 	PromptTax = "shop_tax_percent"
-	// adminTaxSlot is row 3, beside the other doors; the slot is empty in the
-	// seed's ndsa frame.
-	adminTaxSlot = 26
+	// adminTaxSlot is the middle door of row 2 in the `/ndsa` 3x4 grid,
+	// between hearts (20) and icons (24). The slot is empty in the seed's
+	// ndsa frame.
+	adminTaxSlot = 22
 )
 
 // ErrTaxOutOfRange means the panel asked for a percent the shop does not

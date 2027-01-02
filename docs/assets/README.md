@@ -10,6 +10,7 @@ and item art is taken directly from the resource packs in this repository.
 | [`logo.svg`](logo.svg) | Nascer do Sol logo (sun over a blocky horizon + wordmark) | Hand-authored SVG in this repository |
 | [`banner.svg`](banner.svg) | Wide banner used at the top of the root README | Hand-authored SVG in this repository |
 | [`gui/nds_home.png`](gui/nds_home.png) | Java menu home skin (176×222, slate + gold frame) | `deploy/apps/dev/nds-minecraft-server/gui-pack` |
+| [`gui/admin.png`](gui/admin.png) | Java admin panel skin (176×222, slate + gold frame, 6×9 wells) | `deploy/apps/dev/nds-minecraft-server/gui-pack` |
 | [`gui/menu.png`](gui/menu.png) | Generic Java chest menu skin (176×222) | `deploy/apps/dev/nds-minecraft-server/gui-pack` |
 | [`icons/menu/`](icons/menu/) | Menu item icons (wallet, pets, professions, voice, ranking, backpack, profile, inbox, virtual chest, shop, navigation) | `gui-pack` item textures |
 | [`icons/hearts/`](icons/hearts/) | A selection of collectible heart icons | `gui-pack` item textures |

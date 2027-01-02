@@ -596,7 +596,7 @@ func (m *Module) renderAdminRoster(req menu.Request, slots []int, pageRaw string
 		Slot:     headerSlot,
 		Key:      "admin_pets.info",
 		Material: "BONE",
-		Name:     "&c&lPets &8› &7admin",
+		Name:     "&6&lPets &8› &fCentral",
 		Lore: []string{
 			"&7Escolha um jogador online para",
 			"&7dar ou soltar pets.",

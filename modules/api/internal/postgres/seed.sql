@@ -68,20 +68,20 @@ INSERT INTO content.screens (id, title, size, renderer, config) VALUES
      '{}'::jsonb),
     ('poll', '&e&lEnquete &8› &e&lEnquetes', 54, 'poll',
      '{}'::jsonb),
-    ('admin', '&c&lCentral do admin', 54, 'static', '{}'::jsonb),
+    ('admin', '&6&lCentral do admin', 54, 'static', '{}'::jsonb),
     -- The module switchboard: one row per module, drawn by the renderer
     -- `admin_modules` from the `module_flags` table. The skeleton is only the
     -- header and the navigation.
-    ('admin_modules', '&c&lMódulos &8› &c&lCentral', 54, 'admin_modules',
+    ('admin_modules', '&6&lMódulos &8› &fCentral', 54, 'admin_modules',
      '{}'::jsonb),
     -- The polls list of the admin: the same screen that used to BE the panel,
     -- now one module behind the hub. One template, drawn per admin.
-    ('admin_polls', '&c&lPainel do admin &8› &c&lCentral', 54, 'admin_polls',
+    ('admin_polls', '&6&lEnquetes &8› &fCentral', 54, 'admin_polls',
      '{}'::jsonb),
     -- The icon editor. The CATALOG is derived (renderer `admin_icons`): one
     -- item per swappable id, drawn in the same look it currently renders. The
     -- skeleton here is only the header and the navigation.
-    ('admin_icons', '&6&lÍcones do sistema', 54, 'admin_icons', '{}'::jsonb),
+    ('admin_icons', '&6&lÍcones &8› &fCentral', 54, 'admin_icons', '{}'::jsonb),
     ('profile', '&f&lMeu perfil', 54, 'profile', '{"head_slot": 27}'::jsonb),
     ('profile_mobs', '&c&lMobs mortos &8› &f&lMeu perfil', 54, 'profile_mobs',
      '{}'::jsonb),
@@ -196,11 +196,11 @@ INSERT INTO content.screens (id, title, size, renderer, config) VALUES
     ('guild_invites', '&e&lConvites &8› &e&lGuildas', 54, 'guild_invites', '{}'::jsonb),
     ('tags', '&b&lTags &8› &f&lMeu perfil', 54, 'tags', '{}'::jsonb),
     ('tag_colors', '&b&lCor da tag &8› &b&lTags', 54, 'tag_colors', '{}'::jsonb),
-    ('admin_guilds', '&c&lGuildas &8› &c&lCentral', 54, 'admin_guilds', '{}'::jsonb),
-    ('admin_guild', '&c&lGuilda &8› &c&lGuildas', 54, 'admin_guild', '{}'::jsonb),
+    ('admin_guilds', '&6&lGuildas &8› &fCentral', 54, 'admin_guilds', '{}'::jsonb),
+    ('admin_guild', '&6&lGuilda &8› &fGuildas', 54, 'admin_guild', '{}'::jsonb),
     -- The member list seen by staff: SAME renderer as the player screen, and
     -- its own prefix so "Voltar" returns to the admin panel.
-    ('admin_guild_members', '&c&lMembros &8› &c&lGuilda', 54, 'admin_guild_members', '{}'::jsonb),
+    ('admin_guild_members', '&6&lMembros &8› &fGuilda', 54, 'admin_guild_members', '{}'::jsonb),
     -- The guild scoreboard. The hub is static; each axis is a dynamic screen that
     -- sums the members. `list_slots` starts at 10 so the first row is born
     -- aligned to the left, like a table.
@@ -463,7 +463,7 @@ WHERE (screen_id = 'admin' AND key LIKE 'admin.%')
 DELETE FROM content.screens WHERE id IN ('admin_special', 'admin_special_item', 'shop_special');
 
 INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
-    ('admin', 4, 'admin.info', 'PAPER', '&c&lCentral do admin',
+    ('admin', 4, 'admin.info', 'PAPER', '&6&lCentral do admin',
      '["&7O painel central do servidor:","&7um módulo por botão.","","&cSó para admins."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
     ('admin', 10, 'admin.polls', 'EMERALD', '&a&lEnquetes',
@@ -472,18 +472,18 @@ INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, am
     ('admin', 13, 'admin.icons', 'NAME_TAG', '&6&lÍcones',
      '["&7Troca os ícones do sistema: Voltar,","&7números, loja, baú...","&7Segure um item na mão e clique.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_icons"}'::jsonb),
-    ('admin', 16, 'admin.modules', 'COMMAND_BLOCK', '&4&lMódulos',
+    ('admin', 16, 'admin.modules', 'COMMAND_BLOCK', '&6&lMódulos',
      '["&7Liga e desliga os módulos do","&7servidor, SEM deploy: enquetes,","&7loja, baú, voz, placar, caixa...","","&cDesligar não apaga nada:","&cos dados ficam guardados.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_modules"}'::jsonb),
     -- The collection seen from the admin side: choose a player and give/take
     -- hearts. The screen is LOCAL (the NDSHearts inventory); the plugin
     -- intercepts this key and does not even call the API. The three modules of the
-    -- top row are now 10/13/16 (the city hall shop left): 13 is the middle
-    -- one, and 22 sits below it.
+    -- top row are 10/13/16 (the city hall shop left); hearts and pets share the
+    -- centered second row (20/24).
     --
     -- Same as the home button: born hidden while the `hearts` module is
-    -- off, and the kernel swaps the row for glass.
-    ('admin', 22, 'admin.hearts', 'HEART_OF_THE_SEA', '&d&lCorações',
+    -- off, and the kernel removes the row from the admin skin.
+    ('admin', 20, 'admin.hearts', 'HEART_OF_THE_SEA', '&d&lCorações',
      '["&7Escolha um jogador online e dê","&7ou tire corações um a um.","","&7O coração é único no servidor:","&7dar toma de quem já tem.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
     ('admin', 53, 'admin.close', 'BLACK_BANNER', '&cFechar',
@@ -498,7 +498,7 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- inside the poll). The list paginates like the polls screen, and "Nova
 -- enquete" is the same prompt any player gets on the polls list.
 INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
-    ('admin_polls', 4, 'admin_polls.info', 'PAPER', '&c&lPainel do admin',
+    ('admin_polls', 4, 'admin_polls.info', 'PAPER', '&6&lPainel do admin',
      '["&7Todas as enquetes do servidor.","&7Clique numa para abrir como dono.","","&7Enquetes cadastradas: &f{total_polls}"]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
     ('admin_polls', 45, 'admin_polls.back', 'BLACK_BANNER', '&cVoltar',
@@ -518,7 +518,7 @@ ON CONFLICT (screen_id, slot) DO NOTHING;
 -- The switchboard. The rows are derived per render (renderer `admin_modules`):
 -- one per module, ON first; the skeleton here is the header and the controls.
 INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
-    ('admin_modules', 4, 'admin_modules.info', 'LEVER', '&4&lMódulos do servidor',
+    ('admin_modules', 4, 'admin_modules.info', 'LEVER', '&6&lMódulos do servidor',
      '["&7Liga e desliga cada módulo","&7sem deploy, na hora.","","&7Status atual: &f{enabled_modules}&7/","&f{total_modules}&7 ligados.","","&8Desligar não apaga nada."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
     ('admin_modules', 45, 'admin_modules.back', 'BLACK_BANNER', '&cVoltar',
@@ -975,15 +975,18 @@ WHERE key LIKE '%.close';
 -- The v2 screens are EXCLUDED: on Java they are skinned by the resource pack,
 -- which already draws a card in every slot. Grey panes on top of that art are
 -- noise, and the menu is supposed to breathe (a site layout, not a packed
--- chest). On Bedrock the same rows become a native form, where decorations do
--- not exist at all.
+-- chest). The admin screens use the slate/gold admin skin with its own 6x9
+-- wells, so they are excluded by the same rule (every `admin*` screen, plus
+-- the admin-only heart list and notice picker). On Bedrock the same rows become
+-- a native form, where decorations do not exist at all.
 INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
 SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
        '{"type":"noop"}'::jsonb
 FROM content.screens s, generate_series(0, 53) AS g(slot)
 WHERE s.size = 54
+  AND s.id NOT LIKE 'admin%'
   AND s.id NOT IN ('nds', 'nds_shop', 'ndsa', 'admin_professions',
-                   'hearts', 'hearts_catalog', 'hearts_transfer', 'hearts_admin', 'pix',
+                   'hearts', 'hearts_catalog', 'hearts_transfer', 'hearts_admin', 'notice_pick', 'pix',
                    'ndscoin', 'contracts')
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
@@ -1311,20 +1314,20 @@ WHERE key = 'admin.hearts';
 INSERT INTO content.screens (id, title, size, renderer, config) VALUES
     ('nds', '&6☀ &e&lNascer do Sol &8› &fMenu', 54, 'static', '{}'::jsonb),
     ('nds_shop', '&6&lLoja &8› &fMenu', 54, 'static', '{}'::jsonb),
-    ('ndsa', '&c&lCentral do admin &8› &fMenu', 54, 'static', '{}'::jsonb),
+    ('ndsa', '&6&lCentral do admin', 54, 'static', '{}'::jsonb),
     -- The recent notifications feed, drawn by the renderer in the same
     -- space as the other four-row lists; the screen is read-only.
     ('notifications', '&e&lNotificações', 54, 'notifications',
      '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb),
     -- Admin notices: a static screen, because the two buttons do not change.
-    ('admin_notices', '&c&lAvisos &8› &c&lCentral', 54, 'static', '{}'::jsonb),
+    ('admin_notices', '&6&lAvisos &8› &fCentral', 54, 'static', '{}'::jsonb),
     -- The HEAD selector for "Avisar jogador": typing the name left the main
     -- path and stayed on the "Digitar nome" button (an offline target has no head).
-    ('notice_pick', '&a&lAvisar jogador &8› &c&lAvisos', 54, 'notice_pick', '{}'::jsonb),
-    ('admin_professions', '&c&lProfissões &8› &c&lAdmin', 54, 'admin_professions',
+    ('notice_pick', '&6&lAvisar jogador &8› &fAvisos', 54, 'notice_pick', '{}'::jsonb),
+    ('admin_professions', '&6&lProfissões &8› &fCentral', 54, 'admin_professions',
      '{}'::jsonb),
     -- The HEAD selector for give/take XP: the verb travels in the slug (`give`/`take`).
-    ('admin_professions_pick', '&b&lDar XP &8› &c&lProfissões', 54, 'admin_professions_pick',
+    ('admin_professions_pick', '&6&lDar XP &8› &fProfissões', 54, 'admin_professions_pick',
      '{}'::jsonb),
     -- Collection v2: the catalog comes from NDSHearts in the payload; the seed guarantees the
     -- frame (Voltar/Como usar/Fechar). Donate opens `hearts_transfer:<kind>`.
@@ -1335,7 +1338,7 @@ INSERT INTO content.screens (id, title, size, renderer, config) VALUES
     ('hearts_transfer', '&d&lCorações &8› &fDoar', 54, 'hearts_transfer',
      '{}'::jsonb),
     -- The staff side: a player list, with one player's grid in the slug.
-    ('hearts_admin', '&c&lCorações &8› &c&lAdmin', 54, 'hearts_admin',
+    ('hearts_admin', '&6&lCorações &8› &fCentral', 54, 'hearts_admin',
      '{}'::jsonb),
     -- Pix: the online roster comes in the click portrait, like in hearts; the
     -- balance and credit are read from Postgres by the module.
@@ -1347,6 +1350,26 @@ INSERT INTO content.screens (id, title, size, renderer, config) VALUES
     -- villager NPC in the world, which opens this screen by id.
     ('contracts', '&6&lContratos do vilarejo', 54, 'contracts', '{}'::jsonb)
 ON CONFLICT (id) DO NOTHING;
+
+-- The v2 screens above use DO NOTHING so admin edits survive every boot. Their
+-- titles changed with the slate/gold admin skin, so an already seeded database
+-- needs a one-time rescue: the UPDATE only touches rows still carrying the old
+-- exact title, which preserves any title the admin edited by hand.
+UPDATE content.screens AS s
+SET title = v.new_title, updated_at = now()
+FROM (VALUES
+    ('ndsa',                   '&c&lCentral do admin &8› &fMenu',    '&6&lCentral do admin'),
+    ('admin_notices',          '&c&lAvisos &8› &c&lCentral',         '&6&lAvisos &8› &fCentral'),
+    ('notice_pick',            '&a&lAvisar jogador &8› &c&lAvisos',  '&6&lAvisar jogador &8› &fAvisos'),
+    ('admin_professions',      '&c&lProfissões &8› &c&lAdmin',       '&6&lProfissões &8› &fCentral'),
+    ('admin_professions_pick', '&b&lDar XP &8› &c&lProfissões',      '&6&lDar XP &8› &fProfissões'),
+    ('hearts_admin',           '&c&lCorações &8› &c&lAdmin',         '&6&lCorações &8› &fCentral'),
+    ('admin_pets',             '&c&lPets &8› &c&lCentral',           '&6&lPets &8› &fCentral'),
+    ('admin_changelog',        '&6&lMural de avisos &8› &c&lCentral','&6&lMural de avisos &8› &fCentral'),
+    ('admin_dimensions',       '&6&lDimensões &8› &c&lCentral',      '&6&lDimensões &8› &fCentral'),
+    ('admin_domain',           '&6&lDomínio &8› &c&lCentral',        '&6&lDomínio &8› &fCentral')
+) AS v(id, old_title, new_title)
+WHERE s.id = v.id AND s.title = v.old_title;
 
 -- The home button ids are their IDENTITY in the icon catalog and in the inbox
 -- badge: `main.profile`... An earlier version of this seed
@@ -1397,8 +1420,24 @@ WHERE screen_id = 'ndscoin'
   AND slot <> 22;
 -- The guilds door in the admin central, for the same reason: it is a v2 row,
 -- so the seed moves the existing one and never overwrites what the admin edited.
+-- The whole `/ndsa` 3x4 door grid moved to rows 1..4 (slots 11/13/15, 20/22/24,
+-- 29/31/33 and 38/40/42). DELETE by key + wrong slot moves every existing door
+-- before the inserts below; a door already on its new slot keeps its edits.
 DELETE FROM content.screen_items
-WHERE screen_id = 'ndsa' AND key = 'ndsa.guilds' AND slot <> 32;
+WHERE screen_id = 'ndsa'
+  AND (
+       (key = 'ndsa.domain'     AND slot <> 11)
+    OR (key = 'ndsa.modules'    AND slot <> 13)
+    OR (key = 'ndsa.polls'      AND slot <> 15)
+    OR (key = 'admin.hearts'    AND slot <> 20)
+    OR (key = 'ndsa.icons'      AND slot <> 24)
+    OR (key = 'ndsa.professions' AND slot <> 29)
+    OR (key = 'ndsa.guilds'     AND slot <> 31)
+    OR (key = 'ndsa.notices'    AND slot <> 33)
+    OR (key = 'ndsa.changelog'  AND slot <> 38)
+    OR (key = 'ndsa.pets'       AND slot <> 40)
+    OR (key = 'ndsa.dimensions' AND slot <> 42)
+  );
 
 -- The shop "Minha Loja" button key is `shop.mine`, the SAME as in the icon
 -- catalog (it was born as a home shortcut and now themes this button). The DELETE
@@ -1479,39 +1518,43 @@ INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, am
      '["&7Fecha o menu."]'::jsonb, 1,
      '{"type":"close"}'::jsonb),
 
-    -- The admin central: the controls v2 exposes. The tax rate is NOT
-    -- a row from here: it shows a VALUE the database stores, so the `shop`
-    -- module draws it over slot 26 (see `shop/tax.go`). A static row
-    -- would show a number the next sale would no longer use.
-    ('ndsa', 4, 'ndsa.info', 'PAPER', '&c&lCentral do admin',
-     '["&7Os controles do servidor,","&7sem sair do jogo."]'::jsonb, 1,
+    -- The admin central: the 12 controls v2 exposes, in a centered 3x4 grid
+    -- (rows 1..4, columns 2/4/6). The tax rate is NOT a row from here: it
+    -- shows a VALUE the database stores, so the `shop` module draws it over
+    -- slot 22 (see `shop/tax.go`). A static row would show a number the next
+    -- sale would no longer use.
+    ('ndsa', 4, 'ndsa.info', 'PAPER', '&6&lCentral do admin',
+     '["&7Os controles do servidor,","&7sem sair do jogo.","","&8Domínio, módulos, enquetes e","&8ferramentas de staff."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
-    ('ndsa', 20, 'ndsa.modules', 'COMMAND_BLOCK', '&4&lMódulos ativos',
+    ('ndsa', 11, 'ndsa.domain', 'COMPASS', '&6&lCentral de domínio',
+     '["&7Preços, impostos, moeda e regras","&7do servidor num só lugar.","","&7Taxa, bônus, corações e profissões.","","&eClique para abrir."]'::jsonb, 1,
+     '{"type":"open","screen":"admin_domain"}'::jsonb),
+    ('ndsa', 13, 'ndsa.modules', 'COMMAND_BLOCK', '&6&lMódulos ativos',
      '["&7Ligue e desligue os módulos","&7do servidor em tempo real.","","&cDesligar não apaga dados.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_modules"}'::jsonb),
-    ('ndsa', 22, 'ndsa.polls', 'EMERALD', '&a&lEnquetes',
+    ('ndsa', 15, 'ndsa.polls', 'EMERALD', '&a&lEnquetes',
      '["&7Crie, abra, feche e apure","&7as enquetes do servidor.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_polls"}'::jsonb),
-    ('ndsa', 24, 'admin.hearts', 'HEART_OF_THE_SEA', '&d&lCorações',
+    ('ndsa', 20, 'admin.hearts', 'HEART_OF_THE_SEA', '&d&lCorações',
      '["&7Escolha um jogador e dê","&7ou tire corações.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"hearts_admin"}'::jsonb),
     -- Icons: every server button is editable without deploy. The editor reads the
     -- SAME item players see, so the preview is the truth.
-    ('ndsa', 28, 'ndsa.icons', 'NAME_TAG', '&6&lÍcones',
+    ('ndsa', 24, 'ndsa.icons', 'NAME_TAG', '&6&lÍcones',
      '["&7Troque o item de qualquer","&7botão do servidor.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_icons"}'::jsonb),
     -- Everyone's charisma: give/take XP and the global cap.
-    ('ndsa', 30, 'ndsa.professions', 'IRON_PICKAXE', '&b&lProfissões',
+    ('ndsa', 29, 'ndsa.professions', 'IRON_PICKAXE', '&b&lProfissões',
      '["&7Dê ou tire XP de qualquer","&7jogador e trave o rush","&7com um limite de nível.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_professions"}'::jsonb),
     -- Guild audit: every guild, including inactive ones, with members and chat.
-    ('ndsa', 32, 'ndsa.guilds', 'SHIELD', '&c&lGuildas',
+    ('ndsa', 31, 'ndsa.guilds', 'SHIELD', '&c&lGuildas',
      '["&7Todas as guildas, membros e","&7o histórico do chat para","&7auditar e moderar.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_guilds"}'::jsonb),
     -- Notices: one chat line that becomes a notification on everyone's
     -- screen (or one player's). It does not go through the server broadcast: whoever
     -- is offline sees it later, in the inbox.
-    ('ndsa', 34, 'ndsa.notices', 'BELL', '&e&lAvisos',
+    ('ndsa', 33, 'ndsa.notices', 'BELL', '&e&lAvisos',
      '["&7Mande um recado para todos","&7ou para um jogador só.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_notices"}'::jsonb),
     ('ndsa', 45, 'ndsa.back', 'BLACK_BANNER', '&cVoltar',
@@ -1611,7 +1654,7 @@ WHERE screen_id = 'inbox' AND key = 'inbox.back'
 DELETE FROM content.screen_items
 WHERE key LIKE '%.glass.%'
   AND ((screen_id = 'notifications' AND slot IN (4, 8, 45, 53))
-    OR (screen_id = 'admin_notices' AND slot IN (4, 20, 22, 45, 53)));
+    OR (screen_id = 'admin_notices' AND slot IN (4, 20, 22, 24, 45, 53)));
 
 -- The notifications frame. The recent notifications list is drawn
 -- by the renderer; here only the inbox door, the top text and the
@@ -1652,13 +1695,13 @@ INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, am
 
     -- The two admin buttons. The text is asked via prompt (anvil in Java,
     -- field in Bedrock); the module handler stores the notice in the `notices` table.
-    ('admin_notices', 4, 'admin_notices.info', 'BELL', '&e&lAvisos',
+    ('admin_notices', 4, 'admin_notices.info', 'BELL', '&6&lAvisos',
      '["&7Um aviso aparece na barra","&7de ação de quem está jogando","&7e espera na tela de quem","&7está offline."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
     ('admin_notices', 20, 'notice.all', 'BELL', '&a&lAvisar todos',
      '["&7Manda o mesmo recado para","&7todos os jogadores.","","&eClique para escrever."]'::jsonb, 1,
      '{"type":"notice_all"}'::jsonb),
-    ('admin_notices', 22, 'notice.player', 'PLAYER_HEAD', '&a&lAvisar jogador',
+    ('admin_notices', 24, 'notice.player', 'PLAYER_HEAD', '&a&lAvisar jogador',
      '["&7Manda um recado para uma","&7pessoa só, escolhendo a","&7cabeça de quem está online.","","&eClique para escolher."]'::jsonb, 1,
      '{"type":"notice_player"}'::jsonb),
     ('admin_notices', 45, 'admin_notices.back', 'BLACK_BANNER', '&cVoltar',
@@ -1716,7 +1759,7 @@ INSERT INTO content.screens (id, title, size, renderer, config) VALUES
     ('pets', '&a&lPets', 54, 'pets', '{}'::jsonb),
     ('pets_shop', '&a&lLoja de Pets', 54, 'pets_shop', '{}'::jsonb),
     ('pets_manage', '&a&lMeu pet', 54, 'pets_manage', '{}'::jsonb),
-    ('admin_pets', '&c&lPets &8› &c&lCentral', 54, 'admin_pets', '{}'::jsonb)
+    ('admin_pets', '&6&lPets &8› &fCentral', 54, 'admin_pets', '{}'::jsonb)
 ON CONFLICT (id) DO NOTHING;
 
 -- Final pet catalog (v7): 16 species with prices 300–1500 NDSCoins.
@@ -1775,12 +1818,7 @@ FROM (VALUES
 ) AS v(id, ability)
 WHERE p.id = v.id AND p.ability_description = '';
 
--- The generic glass already occupied the admin door slot in a database seeded before
--- this block; glass carries no state, so the spot is given back beforehand.
-DELETE FROM content.screen_items
-WHERE key LIKE '%.glass.%' AND screen_id = 'admin' AND slot = 25;
-
--- The generic glass (which runs before this block) also occupied the
+-- The generic glass (which ran before this block in old seeds) also occupied the
 -- Voltar/Guia/Fechar (and Loja) spots in an already seeded database with the pets screens.
 -- Glass carries no state; the spots are given back before the controls.
 DELETE FROM content.screen_items
@@ -1798,7 +1836,7 @@ INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, am
     ('ndsa', 40, 'ndsa.pets', 'BONE', '&a&lPets',
      '["&7Dê ou solte pets de jogadores","&7e configure a loja.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_pets"}'::jsonb),
-    ('admin', 25, 'admin.pets', 'BONE', '&a&lPets',
+    ('admin', 24, 'admin.pets', 'BONE', '&a&lPets',
      '["&7Pets dos jogadores e catálogo.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_pets"}'::jsonb),
     ('pets', 45, 'pets.back', 'BLACK_BANNER', '&cVoltar',
@@ -1848,27 +1886,19 @@ INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, am
 SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
        '{"type":"noop"}'::jsonb
 FROM content.screens s, generate_series(0, 53) AS g(slot)
-WHERE s.id IN ('pets', 'pets_shop', 'pets_manage', 'admin_pets', 'contracts')
+WHERE s.id IN ('pets', 'pets_shop', 'pets_manage', 'contracts')
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- Mural de avisos (changelog): a tela do admin e a porta no /ndsa.
 INSERT INTO content.screens (id, title, size, renderer, config) VALUES
-    ('admin_changelog', '&6&lMural de avisos &8› &c&lCentral', 54, 'admin_changelog',
+    ('admin_changelog', '&6&lMural de avisos &8› &fCentral', 54, 'admin_changelog',
      '{"list_slots": [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25,
                       28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43]}'::jsonb)
 ON CONFLICT (id) DO NOTHING;
 
--- The screen is born after the generic glass fill; in an already
--- seeded database the glass can occupy the real spots. Glass carries no state:
--- deleting the slots this block uses just gives the slot back.
-DELETE FROM content.screen_items
-WHERE key LIKE '%.glass.%'
-  AND ((screen_id = 'admin_changelog' AND slot IN (4, 45, 49, 53))
-    OR (screen_id = 'ndsa' AND slot = 36));
-
 INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
-    ('ndsa', 36, 'ndsa.changelog', 'WRITABLE_BOOK', '&e&lMural de avisos',
+    ('ndsa', 38, 'ndsa.changelog', 'WRITABLE_BOOK', '&e&lMural de avisos',
      '["&7Publique avisos que aparecem","&7no mural do servidor e no","&7histórico do painel.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_changelog"}'::jsonb),
     ('admin_changelog', 4, 'admin_changelog.info', 'WRITABLE_BOOK', '&6&lMural de avisos',
@@ -1885,32 +1915,15 @@ INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, am
      '{"type":"close"}'::jsonb)
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
--- Glass frame of the new changelog screen (in a new database the generic glass
--- runs before the screen is created).
-INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
-SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
-       '{"type":"noop"}'::jsonb
-FROM content.screens s, generate_series(0, 53) AS g(slot)
-WHERE s.id = 'admin_changelog'
-ON CONFLICT (screen_id, slot) DO NOTHING;
-
-
 -- ---------------------------------------------------------------------------
 -- Dimensions: paid passes for the Nether/The End. The `admin_dimensions` screen
 -- draws the derived catalog (prices and durations) and writes to `server_settings`
 -- under `ndsdimensions.*`, the same rows the plugin reads in the config. The seed only
 -- guarantees the frame and the door in /ndsa.
 INSERT INTO content.screens (id, title, size, renderer, config) VALUES
-    ('admin_dimensions', '&6&lDimensões &8› &c&lCentral', 54, 'admin_dimensions',
+    ('admin_dimensions', '&6&lDimensões &8› &fCentral', 54, 'admin_dimensions',
      '{}'::jsonb)
 ON CONFLICT (id) DO NOTHING;
-
--- In an already seeded database the generic glass can occupy the real spots; glass does not
--- carry state, so we give the spots back before inserting the controls.
-DELETE FROM content.screen_items
-WHERE key LIKE '%.glass.%'
-  AND ((screen_id = 'admin_dimensions' AND slot IN (4, 45, 53))
-    OR (screen_id = 'ndsa' AND slot = 42));
 
 INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
     ('ndsa', 42, 'ndsa.dimensions', 'ENDER_EYE', '&6&lDimensões',
@@ -1927,41 +1940,25 @@ INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, am
      '{"type":"close"}'::jsonb)
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
--- Glass frame of the new screen (in a new database the generic glass runs before the
--- screen creation).
-INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
-SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
-       '{"type":"noop"}'::jsonb
-FROM content.screens s, generate_series(0, 53) AS g(slot)
-WHERE s.id = 'admin_dimensions'
-ON CONFLICT (screen_id, slot) DO NOTHING;
-
 -- ---------------------------------------------------------------------------
 -- Central domain editor: economy, currency, heart rules and profession rules in
 -- `server_settings`. The list is derived from the Go catalogue; the seed owns
 -- only the frame, the two cross-links and the door in /ndsa.
 INSERT INTO content.screens (id, title, size, renderer, config) VALUES
-    ('admin_domain', '&6&lDomínio &8› &c&lCentral', 54, 'admin_domain',
+    ('admin_domain', '&6&lDomínio &8› &fCentral', 54, 'admin_domain',
      '{}'::jsonb)
 ON CONFLICT (id) DO NOTHING;
 
 -- Re-seeding replaces only this derived screen's seed-owned chrome. No player
--- data lives here; renderer rows are never stored in screen_items.
+-- data lives here; renderer rows are never stored in screen_items. The `/ndsa`
+-- door itself lives in the central frame block above (slot 11).
 DELETE FROM content.screen_items WHERE screen_id = 'admin_domain';
-DELETE FROM content.screen_items WHERE screen_id = 'ndsa' AND key = 'ndsa.domain';
--- The slot was glass in an older seed before the /ndsa frame stopped carrying
--- generic panes; glass has no state, so the door owns the spot.
-DELETE FROM content.screen_items
-WHERE key LIKE '%.glass.%' AND screen_id = 'ndsa' AND slot = 12;
 
 INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action) VALUES
-    ('ndsa', 12, 'ndsa.domain', 'COMPASS', '&6&lCentral de domínio',
-     '["&7Preços, impostos, moeda e regras","&7do servidor num só lugar.","","&7Taxa, bônus, corações e profissões.","","&eClique para abrir."]'::jsonb, 1,
-     '{"type":"open","screen":"admin_domain"}'::jsonb),
     ('admin_domain', 4, 'admin_domain.info', 'COMPASS', '&6&lCentral de domínio',
      '["&7Impostos, moeda, corações e regras","&7de profissões num só lugar.","","&7Tudo mora em &fserver_settings&7 e","&7os plugins aplicam em segundos.","","&8Sem valor = padrão do servidor."]'::jsonb, 1,
      '{"type":"noop"}'::jsonb),
-    ('admin_domain', 48, 'domain.dimensions', 'ENDER_EYE', '&6&lDimensões',
+    ('admin_domain', 49, 'domain.dimensions', 'ENDER_EYE', '&6&lDimensões',
      '["&7Preços e duração dos ingressos","&7de Nether e The End.","","&eClique para abrir."]'::jsonb, 1,
      '{"type":"open","screen":"admin_dimensions"}'::jsonb),
     ('admin_domain', 45, 'admin_domain.back', 'BLACK_BANNER', '&cVoltar',
@@ -1972,17 +1969,21 @@ INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, am
      '{"type":"close"}'::jsonb)
 ON CONFLICT (screen_id, slot) DO NOTHING;
 
-INSERT INTO content.screen_items (screen_id, slot, key, material, name, lore, amount, action)
-SELECT s.id, g.slot, s.id || '.glass.' || g.slot, 'GRAY_STAINED_GLASS_PANE', ' ', '[]'::jsonb, 1,
-       '{"type":"noop"}'::jsonb
-FROM content.screens s, generate_series(0, 53) AS g(slot)
-WHERE s.id = 'admin_domain'
-ON CONFLICT (screen_id, slot) DO NOTHING;
-
--- /ndsa header refresh for databases seeded before the central domain page.
+-- /ndsa header and module door refresh for databases seeded before the
+-- slate/gold admin skin. Guarded by the old exact text: an admin's edit wins.
+UPDATE content.screen_items
+SET name = '&6&lCentral do admin'
+WHERE screen_id = 'ndsa' AND key = 'ndsa.info' AND name = '&c&lCentral do admin';
+UPDATE content.screen_items
+SET name = '&6&lMódulos ativos'
+WHERE screen_id = 'ndsa' AND key = 'ndsa.modules' AND name = '&4&lMódulos ativos';
 UPDATE content.screen_items
 SET lore = '["&7Os controles do servidor,","&7sem sair do jogo.","","&8Domínio, módulos, enquetes e","&8ferramentas de staff."]'::jsonb
-WHERE screen_id = 'ndsa' AND key = 'ndsa.info';
+WHERE screen_id = 'ndsa' AND key = 'ndsa.info'
+  AND lore = '["&7Os controles do servidor,","&7sem sair do jogo."]'::jsonb;
+UPDATE content.screen_items
+SET name = '&6&lAvisos'
+WHERE screen_id = 'admin_notices' AND key = 'admin_notices.info' AND name = '&e&lAvisos';
 
 -- The canary home was promoted to `nds`; in a database that already ran the test
 -- seed, the temporary screen and its rows are removed.

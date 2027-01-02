@@ -333,7 +333,7 @@ func (m *Module) renderAdmin(_ context.Context, req menu.Request) (menu.Fragment
 			Slot:     4,
 			Key:      AdminInfo,
 			Material: "EXPERIENCE_BOTTLE",
-			Name:     "&c&lCap em vigor",
+			Name:     "&6&lCap em vigor",
 			Lore: []string{
 				"&7Hoje: &f" + capText(req.Professions.Cap),
 				"",
