@@ -62,10 +62,15 @@ Browser login is tied to a live in-game session; there are no passwords.
 3. The API issues an 8-character unambiguous uppercase code
    (`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`), one-time and valid for 10 minutes.
    Issuing a new code invalidates earlier unused codes for the same UUID. The
-   response includes `code`, `expires_at` and `login_url`
-   (`<PORTAL_PUBLIC_URL>/#/entrar`). The plugin shows the code and URL in chat.
-4. The player opens `/#/entrar`, enters nickname and code, and the SPA calls
-   `POST /api/portal/auth/link`. The API marks the code used atomically, creates
+   response includes `code`, `expires_at` and a one-click `login_url`
+   (`<PORTAL_PUBLIC_URL>/#/entrar/<CODE>/<nick>`). The plugin prints a single
+   clickable chat line; the code itself is not shown, because it already
+   travels inside the link fragment, which browsers never send to the server,
+   so it stays out of the API access logs.
+4. The player clicks the link and the SPA reads `code`/`nick` from the fragment,
+   strips it from the address bar (`history.replaceState`) and calls
+   `POST /api/portal/auth/link` on load. Typing the 8 characters on
+   `/#/entrar` still works as a fallback. The API marks the code used atomically, creates
    a session (random opaque token stored hashed in `portal.sessions`), upserts
    `portal.roles` when the code carries admin and sets the cookie
    `nds_portal_session`: `HttpOnly`, `SameSite=Lax`, `Path=/`, 7-day
@@ -165,7 +170,7 @@ The production manifest must not set `PORTAL_DEV_LOGIN`.
 | Variable | Default / manifests | Purpose |
 | --- | --- | --- |
 | `PORTAL_DEV_LOGIN` | `false`; `"1"` only in the dev manifest | Enables dev account-picker login. Must stay off/unset in production. |
-| `PORTAL_PUBLIC_URL` | Public API base URL per environment (set in both manifests) | Builds `login_url` (`/#/entrar`) returned by link-code creation. |
+| `PORTAL_PUBLIC_URL` | Public API base URL per environment (set in both manifests) | Builds the one-click `login_url` (`/#/entrar/<code>/<nick>`) returned by link-code creation. |
 | `PORTAL_JAVA_ADDRESS` | Public Java `host:port` (set in both manifests; currently `190.115.198.238:10073`) | Displayed on the landing/login how-to-join steps. Public, plain env. |
 | `PORTAL_BEDROCK_ADDRESS` | Public Bedrock `host:port` (set in both manifests; currently `190.115.198.238:10074`, TCP+UDP) | Displayed on the landing/login how-to-join steps. Bedrock uses TCP+UDP port 10074. Public, plain env. |
 | `PORTAL_SERVER_NAME` | `Nascer do Sol` | Display name in the landing payload and auth messages. |

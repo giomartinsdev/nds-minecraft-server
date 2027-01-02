@@ -104,7 +104,7 @@ func (s *Service) IssueLinkCode(ctx context.Context, req LinkCodeRequest) (LinkC
 	return LinkCodeResponse{
 		Code:      code,
 		ExpiresAt: expires,
-		LoginURL:  LinkCodeLoginURL(s.cfg.PublicURL),
+		LoginURL:  LinkCodeLoginURL(s.cfg.PublicURL, code, name),
 	}, nil
 }
 

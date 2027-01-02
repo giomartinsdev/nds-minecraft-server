@@ -4,6 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
@@ -347,12 +351,16 @@ public final class NdsUiPlugin extends JavaPlugin implements CommandExecutor, Ta
     }
 
     /**
-     * Issues a portal login code and shows it to the player in chat.
+     * Sends the one-click portal link to the player.
      *
      * <p>Only a player can use the code (it is tied to their UUID and name), so
      * the console gets the same friendly refusal as the other in-game-only
      * commands. The request is async; messages are sent on the main thread and
      * never include the code in the log.
+     *
+     * <p>The code travels inside the link fragment, so the player clicks once and
+     * lands logged in. Nothing to type, and the code never reaches the server
+     * logs.
      */
     private void portalSite(CommandSender sender, boolean admin) {
         if (!(sender instanceof Player player)) {
@@ -363,7 +371,7 @@ public final class NdsUiPlugin extends JavaPlugin implements CommandExecutor, Ta
         ApiClient api = NdsRuntime.api();
         if (api == null) {
             player.sendMessage(Component.text(
-                    "Não consegui gerar o código agora. Tente de novo em instantes."));
+                    "Não consegui gerar o link agora. Tente de novo em instantes."));
             return;
         }
         Dto.Player who = new Dto.Player(player.getUniqueId().toString(), player.getName());
@@ -372,27 +380,39 @@ public final class NdsUiPlugin extends JavaPlugin implements CommandExecutor, Ta
                     if (!player.isOnline()) {
                         return;
                     }
-                    if (error != null || link == null
-                            || link.code() == null || link.code().isBlank()) {
-                        getLogger().warning("Código do portal não gerado para "
+                    if (error != null || link == null || link.loginUrl() == null
+                            || link.loginUrl().isBlank()) {
+                        getLogger().warning("Link do portal não gerado para "
                                 + player.getName() + ": "
                                 + (error == null ? "resposta vazia" : error.getMessage()));
                         player.sendMessage(Component.text(
-                                "Não consegui gerar o código agora. Tente de novo em instantes."));
+                                "Não consegui gerar o link agora. Tente de novo em instantes."));
                         return;
                     }
-                    player.sendMessage(Component.text("Código do portal: " + link.code()
-                            + " (válido por 10 minutos, uso único)."));
-                    String url = link.loginUrl();
-                    if (url != null && !url.isBlank()) {
-                        player.sendMessage(Component.text("Abra " + url
-                                + " e entre com seu nick " + player.getName()
-                                + " e o código."));
-                    } else {
-                        player.sendMessage(Component.text(
-                                "Abra o site do servidor, clique em Entrar e digite seu nick e o código."));
-                    }
+                    player.sendMessage(portalLinkMessage(link.loginUrl(), player.getName()));
                 }));
+    }
+
+    /**
+     * The chat message: one gold, clickable line plus a hover hint.
+     *
+     * <p>The URL is the only thing that matters; printing the raw code next to it
+     * was noise, because the code is already inside the link.
+     */
+    private static Component portalLinkMessage(String url, String nick) {
+        return Component.text()
+                .append(Component.text("Portal do Nascer do Sol: "))
+                .append(Component.text("clique aqui para entrar")
+                        .color(NamedTextColor.GOLD)
+                        .decorate(TextDecoration.BOLD, TextDecoration.UNDERLINED)
+                        .clickEvent(ClickEvent.openUrl(url))
+                        .hoverEvent(HoverEvent.showText(Component.text()
+                                .append(Component.text("Abrir o portal como " + nick + "\n"))
+                                .append(Component.text("Link válido por 10 minutos, uso único.")
+                                        .color(NamedTextColor.GRAY))
+                                .build())))
+                .append(Component.text(" (expira em 10 minutos)."))
+                .build();
     }
 
     private void petsCommand(CommandSender sender, String[] args) {

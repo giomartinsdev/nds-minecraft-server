@@ -127,17 +127,26 @@ func TestSessionTokenAndHash(t *testing.T) {
 }
 
 func TestLinkCodeLoginURL(t *testing.T) {
-	cases := map[string]string{
-		"https://example.test":          "https://example.test/#/entrar",
-		"https://example.test/":         "https://example.test/#/entrar",
-		"https://example.test///":       "https://example.test/#/entrar",
-		"https://example.test/portal":   "https://example.test/portal/#/entrar",
-		"https://example.test/portal//": "https://example.test/portal/#/entrar",
-		"":                              "/#/entrar",
+	cases := []struct{ in, code, name, want string }{
+		{"https://example.test", "", "", "https://example.test/#/entrar"},
+		{"https://example.test/", "", "", "https://example.test/#/entrar"},
+		{"https://example.test///", "", "", "https://example.test/#/entrar"},
+		{"https://example.test/portal", "", "", "https://example.test/portal/#/entrar"},
+		{"https://example.test/portal//", "", "", "https://example.test/portal/#/entrar"},
+		{"", "", "", "/#/entrar"},
+		// The code and the nick ride in the fragment, never in the query, so
+		// they never reach the server logs.
+		{"https://example.test", "ABCD2345", "Steve", "https://example.test/#/entrar/ABCD2345/Steve"},
+		{"https://example.test/", "abcd2345", " Steve ", "https://example.test/#/entrar/ABCD2345/Steve"},
+		{"https://example.test", "ABCD2345", "", "https://example.test/#/entrar/ABCD2345"},
+		// A malformed code is dropped instead of producing a link that 401s.
+		{"https://example.test", "ABC", "Steve", "https://example.test/#/entrar"},
+		// A nick with a slash must stay one fragment segment.
+		{"https://example.test", "ABCD2345", "a/b", "https://example.test/#/entrar/ABCD2345/a%2Fb"},
 	}
-	for input, want := range cases {
-		if got := LinkCodeLoginURL(input); got != want {
-			t.Fatalf("LinkCodeLoginURL(%q) = %q, want %q", input, got, want)
+	for _, c := range cases {
+		if got := LinkCodeLoginURL(c.in, c.code, c.name); got != c.want {
+			t.Fatalf("LinkCodeLoginURL(%q, %q, %q) = %q, want %q", c.in, c.code, c.name, got, c.want)
 		}
 	}
 }

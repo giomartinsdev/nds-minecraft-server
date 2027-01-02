@@ -220,9 +220,23 @@ func HashToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// LinkCodeLoginURL is where the player opens the login page.
-func LinkCodeLoginURL(publicURL string) string {
-	return strings.TrimRight(publicURL, "/") + "/#/entrar"
+// LinkCodeLoginURL is the one-click login link handed to the player in chat.
+//
+// The code and the nick travel inside the hash fragment: browsers never send
+// the fragment to the server, so the code stays out of the API access logs and
+// out of the ingress while the SPA still reads it and logs in on load. An empty
+// code falls back to the passwordless login page.
+func LinkCodeLoginURL(publicURL, code, name string) string {
+	base := strings.TrimRight(publicURL, "/") + "/#/entrar"
+	code = NormalizeLinkCode(code)
+	if !ValidLinkCode(code) {
+		return base
+	}
+	link := base + "/" + encodeURIPath(code)
+	if name = strings.TrimSpace(name); name != "" {
+		link += "/" + encodeURIPath(name)
+	}
+	return link
 }
 
 // IsSecureRequest decides whether the session cookie gets the Secure flag.
