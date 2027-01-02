@@ -504,7 +504,8 @@ func (s *Service) renderScreen(ctx context.Context, query RenderQuery) (ui.Rende
 		rendered.Items = ui.MergeBySlot(rendered.Items, fragment.Items)
 	}
 
-	if err := s.applyHidden(ctx, base, rendered.Items); err != nil {
+	rendered.Items, err = s.applyHidden(ctx, base, rendered.Items)
+	if err != nil {
 		return ui.Render{}, err
 	}
 	s.applyModels(rendered.Items)
@@ -563,23 +564,39 @@ func (*Service) applyViewerHead(rendered *ui.Render, player ui.Player) {
 // This is a VIEW filter, not a layout change: the click action lives in
 // `screen_items` (`open: hearts`) and the icon editor catalogues the key.
 // Turning the module back on restores the real button on the very next render.
-func (s *Service) applyHidden(ctx context.Context, base string, items []ui.Item) error {
+//
+// ## Why the admin skin removes instead of covering
+//
+// The v2 admin screens draw their own slate/gold wells and receive no seed
+// glass; a grey pane on top of that art reads as a stray block. On those
+// screens the hidden row is dropped, leaving the empty well that the skin
+// already draws. Mirrors `Portal.isAdminSkin` in the Java plugin.
+func (s *Service) applyHidden(ctx context.Context, base string, items []ui.Item) ([]ui.Item, error) {
 	entries := s.hidden[base]
 	if len(entries) == 0 {
-		return nil
+		return items, nil
 	}
 	off := make(map[string]bool, len(entries))
 	for _, entry := range entries {
 		on, err := s.moduleEnabledErr(ctx, entry.Module)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if !on {
 			off[entry.Key] = true
 		}
 	}
 	if len(off) == 0 {
-		return nil
+		return items, nil
+	}
+	if usesAdminSkin(base) {
+		kept := items[:0]
+		for _, item := range items {
+			if !off[item.Key] {
+				kept = append(kept, item)
+			}
+		}
+		return kept, nil
 	}
 	for i := range items {
 		if !off[items[i].Key] {
@@ -594,7 +611,14 @@ func (s *Service) applyHidden(ctx context.Context, base string, items []ui.Item)
 			Amount:   1,
 		}
 	}
-	return nil
+	return items, nil
+}
+
+// usesAdminSkin reports whether the screen is drawn with the slate/gold admin
+// art. It mirrors Portal.isAdminSkin on the Java side.
+func usesAdminSkin(base string) bool {
+	return base == "ndsa" || base == "admin" || base == "hearts_admin" ||
+		base == "notice_pick" || strings.HasPrefix(base, "admin_")
 }
 
 // moduleEnabledErr is moduleEnabled with the error surfaced: hiding an item is

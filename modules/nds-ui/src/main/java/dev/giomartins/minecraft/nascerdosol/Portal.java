@@ -92,6 +92,25 @@ final class Portal {
         return screen != null && screen.startsWith(ADMIN);
     }
 
+    /**
+     * Whether the screen uses the slate/gold admin skin. This is a VISUAL
+     * predicate only: {@link #isAdminPortal} remains the access gate for the
+     * `/ndsa` door, and the API enforces admin access per screen.
+     */
+    static boolean isAdminSkin(String screen) {
+        if (screen == null) {
+            return false;
+        }
+        String base = screen.contains(":")
+                ? screen.substring(0, screen.indexOf(':'))
+                : screen;
+        return base.equals(ADMIN)
+                || base.equals("admin")
+                || base.equals("hearts_admin")
+                || base.equals("notice_pick")
+                || base.startsWith("admin_");
+    }
+
     /** The header item, or null when the seed did not give the screen one. */
     static Dto.Item header(Dto.Render render) {
         if (render == null || render.items() == null || isHome(render.screen())) {

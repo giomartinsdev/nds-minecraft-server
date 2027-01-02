@@ -35,7 +35,7 @@ spec:
 
       initContainers:
         - name: ndsconfig
-          image: registry.giomartins.dev:5000/ndsconfig@sha256:e0ab1dd388c064fb63ab3d8673fea624910bd269a4e7ace96b777972c47b4559
+          image: registry.giomartins.dev:5000/ndsconfig@sha256:de326c62dbd52998e9c25905da79b3ef2b820877b7d15f976eefe41490cd624e
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -139,7 +139,7 @@ spec:
               mountPath: /data
 
         - name: ndsguilds
-          image: registry.giomartins.dev:5000/ndsguilds@sha256:f790212fea6afc9fb3feade26b76a9f10ad76b39904cc9c62dbab80130d9eb78
+          image: registry.giomartins.dev:5000/ndsguilds@sha256:4da74b02a6b4af6d6ec48f4b4abbf326d9f6861495de8a78573f2f0127d73a01
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -408,7 +408,7 @@ spec:
               readOnly: true
 
         - name: ndsui
-          image: registry.giomartins.dev:5000/ndsui@sha256:ba7b387f37e639aef447a3500784c9301705b204f6c64d82f64eedb6118599c5
+          image: registry.giomartins.dev:5000/ndsui@sha256:a192671ae59e2c51aef6945e2a2fdcf8fcdb9ef17dfddfe0c7a30deab5b3fdf5
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -798,6 +798,8 @@ spec:
                 path: assets/nascerdosol/textures/gui/menu.png
               - key: nds_home.png
                 path: assets/nascerdosol/textures/gui/nds_home.png
+              - key: admin.png
+                path: assets/nascerdosol/textures/gui/admin.png
               - key: icon-bau_virtual.png
                 path: assets/nascerdosol/textures/item/icons/bau_virtual.png
               - key: icon-bau_virtual.item

@@ -115,6 +115,7 @@ topology.
 
 <p align="center">
   <img src="docs/assets/gui/nds_home.png" alt="Nascer do Sol Java menu skin" width="352">
+  <img src="docs/assets/gui/admin.png" alt="Admin panel Java menu skin" width="352">
   <img src="docs/assets/gui/menu.png" alt="Chest menu skin" width="352">
 </p>
 

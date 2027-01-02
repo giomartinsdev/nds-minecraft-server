@@ -74,11 +74,18 @@ public final class Renderer {
      */
     public static final String HOME_GLYPH = "\uE001\uE003\uE002";
 
+    /**
+     * The admin (/ndsa and admin_* screens) glyph: the same slate-blue panel and
+     * gold frame as the home, without a baked title. The admin screens have
+     * dynamic breadcrumbs, so the page name is drawn over the header strip.
+     */
+    public static final String ADMIN_GLYPH = "\uE001\uE004\uE002";
+
     private Renderer() {}
 
     /** Builds the inventory. {@code holder} receives the inventory itself (cycle). */
     public static Inventory build(Dto.Render render, MenuHolder holder) {
-        return build(render, holder, false, false);
+        return build(render, holder, false, false, false);
     }
 
     /**
@@ -89,7 +96,7 @@ public final class Renderer {
      *             inside its header
      */
     public static Inventory build(Dto.Render render, MenuHolder holder, boolean skin) {
-        return build(render, holder, skin, false);
+        return build(render, holder, skin, false, false);
     }
 
     /**
@@ -100,9 +107,21 @@ public final class Renderer {
      *             is not drawn on top of it
      */
     public static Inventory build(Dto.Render render, MenuHolder holder, boolean skin, boolean home) {
+        return build(render, holder, skin, home, false);
+    }
+
+    /**
+     * Builds the inventory with the admin slate/gold skin when {@code admin} is
+     * true. The admin art has no baked title, so the page breadcrumb is drawn
+     * over its header strip.
+     *
+     * @param admin true for `/ndsa` and the legacy admin sub-screens
+     */
+    public static Inventory build(
+            Dto.Render render, MenuHolder holder, boolean skin, boolean home, boolean admin) {
         int size = clampSize(render.size());
         boolean skinned = skin && size == SKINNED_SIZE;
-        Inventory inventory = Bukkit.createInventory(holder, size, title(render.title(), skinned, home));
+        Inventory inventory = Bukkit.createInventory(holder, size, title(render.title(), skinned, home, admin));
         holder.attach(inventory);
 
         if (render.items() == null) {
@@ -317,20 +336,26 @@ public final class Renderer {
      * from the database because the two are siblings, not nested.
      */
     public static Component title(String legacy, boolean skin) {
-        return title(legacy, skin, false);
+        return title(legacy, skin, false, false);
     }
 
     public static Component title(String legacy, boolean skin, boolean home) {
+        return title(legacy, skin, home, false);
+    }
+
+    public static Component title(String legacy, boolean skin, boolean home, boolean admin) {
         if (!skin) {
             return text(legacy);
         }
-        String glyph = home ? HOME_GLYPH : GUI_GLYPH;
+        String glyph = home ? HOME_GLYPH : admin ? ADMIN_GLYPH : GUI_GLYPH;
         Component art = Component.text(glyph).font(GUI_FONT).color(NamedTextColor.WHITE);
         if (home) {
             // The home art already has the title "NASCER DO SOL" inside the header:
             // the page name cannot be drawn on top.
             return art;
         }
+        // The admin art has no baked title: the breadcrumb is drawn over its
+        // header strip, exactly like the generic skin.
         return Component.empty().append(art).append(text(legacy));
     }
 }

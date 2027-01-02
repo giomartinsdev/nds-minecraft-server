@@ -43,6 +43,20 @@ public final class PortalCheck {
         reject(Portal.isPortal(null), "null is not a portal");
         check(Portal.isAdminPortal("ndsa"), "ndsa is the admin door");
         reject(Portal.isAdminPortal("nds"), "nds is not the admin door");
+        // The visual skin reaches every admin screen, but the access gate
+        // remains the `/ndsa` prefix only.
+        check(Portal.isAdminSkin("ndsa"), "ndsa uses the admin skin");
+        check(Portal.isAdminSkin("ndsa:page"), "a suffixed ndsa screen uses the admin skin");
+        check(Portal.isAdminSkin("admin"), "the legacy admin hub uses the admin skin");
+        check(Portal.isAdminSkin("admin_modules"), "admin modules uses the admin skin");
+        check(Portal.isAdminSkin("admin_guild:abc"), "a suffixed admin screen uses the admin skin");
+        check(Portal.isAdminSkin("hearts_admin:bia"), "hearts admin uses the admin skin");
+        check(Portal.isAdminSkin("notice_pick"), "notice picker uses the admin skin");
+        reject(Portal.isAdminSkin("nds"), "nds is not an admin skin");
+        reject(Portal.isAdminSkin("nds_shop"), "nds_shop keeps the generic skin");
+        reject(Portal.isAdminSkin("notice"), "a player screen is not an admin skin");
+        reject(Portal.isAdminSkin(null), "null is not an admin skin");
+        reject(Portal.isAdminPortal("admin_modules"), "admin_modules is not the admin portal door");
 
         Dto.Render render = new Dto.Render("nds_shop", "&6Menu", 54, List.of(
                 item(53, "nds.close", "BLACK_BANNER"),
