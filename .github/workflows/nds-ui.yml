@@ -147,5 +147,11 @@ jobs:
       plugin: ndsui
       jar: NDSUI.jar
       artifact: NDSUI-${{ github.sha }}
+      # `/nds site` is a command, not state: it exists as soon as the jar is on
+      # disk and the plugin enables. Placing the jar and letting the next restart
+      # pick it up avoids a live `/plugman reload` of NDSUI, which depends on
+      # NDSConfig plus eight other jars and pulls that whole stack through
+      # PlugManX on top of the shared classloader.
+      upload-only: true
     secrets:
       PANEL_TOKEN: ${{ secrets.PANEL_TOKEN }}
