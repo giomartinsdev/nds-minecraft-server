@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shelf"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/domain/shop"
+	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/errs"
 	"github.com/giomartinsdev/nds-minecraft-server/modules/api/internal/shared/pgxdb"
 )
 
@@ -35,7 +37,7 @@ const shelfSlots = 36
 // the bump the player would close the window and the item would be in the chest
 // AND on the bench.
 type ShopMove struct {
-	// Shelf is nil for a move back to the chest.
+	// Shelf is the bench row the move produced, or nil when nothing moved.
 	Shelf *ShopShelf `json:"shelf"`
 	// StorageVersion is the chest version after the move.
 	StorageVersion int64 `json:"storage_version"`
@@ -75,10 +77,10 @@ func (s *Service) ShelfFromChest(ctx context.Context, p Player, storageID string
 	var (
 		material, itemName, itemData string
 		qty                          int
-		removedAt                    *string
+		removedAt                    *time.Time
 	)
 	err = tx.QueryRow(ctx, `
-		SELECT material, item_name, item_data, qty, removed_at::text
+		SELECT material, item_name, item_data, qty, removed_at
 		FROM storage.virtual_slots
 		WHERE id = $1 AND player_uuid = $2
 		FOR UPDATE`, id, p.UUID).Scan(&material, &itemName, &itemData, &qty, &removedAt)
@@ -216,14 +218,16 @@ func scanShelf(row pgx.Row) (ShopShelf, error) {
 }
 
 // mapShelfError turns the bench's refusals into the portal's, in Portuguese.
+//
+// The bench speaks sentinels (`errs.ErrNotFound`, `shelf.ErrNotOwner`), not
+// sentences, so this matches on the error and never on the message.
 func mapShelfError(err error) error {
-	msg := err.Error()
 	switch {
 	case errors.Is(err, shelf.ErrNoPrice):
 		return invalid("defina o preço antes de anunciar")
 	case errors.Is(err, shelf.ErrNotOwner):
 		return invalid("esse item não é seu")
-	case strings.Contains(msg, "não encontrad"):
+	case errors.Is(err, errs.ErrNotFound):
 		return invalid("esse item não está mais na prateleira; recarregue a página")
 	default:
 		return err
