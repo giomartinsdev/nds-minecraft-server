@@ -145,5 +145,11 @@ jobs:
       plugin: ndsconfig
       jar: NDSConfig.jar
       artifact: NDSConfig-${{ github.sha }}
+      # NDSConfig owns the shared classloader (NdsRuntime, ApiClient,
+      # NdsServices) that every other jar links against, so `/plugman reload`
+      # cascades through all hard dependents and stalls the main thread long
+      # enough for the Paper watchdog to dump and disconnect players. Place the
+      # jar only; it takes effect on the next restart.
+      upload-only: true
     secrets:
       PANEL_TOKEN: ${{ secrets.PANEL_TOKEN }}

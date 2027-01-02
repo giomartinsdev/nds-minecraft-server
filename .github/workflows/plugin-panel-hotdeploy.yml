@@ -27,6 +27,15 @@ on:
         description: Artifact name uploaded by the caller workflow containing the jar and its .sha256.
         required: true
         type: string
+      upload-only:
+        description: >-
+          Place the jar and stop, without `/plugman reload`. Use when the jar
+          owns a classloader that other plugins link against (NDSConfig): the
+          reload cascades through every hard dependent and stalls the server.
+          The jar takes effect on the next restart.
+        required: false
+        type: boolean
+        default: false
     secrets:
       PANEL_TOKEN:
         description: Enxada panel API token for the live game server.
@@ -57,5 +66,9 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x tools/ndshot/nds-hotdeploy.sh
-          tools/ndshot/nds-hotdeploy.sh --panel "${{ inputs.plugin }}" --sim-eu-sei \
+          flag=""
+          if [ "${{ inputs.upload-only }}" = "true" ]; then
+            flag="--upload-only"
+          fi
+          tools/ndshot/nds-hotdeploy.sh --panel "${{ inputs.plugin }}" --sim-eu-sei $flag \
             --jar "$RUNNER_TEMP/nds-hotdeploy-artifact/${{ inputs.jar }}"
